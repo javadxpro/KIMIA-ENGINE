@@ -924,6 +924,8 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     clip.trigger = param(params, "wiring");
     clip.loop = flagParam(params, "loop", true);
     clip.speed = numberParam(params, "speed", 1.0);
+    const std::string clipFile = param(params, "clipfile");
+    if (clipFile != "-") clip.clipFile = clipFile;
     if (clip.clip.empty() || clip.trigger.empty()) return errorJson("a motion needs a clip and a wiring");
     if (!editor.addEntityAnimation(param(params, "name"), clip)) return errorJson("no such object");
     return okJson();

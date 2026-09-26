@@ -616,7 +616,7 @@ void WorldEditor::updateCharacterAnimation(f64 seconds) {
     if (!anim.valid || anim.state != state) {
       const AnimationComponent* binding = gaitClipFor(*role, state);
       if (binding != nullptr) {
-        const std::string file = role->meshFile;
+        const std::string file = binding->clipFile.empty() ? role->meshFile : binding->clipFile;
         const assets::SkinnedAsset* source = skinnedFor(file);
         const AnimationClip* clip = nullptr;
         if (source != nullptr) {
@@ -627,7 +627,8 @@ void WorldEditor::updateCharacterAnimation(f64 seconds) {
             }
           }
         }
-        if (clip != nullptr && Animator::retargetable(source->skinned.skeleton, target->skinned.skeleton)) {
+        if (clip != nullptr &&
+            Animator::retargetable(source->skinned.skeleton, target->skinned.skeleton)) {
           const AnimatorClip reference{&source->skinned.skeleton, clip, file};
           if (anim.animator.bindAction(binding->clip, reference, true, 1.0, kGaitBlendTime) &&
               anim.animator.playAction(binding->clip)) {

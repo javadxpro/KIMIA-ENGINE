@@ -144,7 +144,18 @@ f64 Animator::blendAmount() const {
 
 std::string Animator::normalizedBoneName(const std::string& name) {
   std::string value = lower(name);
-  const std::string prefixes[] = {"mixamorig:", "mixamorig_", "armature|", "armature:", "rig|", "skeleton|"};
+  // Mixamo rigs carry a per-download instance suffix ("mixamorig:", but also
+  // "mixamorig6:", "mixamorig12:"), so two files of the same character do not
+  // share the literal prefix. Strip the whole "mixamorig<N>:" head, then the
+  // other common exporter prefixes.
+  if (value.rfind("mixamorig", 0U) == 0U) {
+    usize at = 9U;
+    while (at < value.size() && (std::isdigit(static_cast<unsigned char>(value[at])) || value[at] == '_')) ++at;
+    if (at < value.size() && (value[at] == ':' || value[at] == '|')) ++at;
+    value.erase(0U, at);
+    return value;
+  }
+  const std::string prefixes[] = {"armature|", "armature:", "rig|", "skeleton|"};
   for (const std::string& prefix : prefixes) {
     if (value.rfind(prefix, 0U) == 0U) {
       value.erase(0U, prefix.size());

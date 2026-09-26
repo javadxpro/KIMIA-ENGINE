@@ -269,7 +269,8 @@ bool SceneIO::save(const Scene& scene, std::string& out) {
     }
     for (const AnimationComponent& clip : entity.animations) {
       stream << " anim " << quoteName(clip.clip) << ' ' << quoteName(clip.trigger) << ' '
-             << (clip.loop ? "loop" : "once") << ' ' << format(clip.speed);
+             << (clip.loop ? "loop" : "once") << ' ' << format(clip.speed) << ' '
+             << quoteName(clip.clipFile.empty() ? "-" : clip.clipFile);
     }
     // Rig bones (stage 35): name, parent, from, to, thickness, swing.
     for (const RigBone& bone : entity.rig) {
@@ -460,8 +461,20 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
         clip.trigger = tokens[i + 2U];
         clip.loop = tokens[i + 3U] == "loop";
         clip.speed = speed;
+        // Optional fifth field (written since 0.31): the FBX the clip lives
+        // in when it is not the entity's own model. Old four-field lines keep
+        // their meaning, because a line keyword can never be a file path.
+        if (i + 5U < tokens.size() && tokens[i + 5U] != "e" && tokens[i + 5U] != "anim" &&
+            tokens[i + 5U] != "bone" && tokens[i + 5U] != "body" && tokens[i + 5U] != "motor" &&
+            tokens[i + 5U] != "sound" && tokens[i + 5U] != "say" && tokens[i + 5U] != "tag" &&
+            tokens[i + 5U] != "camera" && tokens[i + 5U] != "mesh" && tokens[i + 5U] != "pos" &&
+            tokens[i + 5U] != "scale" && tokens[i + 5U] != "color" && tokens[i + 5U] != "rough") {
+          if (tokens[i + 5U] != "-") clip.clipFile = tokens[i + 5U];
+          i += 6U;
+        } else {
+          i += 5U;
+        }
         entity.animations.push_back(clip);
-        i += 5U;
         continue;
       }
       if (keyword == "bone") {

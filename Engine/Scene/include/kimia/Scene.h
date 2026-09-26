@@ -59,6 +59,9 @@ struct AnimationComponent {
   std::string trigger;  // key name or built-in event
   bool loop = true;
   f64 speed = 1.0;
+  // Where the clip lives when it is NOT inside the entity's own model file:
+  // a separate one-clip FBX (the Mixamo-style packs). "-" / empty = own file.
+  std::string clipFile;
 };
 
 // --- Rig component (stage 35) ---
