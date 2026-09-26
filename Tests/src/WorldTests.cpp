@@ -4656,6 +4656,72 @@ KIMIA_TEST(world_gait_clip_wiring_survives_the_file_and_refuses_a_missing_clip) 
   }
 }
 
+KIMIA_TEST(world_street_iran_players_run_on_the_shipped_clips) {
+  // The shipped alley world wires the generated street footballer to the
+  // animation pack through clipfile-bearing anim components — the same text a
+  // person authors in the Workbench. This test plays that world and checks
+  // the contract where it matters: while the match runs, the characters are
+  // actually bound to the pack's clips, and the pose that reaches the frame
+  // is the generated body, deformed.
+  WorldEditor editor;
+  std::string error;
+  KIMIA_REQUIRE(editor.loadWorld("Worlds/street_iran.kimia", error));
+  const kimia::EntityData* squad = editor.entity("Squad");
+  KIMIA_REQUIRE(squad != nullptr);
+  KIMIA_REQUIRE(squad->meshFile == "assets/characters/kid_simple.fbx");
+  KIMIA_REQUIRE(squad->animations.size() == 4U);
+  KIMIA_REQUIRE(squad->animations[1].clipFile == "assets/animations/pleyer move/walk.fbx");
+  KIMIA_REQUIRE(editor.enterPlayMode());
+
+  bool sawWalk = false;
+  bool sawJog = false;
+  u32 posed = 0U;
+  for (i32 f = 0; f < 900; ++f) {
+    editor.update(1.0 / 60.0);
+    for (const u32 id : editor.squadIds()) {
+      const std::string clip = editor.characterClip(id);
+      if (clip.empty()) continue;
+      posed = id;
+      if (clip == "walk") sawWalk = true;
+      if (clip == "Jog Forward") sawJog = true;
+      KIMIA_REQUIRE(clip == "walk" || clip == "Jog Forward" || clip == "Goalkeeper Idle");
+    }
+  }
+  KIMIA_REQUIRE(sawWalk);
+  KIMIA_REQUIRE(sawJog);
+  KIMIA_REQUIRE(posed != 0U);
+  kimia::MeshData pose;
+  KIMIA_REQUIRE(editor.posedCharacterMesh(posed, pose));
+  // The pose is the file's own bind mesh, deformed: same vertex count as the
+  // body on disk, and at least some of it has moved off the bind position.
+  std::string bodyError;
+  const auto body = kimia::assets::loadFBXSkinned("assets/characters/kid_simple.fbx", bodyError);
+  KIMIA_REQUIRE(body.has_value());
+  KIMIA_REQUIRE(pose.positions.size() == body->skinned.bindMesh.positions.size());
+  f64 moved = 0.0;
+  for (kimia::usize v = 0; v < pose.positions.size(); ++v) {
+    const kimia::Vec3 delta = pose.positions[v] - body->skinned.bindMesh.positions[v];
+    moved += std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+  }
+  KIMIA_REQUIRE(moved > 0.05);
+  f64 minY = 1e9, maxY = -1e9, minX = 1e9, maxX = -1e9;
+  for (const kimia::Vec3& v : pose.positions) {
+    minY = std::min(minY, v.y); maxY = std::max(maxY, v.y);
+    minX = std::min(minX, v.x); maxX = std::max(maxX, v.x);
+  }
+  // A footballer, not a sliver: roughly adult height and shoulder width, in
+  // the file's centimetre space (the entity scales it by 0.01).
+  KIMIA_REQUIRE(maxY - minY > 150.0 && maxY - minY < 210.0);
+  KIMIA_REQUIRE(maxX - minX > 30.0);
+
+  // The clipfile survives a save/load round trip, or a world that played
+  // here would lose its animation on the next machine.
+  std::string saved;
+  KIMIA_REQUIRE(kimia::WorldIO::save(editor.world(), saved));
+  KIMIA_REQUIRE(saved.find("anim \"walk\" \"walk\" loop") != std::string::npos);
+  KIMIA_REQUIRE(saved.find("\"assets/animations/pleyer move/walk.fbx\"") != std::string::npos);
+}
+
 KIMIA_TEST(world_ai_shoots_from_close_range_and_carries_when_nothing_is_better) {
   WorldEditor editor;
   streetWithNets(editor);

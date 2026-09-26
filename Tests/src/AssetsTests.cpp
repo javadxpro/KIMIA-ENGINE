@@ -684,9 +684,13 @@ KIMIA_TEST(shipped_asset_pack_all_models_load_recursively) {
       auto asset = kimia::assets::loadFBXSkinned(entry.path().string(), error);
       KIMIA_REQUIRE(asset.has_value());
       KIMIA_REQUIRE(asset->hasSkeleton());
-      KIMIA_REQUIRE(asset->hasAnimation());
-      KIMIA_REQUIRE(!asset->clips[0].name.empty());
-      KIMIA_REQUIRE(!asset->clips[0].tracks.empty());
+      // A shipped FBX is either a clip file (animation, maybe no mesh) or a
+      // body file (skinned geometry, maybe no clip) — never an empty rig.
+      KIMIA_REQUIRE(asset->hasAnimation() || !asset->skinned.bindMesh.positions.empty());
+      if (asset->hasAnimation()) {
+        KIMIA_REQUIRE(!asset->clips[0].name.empty());
+        KIMIA_REQUIRE(!asset->clips[0].tracks.empty());
+      }
       KIMIA_REQUIRE(asset->skinned.skeleton.isValid());
     }
   }
