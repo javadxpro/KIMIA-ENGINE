@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+using kimia::f64;
 using kimia::usize;
 
 namespace {
@@ -51,7 +52,11 @@ void printUsage() {
       "Formats:\n"
       "  .obj (+.mtl) .fbx -> .kimiamesh  (KIMIA mesh text v1; materials reported)\n"
       "  .png .jpg .jpeg   -> .kimiimage  (info) + re-encoded .kimi.png / .kimi.jpg\n"
-      "  .wav .mp3 .ogg .flac -> .kimiaaudio (info) + .kimi.wav (16-bit PCM)\n");
+      "  .wav .mp3 .ogg .flac -> .kimiaaudio (info) + .kimi.wav (16-bit PCM)\n"
+      "\n"
+      "  --skeleton <file.fbx> <out.json>\n"
+      "      write the FBX skeleton (rest pose, bone for bone) and its clip\n"
+      "      table as JSON, for character generators that must match a rig\n");
 }
 
 int convertMesh(const std::string& path, bool quiet) {
@@ -173,6 +178,56 @@ int convertAudio(const std::string& path, bool quiet) {
 
 }  // namespace
 
+std::string skelNumber(f64 value) {
+  char buffer[32];
+  std::snprintf(buffer, sizeof(buffer), "%.6f", value);
+  return buffer;
+}
+
+// Writes the skeleton and clip table of an FBX as JSON, so a character
+// generator can rebuild the SAME rest pose bone for bone: retargeting copies
+// the clip's local transforms onto same-named bones, and a generated
+// character whose rest matches the clip's rest deforms exactly as authored.
+int dumpSkeleton(const std::string& path, const std::string& outPath) {
+  std::string error;
+  const auto asset = kimia::assets::loadFBXSkinned(path, error);
+  if (!asset.has_value()) {
+    std::fprintf(stderr, "ERROR %s: %s\n", path.c_str(), error.c_str());
+    return 1;
+  }
+  std::string out = "{\n  \"bones\": [\n";
+  const auto& bones = asset->skinned.skeleton.bones;
+  for (usize i = 0; i < bones.size(); ++i) {
+    const kimia::Bone& bone = bones[i];
+    out += "    {\"name\": \"" + bone.name + "\", \"parent\": " + std::to_string(bone.parent) +
+           ", \"pos\": [" + skelNumber(bone.restPose.position.x) + ", " +
+           skelNumber(bone.restPose.position.y) + ", " + skelNumber(bone.restPose.position.z) +
+           "], \"rot\": [" + skelNumber(bone.restPose.rotation.x) + ", " +
+           skelNumber(bone.restPose.rotation.y) + ", " + skelNumber(bone.restPose.rotation.z) + ", " +
+           skelNumber(bone.restPose.rotation.w) + "]}";
+    out += (i + 1U < bones.size()) ? ",\n" : "\n";
+  }
+  out += "  ],\n  \"clips\": [\n";
+  for (usize i = 0; i < asset->clips.size(); ++i) {
+    const kimia::AnimationClip& clip = asset->clips[i];
+    out += "    {\"name\": \"" + clip.name + "\", \"duration\": " + skelNumber(clip.duration) +
+           ", \"loop\": " + (clip.loop ? "true" : "false") + "}";
+    out += (i + 1U < asset->clips.size()) ? ",\n" : "\n";
+  }
+  out += "  ]\n}\n";
+  std::FILE* file = std::fopen(outPath.c_str(), "wb");
+  if (file == nullptr) {
+    std::fprintf(stderr, "ERROR: cannot write %s\n", outPath.c_str());
+    return 1;
+  }
+  std::fwrite(out.data(), 1U, out.size(), file);
+  std::fclose(file);
+  std::printf("SKELETON %s : %llu bones | %llu clips -> %s\n", path.c_str(),
+              static_cast<unsigned long long>(bones.size()),
+              static_cast<unsigned long long>(asset->clips.size()), outPath.c_str());
+  return 0;
+}
+
 int main(int argc, char** argv) {
   std::vector<std::string> paths;
   bool quiet = false;
@@ -185,6 +240,13 @@ int main(int argc, char** argv) {
     if (arg == "--quiet" || arg == "-q") {
       quiet = true;
       continue;
+    }
+    if (arg == "--skeleton") {
+      if (i + 2 >= argc) {
+        std::fprintf(stderr, "--skeleton needs <file.fbx> <out.json>\n");
+        return 1;
+      }
+      return dumpSkeleton(argv[i + 1], argv[i + 2]);
     }
     if (arg.size() >= 2U && arg[0] == '-') {
       std::fprintf(stderr, "unknown option: %s\n", arg.c_str());
