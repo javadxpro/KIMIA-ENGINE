@@ -4346,6 +4346,7 @@ KIMIA_TEST(world_ai_makes_passes_and_scoring_chances_in_a_real_match) {
   // tackles — which would machine-gun anything hanging off those events.
   KIMIA_REQUIRE(passes < 200);
   KIMIA_REQUIRE(tackles < 400);
+  KIMIA_REQUIRE(saves < 200);  // saves are touches too, not a per-frame firehose
   const u32 total = editor.teamScore(1U) + editor.teamScore(2U);
   KIMIA_REQUIRE(total > 0);    // a side actually scores, so the match is a game
 }
