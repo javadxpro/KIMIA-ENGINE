@@ -165,6 +165,12 @@ inline constexpr f64 kAiTouchCooldown = 0.6;
 // local (and the decision stable), the clear speed puts the ball back in play
 // instead of on the roof.
 inline constexpr f64 kAiKeeperClearSpeed = 9.0;
+// A diving keeper's lateral burst, as a multiple of the AI run speed. Shots
+// cross the line faster than a shuffle can cover; without the dive whether a
+// corner shot goes in depends on FP rounding rather than the keeper.
+inline constexpr f64 kAiKeeperDiveFactor = 1.8;
+// Extra catch radius while diving: a keeper flat out reaches further.
+inline constexpr f64 kAiKeeperDiveReach = 0.2;
 inline constexpr f64 kAiKeeperPredict = 0.5;
 // When the other side has the ball, supporting players form a line this
 // fraction of the way from their own goal to the ball, instead of holding an
@@ -702,7 +708,7 @@ public:
 
   // The middle of the net this team is shooting at. Falls back to the far
   // end of the pitch when the world has no goal built yet.
-  Vec3 aiGoalMouth(u32 team) const;
+  Vec3 aiGoalMouth(u32 team, u32 shooterId = 0U) const;
   // Half the width of the mouth that goal actually is (from the goal groups in
   // the scene, or the medium default when the pitch has no nets). The keeper
   // shuffles inside THIS, not inside some generic goal constant: standing

@@ -104,13 +104,19 @@ bool WorldEditor::aiHasPossession(u32 team) const {
   const f64 mine = std::sqrt(dx * dx + dz * dz);
   if (mine >= world_.ball.radius + kAiTackleReach + kAiApproachOffset) return false;
 
-  // Anybody closer — including the human — takes it off us.
+  // Anybody closer — including the human — takes it off us. A perfect tie
+  // (mirror-symmetric chasers, which clang's FP contraction makes EXACTLY
+  // equal where GCC merely made them close) must also pick ONE owner, or
+  // both sides "have" the ball and drag it opposite ways: the lower id wins
+  // the tie, deterministically.
   for (const u32 other : physics_.characterIds()) {
     const CharacterBody* rival = physics_.characterById(other);
     if (rival == nullptr || rival->team == team) continue;
     const f64 rx = ball->position.x - rival->position.x;
     const f64 rz = ball->position.z - rival->position.z;
-    if (std::sqrt(rx * rx + rz * rz) < mine) return false;
+    const f64 theirs = std::sqrt(rx * rx + rz * rz);
+    if (theirs < mine - 1e-9) return false;
+    if (std::abs(theirs - mine) <= 1e-9 && other < chaser) return false;
   }
   return true;
 }
@@ -130,7 +136,7 @@ f64 WorldEditor::aiGoalMouthHalf(u32 team) const {
   return kWorldGoalMedium * 0.5;
 }
 
-Vec3 WorldEditor::aiGoalMouth(u32 team) const {
+Vec3 WorldEditor::aiGoalMouth(u32 team, u32 shooterId) const {
   const f64 forward = attackDirectionZ(team);
   // Default: the middle of the far goal line, in case no goal was built.
   Vec3 mouth{0.0, 0.0, forward * world_.halfLength()};
@@ -153,6 +159,18 @@ Vec3 WorldEditor::aiGoalMouth(u32 team) const {
   const SphereBody* ball = physics_.sphere(ballId_);
   const f64 side = ball != nullptr && ball->position.x > mouth.x ? 1.0 : -1.0;
   mouth.x += side * half * kAiGoalCorner;
+  if (shooterId != 0U) {
+    // A per-player aim signature: the same id aims at the same spot every
+    // run (determinism is the contract), but no two players are mirror
+    // images of each other. Without it a whole team shot at one binary
+    // corner, and which compiler you built with decided the scoreline.
+    const f64 hash = std::sin(static_cast<f64>(shooterId) * 12.9898) * 43758.5453;
+    const f64 frac = hash - std::floor(hash);  // [0,1)
+    // Vary BETWEEN half-corner and full corner on the chosen side: players
+    // disagree about the exact spot, but nobody shoots into the keeper's
+    // near-side wedge, which is what turned matches into scrambles.
+    mouth.x += side * half * kAiGoalCorner * (0.6 * frac - 0.22);
+  }
   return mouth;
 }
 
@@ -221,7 +239,7 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
   const u32 team = body->team;
   const f64 skill = world_.profile.aiSkill;
   const f64 forward = attackDirectionZ(team);
-  const Vec3 mouth = aiGoalMouth(team);
+  const Vec3 mouth = aiGoalMouth(team, id);
 
   // --- Shooting ---
   // The goal is worth the most, but only from range: a shot from the halfway
@@ -541,6 +559,22 @@ void WorldEditor::updateAi(f64 seconds) {
     if (id == kPrimaryCharacter) continue;  // the human drives themself
     CharacterBody* body = physics_.characterById(id);
     if (body == nullptr) continue;
+    // A keeper reading a shot on target dives: a shot crosses the line in a
+    // third of a second, so the shuffle that is enough to hold a mouth is not
+    // enough to reach a corner. The dive is the same read the waypoint uses,
+    // just with legs - deterministic, like the rest of the AI.
+    f64 mySpeed = speed;
+    bool diving = false;
+    if (ball != nullptr && id == aiKeeper(body->team)) {
+      const f64 fwd = attackDirectionZ(body->team);
+      const f64 ownZ = -fwd * world_.halfLength();
+      const bool coming = fwd > 0.0 ? ball->velocity.z > 0.0 : ball->velocity.z < 0.0;
+      if (coming && std::abs(ball->position.z - ownZ) < kAiKeeperRange * 2.5 &&
+          std::abs(ball->velocity.z) > 4.0) {
+        mySpeed = speed * kAiKeeperDiveFactor;
+        diving = true;
+      }
+    }
     const Vec3 target = aiTargetFor(id);
     const f64 dx = target.x - body->position.x;
     const f64 dz = target.z - body->position.z;
@@ -549,7 +583,7 @@ void WorldEditor::updateAi(f64 seconds) {
     // Do not jitter on the spot once they have arrived.
     if (distance > kMoveEpsilon) {
       // Ease off over the last stride so they settle instead of overshooting.
-      const f64 pace = std::min(speed, distance / std::max(seconds, 1e-4));
+      const f64 pace = std::min(mySpeed, distance / std::max(seconds, 1e-4));
       wanted = Vec3{dx / distance * pace, 0.0, dz / distance * pace};
     }
 
@@ -558,8 +592,8 @@ void WorldEditor::updateAi(f64 seconds) {
     // walk into each other, each keeps pressing forward, and neither ever
     // moves again.
     const Vec3 apart = aiSeparation(id);
-    wanted.x += apart.x * speed * kAiSeparationForce;
-    wanted.z += apart.z * speed * kAiSeparationForce;
+    wanted.x += apart.x * mySpeed * kAiSeparationForce;
+    wanted.z += apart.z * mySpeed * kAiSeparationForce;
 
     // --- Getting unjammed ---
     // Wanting to move but going nowhere means something is in the way.
@@ -591,19 +625,19 @@ void WorldEditor::updateAi(f64 seconds) {
         // updated x back into z and bend the sidestep off course.
         const f64 wx = wanted.x;
         const f64 wz = wanted.z;
-        wanted.x += -wz / length * speed * side;
-        wanted.z += wx / length * speed * side;
+        wanted.x += -wz / length * mySpeed * side;
+        wanted.z += wx / length * mySpeed * side;
       } else {
-        wanted.x += speed * side;
+        wanted.x += mySpeed * side;
       }
     }
     aiLastPos_[id] = body->position;
 
     // Never ask for more than a run: the pushes above can stack up.
     const f64 wantedSpeed = std::sqrt(wanted.x * wanted.x + wanted.z * wanted.z);
-    if (wantedSpeed > speed) {
-      wanted.x = wanted.x / wantedSpeed * speed;
-      wanted.z = wanted.z / wantedSpeed * speed;
+    if (wantedSpeed > mySpeed) {
+      wanted.x = wanted.x / wantedSpeed * mySpeed;
+      wanted.z = wanted.z / wantedSpeed * mySpeed;
     }
     physics_.moveCharacter(id, seconds, wanted);
     // Keep them on the pitch, like the human.
@@ -622,7 +656,10 @@ void WorldEditor::updateAi(f64 seconds) {
       const f64 forwardK = attackDirectionZ(body->team);
       const f64 ownZ = -forwardK * world_.halfLength();
       const bool inOwnBox = std::abs(ball->position.z - ownZ) < kAiKeeperRange * 2.5;
-      if (inOwnBox && std::sqrt(saveDx * saveDx + saveDz * saveDz) < world_.ball.radius + kAiTackleReach) {
+      // A dive stretches the body: a keeper flat out reaches further than
+      // one standing, so the catch radius grows with the dive.
+      const f64 saveReach = world_.ball.radius + kAiTackleReach + (diving ? kAiKeeperDiveReach : 0.0);
+      if (inOwnBox && std::sqrt(saveDx * saveDx + saveDz * saveDz) < saveReach) {
         const f64 side = ball->position.x >= 0.0 ? 1.0 : -1.0;
         const f64 clearLength = std::sqrt(1.0 + 0.5 * 0.5);
         ball->velocity.x = side * 0.5 / clearLength * kAiKeeperClearSpeed;
