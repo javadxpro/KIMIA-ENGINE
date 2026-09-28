@@ -94,7 +94,8 @@ constexpr i32 kBlueSize = 0x3022;
 constexpr i32 kDepthSize = 0x3025;
 constexpr i32 kNone = 0x3038;
 constexpr i32 kOpenGLApi = 0x30A2;
-constexpr i32 kOpenGLEsApi = 0x30A0;
+// Used only on Android (no desktop GL there); desktop binds kOpenGLApi.
+[[maybe_unused]] constexpr i32 kOpenGLEsApi = 0x30A0;
 constexpr i32 kContextMajorVersion = 0x3098;
 constexpr i32 kContextMinorVersion = 0x3097;
 constexpr i32 kWidth = 0x3057;
