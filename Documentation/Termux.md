@@ -57,7 +57,7 @@ bash Tools/termux_build.sh
 2. اگر چیزی نصب نبود، با `pkg install` نصب میکند.
 3. `cmake -B build -DKIMIA_WERROR=ON -DCMAKE_BUILD_TYPE=Release`.
 4. `cmake --build build -j$(nproc)`.
-5. `build/bin/kimia_tests` را اجرا میکند. باید **475/475** سبز بگوید.
+5. `build/bin/kimia_tests` را اجرا میکند. باید سبز بگوید (الان **576/576**).
 
 اگر وسط کار قطع شد، دوباره همان دستور را بزن — `build/` باقی مانده و ادامه میدهد.
 
@@ -67,10 +67,19 @@ bash Tools/termux_build.sh
 ./build/bin/kimia_world --port 8080 --profiles build/bin/profiles
 ```
 
+و برای فوتبال خیابونی ایران (کوچهٔ آجری با کاراکترهای اسکلتی و کلیپهای Mixamo):
+
+```bash
+./build/bin/kimia_world --play Worlds/street_iran.kimia --port 8080
+```
+
+(اجرا از ریشهٔ ریپو؛ `assets/` و `Worlds/` نسبت به همان‌جا خوانده میشوند. انیمیشنها
+خودشان داخل ریپو commit شدهاند، پس clone کافی است.)
+
 خروجی:
 
 ```
-[INFO] KIMIA 0.29.0 — listening on http://127.0.0.1:8080
+KIMIA World 0.31.0 serving on port 8080 | ...
 ```
 
 حالا در همان گوشی (یا هر دستگاه دیگر روی همان Wi-Fi)، مرورگر را باز کن:
@@ -93,6 +102,7 @@ http://127.0.0.1:8080/?game=battleground
 ```
 
 > پارامتر `?game=...` همان اولویت اول را از بین بازیهای موجود در پروفایلهای داخلی انتخاب میکند.
+> فوتبال خیابونی اسکلتی (`Worlds/street_iran.kimia`) جدا از این چهارتاست و با `--play` بالا میآید.
 
 ## ۷. اجرا + بیلد با یک دستور
 

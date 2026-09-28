@@ -37,6 +37,9 @@ for arg in "$@"; do
   esac
 done
 
+# User-local toolchains (pipx / manual installs) live here on many boxes.
+export PATH="$HOME/.local/bin:$PATH"
+
 JOBS="$(nproc 2>/dev/null || echo 2)"
 IS_TERMUX=0
 if [ -n "${TERMUX_VERSION:-}" ] || [ -d /data/data/com.termux/files/usr ]; then IS_TERMUX=1; fi
