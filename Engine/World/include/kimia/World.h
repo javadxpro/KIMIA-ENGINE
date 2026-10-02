@@ -817,6 +817,11 @@ public:
   bool characterAnimated(u32 id) const;
   const std::string& characterClip(u32 id) const;  // "" while nothing is bound
   f64 characterClipSpeed(u32 id) const;            // 1.0 = the authored rate
+  // Queues a one-shot action clip ("shoot", "pass", "tackle", "save",
+  // "victory", "defeat") for a character: it plays once over the gait on
+  // the next update and hands back to locomotion when it ends. A role that
+  // has no anim line for the trigger simply ignores it.
+  void queueCharacterAction(u32 id, const std::string& trigger);
   // The skinned pose for a frame, in the character's own bone order. False
   // whenever there is nothing to deform — the caller keeps its old figure.
   bool posedCharacterMesh(u32 id, MeshData& out);
@@ -1369,9 +1374,17 @@ private:
     f64 speed = 1.0;    // playback rate actually applied
     Gait state = Gait::Idle;
     bool valid = false;
+    std::string action;  // one-shot trigger playing over the gait ("" = none)
   };
   std::map<u32, CharacterAnimation> characterAnims_;
+  std::map<u32, std::string> pendingActions_;
   void updateCharacterAnimation(f64 seconds);
+  // The anim component authored for an action trigger, or null.
+  const AnimationComponent* actionClipFor(const EntityData& role, const std::string& trigger) const;
+  // Binds and starts one anim component on a character. Shared by the gait
+  // path (loop) and the action path (one-shot).
+  bool bindAnimComponent(CharacterAnimation& anim, const EntityData& role,
+                         const AnimationComponent& binding, bool loop, f64 blend);
   // The clip an author bound to this gait state, or the next one down the
   // chain when the state itself has no binding. Null when nothing applies.
   const AnimationComponent* gaitClipFor(const EntityData& role, Gait state) const;

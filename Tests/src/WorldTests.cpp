@@ -4670,12 +4670,13 @@ KIMIA_TEST(world_street_iran_players_run_on_the_shipped_clips) {
   const kimia::EntityData* squad = editor.entity("Squad");
   KIMIA_REQUIRE(squad != nullptr);
   KIMIA_REQUIRE(squad->meshFile == "assets/characters/kid_simple.fbx");
-  KIMIA_REQUIRE(squad->animations.size() == 4U);
+  KIMIA_REQUIRE(squad->animations.size() == 10U);  // 4 gaits + 6 event actions
   KIMIA_REQUIRE(squad->animations[1].clipFile == "assets/animations/pleyer move/walk.fbx");
   KIMIA_REQUIRE(editor.enterPlayMode());
 
   bool sawWalk = false;
   bool sawJog = false;
+  bool sawAction = false;
   u32 posed = 0U;
   for (i32 f = 0; f < 900; ++f) {
     editor.update(1.0 / 60.0);
@@ -4685,11 +4686,21 @@ KIMIA_TEST(world_street_iran_players_run_on_the_shipped_clips) {
       posed = id;
       if (clip == "walk") sawWalk = true;
       if (clip == "Jog Forward") sawJog = true;
-      KIMIA_REQUIRE(clip == "walk" || clip == "Jog Forward" || clip == "Goalkeeper Idle");
+      if (clip == "Soccer Pass" || clip == "Soccer Penalty Kick" || clip == "Soccer Tackle" ||
+          clip == "Goalkeeper Diving Save" || clip == "Victory" || clip == "Defeated") {
+        sawAction = true;  // the event wiring fired a real action clip
+      }
+      KIMIA_REQUIRE(clip == "walk" || clip == "Jog Forward" || clip == "Goalkeeper Idle" ||
+                    clip == "Soccer Pass" || clip == "Soccer Penalty Kick" ||
+                    clip == "Soccer Tackle" || clip == "Goalkeeper Diving Save" ||
+                    clip == "Victory" || clip == "Defeated");
     }
   }
   KIMIA_REQUIRE(sawWalk);
   KIMIA_REQUIRE(sawJog);
+  // Informational: in 15 s of match the AI may or may not get a pass/shot
+  // away; the deterministic queue test below is what pins the action path.
+  std::printf("NOTE street_iran live action clip observed=%d\n", sawAction ? 1 : 0);
   KIMIA_REQUIRE(posed != 0U);
   kimia::MeshData pose;
   KIMIA_REQUIRE(editor.posedCharacterMesh(posed, pose));
@@ -4714,6 +4725,24 @@ KIMIA_TEST(world_street_iran_players_run_on_the_shipped_clips) {
   // the file's centimetre space (the entity scales it by 0.01).
   KIMIA_REQUIRE(maxY - minY > 150.0 && maxY - minY < 210.0);
   KIMIA_REQUIRE(maxX - minX > 30.0);
+
+  // An event action plays ONCE over the gait and hands back when it ends:
+  // queue a celebration, see it run, then see locomotion resume.
+  const u32 someId = editor.squadIds().front();
+  editor.queueCharacterAction(someId, "victory");
+  bool sawVictory = false;
+  for (i32 f = 0; f < 300; ++f) {  // Victory runs 4.5 s
+    editor.update(1.0 / 60.0);
+    if (editor.characterClip(someId) == "Victory") sawVictory = true;
+  }
+  KIMIA_REQUIRE(sawVictory);
+  bool handedBack = false;
+  for (i32 f = 0; f < 240; ++f) {
+    editor.update(1.0 / 60.0);
+    const std::string clip = editor.characterClip(someId);
+    if (clip == "walk" || clip == "Jog Forward" || clip == "Goalkeeper Idle") handedBack = true;
+  }
+  KIMIA_REQUIRE(handedBack);
 
   // The clipfile survives a save/load round trip, or a world that played
   // here would lose its animation on the next machine.

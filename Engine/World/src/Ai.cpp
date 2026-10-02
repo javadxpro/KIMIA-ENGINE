@@ -665,6 +665,7 @@ void WorldEditor::updateAi(f64 seconds) {
         ball->velocity.x = side * 0.5 / clearLength * kAiKeeperClearSpeed;
         ball->velocity.z = forwardK * 1.0 / clearLength * kAiKeeperClearSpeed;
         events_.push_back(GameEvent::Save);
+        queueCharacterAction(id, "save");
         aiTouchCooldown_[id] = kAiTouchCooldown;
       }
     }
@@ -732,9 +733,11 @@ void WorldEditor::updateAi(f64 seconds) {
           if (aiTouchCooldown_[id] <= 0.0) {
             if (choice.action == AiAction::Shoot) {
               events_.push_back(GameEvent::Kick);
+              queueCharacterAction(id, "shoot");
               aiTouchCooldown_[id] = kAiTouchCooldown;
             } else if (choice.action == AiAction::Pass && !stuck) {
               events_.push_back(GameEvent::Pass);
+              queueCharacterAction(id, "pass");
               aiTouchCooldown_[id] = kAiTouchCooldown;
             }
           }
@@ -813,6 +816,7 @@ void WorldEditor::updateAi(f64 seconds) {
     // stays in reach, but the tackle is one event, not one per frame.
     if (aiTouchCooldown_[id] <= 0.0) {
       events_.push_back(GameEvent::Tackle);
+      queueCharacterAction(id, "tackle");
       aiTouchCooldown_[id] = kAiTouchCooldown;
     }
   }

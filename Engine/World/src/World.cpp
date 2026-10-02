@@ -600,6 +600,48 @@ f64 WorldEditor::gaitClipSpeed(Gait state, f64 achieved) const {
 // reached. Everything heavy — the FBX parse, the retarget map, the cross-fade —
 // is the Animator's, the same one triggered clips use; this only decides WHICH
 // clip and HOW FAST, and only in play mode (updateGait is the caller's sibling).
+void WorldEditor::queueCharacterAction(u32 id, const std::string& trigger) {
+  pendingActions_[id] = trigger;
+}
+
+const AnimationComponent* WorldEditor::actionClipFor(const EntityData& role,
+                                                     const std::string& trigger) const {
+  for (const AnimationComponent& clip : role.animations) {
+    if (clip.trigger == trigger && !clip.clip.empty()) return &clip;
+  }
+  return nullptr;
+}
+
+bool WorldEditor::bindAnimComponent(CharacterAnimation& anim, const EntityData& role,
+                                    const AnimationComponent& binding, bool loop, f64 blend) {
+  const std::string file = binding.clipFile.empty() ? role.meshFile : binding.clipFile;
+  const assets::SkinnedAsset* source = skinnedFor(file);
+  const AnimationClip* clip = nullptr;
+  if (source != nullptr) {
+    for (const AnimationClip& candidate : source->clips) {
+      if (candidate.name == binding.clip) {
+        clip = &candidate;
+        break;
+      }
+    }
+  }
+  if (clip == nullptr ||
+      !Animator::retargetable(source->skinned.skeleton, anim.animator.target() == nullptr
+                                                            ? source->skinned.skeleton
+                                                            : *anim.animator.target())) {
+    return false;
+  }
+  const AnimatorClip reference{&source->skinned.skeleton, clip, file};
+  if (!anim.animator.bindAction(binding.clip, reference, loop, 1.0, blend) ||
+      !anim.animator.playAction(binding.clip)) {
+    return false;
+  }
+  anim.clip = binding.clip;
+  anim.file = file;
+  anim.valid = true;
+  return true;
+}
+
 void WorldEditor::updateCharacterAnimation(f64 seconds) {
   if (physics_.characterCount() == 0U) return;
   for (const u32 id : physics_.characterIds()) {
@@ -612,32 +654,42 @@ void WorldEditor::updateCharacterAnimation(f64 seconds) {
 
     CharacterAnimation& anim = characterAnims_[id];
     anim.animator.setTarget(&target->skinned.skeleton);
+
+    // A finished one-shot hands the body back to locomotion: the animator
+    // retires a non-looping clip at its exact end, so "not playing" while an
+    // action was up means the action is over.
+    if (!anim.action.empty() && !anim.animator.playing()) {
+      anim.action.clear();
+      anim.valid = false;  // force a fresh gait bind below
+    }
+
+    // Event-driven action clips (shoot/pass/tackle/save/victory/defeat) play
+    // once, over the gait. Queued by the same code that fires the game event,
+    // so the passer visibly passes and the scorer visibly celebrates.
+    const auto pending = pendingActions_.find(id);
+    if (pending != pendingActions_.end()) {
+      const std::string trigger = pending->second;
+      pendingActions_.erase(pending);
+      const AnimationComponent* binding = actionClipFor(*role, trigger);
+      if (binding != nullptr && bindAnimComponent(anim, *role, *binding, false, 0.12)) {
+        anim.action = trigger;
+        anim.speed = 1.0;
+        anim.state = gaitState(id);
+        anim.animator.update(seconds);
+        continue;
+      }
+    }
+    if (!anim.action.empty()) {
+      // An action is still playing: locomotion waits, the clip runs at its
+      // authored rate.
+      anim.animator.update(seconds);
+      continue;
+    }
+
     const Gait state = gaitState(id);
     if (!anim.valid || anim.state != state) {
       const AnimationComponent* binding = gaitClipFor(*role, state);
-      if (binding != nullptr) {
-        const std::string file = binding->clipFile.empty() ? role->meshFile : binding->clipFile;
-        const assets::SkinnedAsset* source = skinnedFor(file);
-        const AnimationClip* clip = nullptr;
-        if (source != nullptr) {
-          for (const AnimationClip& candidate : source->clips) {
-            if (candidate.name == binding->clip) {
-              clip = &candidate;
-              break;
-            }
-          }
-        }
-        if (clip != nullptr &&
-            Animator::retargetable(source->skinned.skeleton, target->skinned.skeleton)) {
-          const AnimatorClip reference{&source->skinned.skeleton, clip, file};
-          if (anim.animator.bindAction(binding->clip, reference, true, 1.0, kGaitBlendTime) &&
-              anim.animator.playAction(binding->clip)) {
-            anim.clip = binding->clip;
-            anim.file = file;
-            anim.valid = true;
-          }
-        }
-      }
+      if (binding != nullptr) bindAnimComponent(anim, *role, *binding, true, kGaitBlendTime);
       // The state is recorded even when nothing could be bound: an unbound
       // state must reuse whatever is playing, not retry (and so restart) the
       // same lookup on every frame of a walk.
@@ -1026,6 +1078,7 @@ void WorldEditor::update(f64 hostSeconds) {
           ball->velocity = direction * kickSpeed() + Vec3{0.0, world_.profile.kickUp, 0.0};
           ball->spin = takeCurlSpin();
           events_.push_back(GameEvent::Kick);
+          queueCharacterAction(kPrimaryCharacter, "shoot");
         }
       }
     }
@@ -1160,6 +1213,18 @@ void WorldEditor::update(f64 hostSeconds) {
         goalTimer_ = kGoalCelebration;
         events_.push_back(GameEvent::Goal);
         if (ball != nullptr) ball->velocity = Vec3{0.0, 0.0, 0.0};
+        // The scoring side celebrates, the conceding side slumps: one event,
+        // two reactions, queued per character so the action layer plays them
+        // once over the gait.
+        if (matchMode()) {
+          const u32 scorer = scoringTeamForGoalZ(goal.z());
+          for (const u32 cid : physics_.characterIds()) {
+            const CharacterBody* cb = physics_.characterById(cid);
+            if (cb != nullptr) {
+              queueCharacterAction(cid, cb->team == scorer ? "victory" : "defeat");
+            }
+          }
+        }
         break;
       }
     }
@@ -1331,6 +1396,7 @@ bool WorldEditor::pass() {
   // The linesman only watches balls the player actually plays.
   humanPassedBall_ = true;
   events_.push_back(GameEvent::Kick);
+  queueCharacterAction(kPrimaryCharacter, "shoot");
   return true;
 }
 
