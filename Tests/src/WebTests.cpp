@@ -97,61 +97,7 @@ HttpResponse request(u16 port, const std::string& method, const std::string& tar
 // Same as request(), plus a Range header — exactly what a browser sends
 // when it streams a video.
 HttpResponse rangeRequest(u16 port, const std::string& target, const std::string& range) {
-  HttpResponse response;
-  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-  if (fd < 0) return response;
-  sockaddr_in address{};
-  address.sin_family = AF_INET;
-  address.sin_port = htons(port);
-  ::inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
-  if (::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
-    ::close(fd);
-    return response;
-  }
-  const std::string requestText = "GET " + target + " HTTP/1.1\r\nHost: 127.0.0.1\r\nRange: " + range +
-                                  "\r\nConnection: close\r\n\r\n";
-  usize sent = 0;
-  while (sent < requestText.size()) {
-    const ssize_t n = ::send(fd, requestText.data() + sent, requestText.size() - sent, 0);
-    if (n <= 0) {
-      ::close(fd);
-      return response;
-    }
-    sent += static_cast<usize>(n);
-  }
-  std::string raw;
-  char buffer[4096];
-  for (;;) {
-    const ssize_t n = ::recv(fd, buffer, sizeof(buffer), 0);
-    if (n <= 0) break;
-    raw.append(buffer, static_cast<usize>(n));
-  }
-  ::close(fd);
-  const usize headerEnd = raw.find("\r\n\r\n");
-  if (headerEnd == std::string::npos) return response;
-  const usize firstLineEnd = raw.find("\r\n");
-  if (firstLineEnd == std::string::npos) return response;
-  response.status = std::atoi(raw.substr(9, 3).c_str());
-  usize lineStart = firstLineEnd + 2U;
-  while (lineStart < headerEnd) {
-    const usize lineEnd = raw.find("\r\n", lineStart);
-    // The final header line ends exactly where the blank line starts, so
-    // lineEnd == headerEnd is a normal line, not a reason to stop; the old
-    // comparison silently dropped whichever header came last.
-    if (lineEnd == std::string::npos || lineEnd > headerEnd) break;
-    const std::string line = raw.substr(lineStart, lineEnd - lineStart);
-    const usize colon = line.find(':');
-    if (colon != std::string::npos) {
-      std::string name = line.substr(0, colon);
-      for (char& c : name) {
-        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-      }
-      response.headers[name] = line.substr(colon + 2U);
-    }
-    lineStart = lineEnd + 2U;
-  }
-  response.body = raw.substr(headerEnd + 4U);
-  return response;
+  return requestWithHeaders(port, "GET", target, "Host: 127.0.0.1\r\nRange: " + range + "\r\n");
 }
 
 std::string makeTestPage() {
@@ -291,6 +237,21 @@ KIMIA_TEST(web_unknown_route_is_404) {
   kimia::web::Server server;
   KIMIA_REQUIRE(server.start(0, makeTestPage()));
   KIMIA_REQUIRE(request(server.port(), "GET", "/nope").status == 404);
+  server.stop();
+}
+
+KIMIA_TEST(web_server_errors_share_the_studio_json_shape) {
+  // The studio answers every refused /api call with {"ok":false,"error":..};
+  // the server's own refusals (no API handler, upload with the wrong verb)
+  // used to say {"error":..} — a page had to check two shapes. One shape.
+  kimia::web::Server server;
+  KIMIA_REQUIRE(server.start(0, makeTestPage()));
+  const HttpResponse noApi = request(server.port(), "GET", "/api/anything");
+  KIMIA_REQUIRE(noApi.status == 404);
+  KIMIA_REQUIRE(noApi.body == "{\"ok\":false,\"error\":\"no api\"}");
+  const HttpResponse wrongVerb = request(server.port(), "GET", "/api/asset/upload");
+  KIMIA_REQUIRE(wrongVerb.status == 405);
+  KIMIA_REQUIRE(wrongVerb.body == "{\"ok\":false,\"error\":\"upload with POST\"}");
   server.stop();
 }
 

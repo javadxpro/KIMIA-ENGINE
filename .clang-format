@@ -1,0 +1,24 @@
+# KIMIA house style, written down from the code as it already is: Google
+# base, 2-space indent, 110 columns, pointers hug the type, short things on
+# one line. It exists so an editor or `git clang-format` formats NEW and
+# CHANGED lines the way the rest of the file looks — the tree was not
+# mass-reformatted, so do not run clang-format over whole files unless the
+# reformat itself is the change. ThirdParty/ is vendored and opts out.
+---
+Language: Cpp
+BasedOnStyle: Google
+Standard: c++17
+ColumnLimit: 110
+IndentWidth: 2
+PointerAlignment: Left
+DerivePointerAlignment: false
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortCaseLabelsOnASingleLine: true
+IncludeBlocks: Preserve
+SortIncludes: Never
+FixNamespaceComments: false
+BinPackArguments: true
+BinPackParameters: true
+...

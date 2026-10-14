@@ -8,8 +8,9 @@
 
 | لایه | مسئولیت |
 | --- | --- |
-| `Engine/Core` | انواع عددی، گزارش، پروفایلر، گام ثابت |
-| `Engine/Math` | بردار، ماتریس، کواترنیون، دوربین — header-only، بدون وابستگی |
+| `Engine/Core` | انواع عددی، گزارش، پروفایلر، گام ثابت، `TextFormat.h` (قاعده‌های مشترک متن: عدد، trim، JSON escape) |
+| `Engine/Runtime` | `RuntimeLoop` — ساعت گام‌ثابت که حلقهٔ بازی PC و ویرایشگر مشترک دارند (جدا از `WorldEditor` تا حالت موتور از بازی‌های مرجع جدا بماند) |
+| `Engine/Math` | بردار، ماتریس، کواترنیون، دوربین، `Pbr.h` (ریاضی سایه‌زنی مشترک رستر/ردیاب) — header-only، بدون وابستگی |
 | `Engine/Graphics` | `MeshData` و پریمیتیوها، بیت‌مپ‌فونت، اسکلت/انیمیشن، `Image` |
 | `Engine/Assets` | خط لولهٔ دارایی: OBJ/FBX، تصویر PNG/JPG، صدا WAV/MP3/OGG/FLAC |
 | `Engine/Scene` | موجودیت‌ها (هندل ۱‌مبنا) و `SceneIO` (فرمت متنی v1) |
@@ -55,9 +56,10 @@ Core → Math → Graphics/Assets/Scene → Physics/Renderer → World/Profile �
 | `Picking.cpp` | انتخاب با پرتو/صفحه |
 | `Hud.cpp` | چیدمان HUD و ویجت‌ها |
 | `Particles.cpp` | افکت‌های ذره‌ای |
-| `Assets.cpp` | کاتالوگ دارایی و مدل‌های قابل‌گذاشتن |
+| `AssetScan.cpp` | پویش پوشهٔ دارایی‌ها (`assetscan`: چه مدل/بافت/صدایی آنجاست) — نام متمایز از ماژول `Engine/Assets` |
 | `Input.cpp` | نگاشت ورودی به صفحه‌ها |
-| `Studio.cpp` | سرور WebWorkbench: HTML/JS و `/api/*` |
+| `Studio.cpp` | پاسخ‌های `/api/*` ویرایشگر وب (JSON) |
+| `web/editor.html` | خودِ صفحهٔ ویرایشگر (`/bench`): یک فایل HTML واقعی که `cmake/EmbedFile.cmake` هنگام ساخت به آرایهٔ بایت تبدیل می‌کند؛ باینری چیزی از دیسک نمی‌خواند |
 | `WorldInternal.h` | ابزار خصوصی ماژول (constant و helper مشترک). **API نیست** |
 
 قاعده‌ها:

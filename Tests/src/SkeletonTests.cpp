@@ -9,6 +9,9 @@
 
 namespace {
 
+using kimia::test::near;
+using kimia::test::near3;
+
 using kimia::AnimationClip;
 using kimia::Bone;
 using kimia::BoneKey;
@@ -25,12 +28,6 @@ using kimia::f64;
 using kimia::i32;
 using kimia::u32;
 using kimia::usize;
-
-bool near(f64 a, f64 b, f64 tolerance = 1e-9) { return std::abs(a - b) <= tolerance; }
-
-bool near3(const Vec3& a, const Vec3& b, f64 tolerance = 1e-9) {
-  return near(a.x, b.x, tolerance) && near(a.y, b.y, tolerance) && near(a.z, b.z, tolerance);
-}
 
 constexpr f64 kPi = 3.14159265358979323846;
 

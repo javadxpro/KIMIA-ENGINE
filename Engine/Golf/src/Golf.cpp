@@ -1,5 +1,6 @@
 #include <kimia/Golf.h>
 #include <kimia/SceneIO.h>
+#include <kimia/TextFormat.h>
 
 #include <algorithm>
 #include <cmath>
@@ -17,16 +18,7 @@ constexpr usize kUndoCap = 64U;
 
 bool wallName(const std::string& name) { return name.rfind("Wall_", 0) == 0; }
 
-u32 nameNumber(const std::string& name) {
-  if (!wallName(name)) return 0U;
-  u32 number = 0U;
-  for (usize i = 5U; i < name.size(); ++i) {
-    const char c = name[i];
-    if (c < '0' || c > '9') return 0U;
-    number = number * 10U + static_cast<u32>(c - '0');
-  }
-  return number;
-}
+u32 nameNumber(const std::string& name) { return trailingNumber(name, "Wall_"); }
 
 }  // namespace
 

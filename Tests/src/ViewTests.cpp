@@ -10,8 +10,6 @@
 #include <kimia/MathUtils.h>
 #include <kimia_test.h>
 
-#include <sys/stat.h>
-
 #ifndef KIMIA_ASSET_DIR
 #error "KIMIA_ASSET_DIR must be defined by CMake"
 #endif
@@ -26,6 +24,9 @@
 #include <vector>
 
 namespace {
+
+using kimia::test::near;
+using kimia::test::tmpPath;
 
 using kimia::AssetManager;
 using kimia::CameraController;
@@ -61,8 +62,6 @@ void createWorldFor(WorldEditor& editor, const char* profileName) {
   }
 }
 
-bool near(f64 a, f64 b, f64 eps = 1e-9) { return std::abs(a - b) <= eps; }
-
 // Every mesh a frame draws, in order. Two frames of an unchanged world must
 // produce the same pointers: that is what "the frame copies no geometry"
 // means, and it is the property the renderer's own caches rely on.
@@ -77,11 +76,6 @@ const std::string kAssets = std::string(KIMIA_ASSET_DIR) + "/";
 
 // Test outputs go into the (gitignored) build directory, never into the
 // source tree, wherever the binary is run from.
-std::string tmpPath(const std::string& name) {
-  const int made = ::mkdir(KIMIA_TEST_TMP, 0755);
-  static_cast<void>(made);
-  return std::string(KIMIA_TEST_TMP) + "/" + name;
-}
 
 }  // namespace
 

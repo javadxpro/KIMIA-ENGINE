@@ -1,5 +1,7 @@
 #include <kimia/WebViewer.h>
 
+#include <kimia/TextFormat.h>
+
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -21,9 +23,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <mutex>
-#include <cstring>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <system_error>
 #include <thread>
@@ -287,6 +288,13 @@ std::string statusLine(int code) {
   }
 }
 
+// A JSON error body in the same shape the studio API uses ({"ok":false,
+// "error":"..."}), so a page can read `ok` whichever layer refused it.
+std::string errorResponse(int code, const std::string& why) {
+  return httpResponse(statusLine(code), "application/json; charset=utf-8",
+                      "{\"ok\":false,\"error\":\"" + escapeJsonString(why) + "\"}");
+}
+
 // Compares a presented secret with the real one in time that depends only on
 // the lengths, never on where the first wrong byte is. A plain == stops at
 // the first mismatch, and that difference is what a timing attack measures.
@@ -301,17 +309,10 @@ bool secretsMatch(const std::string& presented, const std::string& secret) {
   return difference == 0U;
 }
 
-std::string lowered(std::string text) {
-  for (char& c : text) {
-    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-  }
-  return text;
-}
-
 // The value of one request header (field names are case-insensitive), with
 // the surrounding blanks removed; empty when the header is not there.
 std::string headerValue(const std::string& request, const std::string& name) {
-  const std::string wanted = lowered(name);
+  const std::string wanted = asciiLowered(name);
   const usize headerEnd = request.find("\r\n\r\n");
   usize lineStart = request.find("\r\n");
   if (lineStart == std::string::npos) return std::string();
@@ -321,7 +322,7 @@ std::string headerValue(const std::string& request, const std::string& name) {
     if (lineEnd == std::string::npos) lineEnd = request.size();
     const usize colon = request.find(':', lineStart);
     if (colon != std::string::npos && colon < lineEnd &&
-        lowered(request.substr(lineStart, colon - lineStart)) == wanted) {
+        asciiLowered(request.substr(lineStart, colon - lineStart)) == wanted) {
       usize begin = colon + 1U;
       usize end = lineEnd;
       while (begin < end && (request[begin] == ' ' || request[begin] == '\t')) ++begin;
@@ -336,7 +337,7 @@ std::string headerValue(const std::string& request, const std::string& name) {
 // The host[:port] part of an Origin ("http://127.0.0.1:8080" -> "127.0.0.1:8080").
 std::string originAuthority(const std::string& origin) {
   const usize scheme = origin.find("://");
-  return lowered(scheme == std::string::npos ? origin : origin.substr(scheme + 3U));
+  return asciiLowered(scheme == std::string::npos ? origin : origin.substr(scheme + 3U));
 }
 
 // A request that some other page made the browser send. The pad page and
@@ -349,14 +350,14 @@ std::string originAuthority(const std::string& origin) {
 // open could drive the editor (and the file routes behind it) with a GET to
 // 127.0.0.1, auth cookie included.
 bool crossSiteRequest(const std::string& request) {
-  const std::string fetchSite = lowered(headerValue(request, "Sec-Fetch-Site"));
+  const std::string fetchSite = asciiLowered(headerValue(request, "Sec-Fetch-Site"));
   if (fetchSite == "cross-site" || fetchSite == "same-site") return true;
   const std::string origin = headerValue(request, "Origin");
   if (origin.empty()) return false;        // not a browser, or a same-origin GET
-  if (lowered(origin) == "null") return true;  // a sandboxed or file:// page
+  if (asciiLowered(origin) == "null") return true;  // a sandboxed or file:// page
   const std::string host = headerValue(request, "Host");
   if (host.empty()) return false;
-  return originAuthority(origin) != lowered(host);
+  return originAuthority(origin) != asciiLowered(host);
 }
 
 // Whether a Host header names this machine. A loopback server without a
@@ -366,7 +367,7 @@ bool crossSiteRequest(const std::string& request) {
 // without a port), or absent (an HTTP/1.0 client).
 bool loopbackHost(const std::string& hostHeader) {
   if (hostHeader.empty()) return true;
-  std::string host = lowered(hostHeader);
+  std::string host = asciiLowered(hostHeader);
   if (!host.empty() && host.front() == '[') {
     const usize close = host.find(']');
     if (close == std::string::npos) return false;
@@ -437,52 +438,17 @@ bool authorized(const std::string& request, const std::string& token) {
   return false;
 }
 
-std::string jsonEscape(const std::string& text) {
-  std::string out;
-  out.reserve(text.size() + 8U);
-  for (const char ch : text) {
-    const unsigned char c = static_cast<unsigned char>(ch);
-    switch (c) {
-      case '"':
-        out += "\\\"";
-        break;
-      case '\\':
-        out += "\\\\";
-        break;
-      case '\n':
-        out += "\\n";
-        break;
-      case '\r':
-        out += "\\r";
-        break;
-      case '\t':
-        out += "\\t";
-        break;
-      default:
-        if (c < 0x20U) {
-          char buffer[8];
-          std::snprintf(buffer, sizeof(buffer), "\\u%04x", static_cast<unsigned>(c));
-          out += buffer;
-        } else {
-          out += static_cast<char>(c);
-        }
-        break;
-    }
-  }
-  return out;
-}
-
 std::string menuJson(const Menu& menu) {
   std::ostringstream out;
-  out << "{\"title\":\"" << jsonEscape(menu.title) << "\",\"holds\":[";
+  out << "{\"title\":\"" << escapeJsonString(menu.title) << "\",\"holds\":[";
   for (usize i = 0; i < menu.holds.size(); ++i) {
     if (i > 0U) out << ',';
-    out << "[\"" << jsonEscape(menu.holds[i].label) << "\",\"" << jsonEscape(menu.holds[i].key) << "\"]";
+    out << "[\"" << escapeJsonString(menu.holds[i].label) << "\",\"" << escapeJsonString(menu.holds[i].key) << "\"]";
   }
   out << "],\"taps\":[";
   for (usize i = 0; i < menu.taps.size(); ++i) {
     if (i > 0U) out << ',';
-    out << "[\"" << jsonEscape(menu.taps[i].label) << "\",\"" << jsonEscape(menu.taps[i].key) << "\"]";
+    out << "[\"" << escapeJsonString(menu.taps[i].label) << "\",\"" << escapeJsonString(menu.taps[i].key) << "\"]";
   }
   out << "]}";
   return out.str();
@@ -530,10 +496,8 @@ struct Server::Impl {
 };
 
 namespace {
-constexpr u32 kMaxConnections = 64U;
-}  // namespace
 
-namespace {
+constexpr u32 kMaxConnections = 64U;
 
 void applyInputParams(Server::Impl* impl, const std::map<std::string, std::string>& params) {
   std::lock_guard<std::mutex> lock(impl->mutex);
@@ -632,8 +596,7 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
   // (which mutates on GET), the upload, and the input socket.
   const bool mutating = target.rfind("/api/", 0) == 0 || (target.rfind("/input", 0) == 0 && method == "POST");
   if (mutating && crossSiteRequest(request)) {
-    sendAll(socket, httpResponse(statusLine(403), "application/json; charset=utf-8",
-                                 "{\"error\":\"cross-site request refused\"}"));
+    sendAll(socket, errorResponse(403, "cross-site request refused"));
     closeSocket(socket);
     return;
   }
@@ -650,14 +613,12 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
   // --- File uploads: the one route with a POST body ---
   if (path == "/api/asset/upload") {
     if (method != "POST") {
-      response = httpResponse(statusLine(405), "application/json; charset=utf-8",
-                              "{\"error\":\"upload with POST\"}");
+      response = errorResponse(405, "upload with POST");
     } else {
       usize announced = 0U;
       parseContentLength(request, announced);  // a missing header means an empty body
       if (announced > kMaxUploadBytes) {
-        response = httpResponse(statusLine(413), "application/json; charset=utf-8",
-                                "{\"error\":\"file too large (32 MB max)\"}");
+        response = errorResponse(413, "file too large (32 MB max)");
       } else {
         // The first read may already hold body bytes past the blank line.
         std::string body;
@@ -675,8 +636,7 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
           body.append(chunk, static_cast<usize>(n));
         }
         if (body.size() != announced) {
-          response = httpResponse(statusLine(400), "application/json; charset=utf-8",
-                                  "{\"error\":\"upload cut short\"}");
+          response = errorResponse(400, "upload cut short");
         } else {
           // Same lock discipline as the API handler: copy it out, call it
           // without the server lock, or the editor lock deadlocks it.
@@ -689,8 +649,7 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
             const std::string answer = handler(path, parseQuery(query), body);
             response = httpResponse(statusLine(200), "application/json; charset=utf-8", answer);
           } else {
-            response = httpResponse(statusLine(404), "application/json; charset=utf-8",
-                                    "{\"error\":\"no upload handler\"}");
+            response = errorResponse(404, "no upload handler");
           }
         }
       }
@@ -711,7 +670,7 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
       const std::string body = handler(path, parseQuery(query));
       response = httpResponse(statusLine(200), "application/json; charset=utf-8", body);
     } else {
-      response = httpResponse(statusLine(404), "application/json; charset=utf-8", "{\"error\":\"no api\"}");
+      response = errorResponse(404, "no api");
     }
   }
   if (response.empty()) {

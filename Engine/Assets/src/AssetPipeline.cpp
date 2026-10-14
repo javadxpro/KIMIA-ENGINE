@@ -1,4 +1,5 @@
 #include <kimia/AssetPipeline.h>
+#include <kimia/TextFormat.h>
 
 #include <kimia/VendoredWarnings.h>
 
@@ -96,25 +97,6 @@ bool readTextFile(const std::string& path, std::string& out, std::string& error)
   return true;
 }
 
-std::string trimmed(const std::string& line) {
-  usize begin = 0;
-  while (begin < line.size() && (line[begin] == ' ' || line[begin] == '\t' || line[begin] == '\r')) ++begin;
-  usize end = line.size();
-  while (end > begin && (line[end - 1U] == ' ' || line[end - 1U] == '\t' || line[end - 1U] == '\r')) --end;
-  return line.substr(begin, end - begin);
-}
-
-bool parseF64(const std::string& token, f64& out) {
-  if (token.empty()) return false;
-  try {
-    usize consumed = 0;
-    out = std::stod(token, &consumed);
-    return consumed == token.size();
-  } catch (...) {
-    return false;
-  }
-}
-
 // File-name-safe material name for extracted texture files.
 std::string sanitizedName(const std::string& name) {
   std::string out;
@@ -178,9 +160,9 @@ bool loadFromMTLText(const std::string& text, std::vector<MaterialData>& out, st
     if (keyword == "Kd") {
       f64 r = 0.0, g = 0.0, b = 0.0;
       std::string token;
-      if (!(tokens >> token) || !parseF64(token, r)) continue;
-      if (!(tokens >> token) || !parseF64(token, g)) continue;
-      if (!(tokens >> token) || !parseF64(token, b)) continue;
+      if (!(tokens >> token) || !parseF64Token(token, r)) continue;
+      if (!(tokens >> token) || !parseF64Token(token, g)) continue;
+      if (!(tokens >> token) || !parseF64Token(token, b)) continue;
       out[current].color = Vec3{r, g, b};
       continue;
     }

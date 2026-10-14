@@ -2,14 +2,15 @@
 #include <kimia/Golf.h>
 #include <kimia/SceneIO.h>
 
-#include <sys/stat.h>
-
-#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <string>
 
 namespace {
+
+using kimia::test::near;
+using kimia::test::near3;
+using kimia::test::tmpPath;
 
 using kimia::BuilderTool;
 using kimia::EntityData;
@@ -23,20 +24,6 @@ using kimia::kGolfCupCaptureDistance;
 using kimia::kGolfCupCaptureSpeed;
 using kimia::kGolfLaunchBaseSpeed;
 using kimia::kGolfLaunchPowerScale;
-
-constexpr f64 kEps = 1e-9;
-
-bool near(f64 a, f64 b, f64 eps = kEps) { return std::abs(a - b) <= eps; }
-
-bool near3(const Vec3& a, const Vec3& b, f64 eps = 1e-9) {
-  return near(a.x, b.x, eps) && near(a.y, b.y, eps) && near(a.z, b.z, eps);
-}
-
-std::string tmpPath(const std::string& name) {
-  const int created = ::mkdir(KIMIA_TEST_TMP, 0755);
-  static_cast<void>(created == 0 || errno == EEXIST);
-  return std::string(KIMIA_TEST_TMP) + "/" + name;
-}
 
 EntityHandle findNamed(const GolfGame& game, const std::string& name) {
   EntityHandle found = kimia::kNullEntity;

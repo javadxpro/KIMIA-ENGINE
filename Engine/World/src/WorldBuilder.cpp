@@ -1,4 +1,5 @@
 #include <kimia/AssetPipeline.h>
+#include <kimia/TextFormat.h>
 #include <kimia/World.h>
 
 #include <algorithm>
@@ -27,22 +28,10 @@ constexpr f64 kCrateColorG = 0.40;
 constexpr f64 kCrateColorB = 0.25;
 constexpr f64 kHoleColor = 0.05;    // the cup reads as a dark disc in the ground
 
-u32 nameNumber(const std::string& name, const char* prefix) {
-  const usize prefixLength = std::strlen(prefix);
-  if (name.size() <= prefixLength || name.compare(0, prefixLength, prefix) != 0) return 0U;
-  u32 number = 0U;
-  for (usize i = prefixLength; i < name.size(); ++i) {
-    const char c = name[i];
-    if (c < '0' || c > '9') return 0U;
-    number = number * 10U + static_cast<u32>(c - '0');
-  }
-  return number;
-}
-
 u32 nextNumber(const Scene& scene, const char* prefix) {
   u32 highest = 0U;
   scene.forEach([&highest, prefix](EntityHandle, const EntityData& entity) {
-    highest = std::max(highest, nameNumber(entity.name, prefix));
+    highest = std::max(highest, trailingNumber(entity.name, prefix));
   });
   return highest + 1U;
 }
@@ -316,7 +305,7 @@ bool WorldEditor::duplicateEntity(const std::string& name, std::string& outNewNa
   static const char* kPrefixes[] = {"Block_", "Wall_", "Goal_", "Crate_", "Hole_", "Model_"};
   EntityData copy = *source;
   for (const char* prefix : kPrefixes) {
-    if (nameNumber(name, prefix) > 0U) {
+    if (trailingNumber(name, prefix) > 0U) {
       copy.name = std::string(prefix) + std::to_string(nextNumber(world_.scene, prefix));
       break;
     }

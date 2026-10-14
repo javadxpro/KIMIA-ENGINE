@@ -12,14 +12,14 @@
 
 namespace {
 
+using kimia::test::near;
+
 using kimia::BallType;
 using kimia::EnvironmentKind;
 using kimia::GameProfile;
 using kimia::ProfileIO;
 using kimia::f64;
 using kimia::usize;
-
-bool near(f64 a, f64 b, f64 eps = 1e-9) { return std::abs(a - b) <= eps; }
 
 // A fresh, EMPTY directory under the test tmp root (a previous run may have
 // left files behind: they are removed so every run starts from the same state).

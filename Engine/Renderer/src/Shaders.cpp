@@ -62,7 +62,7 @@ out vec4 fragColor;
 
 const float PI = 3.14159265358979323846;
 
-// Mirrors Engine/Renderer/include/kimia/Pbr.h (single source of truth for
+// Mirrors Engine/Math/include/kimia/Pbr.h (single source of truth for
 // the BRDF) so GL and the software rasteriser render the same frame.
 float roughnessAlpha(float roughness) { return max(roughness * roughness, 0.02); }
 

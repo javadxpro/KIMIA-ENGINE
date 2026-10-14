@@ -5,7 +5,6 @@
 
 #include <cmath>
 #include <string>
-#include <sys/stat.h>
 
 #ifndef KIMIA_ASSET_DIR
 #error "KIMIA_ASSET_DIR must be defined by CMake"
@@ -15,6 +14,10 @@
 #endif
 
 namespace {
+
+using kimia::test::near;
+using kimia::test::near3;
+using kimia::test::tmpPath;
 using kimia::DemoShot;
 using kimia::EntityData;
 using kimia::EntityHandle;
@@ -23,19 +26,6 @@ using kimia::Scene;
 using kimia::Vec3;
 using kimia::f64;
 using kimia::usize;
-
-constexpr f64 kEps = 1e-9;
-
-bool near(f64 a, f64 b) { return std::abs(a - b) <= kEps; }
-bool near3(const Vec3& a, const Vec3& b) {
-  return std::abs(a.x - b.x) <= kEps && std::abs(a.y - b.y) <= kEps && std::abs(a.z - b.z) <= kEps;
-}
-
-std::string tmpPath(const std::string& name) {
-  const int created = ::mkdir(KIMIA_TEST_TMP, 0755);
-  static_cast<void>(created == 0 || errno == EEXIST);
-  return std::string(KIMIA_TEST_TMP) + "/" + name;
-}
 
 EntityData makeBall() {
   EntityData ball;

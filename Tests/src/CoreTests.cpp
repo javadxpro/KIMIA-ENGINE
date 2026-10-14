@@ -92,3 +92,27 @@ KIMIA_TEST(text_format_number_parse_refuses_what_is_not_a_number) {
     KIMIA_REQUIRE(!kimia::parseF64Token(junk, value));
   }
 }
+
+KIMIA_TEST(text_format_string_helpers_are_the_one_copy_every_loader_uses) {
+  // These used to exist as private copies in the OBJ, MTL, scene, world,
+  // golf, studio and web-server code (and two of the number parsers had
+  // drifted: no NaN check). One definition each, pinned here.
+  KIMIA_REQUIRE(kimia::trimmed("  a b\t\r") == "a b");
+  KIMIA_REQUIRE(kimia::trimmed("\t") == "");
+  KIMIA_REQUIRE(kimia::trimmed("x") == "x");
+
+  KIMIA_REQUIRE(kimia::asciiLowered("Hero.FBX") == "hero.fbx");
+  KIMIA_REQUIRE(kimia::asciiLowered("کیمیا") == "کیمیا");  // non-ASCII bytes are left alone
+
+  KIMIA_REQUIRE(kimia::trailingNumber("Wall_12", "Wall_") == 12U);
+  KIMIA_REQUIRE(kimia::trailingNumber("Wall_", "Wall_") == 0U);
+  KIMIA_REQUIRE(kimia::trailingNumber("Wall_1a", "Wall_") == 0U);
+  KIMIA_REQUIRE(kimia::trailingNumber("Crate_7", "Wall_") == 0U);
+
+  // JSON string bodies: quotes and backslashes escaped, the whitespace
+  // escapes by name, any other control character as \u00XX, UTF-8 untouched.
+  KIMIA_REQUIRE(kimia::escapeJsonString("a\"b\\c") == "a\\\"b\\\\c");
+  KIMIA_REQUIRE(kimia::escapeJsonString("x\n\r\ty") == "x\\n\\r\\ty");
+  KIMIA_REQUIRE(kimia::escapeJsonString(std::string("\x01")) == "\\u0001");
+  KIMIA_REQUIRE(kimia::escapeJsonString("توپ") == "توپ");
+}

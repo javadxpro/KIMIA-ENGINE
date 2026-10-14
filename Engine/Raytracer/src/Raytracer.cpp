@@ -2,6 +2,7 @@
 
 #include <kimia/AssetPipeline.h>
 #include <kimia/Mesh.h>
+#include <kimia/Pbr.h>
 #include <kimia/World.h>
 
 #include <algorithm>
@@ -16,12 +17,6 @@ namespace {
 
 constexpr f64 kEpsilon = 1e-12;
 constexpr f64 kRayOffset = 1e-4;
-constexpr f64 kPi = 3.14159265358979323846;
-
-f64 clamp01(f64 v) { return v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v); }
-
-Vec3 lerp(const Vec3& a, const Vec3& b, f64 t) { return a + (b - a) * t; }
-
 Vec3 componentMul(const Vec3& a, const Vec3& b) { return Vec3{a.x * b.x, a.y * b.y, a.z * b.z}; }
 
 // Deterministic splitmix64-style RNG. The state advances with unsigned
@@ -265,26 +260,6 @@ Vec3 sampleCosineHemisphere(Rng& rng, const Vec3& normal) {
       .normalized();
 }
 
-// Schlick fresnel; F0 mixes 4% dielectric with the albedo by metallic.
-Vec3 fresnelF0(const Vec3& albedo, f64 metallic) {
-  return lerp(Vec3{0.04, 0.04, 0.04}, albedo, metallic);
-}
-
-Vec3 fresnelSchlick(f64 cosine, const Vec3& f0) { return f0 + (Vec3{1.0, 1.0, 1.0} - f0) * std::pow(1.0 - cosine, 5.0); }
-
-// GGX normal distribution with roughness alpha.
-f64 ggxDistribution(f64 nDotH, f64 alpha) {
-  const f64 a2 = alpha * alpha;
-  const f64 denom = nDotH * nDotH * (a2 - 1.0) + 1.0;
-  return a2 / (kPi * denom * denom);
-}
-
-f64 smithG1(f64 nDotV, f64 alpha) {
-  const f64 a2 = alpha * alpha;
-  const f64 denom = nDotV + std::sqrt(a2 + (1.0 - a2) * nDotV * nDotV);
-  return (2.0 * nDotV) / denom;
-}
-
 Vec3 skyColor(const Vec3& dir, const Vec3& sunDir, f64 sunIntensity, f64 skyIntensity) {
   const Vec3 zenith{0.20, 0.40, 0.85};
   const Vec3 horizon{0.85, 0.88, 0.95};
@@ -326,7 +301,7 @@ Vec3 radiance(const ShadeContext& ctx, const Ray& ray, Rng& rng, i32 depth) {
 
   const Vec3& albedo = ctx.scene.albedo[tri];
   const f64 roughness = ctx.scene.roughness[tri];
-  const f64 alpha = std::max(roughness * roughness, 0.02);
+  const f64 alpha = roughnessAlpha(roughness);
   const Vec3 f0 = fresnelF0(albedo, ctx.scene.metallic[tri]);
 
   Vec3 color{0.0, 0.0, 0.0};

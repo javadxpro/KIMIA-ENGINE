@@ -8,11 +8,14 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <cmath>
 #include <map>
 #include <string>
 
 namespace {
+
+using kimia::test::near;
 
 using kimia::Vec3;
 using kimia::WorldEditor;
@@ -24,8 +27,6 @@ using Params = std::map<std::string, std::string>;
 std::string ask(WorldEditor& editor, const std::string& path, const Params& params = Params{}) {
   return kimia::studio::handleApi(editor, path, params);
 }
-
-bool near(kimia::f64 a, kimia::f64 b, kimia::f64 eps = 1e-9) { return std::abs(a - b) <= eps; }
 
 bool has(const std::string& haystack, const std::string& needle) {
   return haystack.find(needle) != std::string::npos;
@@ -218,6 +219,18 @@ KIMIA_TEST(studio_json_escapes_text_so_the_page_cannot_break) {
   }
   KIMIA_REQUIRE(depth == 0);
   KIMIA_REQUIRE(has(rack, "\"ok\":true"));
+}
+
+KIMIA_TEST(studio_bench_page_is_the_embedded_html_file) {
+  // The editor page is authored as Engine/World/web/editor.html and turned
+  // into a byte array by cmake/EmbedFile.cmake at build time. What the
+  // server sends must be that file, byte for byte — otherwise an edit to
+  // the HTML silently never reaches the binary.
+  std::ifstream file(std::string(KIMIA_SOURCE_DIR) + "/Engine/World/web/editor.html", std::ios::binary);
+  KIMIA_REQUIRE(static_cast<bool>(file));
+  const std::string authored((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  KIMIA_REQUIRE(!authored.empty());
+  KIMIA_REQUIRE(kimia::studio::benchPage() == authored);
 }
 
 KIMIA_TEST(studio_bench_page_is_self_contained) {

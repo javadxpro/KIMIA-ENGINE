@@ -10,10 +10,6 @@ namespace kimia {
 
 namespace {
 
-f64 clampUnit(f64 value) { return value < 0.0 ? 0.0 : (value > 1.0 ? 1.0 : value); }
-
-u8 toByte(f64 value) { return static_cast<u8>(std::lround(clampUnit(value) * 255.0)); }
-
 // Signed edge function in screen space.
 f64 edge(f64 ax, f64 ay, f64 bx, f64 by, f64 px, f64 py) { return (px - ax) * (by - ay) - (py - ay) * (bx - ax); }
 
@@ -92,9 +88,9 @@ bool renderSoftware(const RenderScene& scene, i32 width, i32 height, const Vec3&
   std::vector<f64> zBuffer(static_cast<usize>(width) * static_cast<usize>(height), 1.0);
 
   // Background (sRGB-encoded clear color).
-  const u8 clearR = toByte(srgbEncode(clearColor.x));
-  const u8 clearG = toByte(srgbEncode(clearColor.y));
-  const u8 clearB = toByte(srgbEncode(clearColor.z));
+  const u8 clearR = unitToByte(srgbEncode(clearColor.x));
+  const u8 clearG = unitToByte(srgbEncode(clearColor.y));
+  const u8 clearB = unitToByte(srgbEncode(clearColor.z));
   for (i32 y = 0; y < height; ++y) {
     for (i32 x = 0; x < width; ++x) {
       u8* pixel = out.at(x, y);
@@ -200,9 +196,9 @@ bool renderSoftware(const RenderScene& scene, i32 width, i32 height, const Vec3&
       const Vec3 emissive = object.emissive;
       const Vec3 flatLinear{flatRadiance.x + emissive.x, flatRadiance.y + emissive.y,
                             flatRadiance.z + emissive.z};
-      const u8 r = toByte(srgbEncode(acesToneMap(flatLinear.x)));
-      const u8 g = toByte(srgbEncode(acesToneMap(flatLinear.y)));
-      const u8 b = toByte(srgbEncode(acesToneMap(flatLinear.z)));
+      const u8 r = unitToByte(srgbEncode(acesToneMap(flatLinear.x)));
+      const u8 g = unitToByte(srgbEncode(acesToneMap(flatLinear.y)));
+      const u8 b = unitToByte(srgbEncode(acesToneMap(flatLinear.z)));
 
       // Fan-triangulate the clipped polygon (3 or 4 vertices).
       for (usize k = 1; k + 1U < clipped.size(); ++k) {
@@ -306,9 +302,9 @@ bool renderSoftware(const RenderScene& scene, i32 width, i32 height, const Vec3&
               linear.y = scene.fogColor.y + (linear.y - scene.fogColor.y) * fogFactor;
               linear.z = scene.fogColor.z + (linear.z - scene.fogColor.z) * fogFactor;
             }
-            const u8 sr = toByte(srgbEncode(acesToneMap(linear.x)));
-            const u8 sg = toByte(srgbEncode(acesToneMap(linear.y)));
-            const u8 sb = toByte(srgbEncode(acesToneMap(linear.z)));
+            const u8 sr = unitToByte(srgbEncode(acesToneMap(linear.x)));
+            const u8 sg = unitToByte(srgbEncode(acesToneMap(linear.y)));
+            const u8 sb = unitToByte(srgbEncode(acesToneMap(linear.z)));
             if (!blend) {
               pixel[0] = sr;
               pixel[1] = sg;

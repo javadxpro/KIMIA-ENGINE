@@ -195,7 +195,8 @@ void printUsage() {
       "  --desktop         open a native Windows/SDL window and use D3D11 when available\n"
       "  --world FILE      world file to save/load (default my_world.kimia)\n"
       "  --assets DIR      OBJ/FBX files you can place in a scene (default assets)\n"
-      "  --profiles DIR    *.kimiaprofile game files (default profiles;\n"
+      "  --profiles DIR    *.kimiaprofile game files (default profiles, or the\n"
+      "                    source tree's Profiles/ when that is the one present;\n"
       "                    the built-in games always work without this)\n"
       "  --branding DIR    folder with kimia-intro.mp4 / kimia-logo.png\n"
       "                    (default: Branding next to the app or the build)\n"
@@ -350,6 +351,17 @@ int runWorldServer(const WorldServerOptions& opts) {
     }
   }
 #endif
+
+  // The source tree spells the folder `Profiles/`; builds and packages copy
+  // it as `profiles/`. Run from the repository root on a case-sensitive file
+  // system, a plain `kimia_world` would otherwise miss the shipped game files.
+  {
+    std::error_code ec;
+    if (profilesDir == "profiles" && !std::filesystem::is_directory("profiles", ec) &&
+        std::filesystem::is_directory("Profiles", ec)) {
+      profilesDir = "Profiles";
+    }
+  }
 
   WorldEditor editor;
   // A published game opens straight into its world; the editor opens on

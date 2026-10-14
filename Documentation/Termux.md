@@ -79,7 +79,7 @@ bash Tools/termux_build.sh
 خروجی:
 
 ```
-KIMIA World 0.31.1 serving on port 8080 | ...
+KIMIA World 0.31.2 serving on port 8080 | ...
 ```
 
 حالا در همان گوشی (یا هر دستگاه دیگر روی همان Wi-Fi)، مرورگر را باز کن:

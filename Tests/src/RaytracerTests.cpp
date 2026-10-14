@@ -7,6 +7,8 @@
 
 namespace {
 
+using kimia::test::near;
+
 using kimia::EntityData;
 using kimia::MeshKind;
 using kimia::Vec3;
@@ -19,8 +21,6 @@ using kimia::raytrace::RaytraceScene;
 using kimia::raytrace::RaytraceSettings;
 using kimia::raytrace::buildFromWorld;
 using kimia::raytrace::render;
-
-bool near(f64 a, f64 b, f64 tolerance = 1e-9) { return std::abs(a - b) <= tolerance; }
 
 WorldData groundWorld() {
   WorldData world;
@@ -189,7 +189,6 @@ KIMIA_TEST(raytrace_block_casts_a_soft_shadow) {
   const f64 litSide = meanLum(88, 120, 8, 34);       // lit floor, same band
   KIMIA_REQUIRE(litSide > shadowSide * 1.25);
 }
-
 
 // --- Stage 24: the world's hour and weather light the render ---
 

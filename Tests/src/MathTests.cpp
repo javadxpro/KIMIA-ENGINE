@@ -9,6 +9,9 @@
 #include <cmath>
 
 namespace {
+
+using kimia::test::near;
+using kimia::test::near3;
 using kimia::f64;
 using kimia::Vec2;
 using kimia::Vec3;
@@ -17,10 +20,6 @@ using kimia::Vec4;
 constexpr f64 kEps = 1e-9;
 constexpr f64 kEps4 = 1e-4;
 
-bool near(f64 a, f64 b, f64 eps = kEps) { return std::abs(a - b) <= eps; }
-bool near3(const Vec3& a, const Vec3& b, f64 eps = kEps) {
-  return std::abs(a.x - b.x) <= eps && std::abs(a.y - b.y) <= eps && std::abs(a.z - b.z) <= eps;
-}
 bool near4(const Vec4& a, const Vec4& b, f64 eps = kEps) {
   return std::abs(a.x - b.x) <= eps && std::abs(a.y - b.y) <= eps && std::abs(a.z - b.z) <= eps &&
          std::abs(a.w - b.w) <= eps;

@@ -28,6 +28,67 @@
 
 ---
 
+## نسخهٔ 0.31.2 — تمیزکاری: یک نسخه از هر چیز، صفحهٔ ویرایشگر به‌صورت HTML، و ۴٬۲۰۰ خط کمتر
+
+**تاریخ:** ۱۴۰۵/۰۷/۲۲ (2026-10-14)
+
+هیچ قابلیت تازه‌ای ندارد و هیچ رفتاری عوض نشده مگر دو مورد کوچکی که پایین
+صریح آمده. هدف: کدی که یک بار نوشته شده باشد، نه سه بار؛ فایلی که دیگر
+به چیزی وصل نیست، نماند؛ و چیزی که HTML است، HTML بماند.
+
+- **صفحهٔ ویرایشگر وب از `Studio.cpp` بیرون آمد.** ‏۱٬۵۹۰ خط HTML/CSS/JS که
+  در پنج رشتهٔ خام ‎`R"BENCH(...)"`‎ (تکه‌تکه به‌خاطر سقف ۱۶ KB رشتهٔ MSVC)
+  داخل C++ نشسته بود، حالا یک فایل واقعی است: `Engine/World/web/editor.html`.
+  اسکریپت `cmake/EmbedFile.cmake` (فقط CMake — پایتون لازم نیست، پس Termux،
+  Gradle، Emscripten و PS4 همه یک مسیر دارند) هنگام ساخت آن را به آرایهٔ
+  بایت تبدیل می‌کند و `benchPage()` همان را برمی‌گرداند؛ باینری همچنان
+  چیزی از دیسک نمی‌خواند. `Studio.cpp` از ۲٬۸۰۹ خط به ۱٬۲۲۶ خط رسید. یک تست
+  مطمئن می‌شود آنچه `/bench` می‌فرستد بایت‌به‌بایت همان فایل است، پس
+  ویرایش HTML هیچ‌وقت بی‌صدا به باینری نمی‌رسد.
+- **کپی‌های پراکنده یکی شدند.** `trimmed`/`parseF64` سه بار (OBJ، MTL/FBX،
+  فایل صحنه)، `lowered` دو بار، `jsonEscape`/`escape` دو بار، `nameNumber`
+  دو بار، `lerp(Vec3)` دو بار، `clamp01`/`toByte` سه بار، `textureSignature`
+  در GL و D3D11، و ریاضی PBR (`fresnelSchlick`/`ggxDistribution`/`smithG1`)
+  که ردیاب پرتو جدا از `Pbr.h` نوشته بود. حالا: `TextFormat.h` در Core
+  (`trimmed`، `asciiLowered`، `trailingNumber`، `escapeJsonString`)،
+  `MathUtils.h` (`clamp01`، `unitToByte`)، `Vec.h` (`lerp`)،
+  `Renderer/src/TextureSignature.h`، و `Pbr.h` که به Math رفت (ریاضی خالص
+  است؛ ردیاب بدون لینک به رندرر آن را می‌بیند). *تغییر رفتار عمدی:* دو
+  نسخهٔ `parseF64` در خوانندهٔ OBJ/MTL گارد `isfinite` را نداشتند؛ حالا
+  رأس `nan` در OBJ هم مثل فایل صحنه رد می‌شود.
+- **کد مرده و جامانده.** `WorldEditor::drainHudEvents()` که هیچ‌کس صدا
+  نمی‌زد (منطق خودش `hudEvents_` را خالی می‌کند) حذف شد؛ پنج بنر «stage»
+  یتیم با ~۹۰ خط خالی که پس از تقسیم `World.cpp` به `Arena/Rules/Camera/
+  Dialogue/Ai.cpp` جا مانده بودند پاک شدند (هر فایل سرآیند خودش را دارد)؛
+  `<cstring>` دوبار و چهار `namespace {}` جدا در `WebViewer.cpp`؛
+  `rangeRequest` تست وب که بدنهٔ ۶۰ خطی `requestWithHeaders` را تکرار
+  می‌کرد. `Documentation/samples/*.html` (دامپ دستی صفحه‌ها که بی‌مرجع بود
+  و همین حالا با صفحهٔ زنده فرق داشت) و دو گزارش تاریخی عامل
+  (`AgentBaseline.md`، `AgentReview.md`) حذف شدند — تاریخچه در git هست.
+- **تست‌ها.** `near`، `near3`، `tmpPath`، `contains` که در ۱۵ فایل تست
+  جداگانه تعریف شده بودند یک‌جا در `Tests/include/kimia_test.h` هستند
+  (همان تلرانس ۱e-9؛ `PickingTests` که عمداً ۱e-6 دارد مال خودش ماند).
+- **یکدستی.** خطاهای JSON سرور وب (`404 no api`، `405`/`413`/`400` آپلود،
+  `403` میان‌سایتی) همان شکل استودیو را دارند: `{"ok":false,"error":…}` —
+  پیش‌تر `{"error":…}` بود و صفحه باید دو شکل را می‌شناخت. `kimia_world`
+  بدون `--profiles` اگر `profiles/` نبود ولی `Profiles/` مخزن بود، همان را
+  می‌خواند (پیش‌تر از ریشهٔ مخزن روی لینوکس فایل‌های پروفایل را نمی‌دید).
+  `Engine/World/src/Assets.cpp` و `kimia/Assets.h` به `AssetScan` تغییر نام
+  دادند تا با ماژول `Engine/Assets` قاطی نشوند. `CMakeLists.txt`: چهار خط
+  تکراریِ هشدار/‎-Werror‎ پس از هر ۲۶ هدف یک تابع `kimia_strict_warnings()`
+  شد. `.clang-format` اضافه شد که سبک موجود را می‌نویسد (Google، ۲ فاصله،
+  ۱۱۰ ستون) — برای خط‌های تازه با `git clang-format`؛ درخت reformat نشده.
+  `Architecture.md` لایهٔ `Engine/Runtime` و `web/editor.html` را گرفت.
+- ۳ تست تازه → ۵۹۰ تست. `-Werror` تمیز، ASan+UBSan سبز.
+
+**آنچه عمداً دست نخورد:** شش getter/setter جفتِ `WorldEditor` که فقط
+بیرون درخت استفاده می‌شوند (`setPlayOnly`، `setCrateVelocity`، `fireHeld`،
+`profileDirectory`، `managedIndex`، `replaceRule`) — API بازی‌سازند، نه کد
+مرده؛ دو `rayBox` (فیزیک نرمال برمی‌گرداند و ε متفاوت دارد)؛ `toByte` ردیاب
+که گاما اعمال می‌کند؛ پوشهٔ `assets/animations/pleyer move/` (غلط املایی
+در نام محتوا که پنج جا hard-code است)؛ `std::atoi` در آرگومان‌های
+Examples (مقدارها بعدش clamp می‌شوند).
+
 ## نسخهٔ 0.31.1 — بازبینی کامل شاخه: شش باگ واقعی، هر کدام با تست برگشت
 
 **تاریخ:** ۱۴۰۵/۰۷/۲۲ (2026-10-14)

@@ -891,8 +891,6 @@ public:
   // event and report it. Empty when no button was hit, so the caller can
   // fall through to selecting an object.
   std::string pressHudAt(i32 imageWidth, i32 imageHeight, f64 pixelX, f64 pixelY);
-  // Events raised by button presses, drained by the logic each frame.
-  std::vector<std::string> drainHudEvents();
 
   // --- Blueprints and stages ---
   // A blueprint is a saved object with everything already set up; a stage

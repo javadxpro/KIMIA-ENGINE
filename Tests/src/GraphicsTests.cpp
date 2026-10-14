@@ -8,6 +8,8 @@
 #include <cmath>
 
 namespace {
+
+using kimia::test::near3;
 using kimia::Vec2;
 using kimia::Vec3;
 using kimia::f64;
@@ -15,10 +17,6 @@ using kimia::i32;
 using kimia::usize;
 
 constexpr f64 kEps = 1e-9;
-
-bool near3(const Vec3& a, const Vec3& b, f64 eps = kEps) {
-  return std::abs(a.x - b.x) <= eps && std::abs(a.y - b.y) <= eps && std::abs(a.z - b.z) <= eps;
-}
 
 bool isUnit(const Vec3& v, f64 eps = 1e-6) { return std::abs(v.length() - 1.0) <= eps; }
 

@@ -26,7 +26,7 @@
 ```bash
 cmake -B build -DKIMIA_WERROR=ON
 cmake --build build -j4
-./build/bin/kimia_tests          # 587/587 tests passed
+./build/bin/kimia_tests          # 590/590 tests passed
 ```
 
 یک دستور برای کل چرخهٔ بیلد + تست (همان کاری که CI می‌کند):
@@ -47,7 +47,7 @@ cmake --build build-nosdl -j4
 # ویرایشگر:      http://localhost:8080/bench
 ```
 
-گزینه‌های `kimia_world`: `--port N`، `--world FILE.kimia`، `--assets DIR`، `--profiles DIR`، `--version`، `--help`.
+گزینه‌های `kimia_world`: `--port N`، `--world FILE.kimia`، `--assets DIR`، `--profiles DIR`، `--version`، `--help`. بدون `--profiles`، پوشهٔ `profiles/` کنار محل اجرا خوانده می‌شود و اگر نبود ولی `Profiles/` مخزن بود، همان (پس از ریشهٔ مخزن هم بی‌گزینه کار می‌کند)؛ بازی‌های داخلی در هر حال هستند.
 
 ---
 

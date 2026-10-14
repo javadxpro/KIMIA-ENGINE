@@ -24,6 +24,8 @@
 
 namespace {
 
+using kimia::test::contains;
+
 namespace fs = std::filesystem;
 
 // A private tree under the (gitignored) build directory: the tests must not
@@ -43,10 +45,6 @@ void writeFile(const std::string& path, const std::string& text) {
   fs::create_directories(fs::path(path).parent_path(), error);
   std::ofstream out(path, std::ios::binary);
   out << text;
-}
-
-bool contains(const std::string& text, const std::string& part) {
-  return text.find(part) != std::string::npos;
 }
 
 const std::string kAssets = std::string(KIMIA_ASSET_DIR) + "/";

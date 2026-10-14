@@ -20,9 +20,10 @@
 #error "KIMIA_TEST_TMP must be defined by CMake"
 #endif
 
-#include <sys/stat.h>
-
 namespace {
+
+using kimia::test::near3;
+using kimia::test::tmpPath;
 using kimia::Vec2;
 using kimia::Vec3;
 using kimia::f32;
@@ -34,17 +35,6 @@ const std::string kAssets = std::string(KIMIA_ASSET_DIR) + "/";
 
 // Test outputs go into the (gitignored) build directory, never into the
 // source tree, no matter where the binary is run from.
-std::string tmpPath(const std::string& name) {
-  static const bool created = ::mkdir(KIMIA_TEST_TMP, 0755) == 0 || errno == EEXIST;
-  static_cast<void>(created);
-  return std::string(KIMIA_TEST_TMP) + "/" + name;
-}
-
-constexpr f64 kEps = 1e-9;
-
-bool near3(const Vec3& a, const Vec3& b, f64 eps = kEps) {
-  return std::abs(a.x - b.x) <= eps && std::abs(a.y - b.y) <= eps && std::abs(a.z - b.z) <= eps;
-}
 
 bool nearVec3List(const std::vector<Vec3>& a, const std::vector<Vec3>& b, f64 eps = 1e-6) {
   if (a.size() != b.size()) return false;

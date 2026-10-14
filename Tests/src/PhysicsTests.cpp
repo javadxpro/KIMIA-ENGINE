@@ -8,6 +8,8 @@
 #include <vector>
 
 namespace {
+
+using kimia::test::near;
 using kimia::DynamicBox;
 using kimia::PhysicsWorld;
 using kimia::SphereBody;
@@ -19,7 +21,6 @@ using kimia::usize;
 constexpr f64 kG = kimia::kGravity;
 constexpr f64 kDt = 1.0 / 120.0;
 
-bool near(f64 a, f64 b, f64 eps = 1e-9) { return std::abs(a - b) <= eps; }
 }  // namespace
 
 KIMIA_TEST(physics_sphere_falls_with_gravity_exact) {

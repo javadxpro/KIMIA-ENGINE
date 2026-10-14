@@ -3,6 +3,8 @@
 #include <kimia/Image.h>
 #include <kimia/Shaders.h>
 
+#include "TextureSignature.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -34,23 +36,6 @@ Bounds sceneBounds(const RenderScene& scene) {
     }
   }
   return bounds;
-}
-
-u64 textureSignature(const Image& image) {
-  // Workbench images are mutable. Hash their content so an edited image is
-  // uploaded again even when the caller keeps the same Image object.
-  u64 hash = 1469598103934665603ULL;
-  const auto mix = [&hash](u8 value) {
-    hash ^= static_cast<u64>(value);
-    hash *= 1099511628211ULL;
-  };
-  mix(static_cast<u8>(image.width & 0xff));
-  mix(static_cast<u8>((image.width >> 8) & 0xff));
-  mix(static_cast<u8>(image.height & 0xff));
-  mix(static_cast<u8>((image.height >> 8) & 0xff));
-  mix(static_cast<u8>(image.channels));
-  for (const u8 value : image.pixels) mix(value);
-  return hash;
 }
 
 }  // namespace

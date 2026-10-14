@@ -12,7 +12,6 @@
 #include <sstream>
 #include <vector>
 #include <string>
-#include <sys/stat.h>
 
 #ifndef KIMIA_TEST_TMP
 #error "KIMIA_TEST_TMP must be defined by CMake"
@@ -20,21 +19,14 @@
 
 namespace {
 
+using kimia::test::tmpPath;
+using kimia::test::contains;
+
 using kimia::EntityData;
 using kimia::EntityHandle;
 using kimia::MeshKind;
 using kimia::Scene;
 using kimia::SceneIO;
-
-std::string tmpPath(const std::string& name) {
-  const int made = ::mkdir(KIMIA_TEST_TMP, 0755);
-  static_cast<void>(made);
-  return std::string(KIMIA_TEST_TMP) + "/" + name;
-}
-
-bool contains(const std::string& haystack, const std::string& needle) {
-  return haystack.find(needle) != std::string::npos;
-}
 
 EntityData makeCube(const std::string& name) {
   EntityData entity;

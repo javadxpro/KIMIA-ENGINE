@@ -1,4 +1,5 @@
 #include <kimia/SceneIO.h>
+#include <kimia/TextFormat.h>
 
 #include <algorithm>
 #include <cmath>
@@ -71,14 +72,6 @@ int versionFor(const Scene& scene, bool withIds) {
   return version;
 }
 
-std::string trimmed(const std::string& line) {
-  usize begin = 0;
-  while (begin < line.size() && (line[begin] == ' ' || line[begin] == '\t' || line[begin] == '\r')) ++begin;
-  usize end = line.size();
-  while (end > begin && (line[end - 1U] == ' ' || line[end - 1U] == '\t' || line[end - 1U] == '\r')) --end;
-  return line.substr(begin, end - begin);
-}
-
 // Splits a line into tokens. A double-quoted section becomes ONE token with
 // quotes removed and \" / \\ unescaped, so names may contain spaces.
 std::vector<std::string> tokenizeLine(const std::string& line) {
@@ -135,22 +128,6 @@ std::optional<BodyKind> bodyKindFromName(const std::string& name) {
   return std::nullopt;
 }
 
-bool parseF64(const std::string& token, f64& out) {
-  if (token.empty()) return false;
-  try {
-    usize consumed = 0;
-    out = std::stod(token, &consumed);
-    if (consumed != token.size()) return false;
-  } catch (...) {
-    return false;
-  }
-  // std::stod happily reads "nan" and "inf". A NaN position poisons every
-  // physics step that touches it and shows up as an object that vanished, so
-  // the loader refuses the number instead (the line is dropped with a
-  // warning — see the entity loop).
-  return std::isfinite(out);
-}
-
 // Reads a positive whole handle. 0 is not an entity, and neither is a
 // negative number or a fractional one.
 bool parseHandle(const std::string& token, EntityHandle& out) {
@@ -174,7 +151,7 @@ bool parseHandle(const std::string& token, EntityHandle& out) {
 bool parseVec3(const std::vector<std::string>& tokens, usize& i, Vec3& out) {
   if (i + 3U >= tokens.size()) return false;
   f64 x = 0.0, y = 0.0, z = 0.0;
-  if (!parseF64(tokens[i + 1U], x) || !parseF64(tokens[i + 2U], y) || !parseF64(tokens[i + 3U], z)) return false;
+  if (!parseF64Token(tokens[i + 1U], x) || !parseF64Token(tokens[i + 2U], y) || !parseF64Token(tokens[i + 3U], z)) return false;
   out = Vec3{x, y, z};
   i += 4U;
   return true;
@@ -350,7 +327,7 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
       if (tokens.size() >= 3U && tokens[0] == "demo") {
         f64 aim = 0.0;
         f64 power = 0.0;
-        if (parseF64(tokens[1], aim) && parseF64(tokens[2], power)) {
+        if (parseF64Token(tokens[1], aim) && parseF64Token(tokens[2], power)) {
           result.demoShot = DemoShot{aim, power};
         }
       }
@@ -415,8 +392,8 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
         f64 friction = 0.0;
         f64 restitution = 0.0;
         f64 radius = 0.0;
-        if (!kind.has_value() || !parseF64(tokens[i + 2U], mass) || !parseF64(tokens[i + 3U], friction) ||
-            !parseF64(tokens[i + 4U], restitution) || !parseF64(tokens[i + 5U], radius)) {
+        if (!kind.has_value() || !parseF64Token(tokens[i + 2U], mass) || !parseF64Token(tokens[i + 3U], friction) ||
+            !parseF64Token(tokens[i + 4U], restitution) || !parseF64Token(tokens[i + 5U], radius)) {
           complete = false;
           break;
         }
@@ -436,9 +413,9 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
           break;
         }
         CharacterMotorComponent motor;
-        if (!parseF64(tokens[i + 1U], motor.maxSpeed) || !parseF64(tokens[i + 2U], motor.acceleration) ||
-            !parseF64(tokens[i + 3U], motor.airControl) || !parseF64(tokens[i + 4U], motor.jumpSpeed) ||
-            !parseF64(tokens[i + 5U], motor.turnRate)) {
+        if (!parseF64Token(tokens[i + 1U], motor.maxSpeed) || !parseF64Token(tokens[i + 2U], motor.acceleration) ||
+            !parseF64Token(tokens[i + 3U], motor.airControl) || !parseF64Token(tokens[i + 4U], motor.jumpSpeed) ||
+            !parseF64Token(tokens[i + 5U], motor.turnRate)) {
           complete = false;
           break;
         }
@@ -453,7 +430,7 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
         }
         AnimationComponent clip;
         f64 speed = 1.0;
-        if (!parseF64(tokens[i + 4U], speed)) {
+        if (!parseF64Token(tokens[i + 4U], speed)) {
           complete = false;
           break;
         }
@@ -485,9 +462,9 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
         }
         RigBone bone;
         f64 fx = 0.0, fy = 0.0, fz = 0.0, tx = 0.0, ty = 0.0, tz = 0.0, thick = 0.0, swing = 0.0;
-        if (!parseF64(tokens[i + 3U], fx) || !parseF64(tokens[i + 4U], fy) || !parseF64(tokens[i + 5U], fz) ||
-            !parseF64(tokens[i + 6U], tx) || !parseF64(tokens[i + 7U], ty) || !parseF64(tokens[i + 8U], tz) ||
-            !parseF64(tokens[i + 9U], thick) || !parseF64(tokens[i + 10U], swing)) {
+        if (!parseF64Token(tokens[i + 3U], fx) || !parseF64Token(tokens[i + 4U], fy) || !parseF64Token(tokens[i + 5U], fz) ||
+            !parseF64Token(tokens[i + 6U], tx) || !parseF64Token(tokens[i + 7U], ty) || !parseF64Token(tokens[i + 8U], tz) ||
+            !parseF64Token(tokens[i + 9U], thick) || !parseF64Token(tokens[i + 10U], swing)) {
           complete = false;
           break;
         }
@@ -508,7 +485,7 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
         }
         SoundComponent sound;
         f64 volume = 1.0;
-        if (!parseF64(tokens[i + 3U], volume)) {
+        if (!parseF64Token(tokens[i + 3U], volume)) {
           complete = false;
           break;
         }
@@ -528,7 +505,7 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
         DialogueComponent spoken;
         f64 volume = 1.0;
         f64 hold = 3.0;
-        if (!parseF64(tokens[i + 3U], volume) || !parseF64(tokens[i + 4U], hold)) {
+        if (!parseF64Token(tokens[i + 3U], volume) || !parseF64Token(tokens[i + 4U], hold)) {
           complete = false;
           break;
         }
@@ -549,8 +526,8 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
         CameraTargetComponent target;
         f64 weight = 1.0;
         f64 ox = 0.0, oy = 0.0, oz = 0.0;
-        if (!parseF64(tokens[i + 1U], weight) || !parseF64(tokens[i + 3U], ox) ||
-            !parseF64(tokens[i + 4U], oy) || !parseF64(tokens[i + 5U], oz)) {
+        if (!parseF64Token(tokens[i + 1U], weight) || !parseF64Token(tokens[i + 3U], ox) ||
+            !parseF64Token(tokens[i + 4U], oy) || !parseF64Token(tokens[i + 5U], oz)) {
           complete = false;
           break;
         }
@@ -585,8 +562,8 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
           break;
         }
         f64 x = 0.0, y = 0.0, z = 0.0, w = 1.0;
-        if (!parseF64(tokens[i + 1U], x) || !parseF64(tokens[i + 2U], y) || !parseF64(tokens[i + 3U], z) ||
-            !parseF64(tokens[i + 4U], w)) {
+        if (!parseF64Token(tokens[i + 1U], x) || !parseF64Token(tokens[i + 2U], y) || !parseF64Token(tokens[i + 3U], z) ||
+            !parseF64Token(tokens[i + 4U], w)) {
           complete = false;
           break;
         }
@@ -605,7 +582,7 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
       }
       if (keyword == "rough" && i + 1U < tokens.size()) {
         f64 value = 0.0;
-        if (!parseF64(tokens[i + 1U], value)) {
+        if (!parseF64Token(tokens[i + 1U], value)) {
           complete = false;
           break;
         }
@@ -615,7 +592,7 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
       }
       if (keyword == "metal" && i + 1U < tokens.size()) {
         f64 value = 0.0;
-        if (!parseF64(tokens[i + 1U], value)) {
+        if (!parseF64Token(tokens[i + 1U], value)) {
           complete = false;
           break;
         }
@@ -634,7 +611,7 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
       }
       if (keyword == "alpha" && i + 1U < tokens.size()) {
         f64 value = 1.0;
-        if (!parseF64(tokens[i + 1U], value)) {
+        if (!parseF64Token(tokens[i + 1U], value)) {
           complete = false;
           break;
         }
@@ -651,7 +628,7 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
       // own values ("glow 3" would otherwise report "3" as a keyword), and
       // the word is what a person can act on.
       f64 unused = 0.0;
-      if (!parseF64(tokens[i], unused)) ignoredKeywords.push_back(tokens[i]);
+      if (!parseF64Token(tokens[i], unused)) ignoredKeywords.push_back(tokens[i]);
       ++i;
     }
     if (!complete) {

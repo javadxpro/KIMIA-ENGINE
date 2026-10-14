@@ -1689,12 +1689,6 @@ std::string WorldEditor::pressHudAt(i32 imageWidth, i32 imageHeight, f64 pixelX,
   return name;
 }
 
-std::vector<std::string> WorldEditor::drainHudEvents() {
-  std::vector<std::string> drained;
-  drained.swap(hudEvents_);
-  return drained;
-}
-
 // --- Blueprints and stages ---
 
 bool WorldEditor::keepBlueprint(const std::string& entityName, const std::string& blueprintName) {
@@ -2374,97 +2368,6 @@ bool WorldEditor::setEntityEulerDegrees(const std::string& name, const Vec3& deg
   return setEntityRotation(name, quatFromEuler(radians(degreesValue.x), radians(degreesValue.y),
                                                radians(degreesValue.z)));
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// --- Arena mode (stage 30) ---
-//
-// The same engine, the same characters, the same physics — but the ball is
-// replaced by a rifle. A shot is a RAYCAST, not a projectile: at rifle
-// speed a bullet crosses this arena in a few milliseconds, so simulating
-// its flight would be an expensive way to draw a straight line.
-
-
-
-
-
-
-
-
-
-
-
-// --- The laws of the game (stage 29) ---
-//
-// Only grass plays by these. An alley kickabout has no linesman, and
-// stopping a street game for a throw-in would ruin it.
-
-
-
-
-
-
-
-
-
-
-
-// --- Camera director (stage 28) ---
-//
-// The app used to decide all of this inline, which meant none of it could
-// be tested. It lives here now: the app just asks where to look and how
-// far back to stand.
-
-
-
-
-// --- Dialogue (phase 3) ------------------------------------------------------
-//
-// A line is DATA on an entity, woken by the same trigger names animations and
-// sounds use. There is no second dialogue runtime to keep in sync: this is what
-// the HUD reads, what the editor lists and what the file stores, and phase 8's
-// story is authored on top of it.
-
-
-
-
-
-
-
-
-
-// --- Computer players (stage 27) ---
-//
-// The whole design is one idea: only ONE player per side goes for the
-// ball. Everyone else holds a shape. Without that rule every character
-// runs at the ball at once and a match becomes a scrum.
-
-
-
-
-
-
-
-
-
 
 std::string WorldEditor::trickHudText() const {
   if (!world_.profile.tricks) return std::string();

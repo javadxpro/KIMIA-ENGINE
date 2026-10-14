@@ -21,8 +21,6 @@ struct Scatter {
   f64 signed1() { return next() * 2.0 - 1.0; }
 };
 
-Vec3 lerp(const Vec3& a, const Vec3& b, f64 t) { return a + (b - a) * t; }
-
 }  // namespace
 
 Vec3 Particle::colorNow() const { return lerp(colorStart, colorEnd, through()); }

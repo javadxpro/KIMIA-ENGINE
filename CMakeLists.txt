@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 # literal lives in Engine/Core/include/kimia/Version.h; the configure step
 # below and a unit test keep the two identical. Bump both + add the entry at
 # the top of CHANGELOG.md per release.
-project(KIMIA VERSION 0.31.1 LANGUAGES C CXX)
+project(KIMIA VERSION 0.31.2 LANGUAGES C CXX)
 file(STRINGS Engine/Core/include/kimia/Version.h KIMIA_VERSION_LINE REGEX "#define KIMIA_ENGINE_VERSION \"")
 string(REGEX REPLACE ".*\"([0-9.]+)\".*" "\\1" KIMIA_HEADER_VERSION "${KIMIA_VERSION_LINE}")
 if(NOT KIMIA_HEADER_VERSION STREQUAL PROJECT_VERSION)
@@ -86,6 +86,17 @@ else()
                             -Wdouble-promotion)
   set(KIMIA_WERROR_FLAGS -Werror)
 endif()
+
+# Every first-party target gets the same gate. One function instead of the
+# same four lines after each add_library/add_executable, so a new target
+# cannot forget half of it.
+function(kimia_strict_warnings target)
+  target_compile_options(${target} PRIVATE ${KIMIA_STRICT_WARNINGS})
+  if(KIMIA_WERROR)
+    target_compile_options(${target} PRIVATE ${KIMIA_WERROR_FLAGS})
+  endif()
+endfunction()
+
 # Binaries live in <build>/bin (the paths the engine spec's gates use).
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
@@ -167,10 +178,7 @@ add_library(kimia_core
     Engine/Core/src/Time.cpp
 )
 target_include_directories(kimia_core PUBLIC Engine/Core/include)
-target_compile_options(kimia_core PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_core PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_core)
 
 # Portable runtime clock shared by the future PC game loop and the editor.
 # Keeping it outside WorldEditor is the first step in separating engine state
@@ -180,10 +188,7 @@ add_library(kimia_runtime STATIC
 )
 target_include_directories(kimia_runtime PUBLIC Engine/Runtime/include)
 target_link_libraries(kimia_runtime PUBLIC kimia_core)
-target_compile_options(kimia_runtime PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_runtime PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_runtime)
 
 add_library(kimia_math INTERFACE)
 target_include_directories(kimia_math INTERFACE Engine/Math/include Engine/Core/include)
@@ -194,20 +199,14 @@ add_library(kimia_scene STATIC
 )
 target_include_directories(kimia_scene PUBLIC Engine/Scene/include)
 target_link_libraries(kimia_scene PUBLIC kimia_math)
-target_compile_options(kimia_scene PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_scene PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_scene)
 
 add_library(kimia_physics STATIC
     Engine/Physics/src/Physics.cpp
 )
 target_include_directories(kimia_physics PUBLIC Engine/Physics/include)
 target_link_libraries(kimia_physics PUBLIC kimia_core kimia_math)
-target_compile_options(kimia_physics PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_physics PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_physics)
 
 # --- Game profiles (the data that turns the engine into one game) ---
 add_library(kimia_profile STATIC
@@ -215,10 +214,7 @@ add_library(kimia_profile STATIC
 )
 target_include_directories(kimia_profile PUBLIC Engine/Profile/include)
 target_link_libraries(kimia_profile PUBLIC kimia_core)
-target_compile_options(kimia_profile PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_profile PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_profile)
 
 # Vendored FBX loader (single-file library, upstream code).
 add_library(kimia_ufbx STATIC ThirdParty/ufbx/ufbx.c)
@@ -288,10 +284,7 @@ target_include_directories(kimia_assets SYSTEM PUBLIC
 )
 target_link_libraries(kimia_assets PUBLIC kimia_core kimia_math kimia_ufbx kimia_stb_vorbis
                                              kimia_stb_image kimia_stb_image_write kimia_dr)
-target_compile_options(kimia_assets PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_assets PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_assets)
 
 if(KIMIA_BUILD_TESTS)
 add_executable(kimia_tests
@@ -324,10 +317,7 @@ add_executable(kimia_tests
 )
 target_include_directories(kimia_tests PRIVATE Tests/include Engine/Core/include)
 target_link_libraries(kimia_tests PRIVATE kimia_core kimia_math kimia_assets kimia_scene kimia_physics kimia_profile kimia_app kimia_golf kimia_world kimia_raytracer kimia_view)
-target_compile_options(kimia_tests PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_tests PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_tests)
 target_compile_definitions(kimia_tests PRIVATE
     KIMIA_CMAKE_VERSION="${PROJECT_VERSION}"
     KIMIA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
@@ -344,10 +334,7 @@ add_library(kimia_raytracer STATIC
 )
 target_include_directories(kimia_raytracer PUBLIC Engine/Raytracer/include)
 target_link_libraries(kimia_raytracer PUBLIC kimia_world kimia_math)
-target_compile_options(kimia_raytracer PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_raytracer PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_raytracer)
 
 # Tiny generator that writes the test assets (tone.wav, 2x3.png, 2x2.jpg,
 # cube.obj, quad.obj) into Tests/assets. A PC release does not build or run
@@ -355,10 +342,7 @@ endif()
 if(KIMIA_BUILD_TESTS)
   add_executable(kimia_asset_gen Tools/src/asset_gen.cpp)
   target_link_libraries(kimia_asset_gen PRIVATE kimia_assets)
-  target_compile_options(kimia_asset_gen PRIVATE ${KIMIA_STRICT_WARNINGS})
-  if(KIMIA_WERROR)
-    target_compile_options(kimia_asset_gen PRIVATE ${KIMIA_WERROR_FLAGS})
-  endif()
+  kimia_strict_warnings(kimia_asset_gen)
   add_custom_target(kimia_generate_assets ALL
       COMMAND ${CMAKE_COMMAND} -E env
           KIMIA_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests/assets"
@@ -374,25 +358,16 @@ if(KIMIA_BUILD_TOOLS)
   # machine can never fail the build over it — the tests pin the properties.
   add_executable(kimia_bench_physics Tools/src/kimia_bench_physics.cpp)
   target_link_libraries(kimia_bench_physics PRIVATE kimia_physics)
-  target_compile_options(kimia_bench_physics PRIVATE ${KIMIA_STRICT_WARNINGS})
-  if(KIMIA_WERROR)
-    target_compile_options(kimia_bench_physics PRIVATE ${KIMIA_WERROR_FLAGS})
-  endif()
+  kimia_strict_warnings(kimia_bench_physics)
 
   add_executable(kimia_assets_cli Tools/src/kimia_assets.cpp)
   target_link_libraries(kimia_assets_cli PRIVATE kimia_assets)
-  target_compile_options(kimia_assets_cli PRIVATE ${KIMIA_STRICT_WARNINGS})
-  if(KIMIA_WERROR)
-    target_compile_options(kimia_assets_cli PRIVATE ${KIMIA_WERROR_FLAGS})
-  endif()
+  kimia_strict_warnings(kimia_assets_cli)
 
   add_executable(kimia_raytrace_cli Tools/src/kimia_raytrace.cpp)
   set_target_properties(kimia_raytrace_cli PROPERTIES OUTPUT_NAME kimia_raytrace)
   target_link_libraries(kimia_raytrace_cli PRIVATE kimia_raytracer kimia_world)
-  target_compile_options(kimia_raytrace_cli PRIVATE ${KIMIA_STRICT_WARNINGS})
-  if(KIMIA_WERROR)
-    target_compile_options(kimia_raytrace_cli PRIVATE ${KIMIA_WERROR_FLAGS})
-  endif()
+  kimia_strict_warnings(kimia_raytrace_cli)
 endif()
 
 # --- Renderer (D3D11 PC backend + GL/EGL + software fallback) ---
@@ -422,18 +397,12 @@ elseif(KIMIA_RENDER_BACKEND_NORMALIZED STREQUAL "SOFTWARE")
 else()
   target_compile_definitions(kimia_renderer PUBLIC KIMIA_PRIMARY_RENDERER_AUTO=1)
 endif()
-target_compile_options(kimia_renderer PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_renderer PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_renderer)
 
 if(WIN32 AND KIMIA_BUILD_PC AND KIMIA_ENABLE_D3D11)
   add_executable(kimia_pc_d3d11_smoke Examples/PCD3D11Smoke.cpp)
   target_link_libraries(kimia_pc_d3d11_smoke PRIVATE kimia_renderer kimia_assets)
-  target_compile_options(kimia_pc_d3d11_smoke PRIVATE ${KIMIA_STRICT_WARNINGS})
-  if(KIMIA_WERROR)
-    target_compile_options(kimia_pc_d3d11_smoke PRIVATE ${KIMIA_WERROR_FLAGS})
-  endif()
+  kimia_strict_warnings(kimia_pc_d3d11_smoke)
 endif()
 
 # --- Platform (input + optional SDL2 window) ---
@@ -449,10 +418,7 @@ if(KIMIA_HAS_SDL2)
   target_link_libraries(kimia_platform PUBLIC ${KIMIA_SDL_TARGET})
   target_compile_definitions(kimia_platform PUBLIC KIMIA_HAS_SDL2=1)
 endif()
-target_compile_options(kimia_platform PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_platform PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_platform)
 
 # --- App (WebViewer + engine bootstrap) ---
 add_library(kimia_app STATIC
@@ -464,35 +430,39 @@ target_link_libraries(kimia_app PUBLIC kimia_platform kimia_renderer kimia_runti
 if(WIN32)
   target_link_libraries(kimia_app PUBLIC ws2_32)
 endif()
-target_compile_options(kimia_app PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_app PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_app)
 
 # --- Examples ---
 add_executable(kimia_hello Examples/HelloWindow.cpp)
 target_link_libraries(kimia_hello PRIVATE kimia_app)
-target_compile_options(kimia_hello PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_hello PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_hello)
 
 add_executable(kimia_first3d Examples/First3DScene.cpp)
 target_link_libraries(kimia_first3d PRIVATE kimia_app)
-target_compile_options(kimia_first3d PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_first3d PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_first3d)
 
 add_executable(kimia_remote Examples/RemoteView.cpp)
 target_link_libraries(kimia_remote PRIVATE kimia_app)
-target_compile_options(kimia_remote PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_remote PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_remote)
 
 # --- World (option-driven editor + SceneIO-v1-compatible world files) ---
+# The Workbench editor page is a real HTML file (Engine/World/web/editor.html)
+# that the build turns into a byte array the binary carries, so the editor is
+# edited as markup yet still ships inside one executable. Pure CMake, so every
+# platform build (Termux, Gradle, Emscripten, PS4) regenerates it the same way.
+set(KIMIA_EDITOR_HTML ${CMAKE_CURRENT_SOURCE_DIR}/Engine/World/web/editor.html)
+set(KIMIA_EDITOR_HTML_CPP ${CMAKE_BINARY_DIR}/generated/EditorPageData.cpp)
+add_custom_command(
+    OUTPUT ${KIMIA_EDITOR_HTML_CPP}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/generated
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${KIMIA_EDITOR_HTML} -DOUTPUT=${KIMIA_EDITOR_HTML_CPP}
+            -DSYMBOL=EditorHtml -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+    DEPENDS ${KIMIA_EDITOR_HTML} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+    COMMENT "Embedding Engine/World/web/editor.html"
+    VERBATIM)
+
 add_library(kimia_world STATIC
+    ${KIMIA_EDITOR_HTML_CPP}
     Engine/World/src/World.cpp
     Engine/World/src/Ai.cpp
     Engine/World/src/Rules.cpp
@@ -507,16 +477,13 @@ add_library(kimia_world STATIC
     Engine/World/src/Library.cpp
     Engine/World/src/Hud.cpp
     Engine/World/src/Particles.cpp
-    Engine/World/src/Assets.cpp
+    Engine/World/src/AssetScan.cpp
     Engine/World/src/Input.cpp
     Engine/World/src/WorldIO.cpp
 )
 target_include_directories(kimia_world PUBLIC Engine/World/include)
 target_link_libraries(kimia_world PUBLIC kimia_profile kimia_scene kimia_physics kimia_assets)
-target_compile_options(kimia_world PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_world PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_world)
 
 # --- View (frame assembly: scene building, camera, input routing, events) ---
 # The pieces the frame loop used to do inline. Keeping them in the engine
@@ -531,18 +498,12 @@ add_library(kimia_view STATIC
 )
 target_include_directories(kimia_view PUBLIC Engine/View/include)
 target_link_libraries(kimia_view PUBLIC kimia_world kimia_renderer kimia_platform)
-target_compile_options(kimia_view PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_view PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_view)
 
 add_executable(kimia_world_app Examples/WorldEditorApp.cpp)
 set_target_properties(kimia_world_app PROPERTIES OUTPUT_NAME kimia_world)
 target_link_libraries(kimia_world_app PRIVATE kimia_app kimia_world kimia_view)
-target_compile_options(kimia_world_app PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_world_app PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_world_app)
 
 # --- Android (JNI shared library for the APK) --------------------------------
 # The Gradle app in Android/ points its externalNativeBuild at this CMakeLists
@@ -594,10 +555,7 @@ if(KIMIA_EMBED_ASSETS)
       ${KIMIA_EMBED_OUT})
   target_include_directories(kimia_embedded PUBLIC Engine/App/include)
   target_compile_definitions(kimia_embedded PUBLIC KIMIA_EMBEDDED_ASSETS=1)
-  target_compile_options(kimia_embedded PRIVATE ${KIMIA_STRICT_WARNINGS})
-  if(KIMIA_WERROR)
-    target_compile_options(kimia_embedded PRIVATE ${KIMIA_WERROR_FLAGS})
-  endif()
+  kimia_strict_warnings(kimia_embedded)
   target_link_libraries(kimia_world_app PRIVATE kimia_embedded)
   if(KIMIA_BUILD_ANDROID_JNI)
     target_link_libraries(kimia_jni PRIVATE kimia_embedded)
@@ -617,18 +575,12 @@ add_library(kimia_golf STATIC
 )
 target_include_directories(kimia_golf PUBLIC Engine/Golf/include)
 target_link_libraries(kimia_golf PUBLIC kimia_scene kimia_physics)
-target_compile_options(kimia_golf PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_golf PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_golf)
 
 add_executable(kimia_golf_app Examples/GolfGame.cpp)
 set_target_properties(kimia_golf_app PROPERTIES OUTPUT_NAME kimia_golf)
 target_link_libraries(kimia_golf_app PRIVATE kimia_app kimia_golf)
-target_compile_options(kimia_golf_app PRIVATE ${KIMIA_STRICT_WARNINGS})
-if(KIMIA_WERROR)
-  target_compile_options(kimia_golf_app PRIVATE ${KIMIA_WERROR_FLAGS})
-endif()
+kimia_strict_warnings(kimia_golf_app)
 
 # --- Web (WebGL2 + WebAssembly via Emscripten) ---------------------------
 # Real client-side graphics/physics: the engine compiles to WASM and draws
@@ -639,10 +591,7 @@ if(EMSCRIPTEN)
   add_executable(kimia_webgl Examples/WebGLApp.cpp)
   set_target_properties(kimia_webgl PROPERTIES OUTPUT_NAME kimia_webgl SUFFIX ".html")
   target_link_libraries(kimia_webgl PRIVATE kimia_renderer kimia_math)
-  target_compile_options(kimia_webgl PRIVATE ${KIMIA_STRICT_WARNINGS})
-  if(KIMIA_WERROR)
-    target_compile_options(kimia_webgl PRIVATE ${KIMIA_WERROR_FLAGS})
-  endif()
+  kimia_strict_warnings(kimia_webgl)
   # WebGL2 + full GLES3 (the GL renderer's feature set), a persistent runtime
   # for the main loop, and a custom shell with the brand theme.
   target_link_options(kimia_webgl PRIVATE

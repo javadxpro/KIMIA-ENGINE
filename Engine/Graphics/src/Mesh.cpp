@@ -1,4 +1,5 @@
 #include <kimia/Mesh.h>
+#include <kimia/TextFormat.h>
 
 #include <cmath>
 #include <cstdint>
@@ -37,17 +38,6 @@ bool resolveIndex(i64 raw, usize count, usize& out) {
   return false;  // index 0 is not allowed in OBJ
 }
 
-bool parseF64(const std::string& token, f64& out) {
-  if (token.empty()) return false;
-  try {
-    usize consumed = 0;
-    out = std::stod(token, &consumed);
-    return consumed == token.size();
-  } catch (...) {
-    return false;
-  }
-}
-
 bool parseI64(const std::string& token, i64& out) {
   if (token.empty()) return false;
   try {
@@ -57,14 +47,6 @@ bool parseI64(const std::string& token, i64& out) {
   } catch (...) {
     return false;
   }
-}
-
-std::string trimmed(const std::string& line) {
-  usize begin = 0;
-  while (begin < line.size() && (line[begin] == ' ' || line[begin] == '\t' || line[begin] == '\r')) ++begin;
-  usize end = line.size();
-  while (end > begin && (line[end - 1U] == ' ' || line[end - 1U] == '\t' || line[end - 1U] == '\r')) --end;
-  return line.substr(begin, end - begin);
 }
 
 std::vector<std::string> splitWhitespace(const std::string& text) {
@@ -234,7 +216,7 @@ bool loadFromOBJText(const std::string& text, MeshData& out, std::string& error,
     }
     if (keyword == "v" && tokens.size() >= 4U) {
       f64 x = 0.0, y = 0.0, z = 0.0;
-      if (!parseF64(tokens[1], x) || !parseF64(tokens[2], y) || !parseF64(tokens[3], z)) {
+      if (!parseF64Token(tokens[1], x) || !parseF64Token(tokens[2], y) || !parseF64Token(tokens[3], z)) {
         error = "OBJ line " + std::to_string(lineNumber) + ": bad vertex";
         return false;
       }
@@ -243,7 +225,7 @@ bool loadFromOBJText(const std::string& text, MeshData& out, std::string& error,
     }
     if (keyword == "vn" && tokens.size() >= 4U) {
       f64 x = 0.0, y = 0.0, z = 0.0;
-      if (!parseF64(tokens[1], x) || !parseF64(tokens[2], y) || !parseF64(tokens[3], z)) {
+      if (!parseF64Token(tokens[1], x) || !parseF64Token(tokens[2], y) || !parseF64Token(tokens[3], z)) {
         error = "OBJ line " + std::to_string(lineNumber) + ": bad normal";
         return false;
       }
@@ -252,7 +234,7 @@ bool loadFromOBJText(const std::string& text, MeshData& out, std::string& error,
     }
     if (keyword == "vt" && tokens.size() >= 3U) {
       f64 u = 0.0, v = 0.0;
-      if (!parseF64(tokens[1], u) || !parseF64(tokens[2], v)) {
+      if (!parseF64Token(tokens[1], u) || !parseF64Token(tokens[2], v)) {
         error = "OBJ line " + std::to_string(lineNumber) + ": bad UV";
         return false;
       }
@@ -472,21 +454,21 @@ bool meshFromText(const std::string& text, MeshData& out, std::string& error) {
     // Data line for the current section (or unknown keyword: skipped).
     if (section == "positions" && tokens.size() >= 3U) {
       f64 x = 0.0, y = 0.0, z = 0.0;
-      if (parseF64(tokens[0], x) && parseF64(tokens[1], y) && parseF64(tokens[2], z)) {
+      if (parseF64Token(tokens[0], x) && parseF64Token(tokens[1], y) && parseF64Token(tokens[2], z)) {
         result.positions.push_back(Vec3{x, y, z});
         continue;
       }
     }
     if (section == "normals" && tokens.size() >= 3U) {
       f64 x = 0.0, y = 0.0, z = 0.0;
-      if (parseF64(tokens[0], x) && parseF64(tokens[1], y) && parseF64(tokens[2], z)) {
+      if (parseF64Token(tokens[0], x) && parseF64Token(tokens[1], y) && parseF64Token(tokens[2], z)) {
         result.normals.push_back(Vec3{x, y, z});
         continue;
       }
     }
     if (section == "uvs" && tokens.size() >= 2U) {
       f64 u = 0.0, v = 0.0;
-      if (parseF64(tokens[0], u) && parseF64(tokens[1], v)) {
+      if (parseF64Token(tokens[0], u) && parseF64Token(tokens[1], v)) {
         result.uvs.push_back(Vec2{u, v});
         continue;
       }

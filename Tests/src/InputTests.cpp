@@ -1,4 +1,4 @@
-#include <kimia/Assets.h>
+#include <kimia/AssetScan.h>
 #include <kimia/Input.h>
 #include <kimia/InputState.h>
 #include <kimia_test.h>

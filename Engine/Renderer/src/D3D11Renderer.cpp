@@ -1,5 +1,7 @@
 #include <kimia/D3D11Renderer.h>
 
+#include "TextureSignature.h"
+
 #include <algorithm>
 #include <cstring>
 #include <unordered_map>
@@ -128,24 +130,6 @@ void copyMatrix(f32 (&destination)[16], const Mat4& source) {
       destination[column * 4 + row] = static_cast<f32>(source.at(column, row));
     }
   }
-}
-
-u64 textureSignature(const Image& image) {
-  // Images are frame-owned but their pixels may be edited in place by the
-  // Workbench. A compact FNV-1a signature keeps the pointer cache correct
-  // without forcing callers to replace the Image object.
-  u64 hash = 1469598103934665603ULL;
-  const auto mix = [&hash](u8 value) {
-    hash ^= static_cast<u64>(value);
-    hash *= 1099511628211ULL;
-  };
-  for (const u8 value : {static_cast<u8>(image.width & 0xff), static_cast<u8>((image.width >> 8) & 0xff),
-                         static_cast<u8>(image.height & 0xff), static_cast<u8>((image.height >> 8) & 0xff),
-                         static_cast<u8>(image.channels)}) {
-    mix(value);
-  }
-  for (const u8 value : image.pixels) mix(value);
-  return hash;
 }
 
 const char* featureLevelString(D3D_FEATURE_LEVEL level) {

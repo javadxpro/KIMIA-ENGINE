@@ -1,4 +1,5 @@
 #include <kimia/BitmapFont.h>
+#include <kimia/MathUtils.h>
 
 #include <algorithm>
 #include <cmath>
@@ -110,11 +111,6 @@ constexpr u8 kGlyphs[95][7] = {
 // A hollow box for anything outside 32..126 (e.g. UTF-8 bytes): visible, not silent.
 constexpr u8 kUnknown[7] = {0x1F, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1F};
 
-u8 toByte(f64 value) {
-  const f64 clamped = value < 0.0 ? 0.0 : (value > 1.0 ? 1.0 : value);
-  return static_cast<u8>(std::lround(clamped * 255.0));
-}
-
 void putPixel(Image& image, i32 x, i32 y, u8 r, u8 g, u8 b) {
   if (x < 0 || y < 0 || x >= image.width || y >= image.height) return;
   u8* pixel = image.at(x, y);
@@ -148,9 +144,9 @@ i32 textWidth(const std::string& text, i32 scale) {
 
 i32 drawText(Image& image, i32 x, i32 y, const std::string& text, const Vec3& color, i32 scale) {
   if (image.isEmpty() || scale <= 0) return 0;
-  const u8 r = toByte(color.x);
-  const u8 g = toByte(color.y);
-  const u8 b = toByte(color.z);
+  const u8 r = unitToByte(color.x);
+  const u8 g = unitToByte(color.y);
+  const u8 b = unitToByte(color.z);
   i32 penX = x;
   i32 drawn = 0;
   for (const char c : text) {
@@ -175,9 +171,9 @@ i32 drawText(Image& image, i32 x, i32 y, const std::string& text, const Vec3& co
 void fillRect(Image& image, i32 x, i32 y, i32 width, i32 height, const Vec3& color, f64 alpha) {
   if (image.isEmpty() || width <= 0 || height <= 0) return;
   const f64 a = alpha < 0.0 ? 0.0 : (alpha > 1.0 ? 1.0 : alpha);
-  const u8 r = toByte(color.x);
-  const u8 g = toByte(color.y);
-  const u8 b = toByte(color.z);
+  const u8 r = unitToByte(color.x);
+  const u8 g = unitToByte(color.y);
+  const u8 b = unitToByte(color.z);
   const i32 x0 = std::max(0, x);
   const i32 y0 = std::max(0, y);
   const i32 x1 = std::min(image.width, x + width);

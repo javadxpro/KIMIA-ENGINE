@@ -1,5 +1,6 @@
 #include <kimia/AssetPipeline.h>
-#include <kimia/Assets.h>
+#include <kimia/AssetScan.h>
+#include <kimia/TextFormat.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -8,14 +9,6 @@ namespace kimia {
 namespace assetscan {
 
 namespace {
-
-std::string lowered(const std::string& text) {
-  std::string out = text;
-  for (char& c : out) {
-    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-  }
-  return out;
-}
 
 bool endsWith(const std::string& text, const std::string& tail) {
   return text.size() >= tail.size() && text.compare(text.size() - tail.size(), tail.size(), tail) == 0;
@@ -34,7 +27,7 @@ const char* assetKindName(AssetKind kind) {
 }
 
 AssetKind kindOfFile(const std::string& file) {
-  const std::string name = lowered(file);
+  const std::string name = asciiLowered(file);
   if (endsWith(name, ".fbx") || endsWith(name, ".obj")) return AssetKind::Model;
   if (endsWith(name, ".png") || endsWith(name, ".jpg") || endsWith(name, ".jpeg")) return AssetKind::Texture;
   if (endsWith(name, ".wav") || endsWith(name, ".mp3") || endsWith(name, ".ogg") ||

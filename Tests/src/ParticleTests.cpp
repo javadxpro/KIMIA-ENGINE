@@ -6,6 +6,8 @@
 
 namespace {
 
+using kimia::test::near;
+
 using kimia::Emitter;
 using kimia::EmitterBook;
 using kimia::Particle;
@@ -15,8 +17,6 @@ using kimia::f64;
 using kimia::i32;
 using kimia::u32;
 using kimia::usize;
-
-bool near(f64 a, f64 b, f64 tolerance = 1e-9) { return std::abs(a - b) <= tolerance; }
 
 Emitter spark() {
   Emitter emitter;
