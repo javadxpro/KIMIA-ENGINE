@@ -83,10 +83,30 @@ f64 numberParam(const std::map<std::string, std::string>& params, const std::str
   const auto found = params.find(key);
   if (found == params.end() || found->second.empty()) return fallback;
   try {
-    return std::stod(found->second);
+    const f64 value = std::stod(found->second);
+    // std::stod happily reads "inf" and "nan". Neither is a number the world
+    // can hold (a NaN position poisons the physics and is saved as "nan",
+    // which the loader drops), so they are malformed like any other junk.
+    return std::isfinite(value) ? value : fallback;
   } catch (...) {
     return fallback;
   }
+}
+
+// A whole-number parameter (an index, a count), read as a number and clamped
+// into [lo, hi] BEFORE the cast: converting an out-of-range double to an
+// integer is undefined behaviour, and "index=1e30" is one GET away.
+f64 wholeParam(const std::map<std::string, std::string>& params, const std::string& key, f64 fallback,
+               f64 lo, f64 hi) {
+  return std::floor(clamp(numberParam(params, key, fallback), lo, hi));
+}
+
+// A rule index: anything that is not a real rule number (negative, huge,
+// missing) becomes an index no book has, so the editor answers "no such
+// rule" instead of casting a nonsense double.
+usize indexParam(const std::map<std::string, std::string>& params, const std::string& key) {
+  const f64 value = wholeParam(params, key, -1.0, -1.0, 1e9);
+  return value < 0.0 ? static_cast<usize>(-1) : static_cast<usize>(value);
 }
 
 bool flagParam(const std::map<std::string, std::string>& params, const std::string& key, bool fallback) {
@@ -349,7 +369,7 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     panel.background = Vec3{numberParam(params, "br", 0.1), numberParam(params, "bg", 0.12),
                             numberParam(params, "bb", 0.15)};
     panel.opacity = numberParam(params, "opacity", 0.75);
-    panel.scale = static_cast<i32>(numberParam(params, "scale", 2.0));
+    panel.scale = static_cast<i32>(wholeParam(params, "scale", 2.0, 1.0, 16.0));
     if (!editor.setPanel(panel)) return errorJson("could not set that panel");
     return okJson();
   }
@@ -519,7 +539,7 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     Emitter emitter;
     emitter.name = param(params, "effect");
     if (emitter.name.empty()) return errorJson("an effect needs a name");
-    emitter.count = static_cast<u32>(numberParam(params, "count", 24.0));
+    emitter.count = static_cast<u32>(wholeParam(params, "count", 24.0, 0.0, 100000.0));
     emitter.life = numberParam(params, "life", 0.8);
     emitter.speed = numberParam(params, "speed", 3.0);
     emitter.spread = numberParam(params, "spread", 1.0);
@@ -759,7 +779,7 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
   // Conditions and actions are added to an existing rule, so the editor
   // builds a sentence a piece at a time the way a person says it.
   if (path == "/api/add-condition") {
-    const usize index = static_cast<usize>(numberParam(params, "index", -1.0));
+    const usize index = indexParam(params, "index");
     LogicBook& book = editor.logic();
     if (index >= book.rules.size()) return errorJson("no such rule");
     Condition condition;
@@ -774,7 +794,7 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
   }
 
   if (path == "/api/add-action") {
-    const usize index = static_cast<usize>(numberParam(params, "index", -1.0));
+    const usize index = indexParam(params, "index");
     LogicBook& book = editor.logic();
     if (index >= book.rules.size()) return errorJson("no such rule");
     Action action;
@@ -789,19 +809,19 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
   }
 
   if (path == "/api/drop-rule") {
-    if (!editor.removeRule(static_cast<usize>(numberParam(params, "index", -1.0)))) {
+    if (!editor.removeRule(indexParam(params, "index"))) {
       return errorJson("no such rule");
     }
     return okJson();
   }
   if (path == "/api/toggle-rule") {
-    const usize index = static_cast<usize>(numberParam(params, "index", -1.0));
+    const usize index = indexParam(params, "index");
     if (!editor.enableRule(index, flagParam(params, "on", true))) return errorJson("no such rule");
     return okJson();
   }
   // Order matters: it decides which rule wins when two disagree.
   if (path == "/api/move-rule") {
-    if (!editor.moveRule(static_cast<usize>(numberParam(params, "index", -1.0)),
+    if (!editor.moveRule(indexParam(params, "index"),
                          param(params, "dir") == "up")) {
       return errorJson("cannot move it there");
     }

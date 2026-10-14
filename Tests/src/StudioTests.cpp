@@ -1038,6 +1038,77 @@ KIMIA_TEST(studio_object_rotate_euler_scale) {
                         "\"ok\":false"));
 }
 
+KIMIA_TEST(studio_numbers_that_are_not_numbers_never_reach_the_world) {
+  // std::stod reads "inf" and "nan" without complaint, and one of them in a
+  // rotation used to ride all the way into the dossier ("nan") and the saved
+  // file ("rot -nan"), from which the loader then dropped the object. The
+  // route's contract is that a malformed number falls back; inf and nan are
+  // malformed. The setters refuse them too, for callers that skip the route.
+  WorldEditor editor;
+  streetWorld(editor);
+  ask(editor, "/api/object/create", {{"kind", "block"}});
+  KIMIA_REQUIRE(has(ask(editor, "/api/object/euler", {{"name", "Block_1"}, {"x", "10"}, {"y", "20"}, {"z", "30"}}),
+                    "\"ok\":true"));
+  for (const char* junk : {"inf", "-inf", "nan", "NaN", "1e999"}) {
+    ask(editor, "/api/object/euler", {{"name", "Block_1"}, {"x", junk}, {"y", junk}, {"z", junk}});
+    ask(editor, "/api/object/rotate", {{"name", "Block_1"}, {"dyaw", junk}, {"dpitch", junk}});
+    ask(editor, "/api/object/scale", {{"name", "Block_1"}, {"factor", junk}});
+    ask(editor, "/api/drag", {{"name", "Block_1"}, {"fromx", junk}, {"fromy", "0"}, {"tox", junk}, {"toy", "0"}});
+    ask(editor, "/api/paint", {{"name", "Block_1"}, {"r", junk}, {"g", junk}, {"b", junk}});
+    const kimia::EntityData* block = editor.entity("Block_1");
+    KIMIA_REQUIRE(block != nullptr);
+    KIMIA_REQUIRE(kimia::isFinite(block->transform.position));
+    KIMIA_REQUIRE(kimia::isFinite(block->transform.scale));
+    KIMIA_REQUIRE(kimia::isFinite(block->transform.rotation));
+    KIMIA_REQUIRE(kimia::isFinite(block->color));
+    const std::string sheet = ask(editor, "/api/dossier", {{"name", "Block_1"}});
+    KIMIA_REQUIRE(!has(sheet, "nan"));
+    KIMIA_REQUIRE(!has(sheet, "inf"));
+  }
+  // The setters themselves say no and change nothing.
+  const kimia::f64 nan = std::nan("");
+  const kimia::f64 inf = HUGE_VAL;
+  const kimia::Vec3 before = editor.entity("Block_1")->transform.position;
+  KIMIA_REQUIRE(!editor.setEntityTransform("Block_1", Vec3{nan, 0.0, 0.0}, Vec3{1.0, 1.0, 1.0}));
+  KIMIA_REQUIRE(!editor.setEntityTransform("Block_1", Vec3{0.0, 0.0, 0.0}, Vec3{1.0, inf, 1.0}));
+  KIMIA_REQUIRE(!editor.setEntityColor("Block_1", Vec3{0.0, nan, 0.0}));
+  KIMIA_REQUIRE(!editor.rotateEntity("Block_1", inf, 0.0));
+  KIMIA_REQUIRE(!editor.scaleEntity("Block_1", inf));
+  KIMIA_REQUIRE(!editor.scaleEntity("Block_1", nan));
+  KIMIA_REQUIRE(!editor.setEntityRotation("Block_1", kimia::Quat{nan, 0.0, 0.0, 1.0}));
+  KIMIA_REQUIRE(!editor.setEntityEulerDegrees("Block_1", Vec3{0.0, inf, 0.0}));
+  KIMIA_REQUIRE(!editor.dragEntity("Block_1", 0.0, 0.0, nan, 0.0, 0.0));
+  KIMIA_REQUIRE(near(editor.entity("Block_1")->transform.position.x, before.x));
+  KIMIA_REQUIRE(editor.setEntityTransform("Block_1", Vec3{1.0, 2.0, 3.0}, Vec3{1.0, 1.0, 1.0}));  // still works
+  // The saved file is clean, so what was built can be opened again.
+  std::string text;
+  KIMIA_REQUIRE(kimia::WorldIO::save(editor.world(), text));
+  KIMIA_REQUIRE(!has(text, "nan"));
+  KIMIA_REQUIRE(!has(text, "inf"));
+}
+
+KIMIA_TEST(studio_whole_number_params_are_clamped_before_the_cast) {
+  // "index=1e30" used to be cast straight to usize, which is undefined
+  // behaviour for a value that big. It now reads as "no such rule"; a count
+  // the size of the universe becomes a count the machine can hold.
+  WorldEditor editor;
+  streetWorld(editor);
+  ask(editor, "/api/add-rule", {{"rulename", "r"}, {"trigger", "start"}});
+  for (const char* index : {"1e30", "-1e30", "inf", "nan", "-1", "99999999999"}) {
+    KIMIA_REQUIRE(has(ask(editor, "/api/add-action", {{"index", index}, {"act", "add"}}), "\"ok\":false"));
+    KIMIA_REQUIRE(has(ask(editor, "/api/add-condition", {{"index", index}, {"variable", "x"}}), "\"ok\":false"));
+    KIMIA_REQUIRE(has(ask(editor, "/api/drop-rule", {{"index", index}}), "\"ok\":false"));
+    KIMIA_REQUIRE(has(ask(editor, "/api/toggle-rule", {{"index", index}}), "\"ok\":false"));
+    KIMIA_REQUIRE(has(ask(editor, "/api/move-rule", {{"index", index}, {"dir", "up"}}), "\"ok\":false"));
+  }
+  KIMIA_REQUIRE(editor.logic().rules.size() == 1U);  // the real rule is untouched
+  KIMIA_REQUIRE(has(ask(editor, "/api/add-action", {{"index", "0"}, {"act", "add"}}), "\"ok\":true"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/set-effect", {{"effect", "boom"}, {"count", "1e30"}}), "\"ok\":true"));
+  const kimia::Emitter* boom = editor.emitters().find("boom");
+  KIMIA_REQUIRE(boom != nullptr);
+  KIMIA_REQUIRE(boom->count == 100000U);
+}
+
 KIMIA_TEST(studio_object_clips_play_and_stop) {
   WorldEditor editor;
   streetWorld(editor);

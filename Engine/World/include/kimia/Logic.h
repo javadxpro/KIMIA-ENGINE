@@ -168,7 +168,8 @@ public:
   void begin(LogicBook& book, std::vector<Effect>& out);
   // Call once a frame.
   void step(LogicBook& book, const LogicInput& input, std::vector<Effect>& out);
-  // Events a rule raised, for rules that listen and for the caller.
+  // The events the rules raised in the latest begin()/step(), for the caller.
+  // (Listening rules do not read this: see the delivery rule on raisedNow_.)
   const std::vector<std::string>& raised() const { return raised_; }
   bool started() const { return started_; }
   // Whether the game has been declared over, and whether it was won.
@@ -181,13 +182,29 @@ private:
   bool conditionsHold(const LogicBook& book, const Rule& rule) const;
   void perform(LogicBook& book, const Rule& rule, std::vector<Effect>& out);
 
+  // An event a rule raised, and which rule (its index in the book) raised it.
+  struct RaisedEvent {
+    std::string name;
+    usize raiser = 0U;
+  };
+
   bool started_ = false;
   bool finished_ = false;
   bool won_ = false;
   std::vector<f64> timers_;                // one per rule
   std::vector<f64> waits_;                 // one per rule
   std::vector<std::string> insideLast_;    // area pairs from last frame
-  std::vector<std::string> raised_;        // events raised this frame
+  // Delivery rule: every listener hears a raised event EXACTLY ONCE, whatever
+  // the order of the rules. A listener after the raiser hears it in the same
+  // frame (from raisedNow_); a listener at or before the raiser — which had
+  // already been asked this frame — hears it in the next one (from
+  // carried_). Before this, an event only reached the rules below its raiser
+  // and was lost to everybody else, so the same two rules worked or did not
+  // depending on which one the author happened to create first.
+  std::vector<RaisedEvent> raisedNow_;     // raised in the frame being run
+  std::vector<RaisedEvent> carried_;       // raised last frame, owed to earlier rules
+  std::vector<std::string> raised_;        // names raised in the latest begin()/step()
+  usize current_ = 0U;                     // the rule perform() is running for
 };
 
 }  // namespace kimia

@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -24,6 +25,7 @@
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <system_error>
 #include <thread>
 
 namespace kimia {
@@ -122,12 +124,14 @@ std::string urlDecode(const std::string& text) {
   return out;
 }
 
+// Same rule as kimia::parseF64Token in TextFormat.h: whole token, finite
+// value. "lookX=nan" would otherwise ride the += into the camera for good.
 bool parseF64Token(const std::string& token, f64& out) {
   if (token.empty()) return false;
   try {
     usize consumed = 0;
     out = std::stod(token, &consumed);
-    return consumed == token.size();
+    return consumed == token.size() && std::isfinite(out);
   } catch (...) {
     return false;
   }
@@ -268,6 +272,8 @@ std::string statusLine(int code) {
       return "400 Bad Request";
     case 401:
       return "401 Unauthorized";
+    case 403:
+      return "403 Forbidden";
     case 404:
       return "404 Not Found";
     case 405:
@@ -281,6 +287,108 @@ std::string statusLine(int code) {
   }
 }
 
+// Compares a presented secret with the real one in time that depends only on
+// the lengths, never on where the first wrong byte is. A plain == stops at
+// the first mismatch, and that difference is what a timing attack measures.
+bool secretsMatch(const std::string& presented, const std::string& secret) {
+  const usize longest = std::max(presented.size(), secret.size());
+  unsigned char difference = presented.size() == secret.size() ? 0U : 1U;
+  for (usize i = 0; i < longest; ++i) {
+    const unsigned char a = i < presented.size() ? static_cast<unsigned char>(presented[i]) : 0U;
+    const unsigned char b = i < secret.size() ? static_cast<unsigned char>(secret[i]) : 0U;
+    difference = static_cast<unsigned char>(difference | (a ^ b));
+  }
+  return difference == 0U;
+}
+
+std::string lowered(std::string text) {
+  for (char& c : text) {
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  }
+  return text;
+}
+
+// The value of one request header (field names are case-insensitive), with
+// the surrounding blanks removed; empty when the header is not there.
+std::string headerValue(const std::string& request, const std::string& name) {
+  const std::string wanted = lowered(name);
+  const usize headerEnd = request.find("\r\n\r\n");
+  usize lineStart = request.find("\r\n");
+  if (lineStart == std::string::npos) return std::string();
+  lineStart += 2U;
+  while (lineStart < request.size() && (headerEnd == std::string::npos || lineStart < headerEnd)) {
+    usize lineEnd = request.find("\r\n", lineStart);
+    if (lineEnd == std::string::npos) lineEnd = request.size();
+    const usize colon = request.find(':', lineStart);
+    if (colon != std::string::npos && colon < lineEnd &&
+        lowered(request.substr(lineStart, colon - lineStart)) == wanted) {
+      usize begin = colon + 1U;
+      usize end = lineEnd;
+      while (begin < end && (request[begin] == ' ' || request[begin] == '\t')) ++begin;
+      while (end > begin && (request[end - 1U] == ' ' || request[end - 1U] == '\t')) --end;
+      return request.substr(begin, end - begin);
+    }
+    lineStart = lineEnd + 2U;
+  }
+  return std::string();
+}
+
+// The host[:port] part of an Origin ("http://127.0.0.1:8080" -> "127.0.0.1:8080").
+std::string originAuthority(const std::string& origin) {
+  const usize scheme = origin.find("://");
+  return lowered(scheme == std::string::npos ? origin : origin.substr(scheme + 3U));
+}
+
+// A request that some other page made the browser send. The pad page and
+// the Workbench talk to this server from the same origin, so a browser marks
+// their calls "same-origin" in Sec-Fetch-Site (or "none" for a URL typed by
+// hand) and sends no Origin on their GETs; a page served from anywhere else
+// — another site, or another port on this machine ("same-site") — is marked
+// as such, or carries an Origin that is not this server. All of those are
+// refused on every route that changes state: otherwise any page a user had
+// open could drive the editor (and the file routes behind it) with a GET to
+// 127.0.0.1, auth cookie included.
+bool crossSiteRequest(const std::string& request) {
+  const std::string fetchSite = lowered(headerValue(request, "Sec-Fetch-Site"));
+  if (fetchSite == "cross-site" || fetchSite == "same-site") return true;
+  const std::string origin = headerValue(request, "Origin");
+  if (origin.empty()) return false;        // not a browser, or a same-origin GET
+  if (lowered(origin) == "null") return true;  // a sandboxed or file:// page
+  const std::string host = headerValue(request, "Host");
+  if (host.empty()) return false;
+  return originAuthority(origin) != lowered(host);
+}
+
+// Whether a Host header names this machine. A loopback server without a
+// token trusts its callers BECAUSE they are local; a DNS-rebinding attack
+// breaks that by pointing a public name at 127.0.0.1, and the only trace it
+// leaves is that Host. So the Host has to be a loopback name (with or
+// without a port), or absent (an HTTP/1.0 client).
+bool loopbackHost(const std::string& hostHeader) {
+  if (hostHeader.empty()) return true;
+  std::string host = lowered(hostHeader);
+  if (!host.empty() && host.front() == '[') {
+    const usize close = host.find(']');
+    if (close == std::string::npos) return false;
+    host = host.substr(1U, close - 1U);
+  } else {
+    const usize colon = host.find(':');
+    if (colon != std::string::npos && host.find(':', colon + 1U) == std::string::npos) host = host.substr(0, colon);
+  }
+  if (host == "localhost" || host == "::1") return true;
+  // 127.x.y.z and nothing else: "127.0.0.1.evil.example" is a public name.
+  if (host.rfind("127.", 0) != 0) return false;
+  usize dots = 0U;
+  for (const char c : host) {
+    if (c == '.') {
+      ++dots;
+    } else if (c < '0' || c > '9') {
+      return false;
+    }
+  }
+  return dots == 3U && host.back() != '.';
+}
+
 bool authorized(const std::string& request, const std::string& token) {
   if (token.empty()) return true;
   const std::string prefix = "\r\nAuthorization: Bearer ";
@@ -289,7 +397,9 @@ bool authorized(const std::string& request, const std::string& token) {
   if (at != std::string::npos) {
     at += prefix.size();
     const usize end = request.find("\r\n", at);
-    if (request.substr(at, end == std::string::npos ? std::string::npos : end - at) == token) return true;
+    if (secretsMatch(request.substr(at, end == std::string::npos ? std::string::npos : end - at), token)) {
+      return true;
+    }
   }
 
   // The browser Workbench cannot set Authorization headers for its initial
@@ -308,7 +418,7 @@ bool authorized(const std::string& request, const std::string& token) {
       std::string part = cookies.substr(begin, separator == std::string::npos ? std::string::npos : separator - begin);
       while (!part.empty() && (part.front() == ' ' || part.front() == '\t')) part.erase(part.begin());
       while (!part.empty() && (part.back() == ' ' || part.back() == '\t')) part.pop_back();
-      if (part == expected) return true;
+      if (secretsMatch(part, expected)) return true;
       if (separator == std::string::npos) break;
       begin = separator + 1U;
     }
@@ -322,7 +432,7 @@ bool authorized(const std::string& request, const std::string& token) {
   if (question != std::string::npos) {
     const std::map<std::string, std::string> params = parseQuery(target.substr(question + 1U));
     const auto queryToken = params.find("token");
-    if (queryToken != params.end() && queryToken->second == token) return true;
+    if (queryToken != params.end() && secretsMatch(queryToken->second, token)) return true;
   }
   return false;
 }
@@ -412,7 +522,16 @@ struct Server::Impl {
 #endif
   std::thread acceptThread;
   std::atomic<bool> stopFlag{false};
+  // Connections being served right now. Each one is a thread; without a
+  // ceiling, anything that can reach the port can make the process spawn
+  // threads until it dies. Over the ceiling a new connection is told 503 and
+  // closed on the accept thread, which costs no thread at all.
+  std::atomic<u32> activeConnections{0U};
 };
+
+namespace {
+constexpr u32 kMaxConnections = 64U;
+}  // namespace
 
 namespace {
 
@@ -443,10 +562,18 @@ void applyInputParams(Server::Impl* impl, const std::map<std::string, std::strin
   }
 }
 
+// Counts this connection out again however the handler leaves, which is
+// what keeps the connection ceiling honest.
+struct ConnectionTicket {
+  std::shared_ptr<Server::Impl> impl;
+  ~ConnectionTicket() { impl->activeConnections.fetch_sub(1U); }
+};
+
 // `impl` is held by value on purpose: this runs on a detached thread that may
 // outlive the Server object, and a strong reference keeps the state it reads
 // alive for as long as the request takes.
 void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
+  const ConnectionTicket ticket{impl};
 #ifdef _WIN32
   const DWORD timeout = 3000U;
   ::setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
@@ -473,6 +600,17 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
     if (request.size() > 16384U) break;
   }
 
+  // A loopback server without a token is trusting its callers because they
+  // are local. A Host that is not a local name means a browser was sent here
+  // by a public name that resolves to 127.0.0.1 (DNS rebinding), and that
+  // page is not local at all. (With a token the token decides; a LAN bind
+  // has no fixed name to check against.)
+  if (impl->authToken.empty() && !loopbackHost(headerValue(request, "Host"))) {
+    sendAll(socket, httpResponse(statusLine(403), "text/plain; charset=utf-8", "host not allowed"));
+    closeSocket(socket);
+    return;
+  }
+
   if (!authorized(request, impl->authToken)) {
     sendAll(socket, httpResponse(statusLine(401), "text/plain; charset=utf-8", "unauthorized"));
     closeSocket(socket);
@@ -486,6 +624,16 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
     stream >> method >> target;
   }
   if (method.empty() || target.empty()) {
+    closeSocket(socket);
+    return;
+  }
+
+  // Every route that changes state refuses another site's page: the API
+  // (which mutates on GET), the upload, and the input socket.
+  const bool mutating = target.rfind("/api/", 0) == 0 || (target.rfind("/input", 0) == 0 && method == "POST");
+  if (mutating && crossSiteRequest(request)) {
+    sendAll(socket, httpResponse(statusLine(403), "application/json; charset=utf-8",
+                                 "{\"error\":\"cross-site request refused\"}"));
     closeSocket(socket);
     return;
   }
@@ -639,7 +787,7 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
       const std::map<std::string, std::string> params = parseQuery(targetForCookie.substr(questionForCookie + 1U));
       const auto queryToken = params.find("token");
       const bool safe = impl->authToken.find_first_of("\r\n;") == std::string::npos;
-      if (safe && queryToken != params.end() && queryToken->second == impl->authToken) {
+      if (safe && queryToken != params.end() && secretsMatch(queryToken->second, impl->authToken)) {
         const usize headerEnd = response.find("\r\n\r\n");
         if (headerEnd != std::string::npos) {
           // The inserted line must end at the terminator the response already
@@ -667,7 +815,25 @@ void acceptLoop(std::shared_ptr<Server::Impl> impl) {
       if (impl->stopFlag.load()) break;
       continue;
     }
-    std::thread(handleConnection, client, impl).detach();  // impl is a shared_ptr copy
+    // Count the connection in BEFORE the thread exists, so a burst cannot
+    // slip past the ceiling between accept() and the first instruction of
+    // the handler; the handler's ticket counts it out.
+    if (impl->activeConnections.fetch_add(1U) >= kMaxConnections) {
+      impl->activeConnections.fetch_sub(1U);
+      sendAll(client, httpResponse(statusLine(503), "text/plain; charset=utf-8", "too many connections"));
+      closeSocket(client);
+      continue;
+    }
+    try {
+      std::thread(handleConnection, client, impl).detach();  // impl is a shared_ptr copy
+    } catch (const std::system_error&) {
+      // The OS refused another thread: answer on this one and carry on
+      // serving, rather than taking the whole game down with an uncaught
+      // exception.
+      impl->activeConnections.fetch_sub(1U);
+      sendAll(client, httpResponse(statusLine(503), "text/plain; charset=utf-8", "too many connections"));
+      closeSocket(client);
+    }
   }
 }
 

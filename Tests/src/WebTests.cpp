@@ -6,10 +6,13 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <atomic>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
-#include <map>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -26,7 +29,10 @@ struct HttpResponse {
 };
 
 // Minimal raw-socket HTTP client (no browser involved, per the engine spec).
-HttpResponse request(u16 port, const std::string& method, const std::string& target) {
+// `headers` is the raw header block to send instead of the usual Host line
+// (each line CRLF-terminated), so a test can speak as a browser would.
+HttpResponse requestWithHeaders(u16 port, const std::string& method, const std::string& target,
+                                const std::string& headers) {
   HttpResponse response;
   const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
   if (fd < 0) return response;
@@ -38,7 +44,7 @@ HttpResponse request(u16 port, const std::string& method, const std::string& tar
     ::close(fd);
     return response;
   }
-  const std::string requestText = method + " " + target + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+  const std::string requestText = method + " " + target + " HTTP/1.1\r\n" + headers + "Connection: close\r\n\r\n";
   usize sent = 0;
   while (sent < requestText.size()) {
     const ssize_t n = ::send(fd, requestText.data() + sent, requestText.size() - sent, 0);
@@ -82,6 +88,10 @@ HttpResponse request(u16 port, const std::string& method, const std::string& tar
   }
   response.body = raw.substr(headerEnd + 4U);
   return response;
+}
+
+HttpResponse request(u16 port, const std::string& method, const std::string& target) {
+  return requestWithHeaders(port, method, target, "Host: 127.0.0.1\r\n");
 }
 
 // Same as request(), plus a Range header — exactly what a browser sends
@@ -231,6 +241,13 @@ KIMIA_TEST(web_look_and_zoom_accumulate_as_edges) {
   KIMIA_REQUIRE(first.zoom == 0.5);
   kimia::web::DrainedInput second = server.drain();  // edges: cleared
   KIMIA_REQUIRE(second.lookX == 0.0 && second.lookY == 0.0 && second.zoom == 0.0);
+  // "nan" and "inf" are not look deltas. They used to ride the += into the
+  // camera (and a NaN yaw never comes back); now they are ignored like any
+  // other token that is not a number, and the real delta beside them lands.
+  KIMIA_REQUIRE(request(server.port(), "POST", "/input?lookX=nan&lookY=inf&zoom=-inf").status == 200);
+  KIMIA_REQUIRE(request(server.port(), "POST", "/input?lookX=0.25").status == 200);
+  kimia::web::DrainedInput third = server.drain();
+  KIMIA_REQUIRE(third.lookX == 0.25 && third.lookY == 0.0 && third.zoom == 0.0);
   server.stop();
 }
 
@@ -304,6 +321,174 @@ KIMIA_TEST(web_token_bootstrap_never_shifts_or_truncates_the_body) {
 
   // The bootstrap is the only mercy: a wrong token is still refused.
   KIMIA_REQUIRE(request(server.port(), "GET", "/api/thing?token=wrong").status == 401);
+  // So is a token that merely starts the same, is the real one plus a byte,
+  // or is the real one minus a byte: the constant-time compare still
+  // answers by the whole string.
+  KIMIA_REQUIRE(request(server.port(), "GET", "/api/thing?token=sekre").status == 401);
+  KIMIA_REQUIRE(request(server.port(), "GET", "/api/thing?token=sekret1").status == 401);
+  KIMIA_REQUIRE(request(server.port(), "GET", "/api/thing?token=").status == 401);
+  KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/api/thing",
+                                   "Host: 127.0.0.1\r\nAuthorization: Bearer sekret\r\n")
+                    .status == 200);
+  KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/api/thing",
+                                   "Host: 127.0.0.1\r\nAuthorization: Bearer sekreT\r\n")
+                    .status == 401);
+  KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/api/thing",
+                                   "Host: 127.0.0.1\r\nCookie: a=b; kimia_token=sekret\r\n")
+                    .status == 200);
+  KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/api/thing",
+                                   "Host: 127.0.0.1\r\nCookie: kimia_token=sekre\r\n")
+                    .status == 401);
+  server.stop();
+}
+
+KIMIA_TEST(web_another_pages_request_cannot_drive_the_api) {
+  // The API mutates on GET and the browser attaches the auth cookie to any
+  // request for this origin, so a page from ANYWHERE could have driven the
+  // editor — "<img src=http://127.0.0.1:8080/api/object/delete?name=X>" —
+  // through the user's own browser. A browser labels such requests: the
+  // Sec-Fetch-Site header says where the page came from, and a fetch or a
+  // POST carries the page's Origin. Routes that change state refuse both;
+  // the engine's own pages are same-origin and never notice.
+  kimia::web::Server server;
+  KIMIA_REQUIRE(server.start(0, makeTestPage()));
+  int apiCalls = 0;
+  server.setApiHandler([&apiCalls](const std::string&, const std::map<std::string, std::string>&) {
+    ++apiCalls;
+    return std::string("{\"ok\":true}");
+  });
+  server.setUploadHandler([](const std::string&, const std::map<std::string, std::string>&, const std::string&) {
+    return std::string("{\"ok\":true}");
+  });
+  const u16 port = server.port();
+  const std::string host = "Host: 127.0.0.1:" + std::to_string(port) + "\r\n";
+
+  // What the Workbench itself sends: a same-origin fetch, and a navigation.
+  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/api/rack", host + "Sec-Fetch-Site: same-origin\r\n").status == 200);
+  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/api/rack", host + "Sec-Fetch-Site: none\r\n").status == 200);
+  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/api/rack", host).status == 200);  // curl, no labels at all
+  KIMIA_REQUIRE(requestWithHeaders(port, "POST", "/api/asset/upload?name=a.obj",
+                                   host + "Origin: http://127.0.0.1:" + std::to_string(port) +
+                                       "\r\nSec-Fetch-Site: same-origin\r\nContent-Length: 0\r\n")
+                    .status == 200);
+  KIMIA_REQUIRE(requestWithHeaders(port, "POST", "/input?tap=space",
+                                   host + "Origin: http://127.0.0.1:" + std::to_string(port) + "\r\n")
+                    .status == 200);
+  KIMIA_REQUIRE(apiCalls == 3);
+  KIMIA_REQUIRE(server.drain().taps.size() == 1U);  // the same-origin tap landed
+
+  // What another page's request looks like: refused before the handler.
+  const HttpResponse crossSite =
+      requestWithHeaders(port, "GET", "/api/object/delete?name=X", host + "Sec-Fetch-Site: cross-site\r\n");
+  KIMIA_REQUIRE(crossSite.status == 403);
+  KIMIA_REQUIRE(crossSite.body.find("cross-site") != std::string::npos);
+  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/api/object/delete?name=X", host + "Sec-Fetch-Site: same-site\r\n")
+                    .status == 403);  // another port on this machine is another page too
+  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/api/object/delete?name=X",
+                                   host + "Origin: http://evil.example\r\n")
+                    .status == 403);
+  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/api/object/delete?name=X", host + "Origin: null\r\n").status ==
+                403);
+  KIMIA_REQUIRE(requestWithHeaders(port, "POST", "/input?tap=space", host + "Origin: http://evil.example\r\n")
+                    .status == 403);
+  KIMIA_REQUIRE(requestWithHeaders(port, "POST", "/api/asset/upload?name=a.obj",
+                                   host + "Origin: http://evil.example\r\nContent-Length: 0\r\n")
+                    .status == 403);
+  KIMIA_REQUIRE(apiCalls == 3);  // none of those reached the handler
+  KIMIA_REQUIRE(server.drain().taps.empty());  // and the foreign tap did not land
+
+  // Read-only routes are not state, and a cross-site page cannot read their
+  // answers anyway: they stay reachable (the frame is embedded as an image).
+  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/stats", host + "Sec-Fetch-Site: cross-site\r\n").status == 200);
+  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/", host + "Sec-Fetch-Site: cross-site\r\n").status == 200);
+  server.stop();
+}
+
+KIMIA_TEST(web_a_loopback_server_without_a_token_refuses_a_foreign_host_name) {
+  // Loopback trust means "whoever reaches 127.0.0.1 is local". DNS rebinding
+  // breaks that: a public name is pointed at 127.0.0.1 after the attacker's
+  // page has loaded, and the page then calls "its own" origin, which is this
+  // server. The one trace is the Host header, so a loopback server without a
+  // token answers only to loopback names. With a token the token decides.
+  kimia::web::Server server;
+  KIMIA_REQUIRE(server.start(0, makeTestPage()));
+  const std::string port = std::to_string(server.port());
+  const std::vector<std::string> local = {"127.0.0.1",         "127.0.0.1:" + port, "localhost",
+                                          "LocalHost:" + port, "[::1]:" + port,     "127.0.0.2"};
+  for (const std::string& host : local) {
+    KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/stats", "Host: " + host + "\r\n").status == 200);
+  }
+  KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/stats", "").status == 200);  // HTTP/1.0: no Host
+  const std::vector<std::string> foreign = {"evil.example", "evil.example:" + port, "127.0.0.1.evil.example",
+                                            "192.168.1.9:" + port, "localhost.evil.example"};
+  for (const std::string& host : foreign) {
+    const HttpResponse refused = requestWithHeaders(server.port(), "GET", "/stats", "Host: " + host + "\r\n");
+    KIMIA_REQUIRE(refused.status == 403);
+  }
+  server.stop();
+
+  kimia::web::ServerOptions options;
+  options.authToken = "sekret";
+  KIMIA_REQUIRE(server.start(0, makeTestPage(), options));
+  KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/stats?token=sekret", "Host: evil.example\r\n").status ==
+                200);
+  server.stop();
+}
+
+KIMIA_TEST(web_server_caps_the_connections_it_serves_at_once) {
+  // One thread per connection with no ceiling is an invitation: whoever can
+  // reach the port can make the process spawn threads until it dies. Over
+  // the ceiling a connection is told 503 on the accept thread and closed.
+  //
+  // The 64 slots are filled with requests whose API handler BLOCKS until the
+  // test lets go, so the test decides exactly how long they are held and the
+  // check does not race the server's own receive timeout.
+  kimia::web::Server server;
+  KIMIA_REQUIRE(server.start(0, makeTestPage()));
+  std::mutex gate;
+  std::condition_variable opened;
+  bool released = false;
+  std::atomic<int> waiting{0};
+  server.setApiHandler([&](const std::string&, const std::map<std::string, std::string>&) {
+    std::unique_lock<std::mutex> lock(gate);
+    ++waiting;
+    opened.wait(lock, [&] { return released; });
+    return std::string("{\"ok\":true}");
+  });
+  std::vector<int> held;
+  for (int i = 0; i < 64; ++i) {
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    KIMIA_REQUIRE(fd >= 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(server.port());
+    ::inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
+    KIMIA_REQUIRE(::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
+    const char* full = "GET /api/slow HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+    KIMIA_REQUIRE(::send(fd, full, std::strlen(full), 0) > 0);
+    held.push_back(fd);
+  }
+  // All 64 are inside the handler: every slot is taken, for as long as we say.
+  for (int attempt = 0; attempt < 1000 && waiting.load() < 64; ++attempt) ::usleep(10000);
+  KIMIA_REQUIRE(waiting.load() == 64);
+
+  const HttpResponse refused = request(server.port(), "GET", "/stats");
+  KIMIA_REQUIRE(refused.status == 503);
+  KIMIA_REQUIRE(refused.body.find("too many connections") != std::string::npos);
+
+  // Let them go: the slots come back and the server serves again.
+  {
+    std::lock_guard<std::mutex> lock(gate);
+    released = true;
+  }
+  opened.notify_all();
+  for (const int fd : held) ::close(fd);
+  bool recovered = false;
+  for (int attempt = 0; attempt < 1000 && !recovered; ++attempt) {
+    recovered = request(server.port(), "GET", "/stats").status == 200;
+    if (!recovered) ::usleep(10000);
+  }
+  KIMIA_REQUIRE(recovered);
   server.stop();
 }
 

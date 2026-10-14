@@ -47,6 +47,20 @@
 - کنترل پخش: `enterPlayMode()`، `setPaused()`، `stepOnce()`.
 - انیمیشن: `animationClips(name)`، `playClip`، `posedMesh(name, out)` — کلیپ‌ها از اسکلت خودِ FBX.
 - فیزیک چرخش را نمی‌بیند: برخورددهنده‌ها محور-همراستا می‌مانند (چرخشِ نمایشی، فیزیکِ جعبه‌ای — محدودیت مستند).
+- عددها باید عدد باشند: هر setter عددی (`setEntityTransform`، `setEntityColor`، `dragEntity`، `rotateEntity`، `scaleEntity`، `setEntityRotation`، `setEntityEulerDegrees`) با `NaN` یا بی‌نهایت `false` برمی‌گرداند و چیزی را عوض نمی‌کند؛ در مسیرهای `/api/*` چنین پارامتری «ناقص» شمرده می‌شود و به مقدار پیش‌فرض برمی‌گردد. شاخص‌ها و شمارنده‌ها (`index`، `count`، `scale`) پیش از تبدیل به عدد صحیح در بازهٔ مجاز بریده می‌شوند.
+
+## چه کسی می‌تواند با سرور حرف بزند (0.31.1)
+
+سرور وب (`Engine/App/src/WebViewer.cpp`) علاوه بر توکن، سه چیز دیگر را هم می‌سنجد:
+
+| پاسخ | کِی |
+| --- | --- |
+| `401` | توکن تنظیم شده و درخواست آن را ندارد (هدر Bearer، کوکی `kimia_token`، یا بوت‌استرپ یک‌بارهٔ `?token=`). مقایسهٔ توکن زمان‌ثابت است. |
+| `403 host not allowed` | بدون توکن (اعتماد loopback) و هدر `Host` نامِ loopback نیست (`127.x.y.z`، `localhost`، `[::1]`، با یا بی پورت) — امضای DNS rebinding. |
+| `403 cross-site request refused` | مسیرهای تغییردهندهٔ وضعیت (`/api/*`، آپلود، `POST /input`) را صفحه‌ای غیر از خودِ سرور خواسته: `Sec-Fetch-Site` برابر `cross-site`/`same-site`، یا `Origin` ناهمخوان با `Host`. صفحهٔ پد و Workbench same-origin هستند و چیزی حس نمی‌کنند. |
+| `503 too many connections` | بیش از ۶۴ درخواست هم‌زمان در حال سرویس است؛ اتصال تازه روی همان نخِ accept رد می‌شود، بی‌آنکه نخی ساخته شود. |
+
+پیامد عملی: اگر سرور را پشت یک نام دامنه یا reverse proxy می‌گذاری، `--auth` بده (وگرنه `Host` غیرمحلی رد می‌شود) و بگذار proxy هدر `Host` اصلی را عبور دهد (در nginx: `proxy_set_header Host $host;`) تا `Origin` صفحه با آن بخواند.
 
 ## تست
 

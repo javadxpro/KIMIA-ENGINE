@@ -184,6 +184,12 @@ struct D3D11Renderer::Impl {
   ComPtr<ID3D11InputLayout> inputLayout;
   ComPtr<ID3D11Buffer> constantBuffer;
   std::unordered_map<const MeshData*, MeshGpu> meshes;
+  // Per-frame slots for dynamic meshes (RenderObject::dynamic): slot i is the
+  // i-th dynamic object of the frame being drawn. A posed character is
+  // rebuilt at the same address every frame, so it must never be looked up
+  // in the pointer cache above; it is re-uploaded here instead. The vector
+  // only grows, so a steady frame creates no new slots.
+  std::vector<MeshGpu> dynamicMeshes;
   std::unordered_map<const Image*, TextureGpu> textures;
   std::string adapter;
   std::string featureLevel = "D3D_FEATURE_LEVEL_11_0";
@@ -478,6 +484,7 @@ void D3D11Renderer::shutdown() {
   if (impl_ == nullptr) return;
   impl_->initialized = false;
   impl_->meshes.clear();
+  impl_->dynamicMeshes.clear();
   impl_->textures.clear();
   impl_->renderTarget.Reset();
   impl_->depthView.Reset();
@@ -556,13 +563,28 @@ bool D3D11Renderer::render(const RenderScene& scene, i32 width, i32 height, std:
   depthConversion.at(3, 2) = 0.5;
   const Mat4 viewProjection = depthConversion * scene.projection * scene.view;
   std::unordered_map<const Image*, u64> frameTextureSignatures;
+  usize dynamicCursor = 0U;
   for (const RenderObject& object : scene.objects) {
     if (object.mesh == nullptr || !object.mesh->isValid()) continue;
-    auto found = impl_->meshes.find(object.mesh);
-    if (found == impl_->meshes.end()) {
-      MeshGpu gpu;
-      if (!impl_->uploadMesh(*object.mesh, gpu, error)) return false;
-      found = impl_->meshes.emplace(object.mesh, std::move(gpu)).first;
+    const MeshGpu* gpuMesh = nullptr;
+    if (object.dynamic) {
+      // Same address, new vertices every frame: bypass the pointer cache and
+      // re-upload into the next reusable slot.
+      if (dynamicCursor >= impl_->dynamicMeshes.size()) impl_->dynamicMeshes.emplace_back();
+      MeshGpu& slot = impl_->dynamicMeshes[dynamicCursor++];
+      slot.vertexBuffer.Reset();
+      slot.indexBuffer.Reset();
+      slot.indexCount = 0U;
+      if (!impl_->uploadMesh(*object.mesh, slot, error)) return false;
+      gpuMesh = &slot;
+    } else {
+      auto found = impl_->meshes.find(object.mesh);
+      if (found == impl_->meshes.end()) {
+        MeshGpu gpu;
+        if (!impl_->uploadMesh(*object.mesh, gpu, error)) return false;
+        found = impl_->meshes.emplace(object.mesh, std::move(gpu)).first;
+      }
+      gpuMesh = &found->second;
     }
 
     TextureGpu* texture = nullptr;
@@ -617,10 +639,10 @@ bool D3D11Renderer::render(const RenderScene& scene, i32 width, i32 height, std:
 
     const UINT stride = sizeof(Vertex);
     const UINT offset = 0U;
-    ID3D11Buffer* vertexBuffer = found->second.vertexBuffer.Get();
+    ID3D11Buffer* vertexBuffer = gpuMesh->vertexBuffer.Get();
     impl_->context->IASetVertexBuffers(0, 1, &vertexBuffer, &stride, &offset);
-    impl_->context->IASetIndexBuffer(found->second.indexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
-    impl_->context->DrawIndexed(found->second.indexCount, 0, 0);
+    impl_->context->IASetIndexBuffer(gpuMesh->indexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
+    impl_->context->DrawIndexed(gpuMesh->indexCount, 0, 0);
   }
 
   const HRESULT presentResult = impl_->swapChain->Present(impl_->options.vsync ? 1U : 0U, 0U);

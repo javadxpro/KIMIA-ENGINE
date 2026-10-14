@@ -33,17 +33,17 @@ termux-setup-storage   # اختیاری، فقط اگر میخواهی فایل�
 
 ## ۳. کلون کردن ریپو
 
-موتور کامل روی شاخه‌های `arena/*` است؛ `main` فقط اسکلت ابتدایی را دارد. شاخهٔ کاری کنونی **`arena/01a0c3a7-kimia-engine`** است:
+موتور کامل روی شاخه‌های `arena/*` است؛ `main` فقط اسکلت ابتدایی را دارد. شاخهٔ کاری کنونی **`arena/76a3226d-kimia-engine`** است:
 
 ```bash
 cd ~
 git clone https://github.com/javadxpro/KIMIA-ENGINE.git
 cd KIMIA-ENGINE
-git checkout arena/01a0c3a7-kimia-engine
+git checkout arena/76a3226d-kimia-engine
 ```
 
 > اگر نام شاخه عوض شده: `git fetch origin && git branch -r | grep arena` و آخرین شاخهٔ `arena/*` را checkout کن.
-> برای clone قبلی: `cd KIMIA-ENGINE && git fetch && git checkout arena/01a0c3a7-kimia-engine && git pull`.
+> برای clone قبلی: `cd KIMIA-ENGINE && git fetch && git checkout arena/76a3226d-kimia-engine && git pull`.
 
 ## ۴. بیلد (یک دستور، ۵ تا ۱۵ دقیقه)
 
@@ -57,7 +57,7 @@ bash Tools/termux_build.sh
 2. اگر چیزی نصب نبود، با `pkg install` نصب میکند.
 3. `cmake -B build -DKIMIA_WERROR=ON -DCMAKE_BUILD_TYPE=Release`.
 4. `cmake --build build -j$(nproc)`.
-5. `build/bin/kimia_tests` را اجرا میکند. باید سبز بگوید (الان **576/576**).
+5. `build/bin/kimia_tests` را اجرا میکند. باید سبز بگوید (الان **587/587**).
 
 اگر وسط کار قطع شد، دوباره همان دستور را بزن — `build/` باقی مانده و ادامه میدهد.
 
@@ -79,7 +79,7 @@ bash Tools/termux_build.sh
 خروجی:
 
 ```
-KIMIA World 0.31.0 serving on port 8080 | ...
+KIMIA World 0.31.1 serving on port 8080 | ...
 ```
 
 حالا در همان گوشی (یا هر دستگاه دیگر روی همان Wi-Fi)، مرورگر را باز کن:
@@ -132,7 +132,7 @@ bash Tools/termux_build.sh --clean
 | --- | --- | --- |
 | `cmake: command not found` | نصب نیست یا خراب است | `pkg install -y cmake`؛ اگر خطای `CMAKE_ROOT` چاپ شد، `pkg uninstall cmake && pkg install cmake` |
 | `fatal error: 'jni.h' not found` | شاخه اشتباه clone شده | `git branch` باید یک شاخهٔ `arena/*` باشد، نه `main` |
-| `./build/bin/kimia_tests failed` | سورس ناقص | `git checkout arena/01a0c3a7-kimia-engine && git pull && bash Tools/termux_build.sh --clean` |
+| `./build/bin/kimia_tests failed` | سورس ناقص | `git checkout arena/76a3226d-kimia-engine && git pull && bash Tools/termux_build.sh --clean` |
 | مرورگر چیزی نشان نمیدهد | فایروال / حالت privacy مرورگر | اگر از Firefox استفاده میکنی، Enhanced Tracking Protection را خاموش کن |
 | فریمها خیلی کند هستند | GLES3 در CPU روی برخی گوشیها | `--no-gpu` اضافه کن (فقط WebViewer headless) |
 | گوشی داغ میکند | `--fps=30` بزن | `./build/bin/kimia_world --port 8080 --fps 30` |
@@ -172,7 +172,7 @@ http://192.168.x.x:8080
 pkg update -y && pkg upgrade -y
 pkg install -y git clang cmake ninja python
 cd ~ && git clone https://github.com/javadxpro/KIMIA-ENGINE.git
-cd KIMIA-ENGINE && git checkout arena/01a0c3a7-kimia-engine
+cd KIMIA-ENGINE && git checkout arena/76a3226d-kimia-engine
 bash Tools/termux_build.sh --run
 # سپس در مرورگر: http://127.0.0.1:8080
 ```

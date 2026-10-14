@@ -126,4 +126,10 @@ inline Vec3 eulerFromQuat(const Quat& q) {
   return Vec3{x, y, 0.0};
 }
 
+// See isFinite(const Vec3&): a rotation with a NaN in it normalises to NaN
+// and takes the whole transform with it.
+inline bool isFinite(const Quat& q) {
+  return isFinite(q.x) && isFinite(q.y) && isFinite(q.z) && isFinite(q.w);
+}
+
 }  // namespace kimia

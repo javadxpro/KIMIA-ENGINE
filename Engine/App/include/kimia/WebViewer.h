@@ -65,6 +65,20 @@ struct ServerOptions {
 //   GET  /intro.mp4 -> 200 video/mp4 (the intro film) or 404 if none was set
 //   GET  /logo.png  -> 200 image/png (the splash logo) or 404 if none was set
 //   anything else   -> 404
+//
+// What the server refuses, and why:
+//   401  a token is set and the request carries none (Bearer header, the
+//        kimia_token cookie, or the one-time ?token= bootstrap). Tokens are
+//        compared in constant time.
+//   403  "host not allowed": no token is set (loopback trust) and the Host
+//        header is not a loopback name — the signature of DNS rebinding.
+//   403  "cross-site request refused": a route that changes state (/api/*,
+//        the upload, POST /input) was asked for by another page, as the
+//        browser reports in Sec-Fetch-Site or an Origin that is not this
+//        server. The pad page and the Workbench are same-origin and unaffected.
+//   503  "too many connections": more than 64 requests are being served at
+//        once; the connection is refused on the accept thread without
+//        spawning another.
 class Server {
 public:
   struct Impl;  // opaque; definition lives in the .cpp

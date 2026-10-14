@@ -1,5 +1,6 @@
 #include <kimia/Log.h>
 #include <kimia/Profiler.h>
+#include <kimia/TextFormat.h>
 #include <kimia/Time.h>
 #include <kimia/Version.h>
 #include <kimia_test.h>
@@ -76,4 +77,18 @@ KIMIA_TEST(engine_version_is_semantic_and_written_down) {
   KIMIA_REQUIRE(text.compare(first + heading.size(), version.size(), version) == 0);
   const char after = text[first + heading.size() + version.size()];
   KIMIA_REQUIRE(after == ' ' || after == '\n');  // "0.1.0 —", not "0.1.01"
+}
+
+KIMIA_TEST(text_format_number_parse_refuses_what_is_not_a_number) {
+  // std::stod reads "inf" and "nan". A NaN passes every clamp (each
+  // comparison with it is false) and poisons what it touches, so the shared
+  // strict parse used by the profile and world readers refuses them like
+  // any other junk, and keeps accepting every real number.
+  kimia::f64 value = 0.0;
+  KIMIA_REQUIRE(kimia::parseF64Token("1.5", value) && value == 1.5);
+  KIMIA_REQUIRE(kimia::parseF64Token("-2e3", value) && value == -2000.0);
+  KIMIA_REQUIRE(kimia::parseF64Token("0", value) && value == 0.0);
+  for (const char* junk : {"inf", "-inf", "nan", "NaN", "1e999", "1.5x", "", "x"}) {
+    KIMIA_REQUIRE(!kimia::parseF64Token(junk, value));
+  }
 }

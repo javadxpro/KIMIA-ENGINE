@@ -383,6 +383,71 @@ KIMIA_TEST(gl_pipeline_when_available_or_skipped) {
   context.destroy();
 }
 
+KIMIA_TEST(gl_dynamic_mesh_is_reuploaded_when_its_vertices_change) {
+  // The GL mesh cache is keyed by MeshData address. A posed character is
+  // rebuilt every frame at the SAME address, so a pointer key alone drew the
+  // first pose for ever. This is that case in miniature: one MeshData, first a
+  // cube on the left, then (same object, same address) a cube on the right.
+  // Static: the renderer may trust the pointer and keep drawing the left
+  // cube — that is the cache doing its job. Dynamic: the second frame must
+  // show the cube on the right.
+  kimia::EGLContext context;
+  if (!context.create(128, 128)) {
+    std::printf("SKIP: no EGL/OpenGL driver on this machine\n");
+    return;
+  }
+  KIMIA_REQUIRE(kimia::GLFunctions::instance().load());
+  kimia::Renderer renderer;
+  std::string error;
+  KIMIA_REQUIRE(renderer.initialize(error));
+  renderer.setShadowEnabled(false);
+
+  const auto shifted = [](f64 dx) {
+    MeshData cube = kimia::makeCube(0.8);
+    for (Vec3& p : cube.positions) p.x += dx;
+    return cube;
+  };
+  const auto redOnSide = [](const Image& image, bool right) {
+    i32 count = 0;
+    for (i32 y = 0; y < image.height; ++y) {
+      for (i32 x = right ? image.width / 2 : 0; x < (right ? image.width : image.width / 2); ++x) {
+        const u8* pixel = image.at(x, y);
+        if (pixel[0] > 90 && pixel[1] < 60 && pixel[2] < 60) ++count;
+      }
+    }
+    return count;
+  };
+
+  MeshData mesh = shifted(-1.2);  // one object, mutated in place below
+  RenderScene scene = cubeScene();
+  scene.objects.push_back({&mesh, Mat4{}, Vec3{0.9, 0.1, 0.1}, 0.4});
+  scene.objects.back().dynamic = true;
+
+  Image frame;
+  renderer.render(scene, 128, 128);
+  KIMIA_REQUIRE(renderer.captureImage(128, 128, frame));
+  KIMIA_REQUIRE(redOnSide(frame, false) > 0);
+  KIMIA_REQUIRE(redOnSide(frame, true) == 0);
+
+  mesh = shifted(1.2);  // same MeshData object, new vertices
+  renderer.render(scene, 128, 128);
+  KIMIA_REQUIRE(renderer.captureImage(128, 128, frame));
+  KIMIA_REQUIRE(redOnSide(frame, true) > 0);
+  KIMIA_REQUIRE(redOnSide(frame, false) == 0);
+
+  // Two dynamic objects in one frame take two slots, not one.
+  MeshData second = shifted(-1.2);
+  scene.objects.push_back({&second, Mat4{}, Vec3{0.9, 0.1, 0.1}, 0.4});
+  scene.objects.back().dynamic = true;
+  renderer.render(scene, 128, 128);
+  KIMIA_REQUIRE(renderer.captureImage(128, 128, frame));
+  KIMIA_REQUIRE(redOnSide(frame, true) > 0);
+  KIMIA_REQUIRE(redOnSide(frame, false) > 0);
+
+  renderer.shutdown();
+  context.destroy();
+}
+
 // --- Stage 34: textures in the software rasteriser ---
 
 namespace {

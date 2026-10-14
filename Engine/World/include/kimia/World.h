@@ -975,6 +975,9 @@ public:
   const EntityData* entity(const std::string& name) const;
 
   // --- Editing, all by entity name so the UI can stay stringly-typed ---
+  // Every setter that takes a number refuses NaN and the infinities (false,
+  // nothing changed): a position that is not a number poisons the physics
+  // and is written to the file as "nan", which the loader then drops.
   bool setEntityTransform(const std::string& name, const Vec3& position, const Vec3& scale);
   bool setEntityColor(const std::string& name, const Vec3& color);
   bool addEntityTag(const std::string& name, const std::string& tag);

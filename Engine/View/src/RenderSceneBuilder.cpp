@@ -25,6 +25,11 @@ namespace {
 const Vec3 kGhostColor{1.0, 0.85, 0.2};
 const Vec3 kSelectionColor{1.0, 0.9, 0.25};
 
+// The entities a match's computer players are authored on — the same names
+// WorldEditor::characterRoleEntity reads. "Player" is not one of them: that
+// entity IS the human's figure and is drawn, posed, in its place.
+bool isRoleTemplateName(const std::string& name) { return name == "Squad" || name == "Keeper"; }
+
 }  // namespace
 
 RenderSceneBuilder::RenderSceneBuilder(AssetManager& assets) : assets_(assets) {
@@ -274,7 +279,9 @@ void RenderSceneBuilder::addSquads(RenderScene& scene, WorldEditor& editor) {
                          Mat4::scaling(modelScale);
       const std::string key = "char:" + std::to_string(id);
       const MeshData* stored = &posedMeshes_.insert_or_assign(key, std::move(posed)).first->second;
-      scene.objects.push_back({stored, model, color, 0.5});
+      RenderObject object{stored, model, color, 0.5};
+      object.dynamic = true;  // a new pose at the same address every frame
+      scene.objects.push_back(object);
       ++report_.posedCharacters;
       continue;
     }
@@ -348,17 +355,31 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
   // The scene itself: the ground and everything the user placed. A goal is
   // drawn as its posts and crossbar rather than as the one box the world
   // stores; everything else is a primitive, a model or a character.
+  //
+  // While a match runs, the role entities the computer players are authored
+  // on ("Squad", and "Keeper" when the world names one) are TEMPLATES: every
+  // character reads its model and clips off them and is drawn posed, where
+  // the physics put it, by addSquads below. The template itself used to be
+  // drawn as well — a frozen bind-pose figure standing on the centre spot of
+  // every match that had one — so it is skipped exactly while it is serving
+  // as a template. In the builder it stays visible and selectable, which is
+  // how the author gives it a model and its clips in the first place.
+  const bool hideRoleTemplates = editor.playing() && editor.squadCount() > 1U;
   editor.world().scene.forEach([&](EntityHandle, const EntityData& entity) {
     const ObjectKind kind = objectKindForName(entity.name);
     if (kind == ObjectKind::Goal && !isLegacyGoalPart(entity.name)) {
       addGoalShape(scene, entity);
       return;
     }
+    if (hideRoleTemplates && isRoleTemplateName(entity.name)) return;
     const MeshData* mesh = &cubeMesh_;
     if (entity.mesh == MeshKind::plane) mesh = &planeMesh_;
     if (entity.mesh == MeshKind::sphere) mesh = &sphereMesh_;
     const Image* texture = nullptr;
     bool isPosed = false;
+    // A mesh rebuilt for this frame (a posed or stick figure): the GPU paths
+    // must re-upload it rather than trust a pointer they saw last frame.
+    bool dynamicMesh = false;
     // Model entity: the asset manager resolves the stored path, reads the
     // OBJ/FBX once and answers from memory after that. A file it cannot read
     // is remembered as such, so this costs nothing per frame and the reason is
@@ -379,6 +400,7 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
         if (editor.posedMesh(entity.name, posed)) {
           mesh = &posedMeshes_.insert_or_assign(entity.name, std::move(posed)).first->second;
           isPosed = true;
+          dynamicMesh = true;
           ++report_.posedEntities;
         }
       } else {
@@ -387,6 +409,7 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
         MeshData stick;
         if (editor.posedStickMesh(entity.name, stick)) {
           mesh = &posedMeshes_.insert_or_assign(entity.name, std::move(stick)).first->second;
+          dynamicMesh = true;
         } else {
           // Unreadable and unposable: the entity is skipped (as it always was)
           // but the reason is kept, so a caller can say which file failed and
@@ -439,6 +462,7 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
     if (posedCharacter) {
       mesh = &posedMeshes_.insert_or_assign("@player", std::move(characterPose)).first->second;
       isPosed = true;
+      dynamicMesh = true;
       ++report_.posedCharacters;
     }
     const Mat4 model = Mat4::translation(position) * facing.toMat4() * Mat4::scaling(scale);
@@ -478,8 +502,12 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
     }
     if (draws.empty()) draws.push_back(DrawCall{mesh, entity.color, texture});
     for (const DrawCall& draw : draws) {
-      scene.objects.push_back({draw.mesh, model, draw.color, entity.roughness, entity.metallic,
-                               draw.texture, entity.emissive, entity.alpha});
+      RenderObject object{draw.mesh,    model,           draw.color,      entity.roughness,
+                          entity.metallic, draw.texture, entity.emissive, entity.alpha};
+      // The per-material pieces come straight from the asset (static); only
+      // the whole-mesh draw can be this frame's pose.
+      object.dynamic = dynamicMesh && draw.mesh == mesh;
+      scene.objects.push_back(object);
     }
     // A full-body model needs no extra block head; the bare cube does.
     if (kind == ObjectKind::Player && entity.meshFile.empty()) {

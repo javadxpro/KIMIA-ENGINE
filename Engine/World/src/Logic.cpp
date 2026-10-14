@@ -1,6 +1,7 @@
 #include <kimia/Logic.h>
 
 #include <sstream>
+#include <utility>
 
 namespace kimia {
 
@@ -235,7 +236,10 @@ void LogicRuntime::reset() {
   timers_.clear();
   waits_.clear();
   insideLast_.clear();
+  raisedNow_.clear();
+  carried_.clear();
   raised_.clear();
+  current_ = 0U;
 }
 
 bool LogicRuntime::conditionsHold(const LogicBook& book, const Rule& rule) const {
@@ -287,8 +291,19 @@ bool LogicRuntime::matches(const LogicBook& book, const Rule& rule, const LogicI
     }
     case Trigger::VariableIs:
       return compareNumbers(book.numberOf(rule.subject), Compare::Equal, rule.number);
-    case Trigger::Event:
-      return listHas(input.events, rule.subject) || listHas(raised_, rule.subject);
+    case Trigger::Event: {
+      if (listHas(input.events, rule.subject)) return true;
+      // Raised earlier in this frame by a rule above this one: heard now.
+      for (const RaisedEvent& event : raisedNow_) {
+        if (event.raiser < index && event.name == rule.subject) return true;
+      }
+      // Raised last frame by this rule or one below it, which this rule had
+      // already been asked about by then: heard now, and only now.
+      for (const RaisedEvent& event : carried_) {
+        if (event.raiser >= index && event.name == rule.subject) return true;
+      }
+      return false;
+    }
   }
   return false;
 }
@@ -309,9 +324,10 @@ void LogicRuntime::perform(LogicBook& book, const Rule& rule, std::vector<Effect
         break;
       }
       case Act::RaiseEvent:
-        // Raised events are visible to later rules in the SAME frame, so a
-        // chain of rules resolves at once instead of one link per frame.
-        raised_.push_back(action.text);
+        // Visible to later rules in the SAME frame, so a chain of rules
+        // resolves at once, and carried to the earlier ones next frame, so
+        // the chain does not depend on the order the rules were written in.
+        raisedNow_.push_back(RaisedEvent{action.text, current_});
         break;
       case Act::EndGame:
         finished_ = true;
@@ -337,11 +353,16 @@ void LogicRuntime::begin(LogicBook& book, std::vector<Effect>& out) {
   started_ = true;
   timers_.assign(book.rules.size(), 0.0);
   waits_.assign(book.rules.size(), 0.0);
+  // Whatever the Start rules raise is owed to EVERY listener in the first
+  // step: a raiser index past the last rule puts them all "before" it.
+  current_ = book.rules.size();
   for (const Rule& rule : book.rules) {
     if (!rule.enabled || rule.trigger != Trigger::Start) continue;
     if (!conditionsHold(book, rule)) continue;
     perform(book, rule, out);
   }
+  raised_.clear();
+  for (const RaisedEvent& event : raisedNow_) raised_.push_back(event.name);
 }
 
 void LogicRuntime::step(LogicBook& book, const LogicInput& input, std::vector<Effect>& out) {
@@ -351,9 +372,13 @@ void LogicRuntime::step(LogicBook& book, const LogicInput& input, std::vector<Ef
   if (timers_.size() != book.rules.size()) timers_.resize(book.rules.size(), 0.0);
   if (waits_.size() != book.rules.size()) waits_.resize(book.rules.size(), 0.0);
 
-  raised_.clear();
+  // Last frame's raises move to the carried list: the rules at or before
+  // their raisers still have to hear them (see the delivery rule in Logic.h).
+  carried_ = std::move(raisedNow_);
+  raisedNow_.clear();
   for (usize i = 0; i < book.rules.size(); ++i) {
     const Rule& rule = book.rules[i];
+    current_ = i;
     if (!rule.enabled) continue;
     // A rule that asked to wait is counting down, not firing.
     if (waits_[i] > 0.0) {
@@ -369,6 +394,8 @@ void LogicRuntime::step(LogicBook& book, const LogicInput& input, std::vector<Ef
     }
     if (finished_) break;
   }
+  raised_.clear();
+  for (const RaisedEvent& event : raisedNow_) raised_.push_back(event.name);
   insideLast_ = input.areaPairs;
 }
 

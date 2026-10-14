@@ -312,6 +312,91 @@ KIMIA_TEST(logic_a_raised_event_reaches_later_rules_in_the_same_frame) {
   KIMIA_REQUIRE(outside.numberOf("blows") == 1.0);
 }
 
+KIMIA_TEST(logic_a_raised_event_reaches_every_listener_exactly_once_whatever_the_order) {
+  // The listener written ABOVE the raiser used to be deaf: the raised list
+  // was cleared at the top of each frame, so an event only reached the rules
+  // below the rule that raised it. The same two rules worked or did not
+  // depending on which one the author happened to create first. The rule
+  // now: every listener hears it exactly once — later rules this frame,
+  // earlier rules next frame.
+  LogicBook book;
+  Rule listener = makeRule("on scored", Trigger::Event, "scored");
+  listener.actions.push_back(makeAction(Act::AddVariable, "heard", "", 1.0));
+  book.rules.push_back(listener);  // index 0: above the raiser
+  Rule raiser = makeRule("goal", Trigger::KeyPressed, "g");
+  raiser.actions.push_back(makeAction(Act::RaiseEvent, "", "scored", 0.0));
+  book.rules.push_back(raiser);  // index 1
+  Rule below = makeRule("also on scored", Trigger::Event, "scored");
+  below.actions.push_back(makeAction(Act::AddVariable, "heardBelow", "", 1.0));
+  book.rules.push_back(below);  // index 2: below the raiser
+
+  LogicRuntime runtime;
+  std::vector<Effect> effects;
+  runtime.begin(book, effects);
+  LogicInput pressed;
+  pressed.seconds = 1.0 / 60.0;
+  pressed.keysPressed.push_back("g");
+  LogicInput quiet;
+  quiet.seconds = 1.0 / 60.0;
+
+  run(runtime, book, pressed, 1);  // frame 1: the key is pressed once
+  KIMIA_REQUIRE(book.numberOf("heardBelow") == 1.0);  // same frame, as before
+  KIMIA_REQUIRE(book.numberOf("heard") == 0.0);       // already asked this frame
+  KIMIA_REQUIRE(runtime.raised().size() == 1U && runtime.raised()[0] == "scored");
+  run(runtime, book, quiet, 1);  // frame 2: nothing new happens
+  KIMIA_REQUIRE(book.numberOf("heard") == 1.0);       // the earlier rule hears it now
+  KIMIA_REQUIRE(book.numberOf("heardBelow") == 1.0);  // and the later one does NOT hear it twice
+  KIMIA_REQUIRE(runtime.raised().empty());
+  run(runtime, book, quiet, 10);  // and it never comes back
+  KIMIA_REQUIRE(book.numberOf("heard") == 1.0);
+  KIMIA_REQUIRE(book.numberOf("heardBelow") == 1.0);
+
+  // Pressed on two consecutive frames: two events, each heard once by each.
+  run(runtime, book, pressed, 2);
+  run(runtime, book, quiet, 1);
+  KIMIA_REQUIRE(book.numberOf("heard") == 3.0);
+  KIMIA_REQUIRE(book.numberOf("heardBelow") == 3.0);
+}
+
+KIMIA_TEST(logic_events_raised_by_start_rules_are_heard_in_the_first_frame) {
+  // Start rules run in begin(), and whatever they raised used to be wiped
+  // by the first step() before any listener saw it — "WHEN start DO raise
+  // kickoff" was a sentence that did nothing. It now reaches every listener
+  // in the first frame, wherever the listener sits in the list.
+  LogicBook book;
+  Rule early = makeRule("early listener", Trigger::Event, "kickoff");
+  early.actions.push_back(makeAction(Act::AddVariable, "early", "", 1.0));
+  book.rules.push_back(early);
+  Rule start = makeRule("kick off", Trigger::Start);
+  start.actions.push_back(makeAction(Act::RaiseEvent, "", "kickoff", 0.0));
+  book.rules.push_back(start);
+  Rule late = makeRule("late listener", Trigger::Event, "kickoff");
+  late.actions.push_back(makeAction(Act::AddVariable, "late", "", 1.0));
+  book.rules.push_back(late);
+
+  LogicRuntime runtime;
+  std::vector<Effect> effects;
+  runtime.begin(book, effects);
+  KIMIA_REQUIRE(runtime.raised().size() == 1U && runtime.raised()[0] == "kickoff");
+  LogicInput quiet;
+  quiet.seconds = 1.0 / 60.0;
+  run(runtime, book, quiet, 1);
+  KIMIA_REQUIRE(book.numberOf("early") == 1.0);
+  KIMIA_REQUIRE(book.numberOf("late") == 1.0);
+  run(runtime, book, quiet, 5);
+  KIMIA_REQUIRE(book.numberOf("early") == 1.0);  // once, not every frame
+  KIMIA_REQUIRE(book.numberOf("late") == 1.0);
+
+  // The same when step() is the one that starts the game.
+  LogicBook again = book;
+  again.setNumber("early", 0.0);
+  again.setNumber("late", 0.0);
+  LogicRuntime lazy;
+  run(lazy, again, quiet, 1);
+  KIMIA_REQUIRE(again.numberOf("early") == 1.0);
+  KIMIA_REQUIRE(again.numberOf("late") == 1.0);
+}
+
 KIMIA_TEST(logic_the_caller_is_told_what_to_do) {
   // The runtime decides WHAT should happen; the world carries it out. That
   // split is what lets all of this be tested with no renderer at all.

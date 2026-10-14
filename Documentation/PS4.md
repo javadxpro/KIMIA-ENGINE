@@ -21,7 +21,7 @@ PS4 یک کامپیوتر x86-64 است و موتور C++17 قابل‌حمل ا
 ```bash
 # ۱) لینوکس را بالا بیاور (payload Linux؛ توزیع مخصوص PS4 مثل psxitarch)
 # ۲) کد را بگیر
-git clone --branch arena/01a0c3a7-kimia-engine https://github.com/javadxpro/KIMIA-ENGINE.git
+git clone --branch arena/76a3226d-kimia-engine https://github.com/javadxpro/KIMIA-ENGINE.git
 cd KIMIA-ENGINE
 # ۳) بیلد
 bash Tools/ps4_build.sh           # --run / --clean / --port=N

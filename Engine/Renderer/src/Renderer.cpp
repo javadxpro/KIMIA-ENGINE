@@ -127,6 +127,8 @@ void Renderer::shutdown() {
   }
   gpuTextures_.clear();
   gpuMeshes_.clear();
+  dynamicMeshes_.clear();
+  dynamicCursor_ = 0U;
   phong_.destroy();
   depth_.destroy();
   if (shadowFbo_ != 0) {
@@ -147,16 +149,26 @@ void Renderer::render(const RenderScene& scene, i32 width, i32 height) {
   const Mat4 lightViewProjection = shadowViewProjection(scene);
   const Vec3 lightDirection = scene.lightDirection.normalized();
 
+  // Every object's upload is resolved ONCE here and shared by the shadow pass
+  // and the colour pass. A dynamic mesh is re-uploaded on this resolve (and
+  // only here), so both passes draw the same, current, vertices.
+  dynamicCursor_ = 0U;
+  std::vector<const GpuMesh*> uploads;
+  uploads.reserve(scene.objects.size());
+  for (const RenderObject& object : scene.objects) {
+    uploads.push_back(object.mesh == nullptr ? nullptr : &meshFor(object));
+  }
+
   if (shadowEnabled_) {
     gl.bindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
     gl.viewport(0, 0, kShadowSize, kShadowSize);
     gl.clear(GL_DEPTH_BUFFER_BIT);
     depth_.use();
-    for (const RenderObject& object : scene.objects) {
-      if (object.mesh == nullptr) continue;
-      depth_.setMat4("uModel", object.model);
+    for (usize i = 0; i < scene.objects.size(); ++i) {
+      if (uploads[i] == nullptr) continue;
+      depth_.setMat4("uModel", scene.objects[i].model);
       depth_.setMat4("uLightViewProj", lightViewProjection);
-      meshFor(object.mesh).draw();
+      uploads[i]->draw();
     }
     gl.bindFramebuffer(GL_FRAMEBUFFER, 0);
   }
@@ -196,7 +208,8 @@ void Renderer::render(const RenderScene& scene, i32 width, i32 height) {
     std::snprintf(name, sizeof(name), "uPointLightRadius[%zu]", i);
     phong_.setFloat(name, lamp.radius);
   }
-  auto drawObject = [&](const RenderObject& object) {
+  auto drawObject = [&](usize index) {
+    const RenderObject& object = scene.objects[index];
     phong_.setMat4("uModel", object.model);
     phong_.setMat4("uNormalMat", object.model.inverseTranspose());
     phong_.setVec3("uColor", object.color);
@@ -208,32 +221,30 @@ void Renderer::render(const RenderScene& scene, i32 width, i32 height) {
     gl.activeTexture(GL_TEXTURE0);
     gl.bindTexture(GL_TEXTURE_2D, texture);
     phong_.setFloat("uHasTexture", texture != 0U ? 1.0 : 0.0);
-    meshFor(object.mesh).draw();
+    uploads[index]->draw();
   };
 
   // Opaque first (they own the depth buffer), then translucent surfaces
   // far-to-near with alpha blending and no depth write, exactly like the
   // software rasteriser.
-  for (const RenderObject& object : scene.objects) {
-    if (object.mesh == nullptr || object.alpha < 1.0) continue;
-    drawObject(object);
+  for (usize i = 0; i < scene.objects.size(); ++i) {
+    if (uploads[i] == nullptr || scene.objects[i].alpha < 1.0) continue;
+    drawObject(i);
   }
-  std::vector<const RenderObject*> translucent;
-  for (const RenderObject& object : scene.objects) {
-    if (object.mesh != nullptr && object.alpha < 1.0) translucent.push_back(&object);
+  std::vector<usize> translucent;
+  for (usize i = 0; i < scene.objects.size(); ++i) {
+    if (uploads[i] != nullptr && scene.objects[i].alpha < 1.0) translucent.push_back(i);
   }
   if (!translucent.empty()) {
-    std::stable_sort(translucent.begin(), translucent.end(),
-                     [&](const RenderObject* a, const RenderObject* b) {
-                       const Vec3 pa = a->model * Vec3{0.0, 0.0, 0.0};
-                       const Vec3 pb = b->model * Vec3{0.0, 0.0, 0.0};
-                       return (pa - scene.cameraPosition).lengthSquared() >
-                              (pb - scene.cameraPosition).lengthSquared();
-                     });
+    std::stable_sort(translucent.begin(), translucent.end(), [&](usize a, usize b) {
+      const Vec3 pa = scene.objects[a].model * Vec3{0.0, 0.0, 0.0};
+      const Vec3 pb = scene.objects[b].model * Vec3{0.0, 0.0, 0.0};
+      return (pa - scene.cameraPosition).lengthSquared() > (pb - scene.cameraPosition).lengthSquared();
+    });
     gl.enable(GL_BLEND);
     gl.blendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    for (const RenderObject* object : translucent) drawObject(*object);
+    for (const usize index : translucent) drawObject(index);
     gl.depthMask(true);
     gl.disable(GL_BLEND);
   }
@@ -252,6 +263,17 @@ const GpuMesh& Renderer::meshFor(const MeshData* mesh) {
   auto inserted = gpuMeshes_.emplace(mesh, GpuMesh{});
   inserted.first->second.upload(*mesh);
   return inserted.first->second;
+}
+
+const GpuMesh& Renderer::meshFor(const RenderObject& object) {
+  if (!object.dynamic) return meshFor(object.mesh);
+  // A dynamic mesh never enters the pointer cache: its address is the same
+  // every frame while its vertices are not, which is exactly the case a
+  // pointer key cannot tell apart. It takes the next per-frame slot instead.
+  if (dynamicCursor_ >= dynamicMeshes_.size()) dynamicMeshes_.emplace_back();
+  GpuMesh& slot = dynamicMeshes_[dynamicCursor_++];
+  slot.upload(*object.mesh);
+  return slot;
 }
 
 GLuint Renderer::textureFor(const Image* image) {

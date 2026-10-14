@@ -37,6 +37,16 @@ struct RenderObject {
   // Opacity: 1.0 is opaque; anything below blends over the frame (drawn
   // after opaque geometry, back-to-front, without writing depth).
   f64 alpha = 1.0;
+  // The mesh's CONTENTS change from frame to frame (a posed character, a
+  // stick figure re-sampled from its clip). The GPU renderers cache uploads
+  // by mesh address, and a per-frame mesh is rebuilt at the SAME address
+  // every frame (a node-based map hands the freed node straight back) — so
+  // without this flag the GL and D3D11 paths kept drawing the first pose for
+  // ever while the software rasteriser, which reads the vertices directly,
+  // animated. A dynamic object is re-uploaded every frame into a reused slot
+  // and never enters the pointer cache. Static geometry (the default) keeps
+  // the zero-cost cached path.
+  bool dynamic = false;
 };
 
 // A local point light: a finite lamp in the world. `color` is LINEAR light
@@ -108,11 +118,20 @@ private:
   };
 
   const GpuMesh& meshFor(const MeshData* mesh);
+  // The upload an object draws with this frame: the pointer cache for static
+  // geometry, a freshly uploaded per-frame slot for a dynamic one (see
+  // RenderObject::dynamic). Called once per object per frame by render().
+  const GpuMesh& meshFor(const RenderObject& object);
   GLuint textureFor(const Image* image);
 
   Shader phong_;
   Shader depth_;
   std::map<const MeshData*, GpuMesh> gpuMeshes_;
+  // Slots for dynamic meshes, reused frame after frame: slot i holds the i-th
+  // dynamic object of the current frame. The vector only grows, so a steady
+  // frame allocates no GL names and the count can never run away.
+  std::vector<GpuMesh> dynamicMeshes_;
+  usize dynamicCursor_ = 0U;
   std::map<const Image*, TextureGpu> gpuTextures_;
   GLuint shadowFbo_ = 0;
   GLuint shadowTexture_ = 0;

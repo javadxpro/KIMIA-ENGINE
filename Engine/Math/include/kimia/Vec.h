@@ -95,6 +95,14 @@ inline constexpr Vec3 cross(const Vec3& a, const Vec3& b) {
   return Vec3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
 
+// A number that can go into a transform. NaN and the infinities are not:
+// one of them in a position poisons every physics step and every matrix that
+// touches it, and it round-trips through the scene file as "nan", which the
+// loader then drops. Every door into the world (the HTTP studio, the input
+// socket, the file readers) asks this before it stores a number.
+inline bool isFinite(f64 value) { return std::isfinite(value); }
+inline bool isFinite(const Vec3& v) { return isFinite(v.x) && isFinite(v.y) && isFinite(v.z); }
+
 // 4-component vector (homogeneous).
 struct Vec4 {
   f64 x = 0.0;

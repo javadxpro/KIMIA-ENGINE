@@ -3,6 +3,7 @@
 #include <kimia/SceneIO.h>
 #include <kimia/TextFormat.h>
 
+#include <cmath>
 #include <fstream>
 #include <sstream>
 
@@ -74,7 +75,10 @@ std::vector<std::string> splitWords(const std::string& line) {
 
 f64 parseNumber(const std::string& token) {
   try {
-    return std::stod(token);
+    const f64 value = std::stod(token);
+    // "inf" and "nan" are corrupt numbers too: std::stod reads them, nothing
+    // downstream can hold them.
+    return std::isfinite(value) ? value : 0.0;
   } catch (...) {
     return 0.0;  // a corrupt number reads as zero rather than refusing the file
   }

@@ -1796,6 +1796,9 @@ std::string WorldEditor::pickEntityAt(f64 pixelX, f64 pixelY) const {
 }
 
 bool WorldEditor::dragEntity(const std::string& name, f64 fromX, f64 fromY, f64 toX, f64 toY, f64 grid) {
+  if (!isFinite(fromX) || !isFinite(fromY) || !isFinite(toX) || !isFinite(toY) || !isFinite(grid)) {
+    return false;  // see setEntityTransform
+  }
   EntityData* target = world_.scene.get(world_.scene.find(name));
   if (target == nullptr) return false;
   Vec3 delta;
@@ -2030,6 +2033,11 @@ const EntityData* WorldEditor::entity(const std::string& name) const {
 }
 
 bool WorldEditor::setEntityTransform(const std::string& name, const Vec3& position, const Vec3& scale) {
+  // A NaN or an infinity is refused at the door, not stored: a position that
+  // is not a number poisons every physics step that touches it, shows up as
+  // an object that vanished, and is written to the file as "nan", which the
+  // loader then drops. The editor says no; the object stays where it was.
+  if (!isFinite(position) || !isFinite(scale)) return false;
   EntityData* target = world_.scene.get(world_.scene.find(name));
   if (target == nullptr) return false;
   target->transform.position = position;
@@ -2039,6 +2047,7 @@ bool WorldEditor::setEntityTransform(const std::string& name, const Vec3& positi
 }
 
 bool WorldEditor::setEntityColor(const std::string& name, const Vec3& color) {
+  if (!isFinite(color)) return false;  // same door as setEntityTransform
   EntityData* target = world_.scene.get(world_.scene.find(name));
   if (target == nullptr) return false;
   target->color = color;
@@ -2317,6 +2326,7 @@ bool WorldEditor::deleteEntity(const std::string& name) {
 }
 
 bool WorldEditor::rotateEntity(const std::string& name, f64 dyaw, f64 dpitch) {
+  if (!isFinite(dyaw) || !isFinite(dpitch)) return false;  // see setEntityTransform
   EntityData* target = world_.scene.get(world_.scene.find(name));
   if (target == nullptr) return false;
   // Turntable yaw about the world Y, tilt about the model's own X — the
@@ -2329,7 +2339,7 @@ bool WorldEditor::rotateEntity(const std::string& name, f64 dyaw, f64 dpitch) {
 }
 
 bool WorldEditor::scaleEntity(const std::string& name, f64 factor) {
-  if (!(factor > 0.0)) return false;
+  if (!(factor > 0.0) || !isFinite(factor)) return false;  // NaN fails the first test, inf the second
   EntityData* target = world_.scene.get(world_.scene.find(name));
   if (target == nullptr) return false;
   if (objectKindForName(target->name) == ObjectKind::Hole) return false;  // cups have one size
@@ -2342,6 +2352,7 @@ bool WorldEditor::scaleEntity(const std::string& name, f64 factor) {
 }
 
 bool WorldEditor::setEntityRotation(const std::string& name, const Quat& rotation) {
+  if (!isFinite(rotation)) return false;  // see setEntityTransform
   EntityData* target = world_.scene.get(world_.scene.find(name));
   if (target == nullptr) return false;
   target->transform.rotation = rotation.normalized();
@@ -2356,6 +2367,10 @@ Vec3 WorldEditor::entityEulerDegrees(const std::string& name) const {
 }
 
 bool WorldEditor::setEntityEulerDegrees(const std::string& name, const Vec3& degreesValue) {
+  // Checked here as well as in setEntityRotation: sin(inf) is NaN, so an
+  // infinite angle would otherwise be refused one step later for a reason
+  // the caller cannot see.
+  if (!isFinite(degreesValue)) return false;
   return setEntityRotation(name, quatFromEuler(radians(degreesValue.x), radians(degreesValue.y),
                                                radians(degreesValue.z)));
 }

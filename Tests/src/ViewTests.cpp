@@ -456,6 +456,128 @@ KIMIA_TEST(view_squad_characters_are_drawn_from_their_gait_pose) {
   KIMIA_REQUIRE(posed.posedCharacters > 0U);
 }
 
+KIMIA_TEST(view_per_frame_poses_are_flagged_dynamic_and_props_are_not) {
+  // The GPU renderers cache uploads by mesh ADDRESS. A posed character is
+  // rebuilt every frame into a map node that the allocator hands back at the
+  // same address, so without a flag the GL/D3D11 paths drew the first pose
+  // for ever (the software rasteriser, reading vertices directly, animated).
+  // The builder is where the knowledge lives, so the builder sets the flag:
+  // every posed draw is dynamic, nothing else is.
+  const std::string text =
+      "# KIMIA scene v1\n"
+      "# name DynamicFlags\n"
+      "# profile name sandbox\n"
+      "# profile team 3\n"
+      "# profile ai 0.6\n"
+      "e \"Ground\" mesh plane pos 0 0 0 scale 12 1 12 color 0.1 0.35 0.12 rough 0.9\n"
+      "e \"Player\" mesh cube pos 0 0.5 4 scale 1 1 1 color 0.9 0.9 0.9 rough 0.6\n"
+      "e \"Crate_1\" mesh cube pos 2 0.5 2 scale 1 1 1 color 0.6 0.4 0.2 rough 0.8\n"
+      "e \"Squad\" mesh cube pos 0 0 0 scale 1 1 1 meshfile \"Tests/assets/skinned_bar_gait.fbx\" "
+      "color 0.25 0.45 0.95 rough 0.6 anim \"Idle\" \"idle\" loop 1.000000 "
+      "anim \"Stride\" \"walk\" loop 1.000000 anim \"Stride\" \"run\" loop 1.000000\n";
+  const std::string path = tmpPath("view_dynamic_flags.kimia");
+  std::FILE* file = std::fopen(path.c_str(), "wb");
+  KIMIA_REQUIRE(file != nullptr);
+  KIMIA_REQUIRE(std::fwrite(text.data(), 1U, text.size(), file) == text.size());
+  std::fclose(file);
+
+  AssetManager assets;
+  assets.setProjectRoot(KIMIA_ASSET_DIR);
+  WorldEditor editor;
+  editor.setImportDirectory(KIMIA_ASSET_DIR);
+  std::string error;
+  KIMIA_REQUIRE(editor.loadWorld(path, error));
+  RenderSceneBuilder builder(assets);
+  RenderScene scene;
+
+  // In the builder nothing is posed, so nothing is dynamic.
+  builder.build(editor, scene);
+  for (const kimia::RenderObject& object : scene.objects) KIMIA_REQUIRE(!object.dynamic);
+
+  KIMIA_REQUIRE(editor.enterPlayMode());
+  for (kimia::i32 f = 0; f < 90; ++f) editor.update(1.0 / 60.0);
+  builder.build(editor, scene);
+  const kimia::SceneBuildReport& report = builder.report();
+  KIMIA_REQUIRE(report.posedCharacters > 0U);
+  kimia::usize dynamicCount = 0U;
+  for (const kimia::RenderObject& object : scene.objects) {
+    if (object.dynamic) ++dynamicCount;
+    // The primitives every frame shares are never dynamic.
+    if (object.mesh == &builder.cubeMesh() || object.mesh == &builder.planeMesh() ||
+        object.mesh == &builder.sphereMesh()) {
+      KIMIA_REQUIRE(!object.dynamic);
+    }
+  }
+  // Exactly the posed draws: one per posed character and posed entity.
+  KIMIA_REQUIRE(dynamicCount == report.posedCharacters + report.posedEntities);
+
+  // And the same again next frame: the flag follows the pose, not the frame
+  // number. (Whether the rebuilt mesh lands at the same address is the
+  // allocator's business — it does with glibc, it does not under ASan — so
+  // that is deliberately NOT asserted here; the flag exists so that the
+  // renderers never have to know.)
+  editor.update(1.0 / 60.0);
+  builder.build(editor, scene);
+  kimia::usize dynamicAgain = 0U;
+  for (const kimia::RenderObject& object : scene.objects) {
+    if (object.dynamic) ++dynamicAgain;
+  }
+  KIMIA_REQUIRE(dynamicAgain == builder.report().posedCharacters + builder.report().posedEntities);
+  KIMIA_REQUIRE(dynamicAgain == dynamicCount);
+}
+
+KIMIA_TEST(view_role_template_entities_are_hidden_while_the_match_runs) {
+  // "Squad" (and "Keeper") are the entities the computer players read their
+  // model and clips from. They used to be drawn as well, so every match with
+  // a skinned squad had a frozen T-posed figure standing on the centre spot.
+  // In the builder the template must stay visible (that is how it is edited);
+  // in play it is a template, not a prop.
+  const std::string text =
+      "# KIMIA scene v1\n"
+      "# name TemplateHidden\n"
+      "# profile name sandbox\n"
+      "# profile team 3\n"
+      "# profile ai 0.6\n"
+      "e \"Ground\" mesh plane pos 0 0 0 scale 12 1 12 color 0.1 0.35 0.12 rough 0.9\n"
+      "e \"Player\" mesh cube pos 0 0.5 4 scale 1 1 1 color 0.9 0.9 0.9 rough 0.6\n"
+      "e \"Squad\" mesh cube pos 0 0 0 scale 1 1 1 meshfile \"Tests/assets/skinned_bar_gait.fbx\" "
+      "color 0.25 0.45 0.95 rough 0.6 anim \"Idle\" \"idle\" loop 1.000000\n";
+  const std::string path = tmpPath("view_template_hidden.kimia");
+  std::FILE* file = std::fopen(path.c_str(), "wb");
+  KIMIA_REQUIRE(file != nullptr);
+  KIMIA_REQUIRE(std::fwrite(text.data(), 1U, text.size(), file) == text.size());
+  std::fclose(file);
+
+  AssetManager assets;
+  assets.setProjectRoot(KIMIA_ASSET_DIR);
+  WorldEditor editor;
+  editor.setImportDirectory(KIMIA_ASSET_DIR);
+  std::string error;
+  KIMIA_REQUIRE(editor.loadWorld(path, error));
+  RenderSceneBuilder builder(assets);
+  RenderScene scene;
+
+  // The template's own bind mesh is what the builder draws for it: the asset
+  // manager's copy of the file, at a stable address.
+  const kimia::assets::MeshAsset* asset = assets.meshAsset("Tests/assets/skinned_bar_gait.fbx");
+  KIMIA_REQUIRE(asset != nullptr);
+  const auto drawsBindMesh = [&]() {
+    for (const kimia::RenderObject& object : scene.objects) {
+      if (object.mesh == &asset->mesh) return true;
+    }
+    return false;
+  };
+
+  builder.build(editor, scene);
+  KIMIA_REQUIRE(drawsBindMesh());  // builder: visible and selectable
+
+  KIMIA_REQUIRE(editor.enterPlayMode());
+  for (kimia::i32 f = 0; f < 30; ++f) editor.update(1.0 / 60.0);
+  builder.build(editor, scene);
+  KIMIA_REQUIRE(builder.report().posedCharacters > 0U);  // the squad is drawn from it...
+  KIMIA_REQUIRE(!drawsBindMesh());                        // ...and it is not drawn itself
+}
+
 KIMIA_TEST(view_scene_builder_uses_the_asset_manager_and_never_reloads) {
   AssetManager assets;
   assets.setProjectRoot(KIMIA_ASSET_DIR);

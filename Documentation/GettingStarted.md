@@ -26,7 +26,7 @@
 ```bash
 cmake -B build -DKIMIA_WERROR=ON
 cmake --build build -j4
-./build/bin/kimia_tests          # 475/475 tests passed
+./build/bin/kimia_tests          # 587/587 tests passed
 ```
 
 یک دستور برای کل چرخهٔ بیلد + تست (همان کاری که CI می‌کند):
@@ -55,7 +55,7 @@ cmake --build build-nosdl -j4
 
 ```bash
 pkg install -y git clang cmake ninja
-git clone --branch arena/01a0c3a7-kimia-engine https://github.com/javadxpro/KIMIA-ENGINE.git
+git clone --branch arena/76a3226d-kimia-engine https://github.com/javadxpro/KIMIA-ENGINE.git
 cd KIMIA-ENGINE
 bash Tools/termux_build.sh         # ابزار → cmake → build → تست → دستور بعدی
 ./build/bin/kimia_world --port 8080 --profiles build/bin/profiles
