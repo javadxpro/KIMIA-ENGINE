@@ -1,39 +1,39 @@
 # اجرای موتور KIMIA روی Termux (اندروید)
 
-این راهنما فرض میکند یک گوشی اندروید با **Termux** نصب‌شده داری و میخواهی موتور را همان‌جا بسازی و اجرا کنی — بدون WebView، بدون نصب APK، فقط خود موتور روی یک ترمینال.
+این راهنما فرض می‌کند یک گوشی اندروید با **Termux** داری و می‌خواهی موتور را همان‌جا بسازی و اجرا کنی — بدون نصب APK، بدون کامپیوتر؛ همان باینری `kimia_world` که روی لینوکس/ویندوز اجرا می‌شود، روی خود گوشی.
 
-> **نکتهٔ معماری:** APK بومی اندروید (که در [Android.md](Android.md) توضیح داده شده) موتور را داخل یک Activity جاوا اجرا میکند و روی `SurfaceView` رندر میگیرد. مسیر Termux یک راه دوم است: همان باینری `kimia_world` که روی لینوکس/ویندوز اجرا میشود را روی گوشی بالا میآوریم. رندر GLES3 همان است (EGL روی `OSWindow` ساختگی)، فقط بدون پنجرهٔ واقعی: خروجی به‌صورت JPEG استریم میشود و داخل یک صفحهٔ HTML در مرورگر گوشی نمایش داده میشود (`http://127.0.0.1:8080`).
+> **چطور کار می‌کند:** `kimia_world` یک سرور وب کوچک بالا می‌آورد. مرورگر گوشی صفحهٔ `http://127.0.0.1:8080` را باز می‌کند؛ آن صفحه فریم‌ها را به‌صورت JPEG از `/frame.jpg` می‌گیرد و لمس‌ها/دکمه‌ها را به موتور برمی‌گرداند. موتور اول سعی می‌کند GPU گوشی را از راه `libEGL`/`libGLESv3` سیستم (بدون پنجره) بگیرد؛ اگر اندروید اجازه نداد، همان صحنه را با رسترایزر CPU می‌کشد. تصویر در هر دو حالت یکی است، فقط سرعت فرق می‌کند؛ `--gpuinfo` می‌گوید کدام فعال است.
+>
+> APK بومی (با `SurfaceView`) مسیر دیگری است و در [Android.md](Android.md) توضیح داده شده.
 
 ---
 
 ## ۱. پیش‌نیاز
 
-- **Termux** (از F-Droid، نه Play Store).
-- اینترنت در گوشی (برای دانلود پکیجها و clone کردن ریپو).
-- **حداقل ۱.۵ گیگابایت** فضای آزاد (Termux + clang + cmake + ninja + سورس + بیلد).
-- گوشی **ARM64** (همهٔ گوشیهای ۲۰۱۸ به بعد). ARM 32-bit هم کار میکند ولی کندتر.
+- **Termux از F-Droid** (یا GitHub Releases خود Termux). نسخهٔ Play Store قدیمی است و مخازنش کار نمی‌کند.
+- اینترنت برای `pkg` و `git clone`.
+- **حدود ۲ گیگابایت** فضای آزاد (clang + cmake + سورس + بیلد).
+- گوشی **ARM64** (عملاً هر گوشی ۲۰۱۸ به بعد). RAM کم (۳–۴ گیگابایت)؟ مشکلی نیست، فقط بیلد را با `--jobs=2` بزن (بخش ۴).
 
-## ۲. آماده‌سازی Termux (یک بار، یک دقیقه)
-
-> اگر قبلاً Termux را آپدیت کردهای، از مرحلهٔ ۳ برو.
+## ۲. آماده‌سازی Termux (یک بار)
 
 ```bash
-# به‌روزرسانی مخازن (Play Store نسخهٔ Termux قدیمی است؛ فقط F-Droid)
 pkg update -y && pkg upgrade -y
-
-# ابزارهای لازم
-pkg install -y git clang cmake ninja python
+pkg install -y git clang cmake ninja
 ```
 
-پس از آن:
+همین چهار بسته کافی است. (`python` فقط برای اسکریپت‌های کمکی `Tools/*.py` لازم است، نه برای ساختن و اجرای موتور.)
+
+اختیاری:
 
 ```bash
-termux-setup-storage   # اختیاری، فقط اگر میخواهی فایلها در sdcard ذخیره شوند
+termux-wake-lock        # سرور با خاموش شدن صفحه نخوابد (یک بار در هر نشست)
+termux-setup-storage    # فقط اگر می‌خواهی فایل‌های خروجی را روی حافظهٔ گوشی ببینی
 ```
 
 ## ۳. کلون کردن ریپو
 
-موتور کامل روی شاخه‌های `arena/*` است؛ `main` فقط اسکلت ابتدایی را دارد. شاخهٔ کاری کنونی **`arena/76a3226d-kimia-engine`** است:
+موتور کامل روی شاخه‌های `arena/*` است؛ `main` فقط اسکلت اولیه را دارد. شاخهٔ کنونی **`arena/76a3226d-kimia-engine`** است:
 
 ```bash
 cd ~
@@ -42,137 +42,164 @@ cd KIMIA-ENGINE
 git checkout arena/76a3226d-kimia-engine
 ```
 
-> اگر نام شاخه عوض شده: `git fetch origin && git branch -r | grep arena` و آخرین شاخهٔ `arena/*` را checkout کن.
-> برای clone قبلی: `cd KIMIA-ENGINE && git fetch && git checkout arena/76a3226d-kimia-engine && git pull`.
+- clone قبلی داری؟ `cd ~/KIMIA-ENGINE && git fetch origin && git checkout arena/76a3226d-kimia-engine && git pull`
+- نام شاخه عوض شده؟ `git branch -r | grep arena` و آخرین `arena/*` را checkout کن. (اسکریپت بیلد هم اگر ببیند روی شاخهٔ اشتباهی هستی، خودش به شاخهٔ `arena/*` می‌رود.)
 
-## ۴. بیلد (یک دستور، ۵ تا ۱۵ دقیقه)
+## ۴. بیلد (یک دستور)
 
 ```bash
 bash Tools/termux_build.sh
 ```
 
-این اسکریپت:
+اسکریپت به ترتیب:
 
-1. چک میکند که سورس کامل موتور هست (روی شاخهٔ درست).
-2. اگر چیزی نصب نبود، با `pkg install` نصب میکند.
-3. `cmake -B build -DKIMIA_WERROR=ON -DCMAKE_BUILD_TYPE=Release`.
-4. `cmake --build build -j$(nproc)`.
-5. `build/bin/kimia_tests` را اجرا میکند. باید سبز بگوید (الان **587/587**).
+1. چک می‌کند سورس کامل موتور هست (`Engine/World/`)؛ اگر نبود، به شاخهٔ `arena/*` سوئیچ می‌کند.
+2. هر ابزاری که نصب نبود را با `pkg install` نصب می‌کند (و cmake خراب را تعمیر می‌کند).
+3. `cmake -B build -DKIMIA_WERROR=ON -DCMAKE_BUILD_TYPE=Release` با Ninja.
+4. `cmake --build build -jN` — روی Termux حداکثر ۴ کامپایل هم‌زمان، تا گوشی از RAM خالی نشود.
+5. `build/bin/kimia_tests` را اجرا می‌کند؛ باید سبز بگوید (الان **590/590**).
 
-اگر وسط کار قطع شد، دوباره همان دستور را بزن — `build/` باقی مانده و ادامه میدهد.
+زمان: روی یک گوشی میان‌رده حدود ۱۰ تا ۳۰ دقیقه. اگر وسط کار قطع شد، همان دستور را دوباره بزن — `build/` می‌ماند و از همان‌جا ادامه می‌دهد.
+
+گزینه‌ها:
+
+| گزینه | کار |
+| --- | --- |
+| `--jobs=2` | کامپایل‌های هم‌زمان کمتر (گوشی‌های ۳–۴ گیگابایتی، یا وقتی بیلد با `Killed` قطع شد) |
+| `--run` | بعد از بیلد و تست، همان‌جا `kimia_world` را اجرا کن |
+| `--port=9090` | پورت دیگری برای `--run` (پیش‌فرض 8080) |
+| `--clean` | اول `build/` را پاک کن (بیلد تمیز) |
 
 ## ۵. اجرا
 
-```bash
-./build/bin/kimia_world --port 8080 --profiles build/bin/profiles
-```
-
-و برای فوتبال خیابونی ایران (کوچهٔ آجری با کاراکترهای اسکلتی و کلیپهای Mixamo):
+از **ریشهٔ ریپو** (`~/KIMIA-ENGINE`) اجرا کن؛ `assets/`، `Worlds/` و `Profiles/` نسبت به همان‌جا پیدا می‌شوند:
 
 ```bash
-./build/bin/kimia_world --play Worlds/street_iran.kimia --port 8080
+./build/bin/kimia_world --port 8080
 ```
-
-(اجرا از ریشهٔ ریپو؛ `assets/` و `Worlds/` نسبت به همان‌جا خوانده میشوند. انیمیشنها
-خودشان داخل ریپو commit شدهاند، پس clone کافی است.)
 
 خروجی:
 
 ```
-KIMIA World 0.31.2 serving on port 8080 | ...
+KIMIA World 0.31.3 serving on port 8080 | GL: ... | D3D11: off | games: ...
+intro: ...
 ```
 
-حالا در همان گوشی (یا هر دستگاه دیگر روی همان Wi-Fi)، مرورگر را باز کن:
+حالا در مرورگر گوشی (Chrome یا Firefox) باز کن:
 
 ```
 http://127.0.0.1:8080
 ```
 
-> **نکته:** در Termux نیازی به `play.sh` یا `--webgl` نیست. این مسیر WebViewer/HTTP است که همان کار را میکند ولی روی EGL/GLES3 (نه WebGL). فریمها بهصورت JPEG روی `/stream` استریم میشوند.
+صفحه تصویر موتور را با منوی آن نشان می‌دهد و همه‌چیز **با دکمه‌های همان صفحه** انتخاب می‌شود:
 
-## ۶. بازیها
+- **دنیای جدید** → «زمین آزاد» (پروژهٔ خالی) یا هر `*.kimiaprofile` خودت در `Profiles/` → صفحهٔ سازنده: افزودن جسم، مدیریت اجسام، محیط، **بازی (PLAY)**، ذخیره.
+- **باز کردن دنیا** → فایلی که با `--world` داده‌ای (پیش‌فرض `my_world.kimia`).
+- بدون هیچ گزینه‌ای، دموی `Worlds/street_kids.kimia` بار می‌شود تا ویرایشگر خالی نباشد.
 
-بهصورت پیشفرض چهار بازی داخل موتور هست (golf / street / grass / battleground). URL:
+ویرایشگر کامل (Workbench: Hierarchy / Inspector / Project / قوانین / کنترل‌ها) هم روی همین سرور است:
 
 ```
-http://127.0.0.1:8080/?game=golf
-http://127.0.0.1:8080/?game=street
-http://127.0.0.1:8080/?game=grass
-http://127.0.0.1:8080/?game=battleground
+http://127.0.0.1:8080/bench
 ```
 
-> پارامتر `?game=...` همان اولویت اول را از بین بازیهای موجود در پروفایلهای داخلی انتخاب میکند.
-> فوتبال خیابونی اسکلتی (`Worlds/street_iran.kimia`) جدا از این چهارتاست و با `--play` بالا میآید.
-
-## ۷. اجرا + بیلد با یک دستور
+### دنیاهای آماده در `Worlds/`
 
 ```bash
-bash Tools/termux_build.sh --run
+./build/bin/kimia_world --play Worlds/street_iran.kimia --port 8080     # فوتبال خیابونی ایران: کوچهٔ آجری، کاراکترهای اسکلتی
+./build/bin/kimia_world --world Worlds/street_match.kimia --port 8080   # همان دنیا، ولی داخل ویرایشگر
 ```
 
-این بیلد میکند و در پایان خود `kimia_world` را اجرا میکند (Ctrl+C برای توقف).
+- `--play FILE` = «بازی منتشرشده»: مستقیم وارد بازی می‌شود و `/bench` و API ویرایش را اصلاً سرو نمی‌کند.
+- `--world FILE` = همان فایل داخل ویرایشگر باز می‌شود (و «ذخیره» روی همان فایل می‌نویسد). اگر فایل وجود نداشته باشد، اولین ذخیره آن را می‌سازد.
+- فایل‌های موجود: `street_iran` و `street_kids` و `street_match` (فوتبال خیابانی)، `anim_demo` (نمایش انیمیشن اسکلتی)، `kimia_poster` (صحنهٔ پوستر). انیمیشن‌ها و مدل‌ها داخل ریپو commit شده‌اند؛ clone کافی است.
 
-## ۸. تغییر پورت (اگر 8080 اشغال بود)
+## ۶. تنظیم برای گوشی (داغی و باتری)
+
+همهٔ این‌ها گزینهٔ خود `kimia_world` هستند (`./build/bin/kimia_world --help` فهرست کامل را می‌دهد):
 
 ```bash
+./build/bin/kimia_world --port 8080 --width 480 --height 360 --fps 20 --quality 60 --no-intro
+```
+
+| گزینه | پیش‌فرض | اثر |
+| --- | --- | --- |
+| `--width N` / `--height N` | 640 / 480 | ابعاد فریم؛ کوچک‌تر = خنک‌تر و روان‌تر (مخصوصاً وقتی رسترایزر CPU فعال است) |
+| `--fps N` | 30 | سقف فریم روی وب |
+| `--quality N` | 80 | کیفیت JPEG (۱۰ تا ۱۰۰)؛ پایین‌تر = ترافیک و CPU کمتر |
+| `--no-intro` | — | فیلم اینترو را رد کن |
+
+GPU فعال است یا CPU؟
+
+```bash
+./build/bin/kimia_world --gpuinfo
+```
+
+خروجی `renderer : HARDWARE OpenGL` یا `renderer : SOFTWARE` را نشان می‌دهد. حالت SOFTWARE خطا نیست؛ فقط فریم کوچک‌تر بگیر.
+
+## ۷. همهٔ راه با یک دستور
+
+```bash
+bash Tools/termux_build.sh --run            # بیلد + تست + اجرا روی 8080
 bash Tools/termux_build.sh --run --port=9090
 ```
 
-## ۹. بیلد تمیز (اگر بیلد قدیمی خراب شد)
+Ctrl+C سرور را می‌بندد. برای اجرای بعدی دیگر بیلد لازم نیست — فقط دستور بخش ۵.
+
+## ۸. دسترسی از دستگاه دیگر روی همان Wi-Fi
+
+به‌طور پیش‌فرض سرور فقط روی `127.0.0.1` گوش می‌دهد و از بیرون دیده نمی‌شود. برای بقیهٔ دستگاه‌ها:
 
 ```bash
-bash Tools/termux_build.sh --clean
+# IP گوشی Termux
+ip addr show | grep -w inet
+
+# باز کردن روی شبکه — بدون --auth بالا نمی‌آید
+./build/bin/kimia_world --port 8080 --bind 0.0.0.0 --auth yektoken-tasadofi
 ```
+
+و روی دستگاه دیگر: `http://<IP گوشی>:8080/?token=yektoken-tasadofi` (توکن در یک کوکی HttpOnly می‌نشیند و از URL بعدی حذف می‌شود).
 
 ---
 
 ## Troubleshooting
 
-| علامت | علت | راهحل |
+| علامت | علت | راه‌حل |
 | --- | --- | --- |
-| `cmake: command not found` | نصب نیست یا خراب است | `pkg install -y cmake`؛ اگر خطای `CMAKE_ROOT` چاپ شد، `pkg uninstall cmake && pkg install cmake` |
-| `fatal error: 'jni.h' not found` | شاخه اشتباه clone شده | `git branch` باید یک شاخهٔ `arena/*` باشد، نه `main` |
-| `./build/bin/kimia_tests failed` | سورس ناقص | `git checkout arena/76a3226d-kimia-engine && git pull && bash Tools/termux_build.sh --clean` |
-| مرورگر چیزی نشان نمیدهد | فایروال / حالت privacy مرورگر | اگر از Firefox استفاده میکنی، Enhanced Tracking Protection را خاموش کن |
-| فریمها خیلی کند هستند | GLES3 در CPU روی برخی گوشیها | `--no-gpu` اضافه کن (فقط WebViewer headless) |
-| گوشی داغ میکند | `--fps=30` بزن | `./build/bin/kimia_world --port 8080 --fps 30` |
-| خطای OpenGL ES روی گوشیهای خیلی قدیمی | پشتیبانی نکردن GPU از GLES3 | همان `--no-gpu` یا `--swrast` |
+| `cmake: command not found` یا خطای `CMAKE_ROOT` | نصب نیست یا نیمه‌کاره آپدیت شده | `pkg install -y cmake`؛ برای `CMAKE_ROOT`: `pkg uninstall -y cmake && pkg install -y cmake` (اسکریپت خودش این را انجام می‌دهد) |
+| بیلد وسط `World.cpp`/`WorldTests.cpp`/`ufbx.c` با `Killed` یا `signal 9` قطع می‌شود | RAM تمام شده (اندروید کامپایلر را می‌کشد) | `bash Tools/termux_build.sh --jobs=2` (یا `--jobs=1`)؛ از همان‌جا ادامه می‌دهد |
+| `No space left on device` | فضای Termux پر است | `pkg clean`؛ فضا آزاد کن؛ `--clean` فقط اگر لازم شد |
+| `this checkout has no KIMIA World` | روی `main` هستی | اسکریپت خودش سوئیچ می‌کند؛ دستی: `git checkout arena/76a3226d-kimia-engine` |
+| تست‌ها قرمز شدند | از پوشهٔ دیگری اجرا شده یا سورس ناقص است | `cd ~/KIMIA-ENGINE && git pull && bash Tools/termux_build.sh`؛ اگر باز هم: `--clean` |
+| `Address already in use` | پورت 8080 گرفته است | `--port 9090` (و همان پورت در مرورگر) |
+| مرورگر سفید است | صفحه بالا نیامده یا حفاظت مرورگر | اول `http://127.0.0.1:8080/frame.jpg` را باز کن — اگر تصویر داد، سرور سالم است؛ در Firefox حالت Enhanced Tracking Protection را برای این آدرس خاموش کن |
+| فریم‌ها کند هستند / گوشی داغ می‌کند | رسترایزر CPU یا فریم بزرگ | `--width 480 --height 360 --fps 20 --quality 60`؛ `--gpuinfo` را ببین |
+| سرور با خاموش شدن صفحه می‌میرد | اندروید Termux را می‌خواباند | `termux-wake-lock` بزن و در تنظیمات اندروید بهینه‌سازی باتری Termux را خاموش کن |
+| `--bind 0.0.0.0` بالا نمی‌آید | `--auth` نداده‌ای | این عمدی است؛ `--auth <token>` اضافه کن (بخش ۸) |
 
 ## تشخیص نسخه
 
 ```bash
-./build/bin/kimia_world --version
+./build/bin/kimia_world --version     # KIMIA 0.31.3
 ```
 
-باید چاپ کند: `KIMIA <شمارهٔ نسخه>` (همان مقداری که در `Engine/Core/include/kimia/Version.h` است).
+همان مقداری که در `Engine/Core/include/kimia/Version.h` است.
 
 ## گام بعدی
 
-- برای ساختن **APK** (نصب‌پذیر روی گوشی) به [Android.md](Android.md) مراجعه کن.
-- برای ساختن **EXE ویندوز** به [Windows.md](Windows.md) مراجعه کن.
-- برای اتصال از گوشی دیگر روی Wi-Fi:
-
-```bash
-# IP گوشی Termux را پیدا کن
-ip addr show | grep -w inet
-
-# روی آن IP
-http://192.168.x.x:8080
-```
-
-> **نکتهٔ امنیتی:** به‌طور پیش‌فرض سرور فقط روی `127.0.0.1` گوش می‌دهد و از بیرون قابل دسترسی نیست.
-> اگر `--bind 0.0.0.0` بدهی، **باید** `--auth <token>` هم بدهی؛ بدون توکن سرور بالا نمی‌آید.
-> در آن حالت: `http://<IP>:8080/?token=<token>` (توکن در کوکی HttpOnly می‌نشیند و از URL بعدی حذف می‌شود).
+- **APK** نصب‌پذیر: [Android.md](Android.md).
+- **EXE ویندوز**: [Windows.md](Windows.md).
+- ساختار موتور و بقیهٔ راهنماها: [GettingStarted.md](GettingStarted.md).
 
 ---
 
-## خلاصهٔ ۵ دقیقهای
+## خلاصهٔ ۵ دقیقه‌ای
 
 ```bash
 pkg update -y && pkg upgrade -y
-pkg install -y git clang cmake ninja python
+pkg install -y git clang cmake ninja
 cd ~ && git clone https://github.com/javadxpro/KIMIA-ENGINE.git
 cd KIMIA-ENGINE && git checkout arena/76a3226d-kimia-engine
-bash Tools/termux_build.sh --run
-# سپس در مرورگر: http://127.0.0.1:8080
+bash Tools/termux_build.sh --run          # RAM کم؟  bash Tools/termux_build.sh --jobs=2 --run
+# سپس در مرورگر گوشی: http://127.0.0.1:8080   (ویرایشگر: /bench)
 ```

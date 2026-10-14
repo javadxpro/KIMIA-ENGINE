@@ -110,10 +110,18 @@ int runGpuInfo() {
 
   if (!hasEgl) {
     std::printf("  renderer          : SOFTWARE (no hardware GL available)\n");
+#ifdef __ANDROID__
+    // Termux: Android did not hand this process a headless EGL context. The
+    // CPU rasteriser draws the same picture; a smaller frame keeps it smooth.
+    std::printf("  verdict           : Android gave no headless EGL context to this process;\n");
+    std::printf("                      the CPU rasteriser draws the same picture. Keep it\n");
+    std::printf("                      smooth with --width 480 --height 360 --fps 20.\n");
+#else
     std::printf("  verdict           : the GPU is not reachable from this kernel/userspace.\n");
     std::printf("                      (a PS4 needs the patched amdgpu/radeon kernel driver\n");
     std::printf("                       AND a Mesa build that knows the Liverpool chip; see\n");
     std::printf("                       Documentation/PS4.md and Tools/ps4_gpu.sh)\n");
+#endif
     return 1;
   }
 
@@ -194,6 +202,8 @@ void printUsage() {
       "  --quality N       JPEG quality 10..100 (default 80; lower = cooler)\n"
       "  --desktop         open a native Windows/SDL window and use D3D11 when available\n"
       "  --world FILE      world file to save/load (default my_world.kimia)\n"
+      "  --play FILE       open FILE as a published game: straight into play,\n"
+      "                    with no editor page and no editing API\n"
       "  --assets DIR      OBJ/FBX files you can place in a scene (default assets)\n"
       "  --profiles DIR    *.kimiaprofile game files (default profiles, or the\n"
       "                    source tree's Profiles/ when that is the one present;\n"

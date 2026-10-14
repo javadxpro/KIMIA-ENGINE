@@ -58,10 +58,10 @@ pkg install -y git clang cmake ninja
 git clone --branch arena/76a3226d-kimia-engine https://github.com/javadxpro/KIMIA-ENGINE.git
 cd KIMIA-ENGINE
 bash Tools/termux_build.sh         # ابزار → cmake → build → تست → دستور بعدی
-./build/bin/kimia_world --port 8080 --profiles build/bin/profiles
+./build/bin/kimia_world --port 8080
 ```
 
-اسکریپت شاخهٔ درست را تشخیص می‌دهد، ابزار گم‌شده را نصب می‌کند و با `-DKIMIA_WERROR=ON` در حالت Release می‌سازد. گزینه‌ها: `--run`، `--clean`، `--port=N`.
+اسکریپت شاخهٔ درست را تشخیص می‌دهد، ابزار گم‌شده را نصب می‌کند و با `-DKIMIA_WERROR=ON` در حالت Release می‌سازد. گزینه‌ها: `--run`، `--clean`، `--port=N`، `--jobs=N` (گوشی با RAM کم: `--jobs=2`). راهنمای کامل: [Termux](Termux.md).
 
 ---
 
