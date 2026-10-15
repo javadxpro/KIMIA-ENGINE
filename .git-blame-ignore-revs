@@ -1,0 +1,6 @@
+# Commits that only reformatted code. Tell git blame to look through them:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# (GitHub's blame view reads this file by name automatically.)
+
+# 0.31.5: clang-format over the whole first-party tree, no code change.
+3bf3ad3739422bf4c69c4ebb295fc617309147da

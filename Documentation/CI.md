@@ -62,6 +62,11 @@ cmake --build build --target check      # بیلد + اجرای کامل تست�
 `KIMIA_SANITIZE` روی کل درخت کد (شامل کتابخانه‌های vendored) اعمال می‌شود،
 به‌جز یک فایل که در بند ۴ توضیح داده شده.
 
+**قالب کد.** درخت دست‌اول با `.clang-format` ریشه قالب‌بندی شده است؛ CI هنوز
+آن را بررسی نمی‌کند (بند ۷)، پس پیش از کامیت `clang-format -i` روی فایل‌های
+تغییرکرده را خودتان بزنید. کامیت قالب‌بندی سراسری در `.git-blame-ignore-revs`
+است: `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
+
 ---
 
 ## ۳. کارهایی که CI اجرا می‌کند
@@ -173,3 +178,4 @@ cd /tmp/kimia-clean && bash Tools/run_tests.sh --clean
   فقط در زمان راه‌اندازی، پیش از سرو کردن ترافیک، ایمن‌اند؛ خواندن‌های
   handler قفل نمی‌گذراند. این در فاز ۱۰ (سخت‌سازی WebWorkbench) بسته می‌شود.
 - fuzz و golden-image در فاز ۱۰ می‌آیند.
+- بررسی `clang-format` در CI نیست؛ قالب‌بندی فعلاً قرارداد است، نه گیت.

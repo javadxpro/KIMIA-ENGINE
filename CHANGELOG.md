@@ -72,8 +72,14 @@
   `Engine/View` و `WorldTuning.h` را گرفت.
 - **قالب‌بندی سراسری (کامیت جدا، بدون تغییر کد).** همهٔ `.cpp/.h` دست‌اول
   (`Engine`، `Examples`، `Tests`، `Tools`، `Android/.../cpp`) یک بار از
-  `clang-format` با همان `.clang-format` ریپو گذشتند؛ جدول‌های دستی
-  (گلیف‌های `BitmapFont`، …) با `// clang-format off/on` محافظت شدند.
+  `clang-format` با همان `.clang-format` ریپو گذشتند (۱۲۵ فایل تغییر کرد؛
+  متن بدون فاصله‌ها بایت‌به‌بایت همان است). دو گزینه به `.clang-format`
+  اضافه شد تا قالب‌ساز به کار دستی کد احترام بگذارد: مرتب‌سازی
+  `using`ها خاموش (گروه‌بندی دستی) و شکستن رشته‌های بلند خاموش (متن
+  HTML/JS/GLSL جاسازی‌شده وسط رشته بریده نمی‌شود). جدول‌هایی که سطری
+  خواناترند با `// clang-format off/on` محافظت شدند: enum کلیدها
+  (`Key`)، صفحه‌های سازنده (`Screen`)، استخوان‌های آدمک (`FigureBone`) و
+  زنجیرهٔ `_Pragma` در `VendoredWarnings.h`.
   هش آن کامیت در `.git-blame-ignore-revs` است تا
   `git blame` (با `git config blame.ignoreRevsFile .git-blame-ignore-revs`)
   از رویش بپرد. `ThirdParty/` مثل همیشه دست‌نخورده است.

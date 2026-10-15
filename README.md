@@ -129,3 +129,14 @@ Web/              پوستهٔ WebGL (Emscripten)
 | [Termux](Documentation/Termux.md) | بیلد و اجرا روی گوشی اندروید (Termux) |
 
 نقشهٔ راه: [ROADMAP.md](ROADMAP.md) — تاریخچه: [CHANGELOG.md](CHANGELOG.md).
+
+## سبک کد
+
+همهٔ کد دست‌اول با `.clang-format` ریشهٔ ریپو قالب‌بندی شده (Google، تورفتگی ۲،
+۱۱۰ ستون). روی فایل‌هایی که دست می‌زنید `clang-format -i` بزنید؛ `ThirdParty/`
+دست‌نخورده می‌ماند. کامیتِ قالب‌بندی سراسری در `.git-blame-ignore-revs` ثبت
+شده — یک بار این را اجرا کنید تا `git blame` از رویش بپرد:
+
+```sh
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
