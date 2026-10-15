@@ -5,6 +5,7 @@
 #endif
 
 #include <cstdlib>
+#include <string>
 #include <vector>
 
 namespace kimia {
@@ -23,9 +24,11 @@ bool Engine::initialize(const EngineOptions& options) {
   // environment variables.
 #ifndef _WIN32
   if (std::getenv("XDG_RUNTIME_DIR") == nullptr) {
-    static const char* kRuntimeDir = "/tmp/kimia-xdg";
-    ::mkdir(kRuntimeDir, 0700);
-    ::setenv("XDG_RUNTIME_DIR", kRuntimeDir, 1);
+    // Termux has no /tmp; it points TMPDIR at its own scratch directory.
+    const char* tmp = std::getenv("TMPDIR");
+    const std::string runtimeDir = std::string(tmp != nullptr && tmp[0] != '\0' ? tmp : "/tmp") + "/kimia-xdg";
+    ::mkdir(runtimeDir.c_str(), 0700);
+    ::setenv("XDG_RUNTIME_DIR", runtimeDir.c_str(), 1);
   }
 #ifdef __ANDROID__
   if (std::getenv("LIBGL_ALWAYS_SOFTWARE") == nullptr) {

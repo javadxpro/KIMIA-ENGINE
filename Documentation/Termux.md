@@ -43,6 +43,7 @@ git checkout arena/76a3226d-kimia-engine
 ```
 
 - clone قبلی داری؟ `cd ~/KIMIA-ENGINE && git fetch origin && git checkout arena/76a3226d-kimia-engine && git pull`
+- ZIP شاخه را از GitHub دانلود کرده‌ای (پوشهٔ `KIMIA-ENGINE-arena-76a3226d-kimia-engine`)؟ کار می‌کند، ولی برای گرفتن تغییرات بعدی باید دوباره دانلود کنی؛ با `git clone` یک `git pull` کافی است.
 - نام شاخه عوض شده؟ `git branch -r | grep arena` و آخرین `arena/*` را checkout کن. (اسکریپت بیلد هم اگر ببیند روی شاخهٔ اشتباهی هستی، خودش به شاخهٔ `arena/*` می‌رود.)
 
 ## ۴. بیلد (یک دستور)
@@ -81,7 +82,7 @@ bash Tools/termux_build.sh
 خروجی:
 
 ```
-KIMIA World 0.31.3 serving on port 8080 | GL: ... | D3D11: off | games: ...
+KIMIA World 0.31.4 serving on port 8080 | GL: ... | D3D11: off | games: ...
 intro: ...
 ```
 
@@ -180,7 +181,7 @@ ip addr show | grep -w inet
 ## تشخیص نسخه
 
 ```bash
-./build/bin/kimia_world --version     # KIMIA 0.31.3
+./build/bin/kimia_world --version     # KIMIA 0.31.4
 ```
 
 همان مقداری که در `Engine/Core/include/kimia/Version.h` است.

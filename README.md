@@ -2,7 +2,7 @@
 
 موتور بازی C++17 و ویرایشگر گزینه‌محور **KIMIA World** — از صفر، بدون وابستگی اجباری و بدون کتابخانهٔ غیرآزاد.
 
-نسخهٔ فعلی موتور: **`0.31.3`** (در `Engine/Core/include/kimia/Version.h`؛ تاریخچهٔ کامل در [CHANGELOG.md](CHANGELOG.md)).
+نسخهٔ فعلی موتور: **`0.31.4`** (در `Engine/Core/include/kimia/Version.h`؛ تاریخچهٔ کامل در [CHANGELOG.md](CHANGELOG.md)).
 
 > انشعاب کاری موتور: یک شاخهٔ `arena/*` (شاخهٔ کنونی `arena/76a3226d-kimia-engine`)؛ `main` فقط اسکلت ابتدایی دارد.
 

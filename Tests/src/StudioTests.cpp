@@ -796,7 +796,9 @@ KIMIA_TEST(studio_publishes_a_folder_that_can_be_played) {
   ask(editor, "/api/add-action", {{"index", "0"}, {"act", "add"}, {"target", "score"}, {"number", "1"}});
   ask(editor, "/api/set-panel", {{"panel", "hud"}, {"kind", "label"}, {"text", "SCORE {score}"}});
 
-  const std::string folder = "/tmp/kimia_publish_test";
+  // Inside the build's scratch directory: Termux has no /tmp at all, and a
+  // test must not depend on where it is run.
+  const std::string folder = kimia::test::tmpPath("kimia_publish_test");
   std::error_code ignored;
   std::filesystem::remove_all(folder, ignored);
   KIMIA_REQUIRE(has(ask(editor, "/api/publish", {{"folder", folder}}), "\"ok\":true"));
@@ -829,10 +831,10 @@ KIMIA_TEST(studio_a_published_game_opens_in_play_with_no_editor) {
   ask(editor, "/api/add-rule", {{"rulename", "score"}, {"trigger", "key"}, {"subject", "space"}});
   ask(editor, "/api/add-action", {{"index", "0"}, {"act", "add"}, {"target", "score"}, {"number", "1"}});
 
-  const std::string folder = "/tmp/kimia_publish_play";
+  const std::string folder = kimia::test::tmpPath("kimia_publish_play");
   std::error_code ignored;
   std::filesystem::remove_all(folder, ignored);
-  ask(editor, "/api/publish", {{"folder", folder}});
+  KIMIA_REQUIRE(has(ask(editor, "/api/publish", {{"folder", folder}}), "\"ok\":true"));
 
   // Open it the way the runner does.
   WorldEditor game;
@@ -1182,7 +1184,7 @@ KIMIA_TEST(studio_editor_page_uses_unity_layout) {
 KIMIA_TEST(studio_asset_rename_and_delete) {
   // The Project panel's file manager, fenced into a sandbox folder.
   namespace fs = std::filesystem;
-  const fs::path sandbox = fs::temp_directory_path() / "kimia_asset_files";
+  const fs::path sandbox = kimia::test::tmpPath("kimia_asset_files");
   fs::remove_all(sandbox);
   fs::create_directories(sandbox);
   { std::ofstream out(sandbox / "a.obj"); out << "v 0 0 0\n"; }
@@ -1220,7 +1222,7 @@ KIMIA_TEST(studio_asset_rename_and_delete) {
 KIMIA_TEST(studio_asset_upload_saves_bytes) {
   // What the Upload button posts: raw bytes and a bare name.
   namespace fs = std::filesystem;
-  const fs::path sandbox = fs::temp_directory_path() / "kimia_asset_upload";
+  const fs::path sandbox = kimia::test::tmpPath("kimia_asset_upload");
   fs::remove_all(sandbox);
   fs::create_directories(sandbox);
 
@@ -1262,7 +1264,7 @@ KIMIA_TEST(studio_asset_scan_sees_subfolders) {
   // An animation pack arrives as actions/, dances/, ... — the scan must
   // see all of it, with names relative to the scanned root.
   namespace fs = std::filesystem;
-  const fs::path sandbox = fs::temp_directory_path() / "kimia_asset_tree";
+  const fs::path sandbox = kimia::test::tmpPath("kimia_asset_tree");
   fs::remove_all(sandbox);
   fs::create_directories(sandbox / "actions");
   { std::ofstream out(sandbox / "actions" / "Kick.fbx"); out << "fbx-ish\n"; }
