@@ -2,7 +2,7 @@
 
 موتور بازی C++17 و ویرایشگر گزینه‌محور **KIMIA World** — از صفر، بدون وابستگی اجباری و بدون کتابخانهٔ غیرآزاد.
 
-نسخهٔ فعلی موتور: **`0.31.6`** (در `Engine/Core/include/kimia/Version.h`؛ تاریخچهٔ کامل در [CHANGELOG.md](CHANGELOG.md)).
+نسخهٔ فعلی موتور: **`0.31.7`** (در `Engine/Core/include/kimia/Version.h`؛ تاریخچهٔ کامل در [CHANGELOG.md](CHANGELOG.md)).
 
 > انشعاب کاری موتور: یک شاخهٔ `arena/*` (شاخهٔ کنونی `arena/76a3226d-kimia-engine`)؛ `main` فقط اسکلت ابتدایی دارد.
 
@@ -74,6 +74,8 @@ cmake --build build-nosdl -j4
 
 هر چهار بازی در منوی **دنیای جدید → کدام بازی؟** خود موتور هستند، درست بعد از «زمین آزاد» (صحنهٔ خالی)؛ فایل‌های `*.kimiaprofile` خودت پس از آن‌ها می‌آیند.
 
+بازی بعدی روی همین موتور — **فوتبال خیابونی ایران**، چندنفرهٔ آنلاین بین دوستان — سند طراحی و نقشهٔ ساختش در [StreetIran](Documentation/StreetIran.md) است.
+
 ## ساختار
 
 ```
@@ -120,6 +122,7 @@ Web/              پوستهٔ WebGL (Emscripten)
 | [Scene](Documentation/Scene.md) | صحنه، SceneIO و قراردادهای ریاضی |
 | [WorldEditor](Documentation/WorldEditor.md) | ویرایشگر و رابط کاربری |
 | [Games](Documentation/Games.md) | پروفایل‌ها، گیم‌پلی و کنترل‌ها |
+| [StreetIran](Documentation/StreetIran.md) | «فوتبال خیابونی ایران»: سند طراحی، معماری آنلاین، آماده‌سازی پک دارایی و فازها |
 | [GameTutorial](Documentation/GameTutorial.md) | آموزش قدم‌به‌قدم ساخت اولین بازی |
 | [Logic](Documentation/Logic.md) | منطق بصری، HUD، ورودی، ذرات، انتشار |
 | [Animation](Documentation/Animation.md) | اسکلت، retarget و آدمک |
