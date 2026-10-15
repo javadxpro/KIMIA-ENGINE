@@ -243,6 +243,14 @@ class WorldEditor {
   bool celebrating() const { return screen_ == Screen::Goal; }
   Vec3 playerPosition() const { return playerPos_; }
   bool physicsCharacterOnGround() const { return physics_.character()->onGround; }
+  // A digest of every piece of state two phones executing the same input
+  // frames must agree on: all scene transforms, the ball and character
+  // bodies, the scores and the match clock. Hashed as raw f64 bits — the
+  // simulation is deterministic (fixed 1/120 accumulator, f64 throughout),
+  // so lockstep states are bit-identical and can be compared whole. Equal
+  // hashes mean one match; a mismatch is the desync alarm the network layer
+  // raises before falling back to a snapshot.
+  u64 stateHash() const;
 
   // --- Squads (stage 21) ---
   // A profile with «team N» greater than 1 fills the pitch on entering PLAY:

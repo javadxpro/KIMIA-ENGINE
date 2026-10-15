@@ -702,6 +702,74 @@ u32 WorldEditor::teamScore(u32 team) const {
   return 0U;
 }
 
+namespace {
+
+// The desync alarm's two halves: fold raw bytes (f64 BITS, never values —
+// the sim is deterministic, so identical states are bit-identical) into an
+// FNV-1a chain. Shared by every arm of stateHash() below.
+void mixBytes(u64& hash, const void* data, usize size) {
+  const u8* bytes = static_cast<const u8*>(data);
+  for (usize i = 0; i < size; ++i) {
+    hash ^= static_cast<u64>(bytes[i]);
+    hash *= 1099511628211ULL;
+  }
+}
+
+void mixU64(u64& hash, u64 value) { mixBytes(hash, &value, sizeof(value)); }
+
+void mixF64(u64& hash, f64 value) { mixBytes(hash, &value, sizeof(value)); }
+
+void mixVec3(u64& hash, const Vec3& value) {
+  mixF64(hash, value.x);
+  mixF64(hash, value.y);
+  mixF64(hash, value.z);
+}
+
+}  // namespace
+
+u64 WorldEditor::stateHash() const {
+  u64 hash = 1469598103934665603ULL;  // FNV-1a offset basis
+  // Every scene transform, in the engine's deterministic handle order. If
+  // two phones disagree about WHERE anything is, it starts here.
+  world_.scene.forEach([&hash](EntityHandle handle, const EntityData& entity) {
+    mixU64(hash, handle);
+    mixVec3(hash, entity.transform.position);
+    mixVec3(hash, entity.transform.scale);
+    mixF64(hash, entity.transform.rotation.x);
+    mixF64(hash, entity.transform.rotation.y);
+    mixF64(hash, entity.transform.rotation.z);
+    mixF64(hash, entity.transform.rotation.w);
+  });
+  // The moving physics state the transforms are drawn from.
+  if (const SphereBody* ball = ballId_ != 0U ? physics_.sphere(ballId_) : nullptr) {
+    mixU64(hash, 1U);
+    mixVec3(hash, ball->position);
+    mixVec3(hash, ball->velocity);
+  }
+  for (u32 id : physics_.characterIds()) {
+    const CharacterBody* body = physics_.characterById(id);
+    if (body == nullptr) continue;
+    mixU64(hash, id);
+    mixVec3(hash, body->position);
+    mixVec3(hash, body->velocity);
+    mixU64(hash, body->onGround ? 1U : 0U);
+  }
+  // And the gameplay scalars that decide what happens next.
+  mixVec3(hash, playerPos_);
+  mixVec3(hash, moveVelocity_);
+  mixF64(hash, playerFacing_);
+  mixF64(hash, matchClock_);
+  mixF64(hash, goalTimer_);
+  mixF64(hash, restartTimer_);
+  mixF64(hash, stamina_);
+  mixF64(hash, aimYaw_);
+  mixF64(hash, curl_);
+  mixU64(hash, world_.score);
+  mixU64(hash, world_.scoreTeam1);
+  mixU64(hash, world_.scoreTeam2);
+  return hash;
+}
+
 u32 WorldEditor::matchWinner() const {
   if (world_.scoreTeam1 > world_.scoreTeam2) return 1U;
   if (world_.scoreTeam2 > world_.scoreTeam1) return 2U;
