@@ -38,51 +38,31 @@ std::optional<Key> keyFromScancode(SDL_Scancode scancode) {
 
 std::optional<GamepadButton> gamepadButtonFromSDL(Uint8 button) {
   switch (button) {
-    case SDL_CONTROLLER_BUTTON_A:
-      return GamepadButton::A;
-    case SDL_CONTROLLER_BUTTON_B:
-      return GamepadButton::B;
-    case SDL_CONTROLLER_BUTTON_X:
-      return GamepadButton::X;
-    case SDL_CONTROLLER_BUTTON_Y:
-      return GamepadButton::Y;
-    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
-      return GamepadButton::LeftShoulder;
-    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
-      return GamepadButton::RightShoulder;
-    case SDL_CONTROLLER_BUTTON_BACK:
-      return GamepadButton::Back;
-    case SDL_CONTROLLER_BUTTON_START:
-      return GamepadButton::Start;
-    case SDL_CONTROLLER_BUTTON_DPAD_UP:
-      return GamepadButton::DpadUp;
-    case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
-      return GamepadButton::DpadDown;
-    case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
-      return GamepadButton::DpadLeft;
-    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-      return GamepadButton::DpadRight;
-    default:
-      return std::nullopt;
+    case SDL_CONTROLLER_BUTTON_A: return GamepadButton::A;
+    case SDL_CONTROLLER_BUTTON_B: return GamepadButton::B;
+    case SDL_CONTROLLER_BUTTON_X: return GamepadButton::X;
+    case SDL_CONTROLLER_BUTTON_Y: return GamepadButton::Y;
+    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: return GamepadButton::LeftShoulder;
+    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: return GamepadButton::RightShoulder;
+    case SDL_CONTROLLER_BUTTON_BACK: return GamepadButton::Back;
+    case SDL_CONTROLLER_BUTTON_START: return GamepadButton::Start;
+    case SDL_CONTROLLER_BUTTON_DPAD_UP: return GamepadButton::DpadUp;
+    case SDL_CONTROLLER_BUTTON_DPAD_DOWN: return GamepadButton::DpadDown;
+    case SDL_CONTROLLER_BUTTON_DPAD_LEFT: return GamepadButton::DpadLeft;
+    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return GamepadButton::DpadRight;
+    default: return std::nullopt;
   }
 }
 
 std::optional<GamepadAxis> gamepadAxisFromSDL(Uint8 axis) {
   switch (axis) {
-    case SDL_CONTROLLER_AXIS_LEFTX:
-      return GamepadAxis::LeftX;
-    case SDL_CONTROLLER_AXIS_LEFTY:
-      return GamepadAxis::LeftY;
-    case SDL_CONTROLLER_AXIS_RIGHTX:
-      return GamepadAxis::RightX;
-    case SDL_CONTROLLER_AXIS_RIGHTY:
-      return GamepadAxis::RightY;
-    case SDL_CONTROLLER_AXIS_TRIGGERLEFT:
-      return GamepadAxis::LeftTrigger;
-    case SDL_CONTROLLER_AXIS_TRIGGERRIGHT:
-      return GamepadAxis::RightTrigger;
-    default:
-      return std::nullopt;
+    case SDL_CONTROLLER_AXIS_LEFTX: return GamepadAxis::LeftX;
+    case SDL_CONTROLLER_AXIS_LEFTY: return GamepadAxis::LeftY;
+    case SDL_CONTROLLER_AXIS_RIGHTX: return GamepadAxis::RightX;
+    case SDL_CONTROLLER_AXIS_RIGHTY: return GamepadAxis::RightY;
+    case SDL_CONTROLLER_AXIS_TRIGGERLEFT: return GamepadAxis::LeftTrigger;
+    case SDL_CONTROLLER_AXIS_TRIGGERRIGHT: return GamepadAxis::RightTrigger;
+    default: return std::nullopt;
   }
 }
 
@@ -95,9 +75,7 @@ f64 normaliseStick(Sint16 value) {
   return raw < 0.0 ? -scaled : scaled;
 }
 
-f64 normaliseTrigger(Sint16 value) {
-  return std::clamp(static_cast<f64>(value) / 32767.0, 0.0, 1.0);
-}
+f64 normaliseTrigger(Sint16 value) { return std::clamp(static_cast<f64>(value) / 32767.0, 0.0, 1.0); }
 
 }  // namespace
 
@@ -123,7 +101,8 @@ bool SDLWindow::init(const std::string& title, i32 width, i32 height, bool hidde
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) return false;
   u32 flags = SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
   if (hidden) flags = SDL_WINDOW_HIDDEN;
-  window_ = SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, flags);
+  window_ =
+      SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, flags);
   if (window_ == nullptr) {
     SDL_Quit();
     return false;
@@ -180,18 +159,10 @@ bool SDLWindow::poll(InputState& input) {
       MouseButton button = MouseButton::Left;
       bool known = true;
       switch (event.button.button) {
-        case SDL_BUTTON_LEFT:
-          button = MouseButton::Left;
-          break;
-        case SDL_BUTTON_RIGHT:
-          button = MouseButton::Right;
-          break;
-        case SDL_BUTTON_MIDDLE:
-          button = MouseButton::Middle;
-          break;
-        default:
-          known = false;
-          break;
+        case SDL_BUTTON_LEFT: button = MouseButton::Left; break;
+        case SDL_BUTTON_RIGHT: button = MouseButton::Right; break;
+        case SDL_BUTTON_MIDDLE: button = MouseButton::Middle; break;
+        default: known = false; break;
       }
       if (known) input.setMouseButton(button, down);
       continue;
@@ -205,8 +176,8 @@ bool SDLWindow::poll(InputState& input) {
       const auto axis = gamepadAxisFromSDL(event.caxis.axis);
       if (axis.has_value()) {
         const bool trigger = *axis == GamepadAxis::LeftTrigger || *axis == GamepadAxis::RightTrigger;
-        input.setGamepadAxis(*axis, trigger ? normaliseTrigger(event.caxis.value)
-                                             : normaliseStick(event.caxis.value));
+        input.setGamepadAxis(
+            *axis, trigger ? normaliseTrigger(event.caxis.value) : normaliseStick(event.caxis.value));
       }
       continue;
     }

@@ -44,7 +44,7 @@ enum class GamepadAxis : u8 {
 // controller state share one frame lifetime so native and remote input can
 // feed the same game action map.
 class InputState {
-public:
+ public:
   InputState() = default;
 
   // Latches the held level; a false->true transition sets a pressed edge,
@@ -85,7 +85,7 @@ public:
   f64 lookY = 0.0;
   f64 zoom = 0.0;
 
-private:
+ private:
   bool held_[static_cast<usize>(Key::Count)] = {};
   bool pressed_[static_cast<usize>(Key::Count)] = {};
   bool released_[static_cast<usize>(Key::Count)] = {};

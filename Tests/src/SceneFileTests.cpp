@@ -53,9 +53,10 @@ KIMIA_TEST(sceneio_writes_v1_when_the_handles_are_canonical) {
   // Every world on disk today is v1 and must stay v1: same header, no ids.
   KIMIA_REQUIRE(text.rfind("# KIMIA scene v1\n", 0U) == 0U);
   KIMIA_REQUIRE(!contains(text, " id "));
-  KIMIA_REQUIRE(text == "# KIMIA scene v1\n"
-                        "e \"Ground\" mesh cube pos 0 0 0 scale 1 1 1 color 1 1 1 rough 0.5\n"
-                        "e \"Ball\" mesh cube pos 0 0 0 scale 1 1 1 color 1 1 1 rough 0.5\n");
+  KIMIA_REQUIRE(text ==
+                "# KIMIA scene v1\n"
+                "e \"Ground\" mesh cube pos 0 0 0 scale 1 1 1 color 1 1 1 rough 0.5\n"
+                "e \"Ball\" mesh cube pos 0 0 0 scale 1 1 1 color 1 1 1 rough 0.5\n");
 }
 
 KIMIA_TEST(sceneio_writes_v2_only_when_a_scene_has_holes) {
@@ -336,7 +337,7 @@ KIMIA_TEST(worldio_carries_ids_through_a_world_file) {
   world.name = "Holes";
   EntityData ground = makeCube("Ground");
   ground.mesh = MeshKind::Plane;
-  world.scene.create(ground);          // id 1
+  world.scene.create(ground);  // id 1
   const EntityHandle removed = world.scene.create(makeCube("Gone"));
   world.scene.restore(9U, makeCube("Far"));  // a scene that is not 1..N
   KIMIA_REQUIRE(world.scene.destroy(removed));
@@ -409,7 +410,8 @@ KIMIA_TEST(sceneio_shipped_worlds_roundtrip_byte_identical) {
 #else
   const std::string worldsDir = "Worlds";
 #endif
-  const std::vector<std::string> names = {"anim_demo.kimia", "kimia_poster.kimia", "street_kids.kimia", "street_match.kimia"};
+  const std::vector<std::string> names = {"anim_demo.kimia", "kimia_poster.kimia", "street_kids.kimia",
+                                          "street_match.kimia"};
   for (const std::string& name : names) {
     const std::string path = worldsDir + "/" + name;
     std::ifstream file(path, std::ios::binary);
@@ -436,8 +438,7 @@ KIMIA_TEST(sceneio_shipped_worlds_roundtrip_byte_identical) {
       if (rewritten != original) std::printf("world changed on save: %s\n", path.c_str());
       KIMIA_REQUIRE(rewritten == original);
     } else {
-      KIMIA_REQUIRE(name == "anim_demo.kimia" || name == "kimia_poster.kimia" ||
-                    name == "street_kids.kimia");
+      KIMIA_REQUIRE(name == "anim_demo.kimia" || name == "kimia_poster.kimia" || name == "street_kids.kimia");
       // The names those files clearly meant are read now (they used to load
       // as "MyWorld"): "# name X" for the first two, the real line for the
       // third.

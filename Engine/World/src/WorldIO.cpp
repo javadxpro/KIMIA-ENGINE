@@ -101,8 +101,9 @@ bool WorldIO::save(const WorldData& world, std::string& out) {
          << '\n';
   stream << "# world name " << escapeLineText(world.name) << '\n';
   for (const std::string& line : ProfileIO::lines(world.profile)) stream << kProfilePrefix << line << '\n';
-  stream << "# player speed " << formatFixed6(world.player.speed) << " color " << formatFixed6(world.player.color.x)
-         << ' ' << formatFixed6(world.player.color.y) << ' ' << formatFixed6(world.player.color.z) << '\n';
+  stream << "# player speed " << formatFixed6(world.player.speed) << " color "
+         << formatFixed6(world.player.color.x) << ' ' << formatFixed6(world.player.color.y) << ' '
+         << formatFixed6(world.player.color.z) << '\n';
   stream << "# ball type " << ballTypeName(world.ball.type) << '\n';
   stream << "# env " << environmentName(world.environment) << '\n';
   stream << "# score " << world.score << '\n';
@@ -176,8 +177,8 @@ bool WorldIO::save(const WorldData& world, std::string& out) {
     }
     for (const Action& action : rule.actions) {
       stream << "# do " << actName(action.act) << ' ' << escapeWord(action.target) << ' '
-             << escapeWord(action.text) << ' ' << formatFixed6(action.number)
-             << ' ' << formatFixed6(action.amount.x) << ' ' << formatFixed6(action.amount.y) << ' '
+             << escapeWord(action.text) << ' ' << formatFixed6(action.number) << ' '
+             << formatFixed6(action.amount.x) << ' ' << formatFixed6(action.amount.y) << ' '
              << formatFixed6(action.amount.z) << '\n';
     }
   }

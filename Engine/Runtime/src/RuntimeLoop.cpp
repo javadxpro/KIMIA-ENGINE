@@ -9,8 +9,9 @@ RuntimeLoop::RuntimeLoop(const RuntimeLoopOptions& options)
     : fixedStep_(1.0 / options.simulationHz),
       maxFrameSeconds_(options.maxFrameSeconds),
       clock_(fixedStep_, options.maxStepsPerFrame) {
-  if (!(options.simulationHz > 0.0) || !std::isfinite(options.simulationHz) || options.maxStepsPerFrame == 0U ||
-      !(options.maxFrameSeconds > 0.0) || !std::isfinite(options.maxFrameSeconds)) {
+  if (!(options.simulationHz > 0.0) || !std::isfinite(options.simulationHz) ||
+      options.maxStepsPerFrame == 0U || !(options.maxFrameSeconds > 0.0) ||
+      !std::isfinite(options.maxFrameSeconds)) {
     throw std::invalid_argument("invalid runtime loop options");
   }
 }

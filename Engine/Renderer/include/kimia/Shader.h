@@ -11,7 +11,7 @@ namespace kimia {
 // A compiled+linked GLSL program. Safe when GL is unavailable: compile()
 // returns false with a message and everything else is a no-op.
 class Shader {
-public:
+ public:
   Shader() = default;
   ~Shader();
   Shader(const Shader&) = delete;
@@ -29,7 +29,7 @@ public:
   void setFloat(const char* name, f64 value) const;
   void setInt(const char* name, i32 value) const;
 
-private:
+ private:
   GLuint program_ = 0;
 };
 

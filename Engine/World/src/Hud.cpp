@@ -128,9 +128,7 @@ void drawHud(Image& image, const HudLayout& layout, const LogicBook& book) {
     const i32 height = std::max(1, toPixels(panel.height, image.height));
 
     switch (panel.kind) {
-      case PanelKind::Box:
-        font::fillRect(image, x, y, width, height, panel.background, panel.opacity);
-        break;
+      case PanelKind::Box: font::fillRect(image, x, y, width, height, panel.background, panel.opacity); break;
 
       case PanelKind::Bar: {
         const f64 value = book.numberOf(panel.variable);

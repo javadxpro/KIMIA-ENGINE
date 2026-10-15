@@ -105,11 +105,10 @@ int main(int argc, char** argv) {
   }
 
   const std::vector<kimia::web::PadButton> pad = {
-      {"aim left", "a", true},   {"aim right", "d", true},  {"SHOOT", "space", true},
-      {"wall", "num1", false},   {"tee", "num2", false},    {"hole", "num3", false},
-      {"place", "return", false}, {"len -", "q", false},     {"len +", "e", false},
-      {"axis", "r", false},      {"undo", "u", false},      {"save", "s", false},
-      {"load", "l", false},      {"play/edit", "f", false}, {"quit", "escape", false},
+      {"aim left", "a", true}, {"aim right", "d", true},  {"SHOOT", "space", true},   {"wall", "num1", false},
+      {"tee", "num2", false},  {"hole", "num3", false},   {"place", "return", false}, {"len -", "q", false},
+      {"len +", "e", false},   {"axis", "r", false},      {"undo", "u", false},       {"save", "s", false},
+      {"load", "l", false},    {"play/edit", "f", false}, {"quit", "escape", false},
   };
   // Physical-keyboard keymap (spec section 7).
   const char* keymapJs =
@@ -126,11 +125,13 @@ int main(int argc, char** argv) {
   }
   if (engine.server() != nullptr) {
     engine.server()->stop();
-    engine.server()->start(options.webPort, kimia::web::makePageHtml(
-        "KIMIA Golf", pad, keymapJs,
-        "hold a/d to aim, hold SPACE to charge, release to shoot | builder: 1/2/3 tool, "
-        "WASD/arrows move ghost, Shift fine, Q/E length, R axis, Enter place, U undo, S save, "
-        "L load, F play/edit"));
+    engine.server()->start(
+        options.webPort,
+        kimia::web::makePageHtml(
+            "KIMIA Golf", pad, keymapJs,
+            "hold a/d to aim, hold SPACE to charge, release to shoot | builder: 1/2/3 tool, "
+            "WASD/arrows move ghost, Shift fine, Q/E length, R axis, Enter place, U undo, S save, "
+            "L load, F play/edit"));
     kimia::web::loadIntroFrom(*engine.server(), "");
     std::printf("KIMIA Golf serving on port %d | GL: %s\n", static_cast<i32>(engine.server()->port()),
                 engine.glAvailable() ? "yes" : "no (software)");
@@ -187,7 +188,8 @@ int main(int argc, char** argv) {
 
   while (running.load()) {
     const auto now = std::chrono::steady_clock::now();
-    f64 dt = static_cast<f64>(std::chrono::duration_cast<std::chrono::microseconds>(now - lastTime).count()) / 1000000.0;
+    f64 dt = static_cast<f64>(std::chrono::duration_cast<std::chrono::microseconds>(now - lastTime).count()) /
+             1000000.0;
     lastTime = now;
     dt = clamp(dt, 0.0, 0.1);
 
@@ -268,9 +270,8 @@ int main(int argc, char** argv) {
     // The ball (resting in the cup when sunk).
     {
       const Vec3 at = game.ballInHole() ? Vec3{hole.x, 0.13, hole.z} : ball;
-      scene.objects.push_back(
-          {&sphereMesh, Mat4::translation(at) * Mat4::scaling(Vec3{0.12, 0.12, 0.12}),
-           Vec3{0.95, 0.95, 0.92}, 0.3});
+      scene.objects.push_back({&sphereMesh, Mat4::translation(at) * Mat4::scaling(Vec3{0.12, 0.12, 0.12}),
+                               Vec3{0.95, 0.95, 0.92}, 0.3});
     }
     // Aim indicator: a dashed chain of slabs along the shot direction.
     // The chain grows while charging, showing the power.
@@ -282,9 +283,9 @@ int main(int argc, char** argv) {
       if (game.mode() == GolfMode::Charge) count = 3 + static_cast<i32>(game.power() * 13.0);
       for (i32 k = 0; k < count; ++k) {
         const Vec3 marker = ball + dir * (0.7 + 0.62 * static_cast<f64>(k));
-        scene.objects.push_back(
-            {&cubeMesh, Mat4::translation(marker) * rotate * Mat4::scaling(Vec3{0.12, 0.04, 0.5}),
-             Vec3{1.0, 0.9, 0.25}, 0.9});
+        scene.objects.push_back({&cubeMesh,
+                                 Mat4::translation(marker) * rotate * Mat4::scaling(Vec3{0.12, 0.04, 0.5}),
+                                 Vec3{1.0, 0.9, 0.25}, 0.9});
       }
     }
     // Builder ghost.
@@ -326,8 +327,8 @@ int main(int argc, char** argv) {
     }
     scene.cameraPosition = eye;
     scene.view = Mat4::lookAt(eye, target, Vec3{0.0, 1.0, 0.0});
-    scene.projection = Mat4::perspective(kimia::radians(60.0), static_cast<f64>(width) / static_cast<f64>(height),
-                                         0.1, 100.0);
+    scene.projection = Mat4::perspective(kimia::radians(60.0),
+                                         static_cast<f64>(width) / static_cast<f64>(height), 0.1, 100.0);
     scene.lightDirection = Vec3{-0.4, -0.8, -0.4};
 
     Image image;

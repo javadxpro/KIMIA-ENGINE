@@ -69,27 +69,16 @@ bool ensureWinsock() {
 }
 #endif
 
-
 std::string htmlEscape(const std::string& text) {
   std::string out;
   out.reserve(text.size());
   for (const char c : text) {
     switch (c) {
-      case '&':
-        out += "&amp;";
-        break;
-      case '<':
-        out += "&lt;";
-        break;
-      case '>':
-        out += "&gt;";
-        break;
-      case '"':
-        out += "&quot;";
-        break;
-      default:
-        out += c;
-        break;
+      case '&': out += "&amp;"; break;
+      case '<': out += "&lt;"; break;
+      case '>': out += "&gt;"; break;
+      case '"': out += "&quot;"; break;
+      default: out += c; break;
     }
   }
   return out;
@@ -189,7 +178,8 @@ std::string httpResponse(const std::string& status, const std::string& contentTy
 // A partial response to a "Range: bytes=a-b" request. Browsers stream video
 // this way: without it a phone gets audio but a frozen picture, because it
 // never manages to pull the frames it wants.
-std::string httpRangeResponse(const std::string& contentType, const std::string& body, usize first, usize last) {
+std::string httpRangeResponse(const std::string& contentType, const std::string& body, usize first,
+                              usize last) {
   std::ostringstream out;
   out << "HTTP/1.1 206 Partial Content\r\n";
   out << "Content-Type: " << contentType << "\r\n";
@@ -198,7 +188,8 @@ std::string httpRangeResponse(const std::string& contentType, const std::string&
   out << "Accept-Ranges: bytes\r\n";
   out << "Cache-Control: no-store\r\n";
   out << "Connection: close\r\n\r\n";
-  out.write(body.data() + static_cast<std::ptrdiff_t>(first), static_cast<std::streamsize>(last - first + 1U));
+  out.write(body.data() + static_cast<std::ptrdiff_t>(first),
+            static_cast<std::streamsize>(last - first + 1U));
   return out.str();
 }
 
@@ -244,7 +235,8 @@ bool parseRangeHeader(const std::string& request, usize size, usize& first, usiz
   }
   if (headerAt == std::string::npos) return false;
   const usize lineEnd = request.find("\r\n", headerAt);
-  std::string value = request.substr(headerAt, lineEnd == std::string::npos ? std::string::npos : lineEnd - headerAt);
+  std::string value =
+      request.substr(headerAt, lineEnd == std::string::npos ? std::string::npos : lineEnd - headerAt);
   const usize equals = value.find('=');
   if (equals == std::string::npos) return false;
   if (value.find("bytes") == std::string::npos) return false;
@@ -267,24 +259,15 @@ bool parseRangeHeader(const std::string& request, usize size, usize& first, usiz
 
 std::string statusLine(int code) {
   switch (code) {
-    case 200:
-      return "200 OK";
-    case 400:
-      return "400 Bad Request";
-    case 401:
-      return "401 Unauthorized";
-    case 403:
-      return "403 Forbidden";
-    case 404:
-      return "404 Not Found";
-    case 405:
-      return "405 Method Not Allowed";
-    case 413:
-      return "413 Content Too Large";
-    case 503:
-      return "503 Service Unavailable";
-    default:
-      return "500 Internal Server Error";
+    case 200: return "200 OK";
+    case 400: return "400 Bad Request";
+    case 401: return "401 Unauthorized";
+    case 403: return "403 Forbidden";
+    case 404: return "404 Not Found";
+    case 405: return "405 Method Not Allowed";
+    case 413: return "413 Content Too Large";
+    case 503: return "503 Service Unavailable";
+    default: return "500 Internal Server Error";
   }
 }
 
@@ -353,7 +336,7 @@ bool crossSiteRequest(const std::string& request) {
   const std::string fetchSite = asciiLowered(headerValue(request, "Sec-Fetch-Site"));
   if (fetchSite == "cross-site" || fetchSite == "same-site") return true;
   const std::string origin = headerValue(request, "Origin");
-  if (origin.empty()) return false;        // not a browser, or a same-origin GET
+  if (origin.empty()) return false;                 // not a browser, or a same-origin GET
   if (asciiLowered(origin) == "null") return true;  // a sandboxed or file:// page
   const std::string host = headerValue(request, "Host");
   if (host.empty()) return false;
@@ -374,7 +357,8 @@ bool loopbackHost(const std::string& hostHeader) {
     host = host.substr(1U, close - 1U);
   } else {
     const usize colon = host.find(':');
-    if (colon != std::string::npos && host.find(':', colon + 1U) == std::string::npos) host = host.substr(0, colon);
+    if (colon != std::string::npos && host.find(':', colon + 1U) == std::string::npos)
+      host = host.substr(0, colon);
   }
   if (host == "localhost" || host == "::1") return true;
   // 127.x.y.z and nothing else: "127.0.0.1.evil.example" is a public name.
@@ -410,13 +394,14 @@ bool authorized(const std::string& request, const std::string& token) {
   if (cookieAt != std::string::npos) {
     const usize lineEnd = request.find("\r\n", cookieAt + 2U);
     const usize cookieBegin = cookieAt + 9U;
-    const std::string cookies = request.substr(cookieBegin,
-                                               lineEnd == std::string::npos ? std::string::npos : lineEnd - cookieBegin);
+    const std::string cookies =
+        request.substr(cookieBegin, lineEnd == std::string::npos ? std::string::npos : lineEnd - cookieBegin);
     const std::string expected = "kimia_token=" + token;
     usize begin = 0U;
     while (begin <= cookies.size()) {
       const usize separator = cookies.find(';', begin);
-      std::string part = cookies.substr(begin, separator == std::string::npos ? std::string::npos : separator - begin);
+      std::string part =
+          cookies.substr(begin, separator == std::string::npos ? std::string::npos : separator - begin);
       while (!part.empty() && (part.front() == ' ' || part.front() == '\t')) part.erase(part.begin());
       while (!part.empty() && (part.back() == ' ' || part.back() == '\t')) part.pop_back();
       if (secretsMatch(part, expected)) return true;
@@ -443,12 +428,14 @@ std::string menuJson(const Menu& menu) {
   out << "{\"title\":\"" << escapeJsonString(menu.title) << "\",\"holds\":[";
   for (usize i = 0; i < menu.holds.size(); ++i) {
     if (i > 0U) out << ',';
-    out << "[\"" << escapeJsonString(menu.holds[i].label) << "\",\"" << escapeJsonString(menu.holds[i].key) << "\"]";
+    out << "[\"" << escapeJsonString(menu.holds[i].label) << "\",\"" << escapeJsonString(menu.holds[i].key)
+        << "\"]";
   }
   out << "],\"taps\":[";
   for (usize i = 0; i < menu.taps.size(); ++i) {
     if (i > 0U) out << ',';
-    out << "[\"" << escapeJsonString(menu.taps[i].label) << "\",\"" << escapeJsonString(menu.taps[i].key) << "\"]";
+    out << "[\"" << escapeJsonString(menu.taps[i].label) << "\",\"" << escapeJsonString(menu.taps[i].key)
+        << "\"]";
   }
   out << "]}";
   return out.str();
@@ -469,11 +456,11 @@ struct Server::Impl {
   std::string page;
   std::map<std::string, std::string> extraPages;  // path -> html (stage 32)
   Server::ApiHandler api;                         // /api/* handler, may be null
-  Server::UploadHandler upload;                 // POST body handler, may be null
+  Server::UploadHandler upload;                   // POST body handler, may be null
   Menu menu;
   std::map<std::string, std::vector<u8>> sounds;
-  std::vector<u8> intro;    // the mp4 film, empty = no intro
-  std::vector<u8> logo;     // the png poster, empty = no logo
+  std::vector<u8> intro;  // the mp4 film, empty = no intro
+  std::vector<u8> logo;   // the png poster, empty = no logo
   std::string lastSound;
   u64 soundSequence = 0U;
   // Written by start()/stop() on the owner's thread and read by the accept
@@ -743,7 +730,8 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
     firstLine >> methodForCookie >> targetForCookie;
     const usize questionForCookie = targetForCookie.find('?');
     if (questionForCookie != std::string::npos) {
-      const std::map<std::string, std::string> params = parseQuery(targetForCookie.substr(questionForCookie + 1U));
+      const std::map<std::string, std::string> params =
+          parseQuery(targetForCookie.substr(questionForCookie + 1U));
       const auto queryToken = params.find("token");
       const bool safe = impl->authToken.find_first_of("\r\n;") == std::string::npos;
       if (safe && queryToken != params.end() && secretsMatch(queryToken->second, impl->authToken)) {
@@ -756,7 +744,7 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
           // bytes fall past Content-Length. (Caught by watching /api/ai lose
           // its closing bracket on the ?token= bootstrap.)
           response.insert(headerEnd, "\r\nSet-Cookie: kimia_token=" + impl->authToken +
-                                      "; Path=/; HttpOnly; SameSite=Strict");
+                                         "; Path=/; HttpOnly; SameSite=Strict");
         }
       }
     }
@@ -769,7 +757,8 @@ void acceptLoop(std::shared_ptr<Server::Impl> impl) {
   while (!impl->stopFlag.load()) {
     sockaddr_in address{};
     SocketLength addressLength = static_cast<SocketLength>(sizeof(address));
-    const SocketHandle client = ::accept(impl->listenFd.load(), reinterpret_cast<sockaddr*>(&address), &addressLength);
+    const SocketHandle client =
+        ::accept(impl->listenFd.load(), reinterpret_cast<sockaddr*>(&address), &addressLength);
     if (socketFailed(client)) {
       if (impl->stopFlag.load()) break;
       continue;
@@ -802,9 +791,7 @@ Server::Server() : impl_(new Impl()) {}
 
 Server::~Server() { stop(); }
 
-bool Server::start(u16 port, const std::string& pageHtml) {
-  return start(port, pageHtml, ServerOptions{});
-}
+bool Server::start(u16 port, const std::string& pageHtml) { return start(port, pageHtml, ServerOptions{}); }
 
 bool Server::start(u16 port, const std::string& pageHtml, const ServerOptions& options) {
   stop();

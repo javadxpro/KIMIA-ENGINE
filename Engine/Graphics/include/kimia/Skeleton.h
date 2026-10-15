@@ -37,9 +37,7 @@ struct Transform3D {
   Quat rotation{};
   Vec3 scale{1.0, 1.0, 1.0};
 
-  Mat4 toMat4() const {
-    return Mat4::translation(position) * rotation.toMat4() * Mat4::scaling(scale);
-  }
+  Mat4 toMat4() const { return Mat4::translation(position) * rotation.toMat4() * Mat4::scaling(scale); }
 };
 
 struct Bone {
@@ -100,7 +98,7 @@ struct BoneKey {
 
 // Every keyframe for a single bone.
 struct BoneTrack {
-  i32 bone = kNoParentBone;  // index into Skeleton::bones
+  i32 bone = kNoParentBone;   // index into Skeleton::bones
   std::vector<BoneKey> keys;  // sorted by time, at least one
 };
 
@@ -183,8 +181,7 @@ bool poseMesh(const SkinnedMesh& mesh, const AnimationClip& clip, f64 time, Mesh
 // computeWorldMatrices); `thickness` is the stick width in the joints'
 // units. Zero or negative picks 2% of the figure's own span, so a
 // centimetre-authored rig and a metre-authored rig draw the same.
-MeshData skeletonStickMesh(const Skeleton& skeleton, const std::vector<Vec3>& joints,
-                           f64 thickness = 0.035);
+MeshData skeletonStickMesh(const Skeleton& skeleton, const std::vector<Vec3>& joints, f64 thickness = 0.035);
 
 // One world position per bone in the rest pose — for measuring a bare rig
 // (import fit, picking span) without playing anything.
@@ -200,12 +197,15 @@ std::vector<Vec3> restJointPositions(const Skeleton& skeleton);
 
 // The bones a walking figure needs, in the order makeFigureRig() builds
 // them. Parents always come before children.
+// One row per limb.
+// clang-format off
 enum class FigureBone : u32 {
   Hips = 0U, Chest, Head,
   LeftArm, LeftHand, RightArm, RightHand,
   LeftLeg, LeftFoot, RightLeg, RightFoot,
   Count,
 };
+// clang-format on
 
 // A rig roughly `height` metres tall, standing at the origin with its feet
 // on the ground. Every bone's rest pose and inverse bind matrix is filled
@@ -214,8 +214,8 @@ Skeleton makeFigureRig(f64 height = 1.7);
 
 // How a figure is moving, which is all the engine needs to choose a pose.
 struct FigureMotion {
-  f64 speed = 0.0;      // metres per second along the ground
-  f64 time = 0.0;       // seconds, for the swing cycle
+  f64 speed = 0.0;  // metres per second along the ground
+  f64 time = 0.0;   // seconds, for the swing cycle
   bool airborne = false;
   bool downed = false;  // arena: knocked out
 };

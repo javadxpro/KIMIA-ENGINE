@@ -77,13 +77,14 @@ int convertMesh(const std::string& path, bool quiet) {
   const kimia::MeshData& mesh = asset->mesh;
   if (!quiet) {
     std::printf("MESH %s : %s | %s | %llu verts | %llu triangles | %llu materials | %llu sub-meshes\n",
-                path.c_str(), mesh.name.c_str(), format.c_str(), static_cast<unsigned long long>(mesh.vertexCount()),
+                path.c_str(), mesh.name.c_str(), format.c_str(),
+                static_cast<unsigned long long>(mesh.vertexCount()),
                 static_cast<unsigned long long>(mesh.triangleCount()),
                 static_cast<unsigned long long>(asset->materials.size()),
                 static_cast<unsigned long long>(asset->subMeshes.size()));
     for (const kimia::MaterialData& material : asset->materials) {
-      std::printf("  material %s | color %.3f %.3f %.3f | texture %s\n", material.name.c_str(), material.color.x,
-                  material.color.y, material.color.z,
+      std::printf("  material %s | color %.3f %.3f %.3f | texture %s\n", material.name.c_str(),
+                  material.color.x, material.color.y, material.color.z,
                   material.texturePath.empty() ? "(none)" : material.texturePath.c_str());
     }
   }
@@ -112,7 +113,8 @@ int convertImage(const std::string& path, bool quiet) {
     return 1;
   }
   if (!quiet) {
-    std::printf("IMAGE %s : %dx%d | %d channels\n", path.c_str(), image->width, image->height, image->channels);
+    std::printf("IMAGE %s : %dx%d | %d channels\n", path.c_str(), image->width, image->height,
+                image->channels);
   }
   int failures = 0;
   const std::string pngPath = replaceExtension(path, ".kimi.png");
@@ -168,8 +170,8 @@ int convertAudio(const std::string& path, bool quiet) {
     std::fprintf(stderr, "ERROR: cannot write %s\n", infoPath.c_str());
     ++failures;
   } else {
-    std::fprintf(file, "# KIMIA audio v1\nchannels %d\nsampleRate %d\nframes %llu\n", audio->channels, audio->sampleRate,
-                 static_cast<unsigned long long>(audio->frameCount));
+    std::fprintf(file, "# KIMIA audio v1\nchannels %d\nsampleRate %d\nframes %llu\n", audio->channels,
+                 audio->sampleRate, static_cast<unsigned long long>(audio->frameCount));
     std::fclose(file);
     if (!quiet) std::printf("  -> wrote %s\n", infoPath.c_str());
   }
@@ -264,28 +266,25 @@ int main(int argc, char** argv) {
     const auto type = detectType(path);
     if (!type.has_value()) {
       if (extensionOf(path) == ".blend") {
-        std::fprintf(stderr,
-                     "ERROR %s: .blend files are not read directly. Export the model from Blender "
-                     "instead (File > Export > Wavefront .obj with materials, or FBX with embedded textures), "
-                     "then run kimia_assets on the exported file. See Documentation/Assets.md.\n",
-                     path.c_str());
+        std::fprintf(
+            stderr,
+            "ERROR %s: .blend files are not read directly. Export the model from Blender "
+            "instead (File > Export > Wavefront .obj with materials, or FBX with embedded textures), "
+            "then run kimia_assets on the exported file. See Documentation/Assets.md.\n",
+            path.c_str());
       } else {
-        std::fprintf(stderr, "ERROR %s: unsupported extension (expected .obj .fbx .ogg .flac .png .jpg .jpeg .wav .mp3)\n",
-                     path.c_str());
+        std::fprintf(
+            stderr,
+            "ERROR %s: unsupported extension (expected .obj .fbx .ogg .flac .png .jpg .jpeg .wav .mp3)\n",
+            path.c_str());
       }
       ++failures;
       continue;
     }
     switch (*type) {
-      case AssetType::Mesh:
-        failures += convertMesh(path, quiet);
-        break;
-      case AssetType::Image:
-        failures += convertImage(path, quiet);
-        break;
-      case AssetType::Audio:
-        failures += convertAudio(path, quiet);
-        break;
+      case AssetType::Mesh: failures += convertMesh(path, quiet); break;
+      case AssetType::Image: failures += convertImage(path, quiet); break;
+      case AssetType::Audio: failures += convertAudio(path, quiet); break;
     }
   }
   return failures == 0 ? 0 : 1;

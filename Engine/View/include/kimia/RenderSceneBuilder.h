@@ -17,9 +17,9 @@ namespace kimia {
 // holding on to, so a frame that quietly stopped drawing a model shows up
 // here instead of only in a screenshot.
 struct SceneBuildReport {
-  usize objects = 0U;         // draw calls pushed into the scene
-  usize posedEntities = 0U;   // entities re-posed from an animation this frame
-  usize posedCharacters = 0U; // match characters drawn from a gait-clip pose
+  usize objects = 0U;          // draw calls pushed into the scene
+  usize posedEntities = 0U;    // entities re-posed from an animation this frame
+  usize posedCharacters = 0U;  // match characters drawn from a gait-clip pose
   usize missingAssets = 0U;
   AssetManager::Stats assets{};
 };
@@ -43,7 +43,7 @@ struct SceneBuildReport {
 // image pointers handed to the scene stay valid for as long as the scene is
 // drawn (both containers are node-based and only grow).
 class RenderSceneBuilder {
-public:
+ public:
   explicit RenderSceneBuilder(AssetManager& assets);
 
   // Fills `scene.objects` from the editor's world (and the editor's play
@@ -65,7 +65,7 @@ public:
   // reported them (path -> reason). Empty when everything resolved.
   std::map<std::string, std::string> failedAssets() const;
 
-private:
+ private:
   void addGoalShape(RenderScene& scene, const EntityData& entity) const;
   void addSelectionMarkers(RenderScene& scene, const EntityData& entity) const;
   void addGhostShape(RenderScene& scene, const WorldEditor& editor) const;

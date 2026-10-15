@@ -17,7 +17,8 @@
 // stb_vorbis is compiled as C (ThirdParty/stb/stb_vorbis_impl.c); bridge the
 // one-shot whole-file decode API here. Returns the total interleaved sample
 // count into a malloc()ed short buffer, or -1 on failure.
-extern "C" int stb_vorbis_decode_filename(const char* filename, int* channels, int* sample_rate, short** output);
+extern "C" int stb_vorbis_decode_filename(const char* filename, int* channels, int* sample_rate,
+                                          short** output);
 
 namespace kimia {
 
@@ -61,7 +62,8 @@ std::optional<AudioBuffer> fromWAV(const std::string& path, std::string& error) 
   const drwav_uint64 framesRead = drwav_read_pcm_frames_f32(&wav, totalFrames, buffer.samples.data());
   drwav_uninit(&wav);
   if (framesRead != totalFrames) {
-    error = "WAV truncated (read " + std::to_string(framesRead) + " of " + std::to_string(totalFrames) + " frames): " + path;
+    error = "WAV truncated (read " + std::to_string(framesRead) + " of " + std::to_string(totalFrames) +
+            " frames): " + path;
     return std::nullopt;
   }
   buffer.frameCount = totalFrames;
@@ -88,7 +90,8 @@ std::optional<AudioBuffer> fromMP3(const std::string& path, std::string& error) 
   for (;;) {
     const drmp3_uint64 framesRead = drmp3_read_pcm_frames_f32(&mp3, kChunkFrames, chunk.data());
     if (framesRead == 0) break;
-    buffer.samples.insert(buffer.samples.end(), chunk.data(), chunk.data() + static_cast<usize>(framesRead) * channelCount);
+    buffer.samples.insert(buffer.samples.end(), chunk.data(),
+                          chunk.data() + static_cast<usize>(framesRead) * channelCount);
   }
   drmp3_uninit(&mp3);
   if (buffer.samples.empty()) {
@@ -126,7 +129,8 @@ std::optional<AudioBuffer> fromFLAC(const std::string& path, std::string& error)
   drflac_uint32 channels = 0;
   drflac_uint32 sampleRate = 0;
   drflac_uint64 totalFrames = 0;
-  f32* decoded = drflac_open_file_and_read_pcm_frames_f32(path.c_str(), &channels, &sampleRate, &totalFrames, nullptr);
+  f32* decoded =
+      drflac_open_file_and_read_pcm_frames_f32(path.c_str(), &channels, &sampleRate, &totalFrames, nullptr);
   if (decoded == nullptr || channels == 0 || channels > 64 || sampleRate == 0 || totalFrames == 0) {
     if (decoded != nullptr) drflac_free(decoded, nullptr);
     error = "cannot decode FLAC file: " + path;
@@ -174,10 +178,18 @@ std::optional<AudioBuffer> AudioBuffer::load(const std::string& path, std::strin
   return std::nullopt;
 }
 
-std::optional<AudioBuffer> AudioBuffer::loadWAV(const std::string& path, std::string& error) { return fromWAV(path, error); }
-std::optional<AudioBuffer> AudioBuffer::loadMP3(const std::string& path, std::string& error) { return fromMP3(path, error); }
-std::optional<AudioBuffer> AudioBuffer::loadOGG(const std::string& path, std::string& error) { return fromOGG(path, error); }
-std::optional<AudioBuffer> AudioBuffer::loadFLAC(const std::string& path, std::string& error) { return fromFLAC(path, error); }
+std::optional<AudioBuffer> AudioBuffer::loadWAV(const std::string& path, std::string& error) {
+  return fromWAV(path, error);
+}
+std::optional<AudioBuffer> AudioBuffer::loadMP3(const std::string& path, std::string& error) {
+  return fromMP3(path, error);
+}
+std::optional<AudioBuffer> AudioBuffer::loadOGG(const std::string& path, std::string& error) {
+  return fromOGG(path, error);
+}
+std::optional<AudioBuffer> AudioBuffer::loadFLAC(const std::string& path, std::string& error) {
+  return fromFLAC(path, error);
+}
 
 std::vector<u8> AudioBuffer::encodeWAV() const {
   std::vector<u8> out;
@@ -276,7 +288,8 @@ AudioBuffer AudioBuffer::thock(f64 seconds, f64 cutoffHz, f64 amplitude, i32 sam
 
 AudioBuffer AudioBuffer::concat(const AudioBuffer& first, const AudioBuffer& second) {
   if (first.isEmpty()) return second;
-  if (second.isEmpty() || second.channels != first.channels || second.sampleRate != first.sampleRate) return first;
+  if (second.isEmpty() || second.channels != first.channels || second.sampleRate != first.sampleRate)
+    return first;
   AudioBuffer out = first;
   out.samples.insert(out.samples.end(), second.samples.begin(), second.samples.end());
   out.frameCount = first.frameCount + second.frameCount;

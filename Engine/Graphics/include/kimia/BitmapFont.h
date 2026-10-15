@@ -38,7 +38,8 @@ void fillRect(Image& image, i32 x, i32 y, i32 width, i32 height, const Vec3& col
 
 // A horizontal bar: `fraction` (0..1) of `width` filled with `fill`, the rest
 // with `back` — the power / charge meter.
-void drawBar(Image& image, i32 x, i32 y, i32 width, i32 height, f64 fraction, const Vec3& fill, const Vec3& back);
+void drawBar(Image& image, i32 x, i32 y, i32 width, i32 height, f64 fraction, const Vec3& fill,
+             const Vec3& back);
 
 }  // namespace font
 }  // namespace kimia

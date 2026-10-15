@@ -23,17 +23,17 @@ namespace kimia {
 struct Emitter {
   std::string name;
 
-  u32 count = 24U;        // particles per burst
-  f64 life = 0.8;         // seconds each one lasts
-  f64 speed = 3.0;        // how fast they leave the middle
-  f64 spread = 1.0;       // 0 = a straight beam, 1 = a full ball
+  u32 count = 24U;                // particles per burst
+  f64 life = 0.8;                 // seconds each one lasts
+  f64 speed = 3.0;                // how fast they leave the middle
+  f64 spread = 1.0;               // 0 = a straight beam, 1 = a full ball
   Vec3 direction{0.0, 1.0, 0.0};  // which way the beam points
-  f64 gravity = -4.0;     // downward pull; positive floats upward like smoke
-  f64 size = 0.12;        // how big each particle starts
-  f64 shrink = 1.0;       // how much of its size it loses over its life
+  f64 gravity = -4.0;             // downward pull; positive floats upward like smoke
+  f64 size = 0.12;                // how big each particle starts
+  f64 shrink = 1.0;               // how much of its size it loses over its life
   Vec3 colorStart{1.0, 0.75, 0.2};
   Vec3 colorEnd{0.5, 0.1, 0.0};
-  f64 drag = 0.0;         // 0 = no air resistance
+  f64 drag = 0.0;  // 0 = no air resistance
 };
 
 // One live particle. Plain data: the simulation is a loop over a vector,
@@ -61,7 +61,7 @@ struct Particle {
 
 // Every particle in flight, and the recipes the world knows.
 class ParticleSystem {
-public:
+ public:
   // Fires one burst of `emitter` at `at`. `seed` makes the scatter
   // repeatable: the same burst twice looks the same, so a replay of a
   // match is a replay rather than a different film.
@@ -73,7 +73,7 @@ public:
   const std::vector<Particle>& particles() const { return particles_; }
   usize count() const { return particles_.size(); }
 
-private:
+ private:
   std::vector<Particle> particles_;
 };
 

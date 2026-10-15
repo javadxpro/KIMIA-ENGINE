@@ -179,10 +179,8 @@ KIMIA_TEST(view_input_router_moves_the_player_and_reports_the_keys) {
   routed = kimia::routeEditorInput(editor, input, 1.0 / 60.0);
   KIMIA_REQUIRE(routed.pressedKeys.empty());
   KIMIA_REQUIRE(routed.heldKeys.size() == 2U);
-  KIMIA_REQUIRE(std::find(routed.heldKeys.begin(), routed.heldKeys.end(), "right") !=
-                routed.heldKeys.end());
-  KIMIA_REQUIRE(std::find(routed.heldKeys.begin(), routed.heldKeys.end(), "up") !=
-                routed.heldKeys.end());
+  KIMIA_REQUIRE(std::find(routed.heldKeys.begin(), routed.heldKeys.end(), "right") != routed.heldKeys.end());
+  KIMIA_REQUIRE(std::find(routed.heldKeys.begin(), routed.heldKeys.end(), "up") != routed.heldKeys.end());
   KIMIA_REQUIRE(near(routed.moveX, 1.0));  // a held key keeps moving
   KIMIA_REQUIRE(routed.fine);
 
@@ -567,7 +565,7 @@ KIMIA_TEST(view_role_template_entities_are_hidden_while_the_match_runs) {
   for (kimia::i32 f = 0; f < 30; ++f) editor.update(1.0 / 60.0);
   builder.build(editor, scene);
   KIMIA_REQUIRE(builder.report().posedCharacters > 0U);  // the squad is drawn from it...
-  KIMIA_REQUIRE(!drawsBindMesh());                        // ...and it is not drawn itself
+  KIMIA_REQUIRE(!drawsBindMesh());                       // ...and it is not drawn itself
 }
 
 KIMIA_TEST(view_scene_builder_uses_the_asset_manager_and_never_reloads) {
@@ -654,7 +652,7 @@ KIMIA_TEST(view_scene_builder_reports_a_model_it_cannot_read) {
   KIMIA_REQUIRE(builder.report().missingAssets == 2U);
   const std::vector<std::string> missing = assets.missingAssets();
   KIMIA_REQUIRE(missing.size() == 2U);
-  KIMIA_REQUIRE(missing[0] == "models/ghost.fbx");    // sorted: the model first
+  KIMIA_REQUIRE(missing[0] == "models/ghost.fbx");  // sorted: the model first
   KIMIA_REQUIRE(missing[1] == "textures/ghost.png");
 
   // The skip is explainable: which file, and what the manager said about it.

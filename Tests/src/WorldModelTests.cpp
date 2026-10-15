@@ -147,8 +147,7 @@ KIMIA_TEST(world_bare_rig_imports_as_a_playable_stick_figure) {
   }
   WorldEditor editor = editorWithWorld();
   std::string error;
-  const std::string name =
-      editor.importModel("assets/animations/reactions/Victory.fbx", 1.0, error);
+  const std::string name = editor.importModel("assets/animations/reactions/Victory.fbx", 1.0, error);
   KIMIA_REQUIRE(!name.empty());
   KIMIA_REQUIRE(editor.hasSkeleton(name));
   const std::vector<std::string> clips = editor.animationClips(name);

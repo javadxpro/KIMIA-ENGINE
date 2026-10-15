@@ -133,8 +133,10 @@ int main(int argc, char** argv) {
     return 1;
   }
   const auto ended = std::chrono::steady_clock::now();
-  const kimia::f64 seconds = static_cast<kimia::f64>(
-      std::chrono::duration_cast<std::chrono::microseconds>(ended - started).count()) / 1000000.0;
+  const kimia::f64 seconds =
+      static_cast<kimia::f64>(
+          std::chrono::duration_cast<std::chrono::microseconds>(ended - started).count()) /
+      1000000.0;
 
   if (!image.writePNG(outPath)) {
     std::fprintf(stderr, "ERROR: cannot write %s\n", outPath.c_str());

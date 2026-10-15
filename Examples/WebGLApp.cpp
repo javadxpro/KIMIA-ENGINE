@@ -50,8 +50,8 @@ bool boot() {
   gBall = kimia::makeSphere(24, 12);
   gCube = kimia::makeCube(1.4);
 
-  gScene.view = kimia::Mat4::lookAt(kimia::Vec3{0.0, 3.2, 6.5}, kimia::Vec3{0.0, 1.0, 0.0},
-                                    kimia::Vec3{0.0, 1.0, 0.0});
+  gScene.view =
+      kimia::Mat4::lookAt(kimia::Vec3{0.0, 3.2, 6.5}, kimia::Vec3{0.0, 1.0, 0.0}, kimia::Vec3{0.0, 1.0, 0.0});
   gScene.projection = kimia::Mat4::perspective(1.05, 16.0 / 10.0, 0.1, 100.0);
   gScene.cameraPosition = kimia::Vec3{0.0, 3.2, 6.5};
   gScene.lightDirection = kimia::Vec3{-0.4, -0.8, -0.5};
@@ -60,23 +60,21 @@ bool boot() {
   gScene.fogDensity = 0.035;
 
   // Ground: rough dark slate.
-  gScene.objects.push_back(
-      {&gPlane, kimia::Mat4{}, kimia::Vec3{0.32, 0.36, 0.40}, 0.95, 0.0});
+  gScene.objects.push_back({&gPlane, kimia::Mat4{}, kimia::Vec3{0.32, 0.36, 0.40}, 0.95, 0.0});
 
   // A spinning polished chrome ball (metal, low roughness).
-  gScene.objects.push_back(
-      {&gBall, kimia::Mat4::translation(kimia::Vec3{-1.4, 1.1, 0.0}), kimia::Vec3{0.9, 0.9, 0.95}, 0.15, 1.0});
+  gScene.objects.push_back({&gBall, kimia::Mat4::translation(kimia::Vec3{-1.4, 1.1, 0.0}),
+                            kimia::Vec3{0.9, 0.9, 0.95}, 0.15, 1.0});
 
   // A gold dielectric cube for contrast.
-  gScene.objects.push_back(
-      {&gCube, kimia::Mat4::translation(kimia::Vec3{1.6, 0.7, 0.4}), kimia::Vec3{0.85, 0.62, 0.22}, 0.4, 0.0});
+  gScene.objects.push_back({&gCube, kimia::Mat4::translation(kimia::Vec3{1.6, 0.7, 0.4}),
+                            kimia::Vec3{0.85, 0.62, 0.22}, 0.4, 0.0});
 
   // A warm emissive lamp above the ball so the metal has something to mirror.
   gScene.objects.push_back({&gCube,
                             kimia::Mat4::translation(kimia::Vec3{-1.4, 3.0, 0.0}) *
                                 kimia::Mat4::scaling(kimia::Vec3{0.25, 0.08, 0.25}),
-                            kimia::Vec3{0.0, 0.0, 0.0}, 1.0, 0.0, nullptr,
-                            kimia::Vec3{6.0, 4.5, 3.0}, 1.0});
+                            kimia::Vec3{0.0, 0.0, 0.0}, 1.0, 0.0, nullptr, kimia::Vec3{6.0, 4.5, 3.0}, 1.0});
 
   // A coloured point light sweeping the floor.
   kimia::PointLight lamp;
@@ -100,7 +98,8 @@ void frame() {
   // Spin the chrome ball and swing the point light gently.
   gScene.objects[1].model =
       kimia::Mat4::translation(kimia::Vec3{-1.4, 1.1 + bob, 0.0}) * kimia::Mat4::rotationY(gAngle);
-  gScene.pointLights[0].position = kimia::Vec3{std::sin(gAngle * 0.7) * 2.5, 2.6, std::cos(gAngle * 0.7) * 2.5};
+  gScene.pointLights[0].position =
+      kimia::Vec3{std::sin(gAngle * 0.7) * 2.5, 2.6, std::cos(gAngle * 0.7) * 2.5};
 
   gRenderer.render(gScene, width, height);
 }

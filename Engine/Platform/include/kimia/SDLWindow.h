@@ -17,7 +17,7 @@ namespace kimia {
 // a window surface (no GL context required). Hidden-window mode supported
 // (the WebViewer is the real display on Termux).
 class SDLWindow final : public Window {
-public:
+ public:
   ~SDLWindow() override;
 
   static std::unique_ptr<Window> create(const std::string& title, i32 width, i32 height, bool hidden);
@@ -30,7 +30,7 @@ public:
   void* nativeHandle() const override;
   void setTitle(const std::string& title) override;
 
-private:
+ private:
   SDLWindow() = default;
   bool init(const std::string& title, i32 width, i32 height, bool hidden);
 

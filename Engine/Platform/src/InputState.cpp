@@ -56,9 +56,7 @@ std::optional<Key> keyFromName(const std::string& name) {
   return std::nullopt;
 }
 
-void InputState::setKeyDown(Key key, bool down) {
-  setButton(key, down, held_, pressed_, released_);
-}
+void InputState::setKeyDown(Key key, bool down) { setButton(key, down, held_, pressed_, released_); }
 
 void InputState::tap(Key key) { pressed_[indexOf(key)] = true; }
 
@@ -79,12 +77,8 @@ void InputState::setGamepadButton(GamepadButton button, bool down) {
 }
 
 bool InputState::gamepadDown(GamepadButton button) const { return buttonValue(button, gamepadHeld_); }
-bool InputState::gamepadPressed(GamepadButton button) const {
-  return buttonValue(button, gamepadPressed_);
-}
-bool InputState::gamepadReleased(GamepadButton button) const {
-  return buttonValue(button, gamepadReleased_);
-}
+bool InputState::gamepadPressed(GamepadButton button) const { return buttonValue(button, gamepadPressed_); }
+bool InputState::gamepadReleased(GamepadButton button) const { return buttonValue(button, gamepadReleased_); }
 
 void InputState::setGamepadAxis(GamepadAxis axis, f64 value) { gamepadAxes_[indexOf(axis)] = value; }
 

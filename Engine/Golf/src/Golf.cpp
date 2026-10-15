@@ -10,10 +10,10 @@ namespace kimia {
 
 namespace {
 
-constexpr f64 kChargeRate = 0.9;   // power units per second (wraps 1 -> 0)
-constexpr f64 kSunkTimer = 2.5;    // celebration before the reset
-constexpr f64 kOutTimer = 1.5;     // pause before the ball returns to the tee
-constexpr f64 kStopSpeed = 0.05;   // rolling is over below this
+constexpr f64 kChargeRate = 0.9;  // power units per second (wraps 1 -> 0)
+constexpr f64 kSunkTimer = 2.5;   // celebration before the reset
+constexpr f64 kOutTimer = 1.5;    // pause before the ball returns to the tee
+constexpr f64 kStopSpeed = 0.05;  // rolling is over below this
 constexpr usize kUndoCap = 64U;
 
 bool wallName(const std::string& name) { return name.rfind("Wall_", 0) == 0; }
@@ -112,7 +112,8 @@ void GolfGame::resetToDefaultCourse() {
   holeHandle_ = findNamed("Hole");
   const EntityData* tee = scene_.get(teeHandle_);
   if (tee != nullptr) {
-    teeRest_ = Vec3{tee->transform.position.x, tee->transform.position.y + tee->transform.scale.y * 0.5 + kGolfBallRadius,
+    teeRest_ = Vec3{tee->transform.position.x,
+                    tee->transform.position.y + tee->transform.scale.y * 0.5 + kGolfBallRadius,
                     tee->transform.position.z};
   }
   const EntityData* hole = scene_.get(holeHandle_);
@@ -185,9 +186,7 @@ Vec3 GolfGame::ballVelocity() const {
 
 f64 GolfGame::ballSpeed() const { return ballVelocity().length(); }
 
-Vec3 GolfGame::aimDirection() const {
-  return Vec3{-std::sin(aimYaw_), 0.0, -std::cos(aimYaw_)};
-}
+Vec3 GolfGame::aimDirection() const { return Vec3{-std::sin(aimYaw_), 0.0, -std::cos(aimYaw_)}; }
 
 void GolfGame::update(f64 hostSeconds) {
   switch (mode_) {
@@ -403,7 +402,8 @@ bool GolfGame::loadCourseText(const std::string& text, std::string& error) {
   holePos_ = Vec3{0.0, 0.01, -7.0};
   const EntityData* tee = scene_.get(teeHandle_);
   if (tee != nullptr) {
-    teeRest_ = Vec3{tee->transform.position.x, tee->transform.position.y + tee->transform.scale.y * 0.5 + kGolfBallRadius,
+    teeRest_ = Vec3{tee->transform.position.x,
+                    tee->transform.position.y + tee->transform.scale.y * 0.5 + kGolfBallRadius,
                     tee->transform.position.z};
   }
   const EntityData* hole = scene_.get(holeHandle_);
@@ -430,7 +430,8 @@ bool GolfGame::loadCourse(const std::string& path, std::string& error) {
   holePos_ = Vec3{0.0, 0.01, -7.0};
   const EntityData* tee = scene_.get(teeHandle_);
   if (tee != nullptr) {
-    teeRest_ = Vec3{tee->transform.position.x, tee->transform.position.y + tee->transform.scale.y * 0.5 + kGolfBallRadius,
+    teeRest_ = Vec3{tee->transform.position.x,
+                    tee->transform.position.y + tee->transform.scale.y * 0.5 + kGolfBallRadius,
                     tee->transform.position.z};
   }
   const EntityData* hole = scene_.get(holeHandle_);

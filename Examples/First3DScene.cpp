@@ -52,7 +52,8 @@ kimia::RenderScene buildScene(f64 time) {
   const f64 radius = 4.5;
   kimia::RenderScene scene;
   scene.cameraPosition = kimia::Vec3{std::cos(yaw) * radius, 1.8, std::sin(yaw) * radius};
-  scene.view = kimia::Mat4::lookAt(scene.cameraPosition, kimia::Vec3{0.0, 0.0, 0.0}, kimia::Vec3{0.0, 1.0, 0.0});
+  scene.view =
+      kimia::Mat4::lookAt(scene.cameraPosition, kimia::Vec3{0.0, 0.0, 0.0}, kimia::Vec3{0.0, 1.0, 0.0});
   scene.projection = kimia::Mat4::perspective(kimia::radians(60.0), 4.0 / 3.0, 0.1, 100.0);
   scene.lightDirection = kimia::Vec3{-0.4, -0.8, -0.4};
   scene.ambient = 0.25;
@@ -107,9 +108,12 @@ int main(int argc, char** argv) {
   const i32 height = 480;
   i32 frame = 0;
   std::vector<kimia::web::PadButton> pad = {
-      {"left", "a", true}, {"right", "d", true}, {"reset", "r", false},
+      {"left", "a", true},
+      {"right", "d", true},
+      {"reset", "r", false},
   };
-  std::string page = kimia::web::makePageHtml("KIMIA First3DScene", pad, "", "orbit with the pad; a/d rotate, r resets");
+  std::string page =
+      kimia::web::makePageHtml("KIMIA First3DScene", pad, "", "orbit with the pad; a/d rotate, r resets");
   if (engine.server() != nullptr) {
     // Re-serve the configured page (server started with a default page).
     engine.server()->stop();
@@ -121,13 +125,14 @@ int main(int argc, char** argv) {
 
     const f64 time = static_cast<f64>(frame) * 0.03;
     kimia::RenderScene scene = buildScene(time);
-    scene.objects.push_back({&plane, kimia::Mat4::translation(kimia::Vec3{0.0, -0.5, 0.0}),
-                             kimia::Vec3{0.22, 0.45, 0.24}, 0.95});
-    scene.objects.push_back({&cube,
-                             kimia::Mat4::translation(kimia::Vec3{0.0, 0.0, 0.0}) * kimia::Mat4::rotationY(time),
-                             kimia::Vec3{0.85, 0.2, 0.2}, 0.4});
+    scene.objects.push_back(
+        {&plane, kimia::Mat4::translation(kimia::Vec3{0.0, -0.5, 0.0}), kimia::Vec3{0.22, 0.45, 0.24}, 0.95});
+    scene.objects.push_back(
+        {&cube, kimia::Mat4::translation(kimia::Vec3{0.0, 0.0, 0.0}) * kimia::Mat4::rotationY(time),
+         kimia::Vec3{0.85, 0.2, 0.2}, 0.4});
     scene.objects.push_back({&sphere,
-                             kimia::Mat4::translation(kimia::Vec3{1.4, -0.1, 0.8}) * kimia::Mat4::scaling(kimia::Vec3{0.6, 0.6, 0.6}),
+                             kimia::Mat4::translation(kimia::Vec3{1.4, -0.1, 0.8}) *
+                                 kimia::Mat4::scaling(kimia::Vec3{0.6, 0.6, 0.6}),
                              kimia::Vec3{0.92, 0.92, 0.88}, 0.25});
 
     kimia::Image image;
@@ -142,10 +147,9 @@ int main(int argc, char** argv) {
     jpg = image.encodeJPG();
     if (engine.window() != nullptr && !image.isEmpty()) engine.window()->present(image);
     if (engine.server() != nullptr) {
-      engine.server()->publishFrame(std::move(jpg),
-                                    "KIMIA First3DScene | frame " + std::to_string(frame) + " | GL " +
-                                        (renderer.ready() ? "on" : "off") + " | software " +
-                                        (renderer.ready() ? "off" : "on"));
+      engine.server()->publishFrame(std::move(jpg), "KIMIA First3DScene | frame " + std::to_string(frame) +
+                                                        " | GL " + (renderer.ready() ? "on" : "off") +
+                                                        " | software " + (renderer.ready() ? "off" : "on"));
     }
     if (!capturePath.empty() && frame == frameCount - 1) {
       if (writeFile(capturePath, jpg)) std::printf("captured %s\n", capturePath.c_str());

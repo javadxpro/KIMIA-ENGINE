@@ -101,11 +101,11 @@ KIMIA_TEST(world_catalog_adds_block_with_chosen_size) {
 
 KIMIA_TEST(world_wall_length_and_axis_questions) {
   WorldEditor editor = editorWithWorld();
-  editor.choose(0);  // catalog
-  editor.choose(3);  // wall
-  editor.choose(2);  // بلند (9)
+  editor.choose(0);                                   // catalog
+  editor.choose(3);                                   // wall
+  editor.choose(2);                                   // بلند (9)
   KIMIA_REQUIRE(editor.optionLabels().size() == 3U);  // axis question
-  editor.choose(1);  // محور X (عرض)
+  editor.choose(1);                                   // محور X (عرض)
   editor.setGhostPosition(Vec3{0.0, 0.0, -3.0});
   editor.choose(0);  // place
   exitPlace(editor);
@@ -219,8 +219,8 @@ KIMIA_TEST(world_manage_hierarchy_inspector_move_color_delete) {
   KIMIA_REQUIRE(near3(block->transform.scale, Vec3{1.0, 1.0, 1.0}));
 
   // Page 3: free drag with the arrows (2 units/s), color, delete.
-  editor.choose(4);  // بیشتر…
-  editor.choose(0);  // جابه‌جایی با جهت
+  editor.choose(4);                                   // بیشتر…
+  editor.choose(0);                                   // جابه‌جایی با جهت
   KIMIA_REQUIRE(editor.optionLabels().size() == 1U);  // پایان
   editor.setMoveInput(1.0, 0.0);
   editor.update(0.5);  // +1.0 on x
@@ -236,13 +236,13 @@ KIMIA_TEST(world_manage_hierarchy_inspector_move_color_delete) {
   KIMIA_REQUIRE(editor.managedName() == "Block_1");
 
   // Delete: confirm yes -> back on the hierarchy list.
-  editor.choose(2);  // حذف (still on page 3)
+  editor.choose(2);                                   // حذف (still on page 3)
   KIMIA_REQUIRE(editor.optionLabels().size() == 2U);  // بله/نه
-  editor.choose(0);  // بله
+  editor.choose(0);                                   // بله
   KIMIA_REQUIRE(editor.objectCount() == 1U);
   KIMIA_REQUIRE(editor.world().scene.find("Block_1") == kimia::kNullEntity);
   KIMIA_REQUIRE(editor.optionLabels().size() == 2U);  // Goal_1 + بازگشت
-  editor.choose(1);  // بازگشت
+  editor.choose(1);                                   // بازگشت
   KIMIA_REQUIRE(editor.optionLabels().size() == 6U);  // back on the builder
 }
 
@@ -273,11 +273,11 @@ KIMIA_TEST(world_inspector_edits_survive_save_and_load) {
   addBlock(editor, 1, Vec3{2.0, 0.0, 0.0});
   exitPlace(editor);
   enterManage(editor);
-  editor.choose(0);       // Block_1 -> inspector
-  editor.choose(0);       // X +0.1
-  editor.choose(4);       // page 2
-  editor.choose(0);       // بالا +0.1
-  editor.choose(2);       // بزرگتر +0.1
+  editor.choose(0);  // Block_1 -> inspector
+  editor.choose(0);  // X +0.1
+  editor.choose(4);  // page 2
+  editor.choose(0);  // بالا +0.1
+  editor.choose(2);  // بزرگتر +0.1
   const EntityData* block = editor.world().scene.get(editor.world().scene.find("Block_1"));
   KIMIA_REQUIRE(block != nullptr);
   KIMIA_REQUIRE(near3(block->transform.position, Vec3{2.1, 0.6, 0.0}));
@@ -544,7 +544,7 @@ KIMIA_TEST(world_play_controls_reset_and_back) {
   // The sandbox is a single player: four directions plus the dribble hold.
   KIMIA_REQUIRE(editor.holdPad().size() == 5U);
   KIMIA_REQUIRE(editor.holdPad()[4].second == "c");
-  KIMIA_REQUIRE(editor.tapPad().size() == 3U);   // jump + reset + menu
+  KIMIA_REQUIRE(editor.tapPad().size() == 3U);  // jump + reset + menu
   KIMIA_REQUIRE(editor.tapPad()[0].second == "j");
   // No team, so no pass button anywhere on the pad.
   for (const auto& pad : editor.tapPad()) KIMIA_REQUIRE(pad.second != "p");
@@ -604,7 +604,7 @@ KIMIA_TEST(world_play_player_jumps_onto_a_block) {
   WorldEditor editor = editorWithWorld();
   addBlock(editor, 1, Vec3{1.0, 0.0, 0.0});  // medium block, top face at y = 1.0
   exitPlace(editor);
-  editor.choose(3);  // PLAY
+  editor.choose(3);                               // PLAY
   editor.setPlayerPosition(Vec3{0.1, 0.5, 0.0});  // in front of the west face
   editor.jumpPressed();
   editor.update(1.0 / 60.0);  // land first: the jump buffers until grounded
@@ -620,16 +620,17 @@ KIMIA_TEST(world_play_player_jumps_onto_a_block) {
   // Drop onto the top face and settle.
   for (i32 i = 0; i < 120; ++i) editor.update(1.0 / 60.0);
   const Vec3 player = editor.playerPosition();
-  KIMIA_REQUIRE(near(player.y, 1.5, 1e-6));  // standing ON the block (feet at 1.0)
+  KIMIA_REQUIRE(near(player.y, 1.5, 1e-6));         // standing ON the block (feet at 1.0)
   KIMIA_REQUIRE(player.x > 0.5 && player.x < 1.5);  // over the top face
   KIMIA_REQUIRE(editor.physicsCharacterOnGround());
 }
 
 KIMIA_TEST(world_stats_line_reports_config) {
   WorldEditor editor = editorWithWorld();
-  KIMIA_REQUIRE(editor.statsLine() ==
-                "KIMIA WORLD | BUILDER | world MyWorld | game sandbox | player normal | ball accurate | env grass | "
-                "score 0 | objects 0");
+  KIMIA_REQUIRE(
+      editor.statsLine() ==
+      "KIMIA WORLD | BUILDER | world MyWorld | game sandbox | player normal | ball accurate | env grass | "
+      "score 0 | objects 0");
   addBall(editor, 1, Vec3{0.0, 0.0, 0.0});
   exitPlace(editor);
   KIMIA_REQUIRE(editor.statsLine().find("ball fantasy") != std::string::npos);
@@ -739,9 +740,9 @@ KIMIA_TEST(world_ball_cannot_leave_floor) {
 
 KIMIA_TEST(world_catalog_places_crate) {
   WorldEditor editor = editorWithWorld();
-  editor.choose(0);  // catalog
+  editor.choose(0);                                   // catalog
   KIMIA_REQUIRE(editor.optionLabels().size() == 9U);  // ...جعبه، «مدل از فایل» و «سوراخ» joined the list
-  editor.choose(5);  // جعبه
+  editor.choose(5);                                   // جعبه
   KIMIA_REQUIRE(editor.placing());
   KIMIA_REQUIRE(editor.ghostKind() == kimia::ObjectKind::Crate);
   editor.setGhostPosition(Vec3{1.5, 0.0, -1.0});
@@ -751,7 +752,8 @@ KIMIA_TEST(world_catalog_places_crate) {
   const EntityData* crate = editor.world().scene.get(editor.world().scene.find("Crate_1"));
   KIMIA_REQUIRE(crate != nullptr);
   KIMIA_REQUIRE(near3(crate->transform.position, Vec3{1.5, kimia::kWorldCrateSize * 0.5, -1.0}));
-  KIMIA_REQUIRE(near3(crate->transform.scale, Vec3{kimia::kWorldCrateSize, kimia::kWorldCrateSize, kimia::kWorldCrateSize}));
+  KIMIA_REQUIRE(near3(crate->transform.scale,
+                      Vec3{kimia::kWorldCrateSize, kimia::kWorldCrateSize, kimia::kWorldCrateSize}));
   KIMIA_REQUIRE(editor.dynamicBoxCount() == 1U);  // simulated body
   KIMIA_REQUIRE(editor.physicsBoxCount() == 0U);  // not a static collider
   enterManage(editor);
@@ -781,7 +783,8 @@ KIMIA_TEST(world_crate_kick_launches_crate) {
   // Kick: direction * (kWorldKickBase + speed * kWorldKickSpeedScale) *
   // kWorldCrateKickScale + (0, kWorldCrateKickUp, 0). Normal player (4 m/s):
   // kickSpeed = 2 + 4 * 0.5 = 4 -> crate velocity = (0, 0.8, -2.4).
-  KIMIA_REQUIRE(near3(editor.crateVelocity("Crate_1"), Vec3{0.0, kWorldCrateKickUp, -4.0 * kWorldCrateKickScale}, 1e-6));
+  KIMIA_REQUIRE(near3(editor.crateVelocity("Crate_1"),
+                      Vec3{0.0, kWorldCrateKickUp, -4.0 * kWorldCrateKickScale}, 1e-6));
   // The kick only touches the crate: the ball still waits at its spawn.
   KIMIA_REQUIRE(near3(editor.ballPosition(), Vec3{0.0, kGolfBallRadius, 0.0}, 1e-9));
   for (int i = 0; i < 30; ++i) editor.update(1.0 / 60.0);  // half a second
@@ -837,9 +840,9 @@ KIMIA_TEST(world_catalog_places_model_from_file) {
   KIMIA_REQUIRE(editor.optionLabels().size() == 2U);
   KIMIA_REQUIRE(editor.optionLabels()[0] == "mini.obj");
   KIMIA_REQUIRE(editor.optionLabels()[1] == "بازگشت");
-  editor.choose(0);  // mini.obj
+  editor.choose(0);                                   // mini.obj
   KIMIA_REQUIRE(editor.optionLabels().size() == 4U);  // size question
-  editor.choose(1);  // متوسط (1.0)
+  editor.choose(1);                                   // متوسط (1.0)
   KIMIA_REQUIRE(editor.placing());
   KIMIA_REQUIRE(editor.ghostKind() == kimia::ObjectKind::Model);
   editor.setGhostPosition(Vec3{2.0, 0.0, 1.0});
@@ -885,7 +888,7 @@ KIMIA_TEST(world_import_file_list_pages_and_empty_dir) {
   KIMIA_REQUIRE(editor.importFileCount() == 7U);
   KIMIA_REQUIRE(editor.optionLabels().size() == 6U);  // 5 files + بیشتر
   KIMIA_REQUIRE(editor.optionLabels()[5] == "بیشتر…");
-  editor.choose(5);  // next page
+  editor.choose(5);                                   // next page
   KIMIA_REQUIRE(editor.optionLabels().size() == 3U);  // 2 files + بازگشت
   KIMIA_REQUIRE(editor.optionLabels()[2] == "بازگشت");
   editor.choose(2);  // back to the catalog
@@ -912,7 +915,7 @@ KIMIA_TEST(world_ball_spawns_above_overlapping_objects) {
   exitPlace(editor);
   editor.choose(3);  // PLAY
   KIMIA_REQUIRE(editor.playing());
-  KIMIA_REQUIRE(editor.ballPosition().y > 1.0);  // raised above the crate
+  KIMIA_REQUIRE(editor.ballPosition().y > 1.0);             // raised above the crate
   for (int i = 0; i < 120; ++i) editor.update(1.0 / 60.0);  // 2 s
   // Rests on the crate top (y = 1.0) + radius, dead center — no drift.
   KIMIA_REQUIRE(near(editor.ballPosition().y, 1.12, 1e-3));
@@ -938,7 +941,7 @@ KIMIA_TEST(world_model_placement_fits_mesh_to_chosen_size) {
   editor.choose(0);  // catalog
   editor.choose(6);  // مدل از فایل
   // Page 1 shows the first 5 OBJ/FBX files; spider.obj is on page 2.
-  editor.choose(5);  // بیشتر…
+  editor.choose(5);                                     // بیشتر…
   kimia::usize spiderIndex = editor.importFileCount();  // sentinel, replaced below
   for (kimia::usize i = 0; i < editor.importFileCount(); ++i) {
     if (editor.importFileAt(i) == "spider.obj") spiderIndex = i;

@@ -12,11 +12,12 @@ enum class LogLevel { Debug, Info, Warning, Error };
 using LogSink = std::function<void(LogLevel, const std::string&)>;
 
 class Logger final {
-public:
+ public:
   static Logger& instance();
   void setSink(LogSink sink);
   void write(LogLevel level, const std::string& message);
-private:
+
+ private:
   Logger() = default;
   std::mutex mutex_;
   LogSink sink_;

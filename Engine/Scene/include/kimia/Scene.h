@@ -47,8 +47,8 @@ struct BodyComponent {
   BodyKind kind = BodyKind::None;
   f64 mass = 1.0;
   f64 friction = 0.4;
-  f64 restitution = 0.3;   // bounciness, 0 = dead, 1 = perfectly elastic
-  f64 radius = 0.0;        // Sphere only; 0 = derive from the transform
+  f64 restitution = 0.3;  // bounciness, 0 = dead, 1 = perfectly elastic
+  f64 radius = 0.0;       // Sphere only; 0 = derive from the transform
 };
 
 // Animation component: a clip from the entity's model, and the input that
@@ -95,9 +95,9 @@ struct RigBone {
 // entity that speaks, so a line can never be attributed to the wrong actor by
 // a typo — and an entity that is deleted takes its dialogue with it.
 struct DialogueComponent {
-  std::string line;     // the text, in whatever language the game is in
-  std::string trigger;  // key name or built-in event, like AnimationComponent
-  f64 volume = 1.0;     // how loud, when the line is voiced
+  std::string line;       // the text, in whatever language the game is in
+  std::string trigger;    // key name or built-in event, like AnimationComponent
+  f64 volume = 1.0;       // how loud, when the line is voiced
   f64 holdSeconds = 3.0;  // how long a caption stays on screen
 };
 
@@ -109,8 +109,8 @@ struct DialogueComponent {
 // carrying it wins, with a weight, so an author can say "watch the keeper" or
 // "this is the hero of this scene" and mean it.
 struct CameraTargetComponent {
-  f64 weight = 1.0;    // higher wins when several entities carry it
-  bool whilePlaying = true;  // false = only while editing
+  f64 weight = 1.0;            // higher wins when several entities carry it
+  bool whilePlaying = true;    // false = only while editing
   Vec3 offset{0.0, 0.0, 0.0};  // look slightly above/beside the entity
 };
 
@@ -133,17 +133,17 @@ struct CameraTargetComponent {
 // exactly: reach the target velocity in one frame, stop in one frame. That is
 // deliberate — a world that never had a motor keeps the feel it was built with.
 struct CharacterMotorComponent {
-  f64 maxSpeed = 4.0;        // m/s on the ground (the engine's «normal» pace)
-  f64 acceleration = 24.0;   // m/s^2 toward the target, both speeding up and slowing down
-  f64 airControl = 0.25;     // fraction of `acceleration` available off the ground
-  f64 jumpSpeed = 4.9;       // m/s at take-off (~1.2 m with g = 9.81); 0 = cannot jump
-  f64 turnRate = 12.0;       // rad/s the body turns toward its heading; 0 = face it at once
+  f64 maxSpeed = 4.0;       // m/s on the ground (the engine's «normal» pace)
+  f64 acceleration = 24.0;  // m/s^2 toward the target, both speeding up and slowing down
+  f64 airControl = 0.25;    // fraction of `acceleration` available off the ground
+  f64 jumpSpeed = 4.9;      // m/s at take-off (~1.2 m with g = 9.81); 0 = cannot jump
+  f64 turnRate = 12.0;      // rad/s the body turns toward its heading; 0 = face it at once
 };
 
 // Sound component: a registered sound name, played on the same kind of
 // trigger as an animation.
 struct SoundComponent {
-  std::string sound;    // name registered with the server (/sfx/<name>)
+  std::string sound;  // name registered with the server (/sfx/<name>)
   std::string trigger;
   f64 volume = 1.0;
 };
@@ -230,7 +230,7 @@ struct DemoShot {
 // (physics rebuild, sound lookup, object naming) and used to walk the whole
 // scene every time.
 class Scene {
-public:
+ public:
   Scene() = default;
   Scene(const Scene&) = delete;
   Scene& operator=(const Scene&) = delete;
@@ -281,7 +281,7 @@ public:
 
   std::optional<DemoShot> demoShot;
 
-private:
+ private:
   void indexName(const EntityData& entity, EntityHandle handle) const;
   void reindex() const;
 

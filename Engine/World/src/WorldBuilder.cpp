@@ -26,7 +26,7 @@ constexpr f64 kWallColorB = 0.62;
 constexpr f64 kCrateColorR = 0.55;  // wooden crate brown
 constexpr f64 kCrateColorG = 0.40;
 constexpr f64 kCrateColorB = 0.25;
-constexpr f64 kHoleColor = 0.05;    // the cup reads as a dark disc in the ground
+constexpr f64 kHoleColor = 0.05;  // the cup reads as a dark disc in the ground
 
 u32 nextNumber(const Scene& scene, const char* prefix) {
   u32 highest = 0U;
@@ -77,8 +77,7 @@ void WorldEditor::refreshImportFiles() {
   namespace fs = std::filesystem;
   std::error_code error;
   const fs::path root(importDir_);
-  fs::recursive_directory_iterator iterator(
-      root, fs::directory_options::skip_permission_denied, error);
+  fs::recursive_directory_iterator iterator(root, fs::directory_options::skip_permission_denied, error);
   if (!error) {
     const fs::recursive_directory_iterator end;
     for (; iterator != end; iterator.increment(error)) {
@@ -94,7 +93,7 @@ void WorldEditor::refreshImportFiles() {
       std::error_code relativeError;
       const fs::path relative = fs::relative(entry.path(), root, relativeError);
       importFiles_.push_back(relativeError ? entry.path().filename().generic_string()
-                                            : relative.generic_string());
+                                           : relative.generic_string());
     }
   }
   std::sort(importFiles_.begin(), importFiles_.end());
@@ -117,24 +116,15 @@ std::string WorldEditor::managedKindName() const {
   const EntityData* entity = selectedEntity();
   if (entity == nullptr) return std::string{};
   switch (objectKindForName(entity->name)) {
-    case ObjectKind::Player:
-      return "player";
-    case ObjectKind::Ball:
-      return "ball";
-    case ObjectKind::Block:
-      return "block";
-    case ObjectKind::Wall:
-      return "wall";
-    case ObjectKind::Goal:
-      return "goal";
-    case ObjectKind::Crate:
-      return "crate";
-    case ObjectKind::Model:
-      return "model";
-    case ObjectKind::Hole:
-      return "hole";
-    default:
-      return "other";
+    case ObjectKind::Player: return "player";
+    case ObjectKind::Ball: return "ball";
+    case ObjectKind::Block: return "block";
+    case ObjectKind::Wall: return "wall";
+    case ObjectKind::Goal: return "goal";
+    case ObjectKind::Crate: return "crate";
+    case ObjectKind::Model: return "model";
+    case ObjectKind::Hole: return "hole";
+    default: return "other";
   }
 }
 
@@ -290,8 +280,7 @@ void WorldEditor::confirmPlace() {
       pendingFile_.clear();
       break;
     }
-    default:
-      break;
+    default: break;
   }
   lastError_.clear();
   // Stay in Place so several objects can be placed in a row.
@@ -495,30 +484,18 @@ std::string WorldEditor::scorecardText() const {
 
 std::string WorldEditor::menuTitle() const {
   switch (screen_) {
-    case Screen::Main:
-      return "KIMIA World — منوی اصلی";
-    case Screen::AskProfile:
-      return "دنیای جدید: کدام بازی؟";
-    case Screen::Builder:
-      return world_.name + " (" + world_.profile.title + ") — سازنده";
-    case Screen::Catalog:
-      return "افزودن جسم: چی اضافه کنیم؟";
-    case Screen::AskPlayer:
-      return "بازیکن: چه سرعتی؟";
-    case Screen::AskBall:
-      return "توپ: دقیق باشه یا فانتزی؟";
-    case Screen::AskBlock:
-      return "بلوک: چه اندازه‌ای؟";
-    case Screen::AskWallLen:
-      return "دیوار: چه طولی؟";
-    case Screen::AskWallAxis:
-      return "دیوار: در چه جهتی؟";
-    case Screen::AskGoal:
-      return "دروازه: چه عرضی؟";
-    case Screen::Place:
-      return "جای‌گذاری: با جهت‌ها حرکت کن";
-    case Screen::Manage:
-      return "اجسام — کدام را ویرایش کنیم؟";
+    case Screen::Main: return "KIMIA World — منوی اصلی";
+    case Screen::AskProfile: return "دنیای جدید: کدام بازی؟";
+    case Screen::Builder: return world_.name + " (" + world_.profile.title + ") — سازنده";
+    case Screen::Catalog: return "افزودن جسم: چی اضافه کنیم؟";
+    case Screen::AskPlayer: return "بازیکن: چه سرعتی؟";
+    case Screen::AskBall: return "توپ: دقیق باشه یا فانتزی؟";
+    case Screen::AskBlock: return "بلوک: چه اندازه‌ای؟";
+    case Screen::AskWallLen: return "دیوار: چه طولی؟";
+    case Screen::AskWallAxis: return "دیوار: در چه جهتی؟";
+    case Screen::AskGoal: return "دروازه: چه عرضی؟";
+    case Screen::Place: return "جای‌گذاری: با جهت‌ها حرکت کن";
+    case Screen::Manage: return "اجسام — کدام را ویرایش کنیم؟";
     case Screen::Inspector: {
       const EntityData* entity = selectedEntity();
       if (entity == nullptr) return "بازرس";
@@ -526,17 +503,14 @@ std::string WorldEditor::menuTitle() const {
              format1f(entity->transform.position.y) + " z " + format1f(entity->transform.position.z) +
              " | اندازه " + format1f(entity->transform.scale.x);
     }
-    case Screen::Move:
-      return "جابه‌جایی: با جهت‌ها حرکت کن";
-    case Screen::ConfirmDelete:
-      return "حذف شود؟";
-    case Screen::AskColor:
-      return "چه رنگی؟";
-    case Screen::AskEnvironment:
-      return "محیط: چه فضایی؟";
+    case Screen::Move: return "جابه‌جایی: با جهت‌ها حرکت کن";
+    case Screen::ConfirmDelete: return "حذف شود؟";
+    case Screen::AskColor: return "چه رنگی؟";
+    case Screen::AskEnvironment: return "محیط: چه فضایی؟";
     case Screen::Play:
       if (shotMode()) {
-        if (charging_) return "شوت: رها کن تا بزنی — قدرت " + std::to_string(static_cast<i32>(power_ * 100.0)) + "٪";
+        if (charging_)
+          return "شوت: رها کن تا بزنی — قدرت " + std::to_string(static_cast<i32>(power_ * 100.0)) + "٪";
         if (!ballAtRest()) return "توپ می‌رود…";
         if (holeScoring() && holeCount() > 1U) {
           return "سوراخ " + std::to_string(currentHole_ + 1U) + " از " + std::to_string(holeCount()) +
@@ -545,15 +519,13 @@ std::string WorldEditor::menuTitle() const {
         return "نشانه بگیر (← →) و «شوت» را نگه دار";
       }
       return "در حال بازی — با جهت‌ها حرکت کن";
-    case Screen::AskModelFile:
-      return "مدل از فایل: کدام فایل؟";
-    case Screen::AskModelSize:
-      return "مدل: چه اندازه‌ای؟";
-    case Screen::RoundEnd:
-      return "پایان دور! " + scorecardText();
+    case Screen::AskModelFile: return "مدل از فایل: کدام فایل؟";
+    case Screen::AskModelSize: return "مدل: چه اندازه‌ای؟";
+    case Screen::RoundEnd: return "پایان دور! " + scorecardText();
     default:
       if (holeScoring()) {
-        if (currentHole_ + 1U >= holeCount()) return "رفت تو سوراخ! ضربه‌ها: " + std::to_string(strokes_);
+        if (currentHole_ + 1U >= holeCount())
+          return "رفت تو سوراخ! ضربه‌ها: " + std::to_string(strokes_);
         return "رفت تو سوراخ! ضربه‌ها: " + std::to_string(strokes_) + " — بعدی: سوراخ " +
                std::to_string(currentHole_ + 2U);
       }
@@ -563,10 +535,8 @@ std::string WorldEditor::menuTitle() const {
 
 std::vector<std::string> WorldEditor::optionLabels() const {
   switch (screen_) {
-    case Screen::Main:
-      return {"دنیای جدید", "باز کردن دنیا", "خروج"};
-    case Screen::Builder:
-      return {"افزودن جسم", "مدیریت اجسام", "محیط", "بازی (PLAY)", "ذخیره", "منوی اصلی"};
+    case Screen::Main: return {"دنیای جدید", "باز کردن دنیا", "خروج"};
+    case Screen::Builder: return {"افزودن جسم", "مدیریت اجسام", "محیط", "بازی (PLAY)", "ذخیره", "منوی اصلی"};
     case Screen::Catalog:
       return {"بازیکن", "توپ", "بلوک", "دیوار", "دروازه", "جعبه", "مدل از فایل", "سوراخ", "بازگشت"};
     case Screen::AskProfile: {
@@ -596,22 +566,14 @@ std::vector<std::string> WorldEditor::optionLabels() const {
       }
       return labels;
     }
-    case Screen::AskModelSize:
-      return {"کوچک", "متوسط", "بزرگ", "بازگشت"};
-    case Screen::AskPlayer:
-      return {"سریع", "عادی", "آرام", "بازگشت"};
-    case Screen::AskBall:
-      return {"دقیق (مثل گلف)", "فانتزی (پران و لغزنده)", "بازگشت"};
-    case Screen::AskBlock:
-      return {"کوچک", "متوسط", "بزرگ", "بازگشت"};
-    case Screen::AskWallLen:
-      return {"کوتاه", "متوسط", "بلند", "بازگشت"};
-    case Screen::AskWallAxis:
-      return {"در امتداد Z (عمق)", "در امتداد X (عرض)", "بازگشت"};
-    case Screen::AskGoal:
-      return {"کوچک", "متوسط", "بزرگ", "بازگشت"};
-    case Screen::Place:
-      return {"قرار دادن", "بازگشت"};
+    case Screen::AskModelSize: return {"کوچک", "متوسط", "بزرگ", "بازگشت"};
+    case Screen::AskPlayer: return {"سریع", "عادی", "آرام", "بازگشت"};
+    case Screen::AskBall: return {"دقیق (مثل گلف)", "فانتزی (پران و لغزنده)", "بازگشت"};
+    case Screen::AskBlock: return {"کوچک", "متوسط", "بزرگ", "بازگشت"};
+    case Screen::AskWallLen: return {"کوتاه", "متوسط", "بلند", "بازگشت"};
+    case Screen::AskWallAxis: return {"در امتداد Z (عمق)", "در امتداد X (عرض)", "بازگشت"};
+    case Screen::AskGoal: return {"کوچک", "متوسط", "بزرگ", "بازگشت"};
+    case Screen::Place: return {"قرار دادن", "بازگشت"};
     case Screen::Manage: {
       // Hierarchy: a paged list of every object by name (5 per screen).
       if (managed_.empty()) return {"بازگشت"};
@@ -639,18 +601,12 @@ std::vector<std::string> WorldEditor::optionLabels() const {
       }
       return {"جابه‌جایی با جهت", "رنگ", "حذف", "بازگشت"};
     }
-    case Screen::Move:
-      return {"پایان"};
-    case Screen::RoundEnd:
-      return {"دور جدید", "منو"};
-    case Screen::ConfirmDelete:
-      return {"بله", "نه"};
-    case Screen::AskColor:
-      return {"قرمز", "سبز", "آبی", "زرد", "سفید", "بازگشت"};
-    case Screen::AskEnvironment:
-      return {"چمنزار", "شنی (کویر)", "شب", "آسفالت (خیابان)", "بازگشت"};
-    default:
-      return {};
+    case Screen::Move: return {"پایان"};
+    case Screen::RoundEnd: return {"دور جدید", "منو"};
+    case Screen::ConfirmDelete: return {"بله", "نه"};
+    case Screen::AskColor: return {"قرمز", "سبز", "آبی", "زرد", "سفید", "بازگشت"};
+    case Screen::AskEnvironment: return {"چمنزار", "شنی (کویر)", "شب", "آسفالت (خیابان)", "بازگشت"};
+    default: return {};
   }
 }
 
@@ -674,11 +630,10 @@ std::vector<std::pair<std::string, std::string>> WorldEditor::holdPad() const {
     }
     if (arenaMode()) {
       // Hold to fire, like a real trigger; the arrows aim and move.
-      return {{"↑", "up"},   {"←", "left"}, {"↓", "down"}, {"→", "right"},
-              {"شلیک", "f"}};
+      return {{"↑", "up"}, {"←", "left"}, {"↓", "down"}, {"→", "right"}, {"شلیک", "f"}};
     }
     if (teamSize() > 1U) {
-      return {{"↑", "up"},   {"←", "left"},  {"↓", "down"},  {"→", "right"},
+      return {{"↑", "up"},    {"←", "left"},  {"↓", "down"}, {"→", "right"},
               {"دریبل", "c"}, {"چرخ ←", "q"}, {"چرخ →", "e"}};
     }
     return {{"↑", "up"}, {"←", "left"}, {"↓", "down"}, {"→", "right"}, {"دریبل", "c"}};
@@ -1090,8 +1045,7 @@ void WorldEditor::choose(i32 optionIndex) {
       screen_ = Screen::Builder;
       break;
     }
-    default:
-      break;  // play screens have no options; taps are handled by the app
+    default: break;  // play screens have no options; taps are handled by the app
   }
 }
 

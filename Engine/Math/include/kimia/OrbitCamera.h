@@ -15,8 +15,8 @@ namespace kimia {
 // view as the GL path.
 struct OrbitCamera {
   // The classic overview: eye 6.0 in front of the target and 3.6 above it.
-  static constexpr f64 kDefaultPitch = 0.5404195002705842;      // atan2(3.6, 6.0)
-  static constexpr f64 kDefaultDistance = 6.997142273803751;    // sqrt(3.6^2 + 6.0^2)
+  static constexpr f64 kDefaultPitch = 0.5404195002705842;    // atan2(3.6, 6.0)
+  static constexpr f64 kDefaultDistance = 6.997142273803751;  // sqrt(3.6^2 + 6.0^2)
 
   Vec3 center{0.0, 0.2, 0.0};
   f64 yaw = 0.0;
@@ -31,8 +31,7 @@ struct OrbitCamera {
   // Camera eye on the orbit sphere around the center.
   Vec3 eye() const {
     const f64 horizontal = std::cos(pitch) * distance;
-    return center +
-           Vec3{std::sin(yaw) * horizontal, std::sin(pitch) * distance, std::cos(yaw) * horizontal};
+    return center + Vec3{std::sin(yaw) * horizontal, std::sin(pitch) * distance, std::cos(yaw) * horizontal};
   }
 
   Vec3 target() const { return center; }

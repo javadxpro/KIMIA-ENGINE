@@ -40,7 +40,8 @@ std::optional<Image> Image::load(const std::string& path, std::string& error) {
   image.width = width;
   image.height = height;
   image.channels = channels;
-  const usize byteCount = static_cast<usize>(width) * static_cast<usize>(height) * static_cast<usize>(channels);
+  const usize byteCount =
+      static_cast<usize>(width) * static_cast<usize>(height) * static_cast<usize>(channels);
   image.pixels.assign(data, data + byteCount);
   stbi_image_free(data);
   return image;

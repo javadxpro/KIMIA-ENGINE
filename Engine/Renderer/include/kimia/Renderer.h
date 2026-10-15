@@ -90,7 +90,7 @@ struct RenderScene {
 // Requires a current GL context (EGL pbuffer or window); initialize() reports
 // failure otherwise and every call becomes a no-op.
 class Renderer {
-public:
+ public:
   Renderer() = default;
   ~Renderer();
   Renderer(const Renderer&) = delete;
@@ -111,7 +111,7 @@ public:
 
   static Mat4 shadowViewProjection(const RenderScene& scene);
 
-private:
+ private:
   struct TextureGpu {
     GLuint texture = 0;
     u64 signature = 0U;

@@ -63,14 +63,10 @@ void applyBallType(BallConfig& ball, BallType type) {
 
 EnvironmentColors environmentColors(EnvironmentKind kind) {
   switch (kind) {
-    case EnvironmentKind::Sand:
-      return EnvironmentColors{Vec3{0.76, 0.70, 0.50}, Vec3{0.78, 0.60, 0.38}};
-    case EnvironmentKind::Night:
-      return EnvironmentColors{Vec3{0.16, 0.26, 0.20}, Vec3{0.03, 0.04, 0.10}};
-    case EnvironmentKind::Asphalt:
-      return EnvironmentColors{Vec3{0.30, 0.30, 0.32}, Vec3{0.62, 0.70, 0.82}};
-    default:
-      return EnvironmentColors{Vec3{0.22, 0.45, 0.24}, Vec3{0.40, 0.62, 0.88}};
+    case EnvironmentKind::Sand: return EnvironmentColors{Vec3{0.76, 0.70, 0.50}, Vec3{0.78, 0.60, 0.38}};
+    case EnvironmentKind::Night: return EnvironmentColors{Vec3{0.16, 0.26, 0.20}, Vec3{0.03, 0.04, 0.10}};
+    case EnvironmentKind::Asphalt: return EnvironmentColors{Vec3{0.30, 0.30, 0.32}, Vec3{0.62, 0.70, 0.82}};
+    default: return EnvironmentColors{Vec3{0.22, 0.45, 0.24}, Vec3{0.40, 0.62, 0.88}};
   }
 }
 
@@ -155,9 +151,7 @@ void WorldEditor::rebuildPhysics() {
       const BodyComponent& body = *entity.body;
       const Vec3 half = entity.transform.scale * 0.5;
       switch (body.kind) {
-        case BodyKind::Static:
-          physics_.addBox(entity.transform.position, half);
-          return;
+        case BodyKind::Static: physics_.addBox(entity.transform.position, half); return;
         case BodyKind::Dynamic: {
           DynamicBox box;
           box.position = entity.transform.position;
@@ -184,8 +178,7 @@ void WorldEditor::rebuildPhysics() {
           physics_.addSphere(sphere);
           return;
         }
-        case BodyKind::None:
-          return;  // explicitly decoration: drawn, never collided with
+        case BodyKind::None: return;  // explicitly decoration: drawn, never collided with
       }
     }
     const ObjectKind kind = objectKindForName(entity.name);
@@ -311,8 +304,8 @@ void WorldEditor::createWorld(const GameProfile& profile) {
     const f64 spanX = world_.halfWidth() * 0.55;
     const f64 spanZ = world_.halfLength() * 0.55;
     const Vec3 spots[] = {
-        {0.0, 0.0, 0.0},        {spanX, 0.0, spanZ},   {-spanX, 0.0, spanZ},
-        {spanX, 0.0, -spanZ},   {-spanX, 0.0, -spanZ}, {0.0, 0.0, spanZ * 1.4},
+        {0.0, 0.0, 0.0},          {spanX, 0.0, spanZ},     {-spanX, 0.0, spanZ},
+        {spanX, 0.0, -spanZ},     {-spanX, 0.0, -spanZ},   {0.0, 0.0, spanZ * 1.4},
         {0.0, 0.0, -spanZ * 1.4}, {spanX * 1.3, 0.0, 0.0}, {-spanX * 1.3, 0.0, 0.0},
     };
     i32 index = 1;
@@ -499,8 +492,7 @@ void WorldEditor::updateGait(f64 seconds) {
       const f64 mz = body->position.z - pit->second.z;
       speed = seconds > 0.0 ? std::sqrt(mx * mx + mz * mz) / seconds : 0.0;
     } else {
-      speed = std::sqrt(body->velocity.x * body->velocity.x +
-                        body->velocity.z * body->velocity.z);
+      speed = std::sqrt(body->velocity.x * body->velocity.x + body->velocity.z * body->velocity.z);
     }
     gaitPrevPos_[id] = body->position;
     const f64 prev = gaitPrevSpeed_.count(id) > 0U ? gaitPrevSpeed_[id] : speed;
@@ -600,9 +592,7 @@ f64 WorldEditor::gaitClipSpeed(Gait state, f64 achieved) const {
 // reached. Everything heavy — the FBX parse, the retarget map, the cross-fade —
 // is the Animator's, the same one triggered clips use; this only decides WHICH
 // clip and HOW FAST, and only in play mode (updateGait is the caller's sibling).
-void WorldEditor::queueCharacterAction(u32 id, const std::string& trigger) {
-  pendingActions_[id] = trigger;
-}
+void WorldEditor::queueCharacterAction(u32 id, const std::string& trigger) { pendingActions_[id] = trigger; }
 
 const AnimationComponent* WorldEditor::actionClipFor(const EntityData& role,
                                                      const std::string& trigger) const {
@@ -625,10 +615,9 @@ bool WorldEditor::bindAnimComponent(CharacterAnimation& anim, const EntityData& 
       }
     }
   }
-  if (clip == nullptr ||
-      !Animator::retargetable(source->skinned.skeleton, anim.animator.target() == nullptr
-                                                            ? source->skinned.skeleton
-                                                            : *anim.animator.target())) {
+  if (clip == nullptr || !Animator::retargetable(source->skinned.skeleton, anim.animator.target() == nullptr
+                                                                               ? source->skinned.skeleton
+                                                                               : *anim.animator.target())) {
     return false;
   }
   const AnimatorClip reference{&source->skinned.skeleton, clip, file};
@@ -867,7 +856,8 @@ void WorldEditor::update(f64 hostSeconds) {
         if (ball->velocity.z < 0.0) ball->velocity.z = -ball->velocity.z * kWorldBoardRestitution;
       }
       // Rolling is over below the stop speed: the ball rests for the next shot.
-      if (!resting && ball->velocity.length() < kWorldShotStopSpeed && ball->position.y <= world_.ball.radius + 1e-3) {
+      if (!resting && ball->velocity.length() < kWorldShotStopSpeed &&
+          ball->position.y <= world_.ball.radius + 1e-3) {
         ball->velocity = Vec3{0.0, 0.0, 0.0};
       }
     }
@@ -946,8 +936,7 @@ void WorldEditor::update(f64 hostSeconds) {
       const bool onGround = body == nullptr || body->onGround;
       const f64 control = onGround ? 1.0 : std::max(0.0, motor->airControl);
       const Vec3 change = wanted - moveVelocity_;
-      const f64 changeLength =
-          std::sqrt(change.x * change.x + change.z * change.z);
+      const f64 changeLength = std::sqrt(change.x * change.x + change.z * change.z);
       const f64 step = motor->acceleration * control * hostSeconds;
       if (changeLength <= step || changeLength <= 1e-9) {
         moveVelocity_ = wanted;  // arrived, or nothing to change
@@ -1151,8 +1140,8 @@ void WorldEditor::update(f64 hostSeconds) {
       // by one frame of walking, so the next step lands exactly on the contact
       // and never inside it. Standing still (moveVelocity_ = 0) gives the old
       // bare distance, which is all a stationary player needs.
-      const f64 frameReach = std::sqrt(moveVelocity_.x * moveVelocity_.x + moveVelocity_.z * moveVelocity_.z) *
-                             hostSeconds;
+      const f64 frameReach =
+          std::sqrt(moveVelocity_.x * moveVelocity_.x + moveVelocity_.z * moveVelocity_.z) * hostSeconds;
       const f64 contact = crateHalf + kWorldPlayerRadius + frameReach;
       if (distance < contact) {
         Vec3 pushNormal{1.0, 0.0, 0.0};
@@ -1171,7 +1160,8 @@ void WorldEditor::update(f64 hostSeconds) {
       }
       const f64 crateKickDistance = crateHalf + kWorldKickReach;
       if (moving && distance < crateKickDistance && crate->velocity.length() < kKickMaxSpeed) {
-        crate->velocity = direction * (kickSpeed() * kWorldCrateKickScale) + Vec3{0.0, kWorldCrateKickUp, 0.0};
+        crate->velocity =
+            direction * (kickSpeed() * kWorldCrateKickScale) + Vec3{0.0, kWorldCrateKickUp, 0.0};
       }
     }
 
@@ -1205,7 +1195,8 @@ void WorldEditor::update(f64 hostSeconds) {
       const bool inMouth = std::abs(position.x - goal.x()) < goal.width() * 0.5 && position.y < goal.height();
       const bool crossedToward = previous.z >= goal.z() && position.z < goal.z();
       const bool crossedBack = matchMode() && previous.z <= goal.z() && position.z > goal.z();
-      const bool inNet = goal.hasPosts && inMouth && (goal.z() > 0.0 ? position.z > goal.z() : position.z < goal.z());
+      const bool inNet =
+          goal.hasPosts && inMouth && (goal.z() > 0.0 ? position.z > goal.z() : position.z < goal.z());
       if ((crossedToward || crossedBack || inNet) && inMouth) {
         creditGoal(scoringTeamForGoalZ(goal.z()));
         screen_ = Screen::Goal;
@@ -1697,9 +1688,7 @@ bool WorldEditor::keepBlueprint(const std::string& entityName, const std::string
   return true;
 }
 
-bool WorldEditor::forgetBlueprint(const std::string& blueprintName) {
-  return library_.forget(blueprintName);
-}
+bool WorldEditor::forgetBlueprint(const std::string& blueprintName) { return library_.forget(blueprintName); }
 
 std::string WorldEditor::stampBlueprint(const std::string& blueprintName, const Vec3& at) {
   const std::string name = library_.stamp(blueprintName, world_.scene, at);
@@ -1889,8 +1878,9 @@ void WorldEditor::runLogic(f64 seconds) {
     const EntityData* who = entity(rule.subject);
     // "Player" means the character the person is driving, not a scene
     // entity that happens to share the name.
-    const Vec3 at = rule.subject == "Player" ? playerPos_
-                                             : (who != nullptr ? who->transform.position : Vec3{1e9, 1e9, 1e9});
+    const Vec3 at = rule.subject == "Player"
+                        ? playerPos_
+                        : (who != nullptr ? who->transform.position : Vec3{1e9, 1e9, 1e9});
     const f64 dx = at.x - centre.x;
     const f64 dz = at.z - centre.z;
     if (std::sqrt(dx * dx + dz * dz) <= radius) {
@@ -1954,18 +1944,10 @@ void WorldEditor::runLogic(f64 seconds) {
         }
         break;
       }
-      case Act::Destroy:
-        deleteEntity(effect.target);
-        break;
-      case Act::PlaySound:
-        triggeredSounds_.push_back(effect.text);
-        break;
-      case Act::PlayAnimation:
-        fireTrigger(effect.text);
-        break;
-      case Act::ShowMessage:
-        logicMessage_ = effect.text;
-        break;
+      case Act::Destroy: deleteEntity(effect.target); break;
+      case Act::PlaySound: triggeredSounds_.push_back(effect.text); break;
+      case Act::PlayAnimation: fireTrigger(effect.text); break;
+      case Act::ShowMessage: logicMessage_ = effect.text; break;
       case Act::Effect_: {
         // At the named object if there is one, otherwise at the spot the
         // rule gave — so "explode at the barrel" and "explode here" both
@@ -1979,8 +1961,7 @@ void WorldEditor::runLogic(f64 seconds) {
         // what makes several stages worth having.
         goToStage(effect.text);
         break;
-      default:
-        break;  // variables and events are the runtime's own business
+      default: break;  // variables and events are the runtime's own business
     }
   }
 }
@@ -2203,10 +2184,10 @@ bool WorldEditor::fitDefaultRig(const std::string& name, f64 height) {
   figureLimbs(figure, pose, Vec3{0.0, 0.0, 0.0}, 0.0, limbs);
 
   // Same order as figureLimbs builds them.
-  static const char* kNames[] = {"Torso", "Neck",  "LeftArm",  "LeftHand", "RightArm", "RightHand",
+  static const char* kNames[] = {"Torso",   "Neck",     "LeftArm",  "LeftHand",  "RightArm", "RightHand",
                                  "LeftLeg", "LeftFoot", "RightLeg", "RightFoot", "Head"};
-  static const char* kParents[] = {"",        "Torso",   "Torso",    "LeftArm", "Torso", "RightArm",
-                                   "",        "LeftLeg", "",         "RightLeg", "Neck"};
+  static const char* kParents[] = {"", "Torso",   "Torso", "LeftArm",  "Torso", "RightArm",
+                                   "", "LeftLeg", "",      "RightLeg", "Neck"};
   // Arms swing against the legs, the body does not swing at all.
   static const f64 kSwing[] = {0.0, 0.0, -0.8, -0.8, 0.8, 0.8, 1.0, 0.9, -1.0, -0.9, 0.0};
 
@@ -2364,8 +2345,8 @@ bool WorldEditor::setEntityEulerDegrees(const std::string& name, const Vec3& deg
   // infinite angle would otherwise be refused one step later for a reason
   // the caller cannot see.
   if (!isFinite(degreesValue)) return false;
-  return setEntityRotation(name, quatFromEuler(radians(degreesValue.x), radians(degreesValue.y),
-                                               radians(degreesValue.z)));
+  return setEntityRotation(
+      name, quatFromEuler(radians(degreesValue.x), radians(degreesValue.y), radians(degreesValue.z)));
 }
 
 std::string WorldEditor::trickHudText() const {
@@ -2492,9 +2473,9 @@ std::string WorldEditor::windHudText() const {
   // so a wind blowing across the aim reads as left/right and one blowing
   // along it reads as head/tail.
   const f64 relative = world_.profile.windDirection - aimYaw_;
-  const f64 forward = std::cos(relative);   // +1 = blowing where I aim (tail)
-  const f64 side = std::sin(relative);      // +1 = blowing to my left
-  const char* arrow = "^";                  // tailwind: pushes the ball on
+  const f64 forward = std::cos(relative);  // +1 = blowing where I aim (tail)
+  const f64 side = std::sin(relative);     // +1 = blowing to my left
+  const char* arrow = "^";                 // tailwind: pushes the ball on
   if (std::abs(side) > std::abs(forward)) {
     arrow = side > 0.0 ? "<-" : "->";
   } else if (forward < 0.0) {
@@ -2575,8 +2556,8 @@ std::vector<std::string> WorldEditor::hudLines() const {
       std::string verdict = "EVEN";
       if (diff < 0) verdict = std::to_string(-diff) + " UNDER";
       if (diff > 0) verdict = std::to_string(diff) + " OVER";
-      lines.push_back("ROUND OVER  " + std::to_string(totalStrokes()) + " (PAR " + std::to_string(coursePar) + ")  " +
-                      verdict);
+      lines.push_back("ROUND OVER  " + std::to_string(totalStrokes()) + " (PAR " + std::to_string(coursePar) +
+                      ")  " + verdict);
       std::string card = "CARD";
       for (const u32 strokes : scorecard_) card += " " + std::to_string(strokes);
       lines.push_back(card);
@@ -2594,7 +2575,8 @@ std::vector<std::string> WorldEditor::hudLines() const {
     if (screen_ == Screen::Goal) {
       lines.push_back("IN! " + std::to_string(strokes_) + (strokes_ == 1U ? " STROKE" : " STROKES"));
     } else {
-      lines.push_back("STROKE " + std::to_string(strokes_) + "  TOTAL " + std::to_string(totalStrokes() + strokes_));
+      lines.push_back("STROKE " + std::to_string(strokes_) + "  TOTAL " +
+                      std::to_string(totalStrokes() + strokes_));
     }
     const std::string wind = windHudText();
     if (!wind.empty()) lines.push_back(wind);
@@ -2715,10 +2697,10 @@ const char* WorldEditor::screenName(Screen screen) {
 
 std::string WorldEditor::statsLine() const {
   std::ostringstream line;
-  line << "KIMIA WORLD | " << screenName(screen_) << " | world " << world_.name
-       << " | game " << world_.profile.name << " | player " << playerSpeedName(world_.player.speed)
-       << " | ball " << ballTypeName(world_.ball.type) << " | env " << environmentName(world_.environment)
-       << " | score " << world_.score << " | objects " << objectCount();
+  line << "KIMIA WORLD | " << screenName(screen_) << " | world " << world_.name << " | game "
+       << world_.profile.name << " | player " << playerSpeedName(world_.player.speed) << " | ball "
+       << ballTypeName(world_.ball.type) << " | env " << environmentName(world_.environment) << " | score "
+       << world_.score << " | objects " << objectCount();
   if (shotMode()) {
     line << " | stroke " << strokes_ << " | power " << static_cast<i32>(power_ * 100.0) << "%";
   }

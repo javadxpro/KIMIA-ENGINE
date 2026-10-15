@@ -5,7 +5,7 @@
 namespace kimia {
 
 class FixedTimeStep final {
-public:
+ public:
   explicit FixedTimeStep(f64 stepSeconds, u32 maxSteps = 5U);
   template <typename StepFn>
   u32 advance(f64 frameSeconds, StepFn&& step) {
@@ -21,7 +21,8 @@ public:
   }
   f64 interpolation() const;
   void reset() { accumulator_ = 0.0; }
-private:
+
+ private:
   f64 stepSeconds_;
   f64 accumulator_ = 0.0;
   u32 maxSteps_;

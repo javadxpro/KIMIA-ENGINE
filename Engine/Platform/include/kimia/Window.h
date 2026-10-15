@@ -13,7 +13,7 @@ namespace kimia {
 // blit; the Windows PC path can use nativeHandle() for D3D11 and keeps the
 // WebViewer capture independent from the native swap chain.
 class Window {
-public:
+ public:
   virtual ~Window() = default;
 
   // Returns null when no window backend is available (headless build/run).

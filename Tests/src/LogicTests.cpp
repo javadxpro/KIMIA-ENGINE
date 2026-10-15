@@ -73,8 +73,8 @@ KIMIA_TEST(logic_a_rule_reads_as_a_sentence) {
 KIMIA_TEST(logic_names_survive_a_round_trip) {
   // The editor and the save file both use these names, so a mismatch
   // would silently turn one trigger into another.
-  for (const char* name : {"start", "every-frame", "key", "key-held", "collision", "area-enter",
-                           "area-exit", "timer", "variable", "event"}) {
+  for (const char* name : {"start", "every-frame", "key", "key-held", "collision", "area-enter", "area-exit",
+                           "timer", "variable", "event"}) {
     Trigger trigger = Trigger::Start;
     KIMIA_REQUIRE(kimia::triggerFromName(name, trigger));
     KIMIA_REQUIRE(std::string(kimia::triggerName(trigger)) == name);
@@ -84,8 +84,8 @@ KIMIA_TEST(logic_names_survive_a_round_trip) {
     KIMIA_REQUIRE(kimia::compareFromName(name, compare));
     KIMIA_REQUIRE(std::string(kimia::compareName(compare)) == name);
   }
-  for (const char* name : {"set", "add", "move", "move-to", "rotate", "spawn", "destroy", "sound",
-                           "animate", "message", "raise", "scene", "wait", "end-game"}) {
+  for (const char* name : {"set", "add", "move", "move-to", "rotate", "spawn", "destroy", "sound", "animate",
+                           "message", "raise", "scene", "wait", "end-game"}) {
     Act act = Act::SetVariable;
     KIMIA_REQUIRE(kimia::actFromName(name, act));
     KIMIA_REQUIRE(std::string(kimia::actName(act)) == name);
@@ -339,11 +339,11 @@ KIMIA_TEST(logic_a_raised_event_reaches_every_listener_exactly_once_whatever_the
   LogicInput quiet;
   quiet.seconds = 1.0 / 60.0;
 
-  run(runtime, book, pressed, 1);  // frame 1: the key is pressed once
+  run(runtime, book, pressed, 1);                     // frame 1: the key is pressed once
   KIMIA_REQUIRE(book.numberOf("heardBelow") == 1.0);  // same frame, as before
   KIMIA_REQUIRE(book.numberOf("heard") == 0.0);       // already asked this frame
   KIMIA_REQUIRE(runtime.raised().size() == 1U && runtime.raised()[0] == "scored");
-  run(runtime, book, quiet, 1);  // frame 2: nothing new happens
+  run(runtime, book, quiet, 1);                       // frame 2: nothing new happens
   KIMIA_REQUIRE(book.numberOf("heard") == 1.0);       // the earlier rule hears it now
   KIMIA_REQUIRE(book.numberOf("heardBelow") == 1.0);  // and the later one does NOT hear it twice
   KIMIA_REQUIRE(runtime.raised().empty());

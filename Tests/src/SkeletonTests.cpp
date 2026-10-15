@@ -183,14 +183,14 @@ KIMIA_TEST(animation_clip_loops_or_stops_at_the_end) {
   clip.duration = 2.0;
   clip.loop = true;
   KIMIA_REQUIRE(near(kimia::clipTime(clip, 0.5), 0.5));
-  KIMIA_REQUIRE(near(kimia::clipTime(clip, 2.0), 0.0));   // wrapped
+  KIMIA_REQUIRE(near(kimia::clipTime(clip, 2.0), 0.0));  // wrapped
   KIMIA_REQUIRE(near(kimia::clipTime(clip, 2.5), 0.5));
   KIMIA_REQUIRE(near(kimia::clipTime(clip, 6.5), 0.5));   // many loops later
   KIMIA_REQUIRE(near(kimia::clipTime(clip, -0.5), 1.5));  // played backwards
 
   clip.loop = false;
   KIMIA_REQUIRE(near(kimia::clipTime(clip, 0.5), 0.5));
-  KIMIA_REQUIRE(near(kimia::clipTime(clip, 9.0), 2.0));   // held at the end
+  KIMIA_REQUIRE(near(kimia::clipTime(clip, 9.0), 2.0));  // held at the end
   KIMIA_REQUIRE(near(kimia::clipTime(clip, -9.0), 0.0));
 
   // A clip with no duration is always at zero, never a divide by zero.
@@ -703,13 +703,15 @@ KIMIA_TEST(animator_retargets_by_bone_name_and_crossfades_actions) {
 
   kimia::Animator animator(&target);
   KIMIA_REQUIRE(kimia::Animator::retargetable(source, target));
-  KIMIA_REQUIRE(animator.bindAction("idle", kimia::AnimatorClip{&source, &idle, "idle.fbx"}, true, 1.0, 0.15));
+  KIMIA_REQUIRE(
+      animator.bindAction("idle", kimia::AnimatorClip{&source, &idle, "idle.fbx"}, true, 1.0, 0.15));
   KIMIA_REQUIRE(animator.playAction("idle"));
   std::vector<Transform3D> pose;
   KIMIA_REQUIRE(animator.samplePose(pose));
   KIMIA_REQUIRE(pose.size() == target.bones.size());
 
-  KIMIA_REQUIRE(animator.bindAction("kick", kimia::AnimatorClip{&source, &kick, "kick.fbx"}, false, 1.0, 0.15));
+  KIMIA_REQUIRE(
+      animator.bindAction("kick", kimia::AnimatorClip{&source, &kick, "kick.fbx"}, false, 1.0, 0.15));
   KIMIA_REQUIRE(animator.playAction("kick"));
   KIMIA_REQUIRE(animator.currentClip() == "Kick");
   KIMIA_REQUIRE(animator.blendAmount() == 0.0);

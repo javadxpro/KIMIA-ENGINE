@@ -30,17 +30,12 @@ HWND gWindow = nullptr;
 LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
   static_cast<void>(lParam);
   switch (message) {
-    case WM_CLOSE:
-      ::DestroyWindow(window);
-      return 0;
-    case WM_DESTROY:
-      ::PostQuitMessage(0);
-      return 0;
+    case WM_CLOSE: ::DestroyWindow(window); return 0;
+    case WM_DESTROY: ::PostQuitMessage(0); return 0;
     case WM_KEYDOWN:
       if (wParam == VK_ESCAPE) ::DestroyWindow(window);
       return 0;
-    default:
-      return ::DefWindowProcA(window, message, wParam, lParam);
+    default: return ::DefWindowProcA(window, message, wParam, lParam);
   }
 }
 
@@ -96,16 +91,20 @@ int main(int argc, char** argv) {
     ::DestroyWindow(gWindow);
     return 2;
   }
-  const double memoryGiB = static_cast<double>(renderer.dedicatedVideoMemoryBytes()) / (1024.0 * 1024.0 * 1024.0);
-  std::printf("KIMIA PC D3D11 | adapter: %s | feature level: %s | VRAM: %.2f GiB | %dx%d | vsync: %s | debug: %s\n",
-              renderer.adapterName().c_str(), renderer.featureLevelName().c_str(), memoryGiB, width, height,
-              vsync ? "on" : "off", debugLayer ? "on" : "off");
+  const double memoryGiB =
+      static_cast<double>(renderer.dedicatedVideoMemoryBytes()) / (1024.0 * 1024.0 * 1024.0);
+  std::printf(
+      "KIMIA PC D3D11 | adapter: %s | feature level: %s | VRAM: %.2f GiB | %dx%d | vsync: %s | debug: %s\n",
+      renderer.adapterName().c_str(), renderer.featureLevelName().c_str(), memoryGiB, width, height,
+      vsync ? "on" : "off", debugLayer ? "on" : "off");
 
   const kimia::MeshData cube = kimia::makeCube(1.5);
   kimia::RenderScene scene;
   scene.cameraPosition = kimia::Vec3{0.0, 1.2, 4.5};
-  scene.projection = kimia::Mat4::perspective(kimia::radians(60.0), static_cast<kimia::f64>(width) / height, 0.1, 100.0);
-  scene.view = kimia::Mat4::lookAt(scene.cameraPosition, kimia::Vec3{0.0, 0.0, 0.0}, kimia::Vec3{0.0, 1.0, 0.0});
+  scene.projection =
+      kimia::Mat4::perspective(kimia::radians(60.0), static_cast<kimia::f64>(width) / height, 0.1, 100.0);
+  scene.view =
+      kimia::Mat4::lookAt(scene.cameraPosition, kimia::Vec3{0.0, 0.0, 0.0}, kimia::Vec3{0.0, 1.0, 0.0});
   scene.lightDirection = kimia::Vec3{-0.4, -0.8, -0.5};
   scene.ambient = 0.25;
   scene.objects.push_back({&cube, kimia::Mat4{}, kimia::Vec3{0.12, 0.48, 0.95}, 0.35, 0.0, nullptr});

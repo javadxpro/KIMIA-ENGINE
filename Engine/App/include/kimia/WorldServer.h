@@ -14,18 +14,18 @@
 struct WorldServerOptions {
   kimia::i32 port = 8080;
   std::string bindAddress = "127.0.0.1";
-  std::string authToken;      // empty = loopback only
+  std::string authToken;  // empty = loopback only
   std::string worldPath = "my_world.kimia";
   std::string assetsDir = "assets";
   std::string profilesDir = "profiles";
-  std::string brandingDir;    // empty = auto-detect Branding/; "-" = skip intro
-  std::string playWorld;      // non-empty = a published game, not the editor
-  std::string unpackDir;      // embedded-asset unpack root (empty = system temp)
-  bool desktopMode = false;   // native window + D3D11 (PC only)
-  kimia::i32 frameWidth = 640;       // software-capture size (lower = cooler phone)
+  std::string brandingDir;      // empty = auto-detect Branding/; "-" = skip intro
+  std::string playWorld;        // non-empty = a published game, not the editor
+  std::string unpackDir;        // embedded-asset unpack root (empty = system temp)
+  bool desktopMode = false;     // native window + D3D11 (PC only)
+  kimia::i32 frameWidth = 640;  // software-capture size (lower = cooler phone)
   kimia::i32 frameHeight = 480;
-  kimia::i32 maxFps = 30;            // web frame cap (lower = cooler phone)
-  kimia::i32 jpegQuality = 80;       // stream JPEG quality 10..100
+  kimia::i32 maxFps = 30;       // web frame cap (lower = cooler phone)
+  kimia::i32 jpegQuality = 80;  // stream JPEG quality 10..100
 };
 
 // Runs the engine + WebViewer server and blocks until the app quits

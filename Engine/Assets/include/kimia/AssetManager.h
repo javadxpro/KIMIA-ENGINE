@@ -30,7 +30,7 @@ namespace kimia {
 // Threading: not thread safe. The frame loop owns it; the Workbench's asset
 // scan runs on the same thread it always did.
 class AssetManager {
-public:
+ public:
   // Counters, so "the cache works" is a measurement rather than a claim.
   // requests is every call; hits is a call answered from memory; loads is a
   // call that really read and parsed the file; failures is loads that failed
@@ -129,10 +129,10 @@ public:
   const Stats& stats() const { return stats_; }
   void resetStats() { stats_ = Stats{}; }
 
-private:
+ private:
   template <typename T>
   struct Entry {
-    bool tried = false;       // a load was attempted (success or not)
+    bool tried = false;        // a load was attempted (success or not)
     bool missingFile = false;  // ...and the file itself was not there
     T value{};
     std::string error;

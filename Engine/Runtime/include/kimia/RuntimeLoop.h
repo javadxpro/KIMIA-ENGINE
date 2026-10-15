@@ -24,7 +24,7 @@ struct RuntimeLoopStats {
 };
 
 class RuntimeLoop final {
-public:
+ public:
   explicit RuntimeLoop(const RuntimeLoopOptions& options = RuntimeLoopOptions{});
 
   // Advances simulation by hostSeconds. The callback receives exactly the
@@ -41,7 +41,7 @@ public:
   f64 interpolation() const { return clock_.interpolation(); }
   const RuntimeLoopStats& stats() const { return stats_; }
 
-private:
+ private:
   f64 fixedStep_;
   f64 maxFrameSeconds_;
   FixedTimeStep clock_;

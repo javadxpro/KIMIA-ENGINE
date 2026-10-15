@@ -14,10 +14,10 @@
 namespace kimia {
 
 struct EngineOptions {
-  bool headless = false;    // never create a window
-  bool windowHidden = false; // headless/remote callers can hide the native window explicitly
-  bool preferD3D11 = false;  // Windows PC path; false keeps legacy GL/software behavior
-  bool enableWeb = false;   // start the WebViewer server
+  bool headless = false;      // never create a window
+  bool windowHidden = false;  // headless/remote callers can hide the native window explicitly
+  bool preferD3D11 = false;   // Windows PC path; false keeps legacy GL/software behavior
+  bool enableWeb = false;     // start the WebViewer server
   u16 webPort = 8080;
   std::string webBindAddress = "127.0.0.1";
   std::string webAuthToken;
@@ -30,7 +30,7 @@ struct EngineOptions {
 // handoff), runtime GL loading, headless EGL context, optional window and
 // optional WebViewer. Owns all of them; shutdown() releases everything.
 class Engine {
-public:
+ public:
   Engine() = default;
   ~Engine();
   Engine(const Engine&) = delete;
@@ -51,7 +51,7 @@ public:
   web::Server* server() { return server_.get(); }
   Window* window() { return window_.get(); }
 
-private:
+ private:
   EngineOptions options_;
   std::unique_ptr<Window> window_;
   std::unique_ptr<web::Server> server_;

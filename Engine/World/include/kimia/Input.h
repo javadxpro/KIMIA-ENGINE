@@ -20,10 +20,10 @@ namespace kimia {
 
 // What kind of control a binding describes.
 enum class Source {
-  Key,       // a keyboard key, by name: "space", "j"
-  Touch,     // an on-screen button the engine draws
-  Pad,       // a gamepad button: "a", "b", "x", "y", "l1", "start"
-  Stick,     // an on-screen or physical stick: reports a direction
+  Key,    // a keyboard key, by name: "space", "j"
+  Touch,  // an on-screen button the engine draws
+  Pad,    // a gamepad button: "a", "b", "x", "y", "l1", "start"
+  Stick,  // an on-screen or physical stick: reports a direction
 };
 
 struct Binding {
@@ -41,7 +41,7 @@ struct TouchSpot {
 };
 
 struct Control {
-  std::string name;   // "jump", "kick", "sprint"
+  std::string name;  // "jump", "kick", "sprint"
   std::vector<Binding> bindings;
   // Drawn on screen when this control has a Touch binding.
   TouchSpot spot;
@@ -52,7 +52,7 @@ struct Control {
   // Optional character entity. Empty means "find a compatible character";
   // setting it makes a button drive exactly this player/enemy.
   std::string target;
-  std::string sound;     // a sound to play, by name
+  std::string sound;  // a sound to play, by name
 };
 
 // A stick's current push, -1..1 on each axis. Kept apart from actions

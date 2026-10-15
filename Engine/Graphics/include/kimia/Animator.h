@@ -33,7 +33,7 @@ struct AnimatorBinding {
 // "kick" or "button_a", and each action may point at a clip in any
 // compatible FBX file.
 class Animator final {
-public:
+ public:
   explicit Animator(const Skeleton* target = nullptr) : target_(target) {}
 
   void setTarget(const Skeleton* target) { target_ = target; }
@@ -81,7 +81,7 @@ public:
   // prefixes such as `mixamorig:` and `Armature|`.
   static bool retargetable(const Skeleton& source, const Skeleton& target);
 
-private:
+ private:
   struct State {
     AnimatorClip clip;
     std::string action;

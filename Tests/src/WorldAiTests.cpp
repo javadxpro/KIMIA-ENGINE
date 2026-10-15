@@ -101,8 +101,8 @@ KIMIA_TEST(world_ai_chaser_actually_closes_on_the_ball) {
     editor.update(1.0 / 60.0);
   }
   const f64 after = gap();
-  KIMIA_REQUIRE(before > 1.5);   // it really did start away from the ball
-  KIMIA_REQUIRE(after < 0.75);   // and it really did arrive
+  KIMIA_REQUIRE(before > 1.5);  // it really did start away from the ball
+  KIMIA_REQUIRE(after < 0.75);  // and it really did arrive
   KIMIA_REQUIRE(after < before);
 }
 
@@ -403,8 +403,8 @@ void streetWithNets(WorldEditor& editor) {
 // "Squad" — with each clip's TRIGGER naming the gait state it belongs to.
 // Saving and loading through the real format is the point: this is the same
 // text a saved world travels as, so the test proves the wiring survives it.
-void authorSquadGaitClips(WorldEditor& editor, const std::string& file,
-                          const std::string& idleClip, const std::string& moveClip) {
+void authorSquadGaitClips(WorldEditor& editor, const std::string& file, const std::string& idleClip,
+                          const std::string& moveClip) {
   std::string saved;
   KIMIA_REQUIRE(kimia::WorldIO::save(editor.world(), saved));
   // Replace the role entity rather than adding a second one: a scene with two
@@ -414,7 +414,8 @@ void authorSquadGaitClips(WorldEditor& editor, const std::string& file,
   kimia::usize cursor = 0U;
   while (cursor <= saved.size()) {
     const kimia::usize end = saved.find('\n', cursor);
-    const std::string line = saved.substr(cursor, end == std::string::npos ? std::string::npos : end - cursor);
+    const std::string line =
+        saved.substr(cursor, end == std::string::npos ? std::string::npos : end - cursor);
     if (line.rfind("e \"Squad\"", 0U) != 0U) {
       text += line;
       text += "\n";
@@ -422,11 +423,19 @@ void authorSquadGaitClips(WorldEditor& editor, const std::string& file,
     if (end == std::string::npos) break;
     cursor = end + 1U;
   }
-  text += "e \"Squad\" mesh cube pos 0.000000 0.000000 0.000000 scale 1.000000 1.000000 1.000000 "
-          "meshfile \"" + file + "\" color 0.250000 0.450000 0.950000 rough 0.600000 "
-          "anim \"" + idleClip + "\" \"idle\" loop 1.000000 "
-          "anim \"" + moveClip + "\" \"walk\" loop 1.000000 "
-          "anim \"" + moveClip + "\" \"run\" loop 1.000000\n";
+  text +=
+      "e \"Squad\" mesh cube pos 0.000000 0.000000 0.000000 scale 1.000000 1.000000 1.000000 "
+      "meshfile \"" +
+      file +
+      "\" color 0.250000 0.450000 0.950000 rough 0.600000 "
+      "anim \"" +
+      idleClip +
+      "\" \"idle\" loop 1.000000 "
+      "anim \"" +
+      moveClip +
+      "\" \"walk\" loop 1.000000 "
+      "anim \"" +
+      moveClip + "\" \"run\" loop 1.000000\n";
 
   const std::string path = tmpPath("gait_clips.kimia");
   std::FILE* out = std::fopen(path.c_str(), "wb");
@@ -547,10 +556,10 @@ KIMIA_TEST(world_the_boards_bounce_the_ball_back_into_play) {
       break;
     }
   }
-  KIMIA_REQUIRE(bounced >= 0);                  // the boards answered
-  KIMIA_REQUIRE(furthest <= bound + 1e-9);      // and the ball never left the pitch
-  KIMIA_REQUIRE(furthest > bound - 0.02);       // it really did reach them
-  KIMIA_REQUIRE(editor.ballVelocity().z < 0.0); // off the boards, back in
+  KIMIA_REQUIRE(bounced >= 0);                   // the boards answered
+  KIMIA_REQUIRE(furthest <= bound + 1e-9);       // and the ball never left the pitch
+  KIMIA_REQUIRE(furthest > bound - 0.02);        // it really did reach them
+  KIMIA_REQUIRE(editor.ballVelocity().z < 0.0);  // off the boards, back in
   for (i32 i = 0; i < 10; ++i) editor.update(1.0 / 60.0);
   KIMIA_REQUIRE(editor.ballPosition().z < bound - 0.05);
 }
@@ -579,7 +588,8 @@ KIMIA_TEST(world_ai_passes_to_a_team_mate_who_is_free_ahead) {
     // The human is on team 1 too, but nobody passes to the human: the person
     // driving them decides where they run. (aiDecision refuses to as well, so
     // this loop has to skip them or it picks a target the AI never would.)
-    if (id == chaser || id == kimia::kPrimaryCharacter || id == editor.aiKeeper(1U) || editor.squadTeam(id) != 1U) {
+    if (id == chaser || id == kimia::kPrimaryCharacter || id == editor.aiKeeper(1U) ||
+        editor.squadTeam(id) != 1U) {
       continue;
     }
     if (freeMate == 0U) {
@@ -643,7 +653,7 @@ KIMIA_TEST(world_ai_makes_passes_and_scoring_chances_in_a_real_match) {
   KIMIA_REQUIRE(tackles < 400);
   KIMIA_REQUIRE(saves < 200);  // saves are touches too, not a per-frame firehose
   const u32 total = editor.teamScore(1U) + editor.teamScore(2U);
-  KIMIA_REQUIRE(total > 0);    // a side actually scores, so the match is a game
+  KIMIA_REQUIRE(total > 0);  // a side actually scores, so the match is a game
 }
 
 KIMIA_TEST(world_the_keeper_reads_a_shot_and_saves_it) {
@@ -986,9 +996,8 @@ KIMIA_TEST(world_street_iran_players_run_on_the_shipped_clips) {
         sawAction = true;  // the event wiring fired a real action clip
       }
       KIMIA_REQUIRE(clip == "walk" || clip == "Jog Forward" || clip == "Goalkeeper Idle" ||
-                    clip == "Soccer Pass" || clip == "Soccer Penalty Kick" ||
-                    clip == "Soccer Tackle" || clip == "Goalkeeper Diving Save" ||
-                    clip == "Victory" || clip == "Defeated");
+                    clip == "Soccer Pass" || clip == "Soccer Penalty Kick" || clip == "Soccer Tackle" ||
+                    clip == "Goalkeeper Diving Save" || clip == "Victory" || clip == "Defeated");
     }
   }
   KIMIA_REQUIRE(sawWalk);
@@ -1013,8 +1022,10 @@ KIMIA_TEST(world_street_iran_players_run_on_the_shipped_clips) {
   KIMIA_REQUIRE(moved > 0.05);
   f64 minY = 1e9, maxY = -1e9, minX = 1e9, maxX = -1e9;
   for (const kimia::Vec3& v : pose.positions) {
-    minY = std::min(minY, v.y); maxY = std::max(maxY, v.y);
-    minX = std::min(minX, v.x); maxX = std::max(maxX, v.x);
+    minY = std::min(minY, v.y);
+    maxY = std::max(maxY, v.y);
+    minX = std::min(minX, v.x);
+    maxX = std::max(maxX, v.x);
   }
   // A footballer, not a sliver: roughly adult height and shoulder width, in
   // the file's centimetre space (the entity scales it by 0.01).
@@ -1099,8 +1110,8 @@ KIMIA_TEST(world_ai_decision_is_a_pure_function_of_the_world) {
   run(secondScores, secondBalls);
   KIMIA_REQUIRE(firstScores.size() == secondScores.size());
   for (kimia::usize i = 0; i < firstScores.size(); ++i) {
-    KIMIA_REQUIRE(firstScores[i] == secondScores[i]);                        // same score, same bits
-    KIMIA_REQUIRE(firstBalls[i].x == secondBalls[i].x);                      // same world, same ball
+    KIMIA_REQUIRE(firstScores[i] == secondScores[i]);    // same score, same bits
+    KIMIA_REQUIRE(firstBalls[i].x == secondBalls[i].x);  // same world, same ball
     KIMIA_REQUIRE(firstBalls[i].y == secondBalls[i].y);
     KIMIA_REQUIRE(firstBalls[i].z == secondBalls[i].z);
   }
@@ -1145,8 +1156,8 @@ KIMIA_TEST(world_a_shot_off_the_post_does_not_sneak_in_through_the_wood) {
   editor.setBallPosition(Vec3{postX, editor.world().ball.radius, -3.75});
   editor.setBallVelocity(Vec3{0.0, 0.0, -60.0});
   for (i32 i = 0; i < 90; ++i) editor.update(1.0 / 60.0);
-  KIMIA_REQUIRE(editor.score() == scoreBefore);  // no goal through the post
-  KIMIA_REQUIRE(editor.ballPosition().z > -7.5); // the ball stayed in front of the line
+  KIMIA_REQUIRE(editor.score() == scoreBefore);   // no goal through the post
+  KIMIA_REQUIRE(editor.ballPosition().z > -7.5);  // the ball stayed in front of the line
 
   // Measured, not assumed: the same shot with the sweep switched off goes
   // through the post and counts. This is what the sweep is buying, and it is
@@ -1174,7 +1185,7 @@ KIMIA_TEST(world_the_pitch_material_changes_where_the_ball_stops) {
     editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 6.0});
     editor.setBallVelocity(Vec3{0.0, 0.0, -6.0});
     for (i32 i = 0; i < 120; ++i) editor.update(1.0 / 60.0);  // two seconds
-    return editor.ballPosition().z;  // further from the kick = less travelled
+    return editor.ballPosition().z;                           // further from the kick = less travelled
   };
   const kimia::SurfaceKind grass = kimia::SurfaceKind::Grass;
   const kimia::SurfaceKind asphalt = kimia::SurfaceKind::Asphalt;

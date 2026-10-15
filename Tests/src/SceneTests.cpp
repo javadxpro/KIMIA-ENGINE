@@ -183,12 +183,12 @@ KIMIA_TEST(sceneio_tolerant_load) {
       "# KIMIA scene v1\n"
       "garbage line that is not an entity\n"
       "unknown_keyword 1 2 3\n"
-      "e \"Broken\" mesh dodecahedron pos 0 0 0\n"   // unknown mesh kind -> ignored
-      "e \"Partial\" mesh cube pos 1 2\n"            // partial line -> ignored
+      "e \"Broken\" mesh dodecahedron pos 0 0 0\n"  // unknown mesh kind -> ignored
+      "e \"Partial\" mesh cube pos 1 2\n"           // partial line -> ignored
       "e \"Good\" mesh plane pos 1 2 3 scale 2 2 2 whatever 42 rough 0.1\n"
-      "# demo 1.5\n"                                 // partial demo -> ignored
+      "# demo 1.5\n"  // partial demo -> ignored
       "# demo 0.25 0.75\n"
-      "e\n";                                          // no name -> ignored
+      "e\n";  // no name -> ignored
   Scene scene;
   std::string error;
   KIMIA_REQUIRE(kimia::SceneIO::load(messy, scene, error));
@@ -358,8 +358,8 @@ KIMIA_TEST(scene_find_uses_the_name_index_and_stays_exact) {
   // ...and a rename done the old way (writing the field, which a lot of the
   // editor still does) is DETECTED, not answered wrongly.
   scene.get(renamed)->name = "Villain";
-  KIMIA_REQUIRE(scene.find("Hero") == kimia::kNullEntity);   // the truth, not a stale hit
-  KIMIA_REQUIRE(scene.find("Villain") == renamed);           // repaired on demand
+  KIMIA_REQUIRE(scene.find("Hero") == kimia::kNullEntity);  // the truth, not a stale hit
+  KIMIA_REQUIRE(scene.find("Villain") == renamed);          // repaired on demand
   KIMIA_REQUIRE(scene.nameIndexRebuilds() >= 1U);
 }
 
@@ -437,7 +437,7 @@ KIMIA_TEST(scene_restore_keeps_file_ids_and_reserves_the_counter) {
   wall.name = "Wall";
   KIMIA_REQUIRE(scene.restore(7U, wall));
   KIMIA_REQUIRE(scene.find("Wall") == 7U);
-  KIMIA_REQUIRE(!scene.restore(7U, wall));          // taken
+  KIMIA_REQUIRE(!scene.restore(7U, wall));                  // taken
   KIMIA_REQUIRE(!scene.restore(kimia::kNullEntity, wall));  // null is not an entity
   // The next created entity comes after the restored id, and the gap stays a
   // gap: ids are handed out, never recycled.

@@ -317,9 +317,9 @@ KIMIA_TEST(software_clips_floor_at_the_near_plane) {
   // A ball on the floor in front of the camera: its depth must survive the
   // huge clipped floor triangle (regression for z/w depth interpolation).
   const MeshData sphere = kimia::makeSphere(16, 8);
-  scene.objects.push_back(
-      {&sphere, Mat4::translation(Vec3{0.0, 0.14, 7.0}) * Mat4::scaling(Vec3{0.12, 0.12, 0.12}),
-       Vec3{0.95, 0.95, 0.92}, 0.3});
+  scene.objects.push_back({&sphere,
+                           Mat4::translation(Vec3{0.0, 0.14, 7.0}) * Mat4::scaling(Vec3{0.12, 0.12, 0.12}),
+                           Vec3{0.95, 0.95, 0.92}, 0.3});
   Image image;
   KIMIA_REQUIRE(kimia::renderSoftware(scene, 320, 240, Vec3{0.05, 0.05, 0.06}, image));
   // The bottom of the frame is the floor right in front of the camera.
@@ -554,7 +554,8 @@ KIMIA_TEST(renderer_texture_is_perspective_correct) {
   // A long ground strip with U running along the receding axis.
   kimia::MeshData strip;
   strip.name = "strip";
-  strip.positions = {Vec3{-2.0, 0.0, 0.0}, Vec3{-2.0, 0.0, -40.0}, Vec3{2.0, 0.0, -40.0}, Vec3{2.0, 0.0, 0.0}};
+  strip.positions = {Vec3{-2.0, 0.0, 0.0}, Vec3{-2.0, 0.0, -40.0}, Vec3{2.0, 0.0, -40.0},
+                     Vec3{2.0, 0.0, 0.0}};
   strip.normals.assign(4U, Vec3{0.0, 1.0, 0.0});
   strip.uvs = {kimia::Vec2{0.0, 0.0}, kimia::Vec2{1.0, 0.0}, kimia::Vec2{1.0, 1.0}, kimia::Vec2{0.0, 1.0}};
   strip.indices = {0U, 2U, 1U, 0U, 3U, 2U};

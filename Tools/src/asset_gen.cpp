@@ -68,12 +68,12 @@ bool writeTestPng(const std::string& path) {
   const i32 height = 3;
   const i32 channels = 3;
   const i32 colors[6][3] = {
-      {255, 0, 0},   // red
-      {255, 165, 0}, // orange
-      {255, 255, 0}, // yellow
-      {0, 128, 0},   // green
-      {0, 0, 255},   // blue
-      {128, 0, 128}, // purple
+      {255, 0, 0},    // red
+      {255, 165, 0},  // orange
+      {255, 255, 0},  // yellow
+      {0, 128, 0},    // green
+      {0, 0, 255},    // blue
+      {128, 0, 128},  // purple
   };
   const f64 rowScale[3] = {1.0, 0.75, 0.5};
   kimia::Image image;
@@ -101,8 +101,8 @@ bool writeTestJpg(const std::string& path) {
   const i32 height = 2;
   const i32 channels = 3;
   const u8 pixels[12] = {
-      255, 255, 255, 0, 0, 0,  //
-      255, 0, 0, 0, 255, 0,    //
+      255, 255, 255, 0, 0,   0,  //
+      255, 0,   0,   0, 255, 0,  //
   };
   kimia::Image image;
   image.width = width;

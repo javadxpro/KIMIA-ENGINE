@@ -60,10 +60,11 @@ bool GpuMesh::upload(const MeshData& mesh) {
   }
   gl.bindVertexArray(vao_);
   gl.bindBuffer(GL_ARRAY_BUFFER, vbo_);
-  gl.bufferData(GL_ARRAY_BUFFER, static_cast<i64>(vertices.size() * sizeof(GLfloat)), vertices.data(), GL_STATIC_DRAW);
-  gl.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo_);
-  gl.bufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<i64>(mesh.indices.size() * sizeof(u32)), mesh.indices.data(),
+  gl.bufferData(GL_ARRAY_BUFFER, static_cast<i64>(vertices.size() * sizeof(GLfloat)), vertices.data(),
                 GL_STATIC_DRAW);
+  gl.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo_);
+  gl.bufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<i64>(mesh.indices.size() * sizeof(u32)),
+                mesh.indices.data(), GL_STATIC_DRAW);
 
   const GLsizei stride = static_cast<GLsizei>(8 * sizeof(GLfloat));
   gl.enableVertexAttribArray(0);

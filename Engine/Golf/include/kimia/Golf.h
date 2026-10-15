@@ -37,11 +37,11 @@ enum class BuilderTool { Wall, Tee, Hole };
 // static physics boxes), "Tee" and "Hole" are the marker entities, and the
 // "# demo <aim> <power>" line holds the player-authored demo shot.
 class GolfGame {
-public:
+ public:
   GolfGame();
 
   // --- Course ---
-  void resetToDefaultCourse();                                  // spec sample course
+  void resetToDefaultCourse();  // spec sample course
   bool loadCourse(const std::string& path, std::string& error);
   bool loadCourseText(const std::string& text, std::string& error);
   bool saveCourse(const std::string& path, std::string& error);  // writes "# demo" too
@@ -52,8 +52,8 @@ public:
   void update(f64 hostSeconds);
   void aimLeft(f64 dt) { aimYaw_ += 0.9 * dt; }
   void aimRight(f64 dt) { aimYaw_ -= 0.9 * dt; }
-  void chargeBegin();   // AIM -> CHARGE (hold SHOOT)
-  void chargeEnd();     // CHARGE -> ROLL, launches with the current power
+  void chargeBegin();     // AIM -> CHARGE (hold SHOOT)
+  void chargeEnd();       // CHARGE -> ROLL, launches with the current power
   void launchDemoShot();  // launches the course's demo aim/power
 
   GolfMode mode() const { return mode_; }
@@ -74,13 +74,13 @@ public:
   void adjustWallLength(f64 delta);  // Q/E, clamped 2..12
   f64 wallLength() const { return wallLength_; }
   bool wallAxisZ() const { return wallAxisZ_; }
-  void toggleWallAxis();             // R
+  void toggleWallAxis();                      // R
   void moveGhost(f64 dx, f64 dz, bool fine);  // WASD/arrows; Shift = 0.1 step
   Vec3 ghostPosition() const { return ghost_; }
-  bool place();                      // Enter
-  bool undo();                       // U
+  bool place();  // Enter
+  bool undo();   // U
   usize wallCount() const;
-  void togglePlayEdit();             // F: EDIT <-> AIM
+  void togglePlayEdit();  // F: EDIT <-> AIM
 
   // Editor/debug helper: drop the ball anywhere with a velocity (ROLL mode).
   void placeBall(const Vec3& position, const Vec3& velocity);
@@ -90,7 +90,7 @@ public:
   //   | tool <wall|tee|hole> len <L><X|Z> | walls <W>
   std::string statsLine() const;
 
-private:
+ private:
   struct UndoAction {
     enum Kind { PlacedWall, MovedTee, MovedHole };
     Kind kind = PlacedWall;

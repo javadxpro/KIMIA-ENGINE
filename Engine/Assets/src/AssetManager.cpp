@@ -97,8 +97,7 @@ std::string AssetManager::resolve(const std::string& file) const {
     const fs::path rootName = rootPath.filename();
     if (!rootName.empty()) {
       auto first = normalized.begin();
-      if (first != normalized.end() && first->string() == rootName.string() &&
-          rootPath.has_parent_path()) {
+      if (first != normalized.end() && first->string() == rootName.string() && rootPath.has_parent_path()) {
         const fs::path beside = (rootPath.parent_path() / normalized).lexically_normal();
         if (isRegularFile(beside)) return beside.generic_string();
       }
@@ -111,8 +110,8 @@ std::string AssetManager::resolveFor(const std::string& file, bool& missing) {
   const std::string path = resolve(file);
   missing = path.empty();
   if (missing) {
-    lastError_ = "asset not found: '" + file + "' (searched: " + joinRoots(roots_) +
-                 " and the working directory)";
+    lastError_ =
+        "asset not found: '" + file + "' (searched: " + joinRoots(roots_) + " and the working directory)";
     return std::string();
   }
   return path;
@@ -235,8 +234,8 @@ AssetManager::Texture AssetManager::texture(const std::string& file) {
       lastError_.clear();
       return Texture{&entry.image, entry.revision};
     }
-    entry.error = "cannot read '" + file + "': " +
-                  (error.empty() ? std::string("not a usable image") : error);
+    entry.error =
+        "cannot read '" + file + "': " + (error.empty() ? std::string("not a usable image") : error);
   } else {
     entry.error = lastError_;
     entry.missingFile = true;

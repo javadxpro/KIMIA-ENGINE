@@ -126,7 +126,7 @@ void buildEmptyWorldScene(WorldData& world);
 //                                                       ├─ PLAY ─> Play <-> Goal
 //                                                       └─ Save / Main
 class WorldEditor {
-public:
+ public:
   WorldEditor();
 
   // --- Game profiles (the games this engine can make) ---
@@ -145,7 +145,7 @@ public:
 
   // --- Menu model (what the web page shows) ---
   std::string menuTitle() const;
-  std::vector<std::string> optionLabels() const;   // bound to Num1..Num6
+  std::vector<std::string> optionLabels() const;                     // bound to Num1..Num6
   std::vector<std::pair<std::string, std::string>> holdPad() const;  // label, key
   std::vector<std::pair<std::string, std::string>> tapPad() const;   // label, key
 
@@ -188,8 +188,8 @@ public:
   bool hasWorld() const { return hasWorld_; }
   void setWorldPath(const std::string& path) { worldPath_ = path; }
   const std::string& worldPath() const { return worldPath_; }
-  void createWorld();                             // fresh EMPTY ground with the current profile
-  void createWorld(const GameProfile& profile);   // fresh EMPTY ground for this game
+  void createWorld();                            // fresh EMPTY ground with the current profile
+  void createWorld(const GameProfile& profile);  // fresh EMPTY ground for this game
   bool loadWorld(const std::string& path, std::string& error);
   bool saveWorld(const std::string& path, std::string& error);
   std::string lastError() const { return lastError_; }
@@ -198,7 +198,7 @@ public:
   Vec3 ghostPosition() const { return ghost_; }
   void setGhostPosition(const Vec3& position) { ghost_ = position; }
   ObjectKind ghostKind() const { return pendingKind_; }
-  f64 ghostSize() const { return pendingSize_; }    // block size / wall length / goal width
+  f64 ghostSize() const { return pendingSize_; }     // block size / wall length / goal width
   bool ghostAxisZ() const { return pendingAxisZ_; }  // wall axis
   const EntityData* selectedEntity() const;          // in manage screens
   bool placing() const { return screen_ == Screen::Place; }
@@ -238,7 +238,9 @@ public:
   f64 playerPace() const;
   void setMoveInput(f64 x, f64 z);  // held direction (-1..1 per axis)
   void setFineMove(bool fine) { fine_ = fine; }
-  bool playing() const { return screen_ == Screen::Play || screen_ == Screen::Goal || screen_ == Screen::RoundEnd; }
+  bool playing() const {
+    return screen_ == Screen::Play || screen_ == Screen::Goal || screen_ == Screen::RoundEnd;
+  }
   bool celebrating() const { return screen_ == Screen::Goal; }
   Vec3 playerPosition() const { return playerPos_; }
   bool physicsCharacterOnGround() const { return physics_.character()->onGround; }
@@ -272,12 +274,12 @@ public:
   // The two goals become team property: the one on -Z is team 2's, the one
   // on +Z is team 1's, and a ball crossing a goal line scores for the OTHER side.
   bool matchMode() const { return world_.profile.teamSize >= 1U && world_.profile.matchSeconds > 0.0; }
-  u32 teamScore(u32 team) const;      // 0 for any team but 1 and 2
+  u32 teamScore(u32 team) const;                  // 0 for any team but 1 and 2
   f64 matchClock() const { return matchClock_; }  // seconds left (counts down)
   bool matchOver() const { return matchOver_; }
-  u32 matchWinner() const;            // 1, 2, or 0 for a draw / unfinished
-  std::string matchClockText() const; // "5:00", "0:07"
-  std::string matchScoreText() const; // "MA 2 - 1 ANHA"
+  u32 matchWinner() const;             // 1, 2, or 0 for a draw / unfinished
+  std::string matchClockText() const;  // "5:00", "0:07"
+  std::string matchScoreText() const;  // "MA 2 - 1 ANHA"
   // Hand a goal to a side directly. The goal lines call this themselves; it
   // is public so a referee (or a test) can award one.
   void creditGoal(u32 team);
@@ -290,14 +292,14 @@ public:
   // a hole resets the stroke count. The aim direction is on the ground plane.
   bool shotMode() const { return world_.profile.mode == PlayMode::Shot; }
   bool holeScoring() const { return world_.profile.scoring == Scoring::Hole; }
-  void setShootHeld(bool held);           // hold to charge, release to shoot
+  void setShootHeld(bool held);  // hold to charge, release to shoot
   bool charging() const { return charging_; }
   bool ballAtRest() const;                // a shot can be taken
   f64 aimYaw() const { return aimYaw_; }  // radians, 0 = toward -Z
   Vec3 aimDirection() const;
-  f64 power() const { return power_; }    // 0..1 while charging (wraps)
+  f64 power() const { return power_; }  // 0..1 while charging (wraps)
   u32 strokes() const { return strokes_; }
-  f64 shotSpeed(f64 power) const;         // kickBase + power * kickSpeedScale
+  f64 shotSpeed(f64 power) const;  // kickBase + power * kickSpeedScale
   usize holeCount() const;
 
   // A course («scoring hole»): the cups are played in name order, Hole_1
@@ -306,8 +308,8 @@ public:
   // mini-golf) and records the strokes on the scorecard. After the last cup
   // the round ends with the scorecard screen («پایان دور»). The rating of a
   // cup is the profile's `par`; the total is compared with par * cups.
-  usize currentHole() const { return currentHole_; }  // 0-based index into the sorted cups
-  std::string currentHoleName() const;                // "Hole_3" ("" if the course has no cup)
+  usize currentHole() const { return currentHole_; }                // 0-based index into the sorted cups
+  std::string currentHoleName() const;                              // "Hole_3" ("" if the course has no cup)
   const std::vector<u32>& scorecard() const { return scorecard_; }  // strokes per holed cup
   u32 totalStrokes() const;
   u32 par() const { return world_.profile.par; }
@@ -339,9 +341,9 @@ public:
   // --- Weather and the clock (stage 24) ---
   bool raining() const;
   bool night() const;
-  f64 pitchWetness() const;  // 0 dry .. 1 slick; the greater of rain and wet
-  f64 sunHeight() const;     // -1 deep night .. 1 noon
-  f64 daylight() const;      // 0 dark .. 1 full sun (floored by floodlights)
+  f64 pitchWetness() const;        // 0 dry .. 1 slick; the greater of rain and wet
+  f64 sunHeight() const;           // -1 deep night .. 1 noon
+  f64 daylight() const;            // 0 dark .. 1 full sun (floored by floodlights)
   std::string skyHudText() const;  // "19:30 NIGHT RAIN WET", empty when plain
 
   // Debug/test hooks.
@@ -464,7 +466,7 @@ public:
   u32 passTarget() const;
   void setPlayerPosition(const Vec3& position) {
     playerPos_ = position;
-    physics_.resetCharacter(position);  // teleports keep the physics body in sync
+    physics_.resetCharacter(position);    // teleports keep the physics body in sync
     moveVelocity_ = Vec3{0.0, 0.0, 0.0};  // a teleport is not momentum
   }
   void jumpPressed() { jumpQueued_ = true; }  // consumed in the next PLAY update
@@ -489,9 +491,9 @@ public:
   // .kimia file. Several speakers can be on screen at once; a second line from
   // the same speaker replaces their first.
   struct ActiveDialogue {
-    std::string speaker;         // the entity that said it ("" = narrator)
+    std::string speaker;  // the entity that said it ("" = narrator)
     DialogueComponent component;
-    f64 remaining = 0.0;         // seconds left on screen
+    f64 remaining = 0.0;  // seconds left on screen
   };
   void showDialogue(const std::string& speaker, DialogueComponent line);
   // Counts a live line down; call it once with the host frame time.
@@ -836,7 +838,6 @@ public:
   // Stops every clip playing on an entity. True when something stopped.
   bool stopEntityClips(const std::string& entityName);
 
-
   // --- Arena mode (stage 30) ---
   // The third-person shooter the battleground profile asks for. Off
   // everywhere else, so every football world behaves exactly as before.
@@ -938,12 +939,15 @@ public:
   // shot mode while playing; the app blends the orbit camera toward it.
   bool chaseCameraActive() const { return shotMode() && playing() && !roundOver(); }
 
-private:
+ private:
+  // The screens, one row per stretch of the builder's flow.
+  // clang-format off
   enum class Screen {
     Main, Builder, Catalog, AskPlayer, AskBall, AskBlock, AskWallLen, AskWallAxis, AskGoal, Place,
     Manage, Move, ConfirmDelete, AskColor, AskEnvironment, Play, Goal, AskModelFile, AskModelSize,
     Inspector, AskProfile, RoundEnd,
   };
+  // clang-format on
   static const char* screenName(Screen screen);  // the stats line's "PLAY" / "PLACE" / ...
 
   Vec3 ballRest() const;
@@ -959,23 +963,23 @@ private:
   bool goalAtMinusEnd_ = false;
   void resetBallToCenter();
   void enterPlay();
-  void spawnSquads();  // formation for the current profile's «team N»
-  void kickOff();      // ball to the center spot, squads back to formation
-  Vec3 takeCurlSpin();  // the curl stick as spin, and reset the stick
-  void updateTrick(f64 seconds);  // advance and finish the running trick
-  void updateAi(f64 seconds);     // drive every computer player one step
-  void updateArena(f64 seconds);  // weapons, reloads, respawns
+  void spawnSquads();                // formation for the current profile's «team N»
+  void kickOff();                    // ball to the center spot, squads back to formation
+  Vec3 takeCurlSpin();               // the curl stick as spin, and reset the stick
+  void updateTrick(f64 seconds);     // advance and finish the running trick
+  void updateAi(f64 seconds);        // drive every computer player one step
+  void updateArena(f64 seconds);     // weapons, reloads, respawns
   void updateTriggers(f64 seconds);  // advance and retire playing clips
   // The skeleton + clips of a model file, parsed once and kept: parsing
   // an FBX per frame would stall the phone. Null when the file holds none.
   const assets::SkinnedAsset* skinnedFor(const std::string& meshFile);
   const assets::SkinnedAsset* skinnedForEntity(const EntityData& target);
   void startClip(const std::string& entityName, const std::string& clipName, bool loop, f64 speed);
-  void startClipFrom(const std::string& entityName, const std::string& sourceFile, const std::string& clipName,
-                     bool loop, f64 speed, const std::string& action);
-  void arenaReset();              // full health and ammo for everyone
+  void startClipFrom(const std::string& entityName, const std::string& sourceFile,
+                     const std::string& clipName, bool loop, f64 speed, const std::string& action);
+  void arenaReset();                         // full health and ammo for everyone
   bool arenaShoot(u32 id, const Vec3& aim);  // one fighter pulls the trigger
-  Vec3 aiSeparation(u32 id) const;  // push away from crowding team-mates
+  Vec3 aiSeparation(u32 id) const;           // push away from crowding team-mates
   void updateStamina(f64 seconds, bool running);
   void updateRules(f64 seconds);
   void awardRestart(Stoppage reason, u32 team, const Vec3& spot);
@@ -1029,7 +1033,7 @@ private:
   u32 restartTeam_ = 0U;
   Vec3 restartSpot_{0.0, 0.0, 0.0};
   f64 stamina_ = 1.0;
-  f64 figureClock_ = 0.0;  // drives the walk cycle (stage 33)
+  f64 figureClock_ = 0.0;         // drives the walk cycle (stage 33)
   bool humanPassedBall_ = false;  // set by pass(), read once by the offside check
 
   // Trigger state (stage 31): the Animator owns the actual time, retarget
@@ -1037,8 +1041,8 @@ private:
   // spelling (`source.fbx:Clip` or `Entity:Clip`) and supports a pending
   // request when a button is configured before a compatible character exists.
   struct PlayingClip {
-    std::string entity;       // target entity; empty for a pending request
-    std::string displayAsset; // source FBX shown by playingAnimations()
+    std::string entity;        // target entity; empty for a pending request
+    std::string displayAsset;  // source FBX shown by playingAnimations()
     std::string clip;
     bool valid = false;
     bool loop = false;
@@ -1103,9 +1107,9 @@ private:
   // the clip.
   struct CharacterAnimation {
     Animator animator;
-    std::string clip;   // clip name currently playing ("" = nothing bound)
-    std::string file;   // where that clip came from, for diagnostics
-    f64 speed = 1.0;    // playback rate actually applied
+    std::string clip;  // clip name currently playing ("" = nothing bound)
+    std::string file;  // where that clip came from, for diagnostics
+    f64 speed = 1.0;   // playback rate actually applied
     Gait state = Gait::Idle;
     bool valid = false;
     std::string action;  // one-shot trigger playing over the gait ("" = none)
@@ -1117,8 +1121,8 @@ private:
   const AnimationComponent* actionClipFor(const EntityData& role, const std::string& trigger) const;
   // Binds and starts one anim component on a character. Shared by the gait
   // path (loop) and the action path (one-shot).
-  bool bindAnimComponent(CharacterAnimation& anim, const EntityData& role,
-                         const AnimationComponent& binding, bool loop, f64 blend);
+  bool bindAnimComponent(CharacterAnimation& anim, const EntityData& role, const AnimationComponent& binding,
+                         bool loop, f64 blend);
   // The clip an author bound to this gait state, or the next one down the
   // chain when the state itself has no binding. Null when nothing applies.
   const AnimationComponent* gaitClipFor(const EntityData& role, Gait state) const;
@@ -1128,8 +1132,8 @@ private:
   std::map<u32, f64> aiUnstickFor_;
   Trick trick_ = Trick::None;
   Trick lastTrick_ = Trick::None;
-  f64 trickTimer_ = 0.0;    // counts down while a trick runs
-  f64 trickLength_ = 0.0;   // how long the running trick lasts
+  f64 trickTimer_ = 0.0;   // counts down while a trick runs
+  f64 trickLength_ = 0.0;  // how long the running trick lasts
   u32 styleScore_ = 0U;
   f64 power_ = 0.0;
   bool charging_ = false;
@@ -1155,7 +1159,7 @@ private:
   std::string profileDir_ = "profiles";
   std::vector<GameProfile> profiles_;
   std::vector<usize> menuProfileIndex_;  // indices into profiles_ shown in the menu
-  usize profilePage_ = 0U;  // 5 games per screen
+  usize profilePage_ = 0U;               // 5 games per screen
 
   // Model file placement (catalog -> file list -> size -> place).
   std::string importDir_ = "assets";

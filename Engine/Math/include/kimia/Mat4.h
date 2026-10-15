@@ -182,7 +182,7 @@ struct Mat4 {
     return result;
   }
 
-private:
+ private:
   // Determinant of the 3x3 matrix obtained by removing (excludeCol, excludeRow).
   constexpr f64 minor3(i32 excludeCol, i32 excludeRow) const {
     f64 sub[9] = {};

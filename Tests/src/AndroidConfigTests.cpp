@@ -38,12 +38,12 @@ std::string emittedLibraryName(const std::string& cmakeLists) {
   const std::string::size_type at = cmakeLists.find(marker);
   if (at == std::string::npos) return "kimia_jni";
   const std::string::size_type end = cmakeLists.find(')', at);
-  const std::string block =
-      cmakeLists.substr(at, end == std::string::npos ? std::string::npos : end - at);
+  const std::string block = cmakeLists.substr(at, end == std::string::npos ? std::string::npos : end - at);
   const std::string::size_type keyAt = block.find("OUTPUT_NAME");
   if (keyAt == std::string::npos) return "kimia_jni";
   const std::string::size_type open = block.find('"', keyAt);
-  const std::string::size_type close = open == std::string::npos ? std::string::npos : block.find('"', open + 1);
+  const std::string::size_type close =
+      open == std::string::npos ? std::string::npos : block.find('"', open + 1);
   if (open == std::string::npos || close == std::string::npos) return "kimia_jni";
   return block.substr(open + 1, close - open - 1);
 }

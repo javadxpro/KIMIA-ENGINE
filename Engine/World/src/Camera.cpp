@@ -22,7 +22,6 @@ namespace kimia {
 
 using namespace worldinternal;  // the World module's own toolbox (see the header)
 
-
 Vec3 WorldEditor::cameraTarget() const {
   if (placing() || movingObject()) return Vec3{ghost_.x, 0.2, ghost_.z};
   // A world may say what the camera should watch (CameraTargetComponent): the

@@ -42,7 +42,9 @@ KIMIA_TEST(logger_sink_receives_message) {
 
 KIMIA_TEST(profiler_records_scope) {
   kimia::Profiler::instance().clear();
-  { kimia::ScopedProfile sample("core"); }
+  {
+    kimia::ScopedProfile sample("core");
+  }
   const auto samples = kimia::Profiler::instance().samples();
   KIMIA_REQUIRE(samples.size() == 1U);
   KIMIA_REQUIRE(samples.front().name == "core");

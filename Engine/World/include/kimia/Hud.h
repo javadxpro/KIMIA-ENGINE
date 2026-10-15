@@ -45,7 +45,7 @@ struct Panel {
   f64 maximum = 100.0;   // Bar: the value that fills it completely
   std::string event;     // Button: the event a press raises
 
-  Vec3 color{0.9, 0.9, 0.95};       // text / bar fill
+  Vec3 color{0.9, 0.9, 0.95};        // text / bar fill
   Vec3 background{0.1, 0.12, 0.15};  // panel backdrop
   f64 opacity = 0.75;
   i32 scale = 2;  // text size

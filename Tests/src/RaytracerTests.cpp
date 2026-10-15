@@ -185,8 +185,8 @@ KIMIA_TEST(raytrace_block_casts_a_soft_shadow) {
     }
     return sum / static_cast<f64>(count);
   };
-  const f64 shadowSide = meanLum(8, 40, 8, 34);      // floor in the shadow
-  const f64 litSide = meanLum(88, 120, 8, 34);       // lit floor, same band
+  const f64 shadowSide = meanLum(8, 40, 8, 34);  // floor in the shadow
+  const f64 litSide = meanLum(88, 120, 8, 34);   // lit floor, same band
   KIMIA_REQUIRE(litSide > shadowSide * 1.25);
 }
 

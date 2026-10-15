@@ -87,7 +87,8 @@ int runGpuInfo() {
   if (std::getenv("XDG_RUNTIME_DIR") == nullptr) {
     // Termux has no /tmp; it points TMPDIR at its own scratch directory.
     const char* tmp = std::getenv("TMPDIR");
-    const std::string runtimeDir = std::string(tmp != nullptr && tmp[0] != '\0' ? tmp : "/tmp") + "/kimia-xdg";
+    const std::string runtimeDir =
+        std::string(tmp != nullptr && tmp[0] != '\0' ? tmp : "/tmp") + "/kimia-xdg";
     ::mkdir(runtimeDir.c_str(), 0700);
     ::setenv("XDG_RUNTIME_DIR", runtimeDir.c_str(), 1);
   }
@@ -141,7 +142,7 @@ const Vec3 kHudText{1.0, 1.0, 1.0};
 const Vec3 kHudBackdrop{0.0, 0.0, 0.0};
 const Vec3 kPowerFill{1.0, 0.55, 0.1};
 const Vec3 kPowerBack{0.15, 0.15, 0.15};
-constexpr i32 kHudScale = 2;   // 10x14 pixel glyphs
+constexpr i32 kHudScale = 2;  // 10x14 pixel glyphs
 constexpr i32 kHudMargin = 8;
 
 // The on-frame HUD: game lines top-left, the power meter bottom-centre.
@@ -167,8 +168,8 @@ void drawHud(Image& image, const WorldEditor& editor) {
     const i32 labelHeight = kimia::font::textHeight(kHudScale);
     const i32 x = (image.width - barWidth) / 2;
     const i32 y = image.height - kHudMargin - barHeight;
-    kimia::font::fillRect(image, x - 4, y - 8 - labelHeight, barWidth + 8, barHeight + labelHeight + 12, kHudBackdrop,
-                          0.55);
+    kimia::font::fillRect(image, x - 4, y - 8 - labelHeight, barWidth + 8, barHeight + labelHeight + 12,
+                          kHudBackdrop, 0.55);
     kimia::font::drawText(image, x, y - 4 - labelHeight, "POWER", kHudText, kHudScale);
     kimia::font::drawBar(image, x, y, barWidth, barHeight, power, kPowerFill, kPowerBack);
   }
@@ -228,10 +229,10 @@ int main(int argc, char** argv) {
   std::string brandingDir;  // empty = look in Branding, ../Branding, ../../Branding
   std::string playWorld;    // non-empty = a published game, not the editor
   bool desktopMode = false;
-  i32 frameWidth = 640;   // software-capture size; the phone runs cooler with less
+  i32 frameWidth = 640;  // software-capture size; the phone runs cooler with less
   i32 frameHeight = 480;
-  i32 maxFps = 30;        // web frame cap; lower = less CPU, cooler device
-  i32 jpegQuality = 80;   // JPEG encode quality; lower = faster + cooler
+  i32 maxFps = 30;       // web frame cap; lower = less CPU, cooler device
+  i32 jpegQuality = 80;  // JPEG encode quality; lower = faster + cooler
   for (i32 i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--port" && i + 1 < argc) {
@@ -332,9 +333,8 @@ int runWorldServer(const WorldServerOptions& opts) {
     static bool embeddedResolved = false;
     if (!embeddedResolved) {
       embeddedResolved = true;
-      std::filesystem::path base = opts.unpackDir.empty()
-                                       ? std::filesystem::temp_directory_path()
-                                       : std::filesystem::path(opts.unpackDir);
+      std::filesystem::path base = opts.unpackDir.empty() ? std::filesystem::temp_directory_path()
+                                                          : std::filesystem::path(opts.unpackDir);
       base /= "kimia_engine";
       base /= kimia::kEngineVersion;
       std::error_code ec;
@@ -406,9 +406,8 @@ int runWorldServer(const WorldServerOptions& opts) {
     // if that is missing (e.g. a freshly-built tree without the embedded
     // assets extracted yet), fall back to a fresh ground + player + ball
     // built from the default "golf" profile so every panel has something.
-    const std::string streetDemo =
-        (assetsDir == "assets" ? std::string("Worlds/street_kids.kimia")
-                               : assetsDir + "/../Worlds/street_kids.kimia");
+    const std::string streetDemo = (assetsDir == "assets" ? std::string("Worlds/street_kids.kimia")
+                                                          : assetsDir + "/../Worlds/street_kids.kimia");
     if (!opened && !editor.loadWorld(streetDemo, startError)) {
       // builtinProfiles() returns its vector BY VALUE, so the profile has to
       // be copied out of the loop. Holding a pointer into that range-for left
@@ -450,9 +449,10 @@ int runWorldServer(const WorldServerOptions& opts) {
     return 1;
   }
   if (engine.server() == nullptr) {
-    std::printf("web server failed to start on %s:%d — the port is probably already in use.\n"
-                "  kill the old process (pkill -f kimia_world) or pick another port with --port N.\n",
-                webBindAddress.c_str(), port);
+    std::printf(
+        "web server failed to start on %s:%d — the port is probably already in use.\n"
+        "  kill the old process (pkill -f kimia_world) or pick another port with --port N.\n",
+        webBindAddress.c_str(), port);
     return 1;
   }
 
@@ -471,25 +471,24 @@ int runWorldServer(const WorldServerOptions& opts) {
 
   engine.server()->stop();
   if (!engine.server()->start(
-      options.webPort,
-      kimia::web::makePageHtml(
-          publishedGame ? editor.world().name : std::string("KIMIA World"), {}, keymapJs,
-          publishedGame
-              ? std::string("arrows move, Space = jump, and the pads below are your controls")
-              : std::string("everything is menus: tap 1-9 for the options, arrows move, Shift = fine, "
-                            "r resets, b opens the menu, Space = jump (or hold to charge a shot), "
-                            "hold c = dribble, hold q/e = curl, p = pass"),
-          !publishedGame),
-      kimia::web::ServerOptions{options.webBindAddress, options.webAuthToken})) {
+          options.webPort,
+          kimia::web::makePageHtml(
+              publishedGame ? editor.world().name : std::string("KIMIA World"), {}, keymapJs,
+              publishedGame
+                  ? std::string("arrows move, Space = jump, and the pads below are your controls")
+                  : std::string("everything is menus: tap 1-9 for the options, arrows move, Shift = fine, "
+                                "r resets, b opens the menu, Space = jump (or hold to charge a shot), "
+                                "hold c = dribble, hold q/e = curl, p = pass"),
+              !publishedGame),
+          kimia::web::ServerOptions{options.webBindAddress, options.webAuthToken})) {
     std::printf("web server failed to restart on %s:%d\n", options.webBindAddress.c_str(), port);
     return 1;
   }
   // The intro film, if the Branding folder shipped with this build.
   const bool intro = kimia::web::loadIntroFrom(*engine.server(), brandingDir);
-  const std::string d3dStatus =
-      engine.d3d11Available()
-          ? engine.d3d11().adapterName() + " (FL " + engine.d3d11().featureLevelName() + ")"
-          : std::string("off");
+  const std::string d3dStatus = engine.d3d11Available() ? engine.d3d11().adapterName() + " (FL " +
+                                                              engine.d3d11().featureLevelName() + ")"
+                                                        : std::string("off");
   // Which GL renderer is actually behind the engine's GL path, so a
   // headless box (PS4) reports its GPU by name in one glance.
   std::string glStatus = "no (software)";
@@ -498,8 +497,8 @@ int runWorldServer(const WorldServerOptions& opts) {
     glStatus = s != nullptr && s[0] != '\0' ? std::string("yes (") + s + ")" : std::string("yes");
   }
   std::printf("KIMIA World %s serving on port %d | GL: %s | D3D11: %s | games: %d\n", kimia::kEngineVersion,
-              static_cast<i32>(engine.server()->port()), glStatus.c_str(),
-              d3dStatus.c_str(), static_cast<i32>(editor.menuProfileCount()));
+              static_cast<i32>(engine.server()->port()), glStatus.c_str(), d3dStatus.c_str(),
+              static_cast<i32>(editor.menuProfileCount()));
   std::printf("intro: %s\n", intro ? "yes" : "no (no Branding/kimia-intro.mp4)");
 
   Renderer renderer;
@@ -646,8 +645,8 @@ int runWorldServer(const WorldServerOptions& opts) {
         const i32 radius = static_cast<i32>(control->spot.size * 0.5 * static_cast<f64>(shortSide));
         const i32 cx = static_cast<i32>(control->spot.x * static_cast<f64>(image.width));
         const i32 cy = static_cast<i32>(control->spot.y * static_cast<f64>(image.height));
-        kimia::font::fillRect(image, cx - radius, cy - radius, radius * 2, radius * 2,
-                              Vec3{0.12, 0.16, 0.22}, 0.65);
+        kimia::font::fillRect(image, cx - radius, cy - radius, radius * 2, radius * 2, Vec3{0.12, 0.16, 0.22},
+                              0.65);
         const std::string label = control->spot.label.empty() ? control->name : control->spot.label;
         const i32 textW = kimia::font::textWidth(label, 2);
         kimia::font::drawText(image, cx - textW / 2, cy - kimia::font::textHeight(2) / 2, label,
@@ -657,8 +656,8 @@ int runWorldServer(const WorldServerOptions& opts) {
         const i32 radius = static_cast<i32>(controls.stickSpot.size * 0.5 * static_cast<f64>(shortSide));
         const i32 cx = static_cast<i32>(controls.stickSpot.x * static_cast<f64>(image.width));
         const i32 cy = static_cast<i32>(controls.stickSpot.y * static_cast<f64>(image.height));
-        kimia::font::fillRect(image, cx - radius, cy - radius, radius * 2, radius * 2,
-                              Vec3{0.10, 0.13, 0.18}, 0.55);
+        kimia::font::fillRect(image, cx - radius, cy - radius, radius * 2, radius * 2, Vec3{0.10, 0.13, 0.18},
+                              0.55);
         kimia::font::fillRect(image, cx - radius / 3, cy - radius / 3, (radius / 3) * 2, (radius / 3) * 2,
                               Vec3{0.35, 0.45, 0.6}, 0.9);
       }

@@ -29,8 +29,8 @@ f64 clampF64(f64 value, f64 low, f64 high) { return std::min(high, std::max(low,
 bool isIdentifier(const std::string& token) {
   if (token.empty()) return false;
   for (const char c : token) {
-    const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' ||
-                    c == '-';
+    const bool ok =
+        (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
     if (!ok) return false;
   }
   return true;
@@ -72,14 +72,10 @@ bool ballTypeFromName(const std::string& name, BallType& out) {
 
 const char* environmentName(EnvironmentKind kind) {
   switch (kind) {
-    case EnvironmentKind::Sand:
-      return "sand";
-    case EnvironmentKind::Night:
-      return "night";
-    case EnvironmentKind::Asphalt:
-      return "asphalt";
-    default:
-      return "grass";
+    case EnvironmentKind::Sand: return "sand";
+    case EnvironmentKind::Night: return "night";
+    case EnvironmentKind::Asphalt: return "asphalt";
+    default: return "grass";
   }
 }
 
@@ -101,21 +97,14 @@ const char* environmentName(EnvironmentKind kind) {
 // still sand.
 const char* surfaceName(SurfaceKind kind) {
   switch (kind) {
-    case SurfaceKind::Asphalt:
-      return "asphalt";
-    case SurfaceKind::Concrete:
-      return "concrete";
-    case SurfaceKind::Metal:
-      return "metal";
-    case SurfaceKind::Wood:
-      return "wood";
-    case SurfaceKind::Rubber:
-      return "rubber";
-    case SurfaceKind::Sand:
-      return "sand";
+    case SurfaceKind::Asphalt: return "asphalt";
+    case SurfaceKind::Concrete: return "concrete";
+    case SurfaceKind::Metal: return "metal";
+    case SurfaceKind::Wood: return "wood";
+    case SurfaceKind::Rubber: return "rubber";
+    case SurfaceKind::Sand: return "sand";
     case SurfaceKind::Grass:
-    default:
-      return "grass";
+    default: return "grass";
   }
 }
 
@@ -142,34 +131,24 @@ bool surfaceFromName(const std::string& name, SurfaceKind& out) {
 
 SurfaceTuning surfaceTuning(SurfaceKind kind) {
   switch (kind) {
-    case SurfaceKind::Asphalt:
-      return SurfaceTuning{0.62, 1.18};
-    case SurfaceKind::Concrete:
-      return SurfaceTuning{0.55, 1.25};
-    case SurfaceKind::Metal:
-      return SurfaceTuning{0.40, 1.45};
-    case SurfaceKind::Wood:
-      return SurfaceTuning{0.80, 1.10};
-    case SurfaceKind::Rubber:
-      return SurfaceTuning{1.55, 1.30};
-    case SurfaceKind::Sand:
-      return SurfaceTuning{2.60, 0.55};
+    case SurfaceKind::Asphalt: return SurfaceTuning{0.62, 1.18};
+    case SurfaceKind::Concrete: return SurfaceTuning{0.55, 1.25};
+    case SurfaceKind::Metal: return SurfaceTuning{0.40, 1.45};
+    case SurfaceKind::Wood: return SurfaceTuning{0.80, 1.10};
+    case SurfaceKind::Rubber: return SurfaceTuning{1.55, 1.30};
+    case SurfaceKind::Sand: return SurfaceTuning{2.60, 0.55};
     case SurfaceKind::Grass:
-    default:
-      return SurfaceTuning{1.0, 1.0};  // the neutral material
+    default: return SurfaceTuning{1.0, 1.0};  // the neutral material
   }
 }
 
 SurfaceKind surfaceForEnvironment(EnvironmentKind environment) {
   switch (environment) {
     case EnvironmentKind::Asphalt:
-    case EnvironmentKind::Night:
-      return SurfaceKind::Asphalt;
-    case EnvironmentKind::Sand:
-      return SurfaceKind::Sand;
+    case EnvironmentKind::Night: return SurfaceKind::Asphalt;
+    case EnvironmentKind::Sand: return SurfaceKind::Sand;
     case EnvironmentKind::Grass:
-    default:
-      return SurfaceKind::Grass;
+    default: return SurfaceKind::Grass;
   }
 }
 
@@ -286,7 +265,7 @@ std::vector<GameProfile> builtinProfiles() {
   street.matchSeconds = 300.0;  // ۵ دقیقه
   street.tricks = true;         // the alley is where showboating belongs
   street.camera = CameraStyle::Broadcast;
-  street.aiSkill = 0.6;         // alley opposition: keen, not professional
+  street.aiSkill = 0.6;  // alley opposition: keen, not professional
   // A street game after school: late afternoon, and the alley is still
   // damp from earlier rain even though it has stopped.
   street.hour = 17.0;
@@ -311,9 +290,9 @@ std::vector<GameProfile> builtinProfiles() {
   grass.teamSize = 11U;        // ۱۱ در برابر ۱۱
   grass.matchSeconds = 600.0;  // ۱۰ دقیقه
   grass.camera = CameraStyle::Broadcast;
-  grass.rules = true;     // a real fixture: throw-ins, offside, fouls
-  grass.stamina = 0.55;   // 90 minutes tells on the legs
-  grass.aiSkill = 0.85;        // a serious fixture: they close you down
+  grass.rules = true;    // a real fixture: throw-ins, offside, fouls
+  grass.stamina = 0.55;  // 90 minutes tells on the legs
+  grass.aiSkill = 0.85;  // a serious fixture: they close you down
   // A proper evening fixture under lights, with a bit of drizzle: the
   // ball runs on off a wet pitch.
   grass.hour = 19.5;
@@ -338,9 +317,9 @@ std::vector<GameProfile> builtinProfiles() {
   battleground.kickUp = 1.2;
   battleground.teamSize = 4U;         // تیم‌های ۴ نفره
   battleground.matchSeconds = 420.0;  // ۷ دقیقه
-  battleground.arena = true;   // the shooter, not football
+  battleground.arena = true;          // the shooter, not football
   battleground.fireRate = 6.0;
-  battleground.damage = 17U;   // six hits: a one-second time-to-kill
+  battleground.damage = 17U;  // six hits: a one-second time-to-kill
   battleground.camera = CameraStyle::Chase;
   battleground.aiSkill = 0.7;
   battleground.hour = 20.5;  // dusk raid
@@ -395,7 +374,8 @@ std::vector<std::string> ProfileIO::lines(const GameProfile& profile) {
   out.push_back("title " + escapeLineText(profile.title));
   out.push_back("field " + formatFixed6(profile.fieldLength) + ' ' + formatFixed6(profile.fieldWidth));
   out.push_back(std::string("environment ") + environmentName(profile.environment));
-  out.push_back("player speed " + formatFixed6(profile.playerSpeed) + " jump " + formatFixed6(profile.jumpHeight));
+  out.push_back("player speed " + formatFixed6(profile.playerSpeed) + " jump " +
+                formatFixed6(profile.jumpHeight));
   out.push_back(std::string("ball ") + ballTypeName(profile.ballDefault) + " choice " +
                 (profile.ballChoice ? "on" : "off"));
   out.push_back("kick " + formatFixed6(profile.kickBase) + ' ' + formatFixed6(profile.kickSpeedScale) + ' ' +
@@ -476,8 +456,8 @@ bool ProfileIO::parseLine(const std::string& rawLine, GameProfile& out) {
     std::string jumpToken;
     f64 speed = 0.0;
     f64 jump = 0.0;
-    if (!(tokens >> speedKey >> speedToken >> jumpKey >> jumpToken) || speedKey != "speed" || jumpKey != "jump" ||
-        !parseF64Token(speedToken, speed) || !parseF64Token(jumpToken, jump)) {
+    if (!(tokens >> speedKey >> speedToken >> jumpKey >> jumpToken) || speedKey != "speed" ||
+        jumpKey != "jump" || !parseF64Token(speedToken, speed) || !parseF64Token(jumpToken, jump)) {
       return false;
     }
     out.playerSpeed = clampF64(speed, kSpeedMin, kSpeedMax);
@@ -504,7 +484,8 @@ bool ProfileIO::parseLine(const std::string& rawLine, GameProfile& out) {
     f64 base = 0.0;
     f64 scale = 0.0;
     f64 up = 0.0;
-    if (!(tokens >> a >> b >> c) || !parseF64Token(a, base) || !parseF64Token(b, scale) || !parseF64Token(c, up)) {
+    if (!(tokens >> a >> b >> c) || !parseF64Token(a, base) || !parseF64Token(b, scale) ||
+        !parseF64Token(c, up)) {
       return false;
     }
     out.kickBase = clampF64(base, kKickMin, kKickMax);
@@ -561,7 +542,8 @@ bool ProfileIO::parseLine(const std::string& rawLine, GameProfile& out) {
     std::string wetToken;
     f64 rain = 0.0;
     f64 wet = 0.0;
-    if (!(tokens >> rainToken >> wetToken) || !parseF64Token(rainToken, rain) || !parseF64Token(wetToken, wet)) {
+    if (!(tokens >> rainToken >> wetToken) || !parseF64Token(rainToken, rain) ||
+        !parseF64Token(wetToken, wet)) {
       return false;
     }
     out.rain = clampF64(rain, 0.0, kProfileRainMax);
@@ -593,7 +575,8 @@ bool ProfileIO::parseLine(const std::string& rawLine, GameProfile& out) {
       return false;
     }
     out.health = static_cast<u32>(clampF64(std::floor(health), 1.0, static_cast<f64>(kProfileHealthMax)));
-    out.magazine = static_cast<u32>(clampF64(std::floor(magazine), 1.0, static_cast<f64>(kProfileMagazineMax)));
+    out.magazine =
+        static_cast<u32>(clampF64(std::floor(magazine), 1.0, static_cast<f64>(kProfileMagazineMax)));
     out.fireRate = clampF64(fireRate, 0.1, kProfileFireRateMax);
     out.damage = static_cast<u32>(clampF64(std::floor(damage), 1.0, static_cast<f64>(kProfileDamageMax)));
     out.range = clampF64(range, 1.0, kProfileRangeMax);
@@ -639,8 +622,8 @@ bool ProfileIO::parseLine(const std::string& rawLine, GameProfile& out) {
     std::string value;
     f64 team = 0.0;
     if (!(tokens >> value) || !parseF64Token(value, team)) return false;
-    out.teamSize = static_cast<u32>(clampF64(std::floor(team), static_cast<f64>(kProfileTeamMin),
-                                             static_cast<f64>(kProfileTeamMax)));
+    out.teamSize = static_cast<u32>(
+        clampF64(std::floor(team), static_cast<f64>(kProfileTeamMin), static_cast<f64>(kProfileTeamMax)));
     return true;
   }
   return false;

@@ -30,8 +30,8 @@ enum class Trigger {
   EveryFrame,  // every update
   KeyPressed,  // `subject` is the key name ("space", "j")
   KeyHeld,
-  Collision,   // `subject` collides with `other` (names or tags)
-  AreaEnter,   // `subject` enters the area around `other`
+  Collision,  // `subject` collides with `other` (names or tags)
+  AreaEnter,  // `subject` enters the area around `other`
   AreaExit,
   Timer,       // every `number` seconds
   VariableIs,  // `subject` variable compares against `number`/`text`
@@ -46,7 +46,7 @@ struct Condition {
   std::string variable;  // variable name, or "<entity>.x" style property
   Compare compare = Compare::Equal;
   f64 number = 0.0;
-  std::string text;   // used when the variable holds text
+  std::string text;  // used when the variable holds text
   bool useText = false;
 };
 
@@ -163,7 +163,7 @@ struct LogicInput {
 // which timers are due, what was inside an area last frame, and which
 // rules are waiting.
 class LogicRuntime {
-public:
+ public:
   // Call when play starts: clears state and fires the Start rules.
   void begin(LogicBook& book, std::vector<Effect>& out);
   // Call once a frame.
@@ -177,7 +177,7 @@ public:
   bool won() const { return won_; }
   void reset();
 
-private:
+ private:
   bool matches(const LogicBook& book, const Rule& rule, const LogicInput& input, usize index);
   bool conditionsHold(const LogicBook& book, const Rule& rule) const;
   void perform(LogicBook& book, const Rule& rule, std::vector<Effect>& out);
@@ -191,9 +191,9 @@ private:
   bool started_ = false;
   bool finished_ = false;
   bool won_ = false;
-  std::vector<f64> timers_;                // one per rule
-  std::vector<f64> waits_;                 // one per rule
-  std::vector<std::string> insideLast_;    // area pairs from last frame
+  std::vector<f64> timers_;              // one per rule
+  std::vector<f64> waits_;               // one per rule
+  std::vector<std::string> insideLast_;  // area pairs from last frame
   // Delivery rule: every listener hears a raised event EXACTLY ONCE, whatever
   // the order of the rules. A listener after the raiser hears it in the same
   // frame (from raisedNow_); a listener at or before the raiser — which had
@@ -201,10 +201,10 @@ private:
   // carried_). Before this, an event only reached the rules below its raiser
   // and was lost to everybody else, so the same two rules worked or did not
   // depending on which one the author happened to create first.
-  std::vector<RaisedEvent> raisedNow_;     // raised in the frame being run
-  std::vector<RaisedEvent> carried_;       // raised last frame, owed to earlier rules
-  std::vector<std::string> raised_;        // names raised in the latest begin()/step()
-  usize current_ = 0U;                     // the rule perform() is running for
+  std::vector<RaisedEvent> raisedNow_;  // raised in the frame being run
+  std::vector<RaisedEvent> carried_;    // raised last frame, owed to earlier rules
+  std::vector<std::string> raised_;     // names raised in the latest begin()/step()
+  usize current_ = 0U;                  // the rule perform() is running for
 };
 
 }  // namespace kimia

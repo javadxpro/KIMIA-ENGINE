@@ -124,8 +124,10 @@ void blendPixel(Image& image, i32 x, i32 y, u8 r, u8 g, u8 b, f64 alpha) {
   u8* pixel = image.at(x, y);
   const f64 keep = 1.0 - alpha;
   pixel[0] = static_cast<u8>(std::lround(static_cast<f64>(pixel[0]) * keep + static_cast<f64>(r) * alpha));
-  if (image.channels > 1) pixel[1] = static_cast<u8>(std::lround(static_cast<f64>(pixel[1]) * keep + static_cast<f64>(g) * alpha));
-  if (image.channels > 2) pixel[2] = static_cast<u8>(std::lround(static_cast<f64>(pixel[2]) * keep + static_cast<f64>(b) * alpha));
+  if (image.channels > 1)
+    pixel[1] = static_cast<u8>(std::lround(static_cast<f64>(pixel[1]) * keep + static_cast<f64>(g) * alpha));
+  if (image.channels > 2)
+    pixel[2] = static_cast<u8>(std::lround(static_cast<f64>(pixel[2]) * keep + static_cast<f64>(b) * alpha));
 }
 
 }  // namespace
@@ -183,7 +185,8 @@ void fillRect(Image& image, i32 x, i32 y, i32 width, i32 height, const Vec3& col
   }
 }
 
-void drawBar(Image& image, i32 x, i32 y, i32 width, i32 height, f64 fraction, const Vec3& fill, const Vec3& back) {
+void drawBar(Image& image, i32 x, i32 y, i32 width, i32 height, f64 fraction, const Vec3& fill,
+             const Vec3& back) {
   if (width <= 0 || height <= 0) return;
   const f64 f = fraction < 0.0 ? 0.0 : (fraction > 1.0 ? 1.0 : fraction);
   const i32 filled = static_cast<i32>(std::lround(f * static_cast<f64>(width)));

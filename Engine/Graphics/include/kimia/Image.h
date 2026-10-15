@@ -17,8 +17,14 @@ struct Image {
 
   bool isEmpty() const { return width <= 0 || height <= 0 || channels <= 0 || pixels.empty(); }
 
-  u8* at(i32 x, i32 y) { return pixels.data() + (static_cast<usize>(y) * static_cast<usize>(width) + static_cast<usize>(x)) * static_cast<usize>(channels); }
-  const u8* at(i32 x, i32 y) const { return pixels.data() + (static_cast<usize>(y) * static_cast<usize>(width) + static_cast<usize>(x)) * static_cast<usize>(channels); }
+  u8* at(i32 x, i32 y) {
+    return pixels.data() + (static_cast<usize>(y) * static_cast<usize>(width) + static_cast<usize>(x)) *
+                               static_cast<usize>(channels);
+  }
+  const u8* at(i32 x, i32 y) const {
+    return pixels.data() + (static_cast<usize>(y) * static_cast<usize>(width) + static_cast<usize>(x)) *
+                               static_cast<usize>(channels);
+  }
 
   // Loads PNG / JPG / JPEG (and BMP/TGA/GIF via stb_image). Sets `error` and
   // returns nullopt on failure.

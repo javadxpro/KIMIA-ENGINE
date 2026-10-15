@@ -515,7 +515,7 @@ KIMIA_TEST(physics_character_jump_reaches_apex_height) {
   const f64 apex = kDt * (static_cast<f64>(nApex) * v0 -
                           kG * kDt * static_cast<f64>(nApex) * static_cast<f64>(nApex + 1U) / 2.0);
   KIMIA_REQUIRE(std::abs(maxFeet - apex) < 1e-9);
-  KIMIA_REQUIRE(apex < 1.2 && apex > 1.15);  // discrete apex sits just under the ask
+  KIMIA_REQUIRE(apex < 1.2 && apex > 1.15);                 // discrete apex sits just under the ask
   KIMIA_REQUIRE(near(world.character()->position.y, 0.5));  // landed back
 }
 
@@ -602,9 +602,9 @@ KIMIA_TEST(physics_a_character_does_not_step_while_airborne) {
   KIMIA_REQUIRE(!world.character()->onGround);
   world.moveCharacter(kDt, Vec3{2.0, 0.0, 0.0});
   KIMIA_REQUIRE(!world.character()->onGround);
-  KIMIA_REQUIRE(world.character()->position.y <= 0.6 + 1e-9);   // never lifted
-  KIMIA_REQUIRE(world.character()->position.y > 0.55);          // only gravity moved it
-  KIMIA_REQUIRE(world.character()->position.x <= 1.2 + 1e-6);   // pushed back off the kerb
+  KIMIA_REQUIRE(world.character()->position.y <= 0.6 + 1e-9);  // never lifted
+  KIMIA_REQUIRE(world.character()->position.y > 0.55);         // only gravity moved it
+  KIMIA_REQUIRE(world.character()->position.x <= 1.2 + 1e-6);  // pushed back off the kerb
 }
 
 KIMIA_TEST(physics_a_character_does_not_step_without_headroom) {
@@ -633,10 +633,10 @@ KIMIA_TEST(physics_a_character_walks_up_a_staircase) {
   // third tread (it spans 3.5..4.5) without walking off the far end.
   for (u32 i = 0; i < 210; ++i) {
     world.moveCharacter(kDt, Vec3{2.0, 0.0, 0.0});
-    KIMIA_REQUIRE(world.character()->onGround);  // never fell, never flew
+    KIMIA_REQUIRE(world.character()->onGround);                     // never fell, never flew
     KIMIA_REQUIRE(near(world.character()->position.z, 0.0, 1e-9));  // never shoved sideways
   }
-  KIMIA_REQUIRE(near(world.character()->position.x, 4.0, 0.2));        // on the third tread
+  KIMIA_REQUIRE(near(world.character()->position.x, 4.0, 0.2));  // on the third tread
   KIMIA_REQUIRE(near(world.character()->position.y, 0.75 + 0.5, 1e-6));
 }
 
@@ -665,7 +665,7 @@ KIMIA_TEST(physics_character_high_fall_never_tunnels) {
     world.moveCharacter(kDt, Vec3{0.0, 0.0, 0.0});
     minFeet = std::min(minFeet, world.character()->position.y - 0.5);
   }
-  KIMIA_REQUIRE(minFeet >= -1e-9);  // never below the floor surface
+  KIMIA_REQUIRE(minFeet >= -1e-9);                          // never below the floor surface
   KIMIA_REQUIRE(near(world.character()->position.y, 1.0));  // resting on the slab (top 0.5)
   KIMIA_REQUIRE(world.character()->onGround);
 }
@@ -731,8 +731,8 @@ KIMIA_TEST(physics_wind_bends_a_rolling_putt_within_the_friction_budget) {
   // exactly kWindGroundFactor of the airborne one.
   const f64 rolling = driftOf(2.0, true);
   const f64 flying = driftOf(2.0, false);
-  KIMIA_REQUIRE(rolling < -0.001);   // the putt really does bend
-  KIMIA_REQUIRE(rolling > flying);   // less than the same shot in the air
+  KIMIA_REQUIRE(rolling < -0.001);  // the putt really does bend
+  KIMIA_REQUIRE(rolling > flying);  // less than the same shot in the air
   // The ground ball keeps kWindGroundFactor of the push and then loses part
   // of the sideways speed it gained to friction, so the measured ratio sits
   // just under the factor (0.252 with the golf tuning).
@@ -1093,12 +1093,12 @@ KIMIA_TEST(physics_a_fast_ball_cannot_pass_through_a_thin_post) {
   PhysicsWorld fresh;
   KIMIA_REQUIRE(fresh.ccdEnabled());
   const kimia::SphereBody withCcd = shoot(true);
-  KIMIA_REQUIRE(withCcd.position.x < 5.25);       // stopped by the post
-  KIMIA_REQUIRE(withCcd.velocity.x < 0.0);        // and sent back
+  KIMIA_REQUIRE(withCcd.position.x < 5.25);  // stopped by the post
+  KIMIA_REQUIRE(withCcd.velocity.x < 0.0);   // and sent back
   // What the sweep is worth, measured rather than asserted in a comment.
   const kimia::SphereBody withoutCcd = shoot(false);
-  KIMIA_REQUIRE(withoutCcd.position.x > 6.0);     // straight through, on the far side
-  KIMIA_REQUIRE(withoutCcd.velocity.x > 0.0);     // never touched anything
+  KIMIA_REQUIRE(withoutCcd.position.x > 6.0);  // straight through, on the far side
+  KIMIA_REQUIRE(withoutCcd.velocity.x > 0.0);  // never touched anything
 }
 
 KIMIA_TEST(physics_ccd_only_engages_for_fast_movement) {
@@ -1202,11 +1202,11 @@ KIMIA_TEST(physics_ccd_lets_a_shot_hit_the_post_then_the_ground) {
   ball.velocity = Vec3{40.0, -60.0, 0.0};  // at the post and into the ground
   const kimia::u32 id = world.addSphere(ball);
   world.resetStats();
-  world.step();  // the one step both impacts live in
-  KIMIA_REQUIRE(world.stats().ccdHits == 2U);              // both surfaces, one step
+  world.step();                                // the one step both impacts live in
+  KIMIA_REQUIRE(world.stats().ccdHits == 2U);  // both surfaces, one step
   const kimia::SphereBody after = *world.sphere(id);
-  KIMIA_REQUIRE(after.position.x < 3.0);                   // stayed on the near side
-  KIMIA_REQUIRE(after.position.y >= ball.radius - 1e-9);   // and never sank through the floor
+  KIMIA_REQUIRE(after.position.x < 3.0);                  // stayed on the near side
+  KIMIA_REQUIRE(after.position.y >= ball.radius - 1e-9);  // and never sank through the floor
   // It survives the rest of the second too: nothing here may tunnel.
   for (kimia::u32 i = 0; i < 120U; ++i) {
     world.step();
@@ -1259,9 +1259,9 @@ KIMIA_TEST(physics_a_slick_pitch_lets_the_ball_run_and_a_grippy_one_stops_it) {
   const f64 grass = roll(kimia::SurfaceMaterial{1.0, 1.0});
   const f64 asphalt = roll(kimia::SurfaceMaterial{0.62, 1.18});
   const f64 sand = roll(kimia::SurfaceMaterial{2.60, 0.55});
-  KIMIA_REQUIRE(grass > 1.0);       // the reference roll really travels
-  KIMIA_REQUIRE(sand < grass * 0.75);   // sand kills it
-  KIMIA_REQUIRE(asphalt > grass * 1.5); // asphalt lets it run
+  KIMIA_REQUIRE(grass > 1.0);            // the reference roll really travels
+  KIMIA_REQUIRE(sand < grass * 0.75);    // sand kills it
+  KIMIA_REQUIRE(asphalt > grass * 1.5);  // asphalt lets it run
 }
 
 KIMIA_TEST(physics_a_bouncy_pitch_gives_the_ball_more_back) {
@@ -1314,8 +1314,8 @@ KIMIA_TEST(physics_material_and_weather_stack_deterministically) {
   const Vec3 dryAsphalt = roll(kimia::SurfaceMaterial{0.62, 1.18}, 0.0, 600U);
   const Vec3 wetAsphalt = roll(kimia::SurfaceMaterial{0.62, 1.18}, 0.9, 600U);
   const Vec3 wetGrass = roll(kimia::SurfaceMaterial{1.0, 1.0}, 0.9, 600U);
-  KIMIA_REQUIRE(wetAsphalt.z < dryAsphalt.z);   // a wet street is slicker
-  KIMIA_REQUIRE(wetAsphalt.z < wetGrass.z);     // and asphalt beats grass, wet or not
+  KIMIA_REQUIRE(wetAsphalt.z < dryAsphalt.z);  // a wet street is slicker
+  KIMIA_REQUIRE(wetAsphalt.z < wetGrass.z);    // and asphalt beats grass, wet or not
   const Vec3 twice = roll(kimia::SurfaceMaterial{0.62, 1.18}, 0.9, 1200U);
   KIMIA_REQUIRE(twice.x == wetAsphalt.x && twice.y == wetAsphalt.y && twice.z == wetAsphalt.z);
 }
@@ -1528,8 +1528,7 @@ KIMIA_TEST(physics_broad_phase_keeps_a_dense_pile_stable) {
     for (u32 i = 0; i < 20U; ++i) {
       DynamicBox box;
       // 20 crates in a 2 x 2 x 5 tower of towers: dense in every axis.
-      box.position = Vec3{static_cast<f64>(i % 2U) * 1.01 - 0.5,
-                          0.5 + static_cast<f64>((i / 4U) % 5U) * 1.01,
+      box.position = Vec3{static_cast<f64>(i % 2U) * 1.01 - 0.5, 0.5 + static_cast<f64>((i / 4U) % 5U) * 1.01,
                           static_cast<f64>((i / 2U) % 2U) * 1.01 - 0.5};
       world.addDynamicBox(box);
     }

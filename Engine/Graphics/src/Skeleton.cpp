@@ -132,7 +132,8 @@ f64 clipTime(const AnimationClip& clip, f64 time) {
   return wrapped;
 }
 
-void samplePose(const Skeleton& skeleton, const AnimationClip& clip, f64 time, std::vector<Transform3D>& out) {
+void samplePose(const Skeleton& skeleton, const AnimationClip& clip, f64 time,
+                std::vector<Transform3D>& out) {
   out.assign(skeleton.bones.size(), Transform3D{});
   // Start from the rest pose, so bones the clip says nothing about simply
   // stay where the artist left them.
@@ -285,8 +286,7 @@ MeshData skeletonStickMesh(const Skeleton& skeleton, const std::vector<Vec3>& jo
     const f64 length = run.length();
     if (!(length > 1e-9)) continue;
     const Vec3 axis = run * (1.0 / length);
-    const Vec3 helper =
-        std::abs(axis.y) > 0.9 ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0};
+    const Vec3 helper = std::abs(axis.y) > 0.9 ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0};
     const Vec3 side = cross(helper, axis).normalized();
     const Vec3 up = cross(side, axis);
     Mat4 basis;  // columns: side, axis, up — the box's Y runs along the bone
@@ -304,8 +304,7 @@ MeshData skeletonStickMesh(const Skeleton& skeleton, const std::vector<Vec3>& jo
   }
   // A cube on every joint so the figure reads at a glance.
   for (const Vec3& joint : joints) {
-    addBox(Mat4::translation(joint) *
-           Mat4::scaling(Vec3{stick * 1.6, stick * 1.6, stick * 1.6}));
+    addBox(Mat4::translation(joint) * Mat4::scaling(Vec3{stick * 1.6, stick * 1.6, stick * 1.6}));
   }
   return out;
 }
@@ -467,8 +466,8 @@ void figureLimbs(const Skeleton& rig, const std::vector<Transform3D>& pose, cons
     out.push_back(segment);
   };
 
-  limb(FigureBone::Hips, FigureBone::Chest, 0.13);   // torso
-  limb(FigureBone::Chest, FigureBone::Head, 0.09);   // neck
+  limb(FigureBone::Hips, FigureBone::Chest, 0.13);  // torso
+  limb(FigureBone::Chest, FigureBone::Head, 0.09);  // neck
   limb(FigureBone::Chest, FigureBone::LeftArm, 0.06);
   limb(FigureBone::LeftArm, FigureBone::LeftHand, 0.055);
   limb(FigureBone::Chest, FigureBone::RightArm, 0.06);

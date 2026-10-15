@@ -25,8 +25,6 @@ void Logger::write(LogLevel level, const std::string& message) {
   stream << message << '\n';
 }
 
-void log(LogLevel level, const std::string& message) {
-  Logger::instance().write(level, message);
-}
+void log(LogLevel level, const std::string& message) { Logger::instance().write(level, message); }
 
 }  // namespace kimia

@@ -23,7 +23,7 @@ struct D3D11Options {
 // without forcing the WebWorkbench/software path to create a GL context.
 // On non-Windows platforms it is a safe unavailable backend.
 class D3D11Renderer {
-public:
+ public:
   D3D11Renderer();
   ~D3D11Renderer();
   D3D11Renderer(const D3D11Renderer&) = delete;
@@ -48,7 +48,7 @@ public:
   const std::string& featureLevelName() const;
   u64 dedicatedVideoMemoryBytes() const;
 
-private:
+ private:
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

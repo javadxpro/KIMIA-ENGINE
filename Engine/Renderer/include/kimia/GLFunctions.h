@@ -74,7 +74,7 @@ using GLGetProcFn = void* (*)(const char* name);
 // links against a GL library at build time. Wrappers are safe no-ops when
 // nothing was loaded, so the software fallback path needs no guards.
 class GLFunctions {
-public:
+ public:
   static GLFunctions& instance();
 
   // Loads from `proc` (e.g. SDL_GL_GetProcAddress) or, when proc is null,
@@ -173,8 +173,8 @@ public:
   void bindTexture(GLenum target, GLuint texture) const {
     if (bindTextureFn != nullptr) bindTextureFn(target, texture);
   }
-  void texImage2D(GLenum target, GLint level, GLint internalFormat, GLsizei width, GLsizei height, GLint border,
-                  GLenum format, GLenum type, const void* pixels) const {
+  void texImage2D(GLenum target, GLint level, GLint internalFormat, GLsizei width, GLsizei height,
+                  GLint border, GLenum format, GLenum type, const void* pixels) const {
     if (texImage2DFn != nullptr) {
       texImage2DFn(target, level, internalFormat, width, height, border, format, type, pixels);
     }
@@ -218,7 +218,8 @@ public:
   void drawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) const {
     if (drawElementsFn != nullptr) drawElementsFn(mode, count, type, indices);
   }
-  void readPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void* pixels) const {
+  void readPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type,
+                  void* pixels) const {
     if (readPixelsFn != nullptr) readPixelsFn(x, y, width, height, format, type, pixels);
   }
   void getIntegerv(GLenum name, GLint* value) const {
@@ -234,8 +235,10 @@ public:
   void bindFramebuffer(GLenum target, GLuint framebuffer) const {
     if (bindFramebufferFn != nullptr) bindFramebufferFn(target, framebuffer);
   }
-  void framebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level) const {
-    if (framebufferTexture2DFn != nullptr) framebufferTexture2DFn(target, attachment, textarget, texture, level);
+  void framebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, GLuint texture,
+                            GLint level) const {
+    if (framebufferTexture2DFn != nullptr)
+      framebufferTexture2DFn(target, attachment, textarget, texture, level);
   }
   GLenum checkFramebufferStatus(GLenum target) const {
     return checkFramebufferStatusFn ? checkFramebufferStatusFn(target) : 0;
@@ -253,7 +256,7 @@ public:
     if (blendFuncFn != nullptr) blendFuncFn(src, dst);
   }
 
-private:
+ private:
 #ifndef __EMSCRIPTEN__
   // The dlopen/LoadLibrary handle. Emscripten links the entry points directly,
   // so the field does not exist there — and clang's -Wunused-private-field

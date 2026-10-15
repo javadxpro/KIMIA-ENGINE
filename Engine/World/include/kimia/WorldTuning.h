@@ -12,8 +12,8 @@
 namespace kimia {
 
 // --- Kicking and collisions ---
-inline constexpr f64 kWorldKickReach = 0.55;  // horizontal distance player-ball
-inline constexpr f64 kWorldPlayerRadius = 0.35;  // XZ radius the ball collides with
+inline constexpr f64 kWorldKickReach = 0.55;         // horizontal distance player-ball
+inline constexpr f64 kWorldPlayerRadius = 0.35;      // XZ radius the ball collides with
 inline constexpr f64 kWorldPlayerRestitution = 0.4;  // bounce off a still player
 // How much speed the ball keeps off the boards. The street pitch is a cage, so
 // the boards are real: a ball hits them and comes back. Letting the clamp kill
@@ -38,9 +38,9 @@ inline constexpr f64 kWorldMaxCurl = 14.0;
 // A trick takes real time: you are committed the moment you start one, and
 // a defender can take the ball off you while you are showing off. That is
 // what makes it a risk and not a free win.
-inline constexpr f64 kTrickNutmegTime = 0.45;   // knock it through their legs
-inline constexpr f64 kTrickRouletteTime = 0.70; // spin away with the ball
-inline constexpr f64 kTrickJuggleTime = 0.55;   // flick it up and keep it up
+inline constexpr f64 kTrickNutmegTime = 0.45;    // knock it through their legs
+inline constexpr f64 kTrickRouletteTime = 0.70;  // spin away with the ball
+inline constexpr f64 kTrickJuggleTime = 0.55;    // flick it up and keep it up
 // How far in front the ball is pushed by a nutmeg, in meters.
 inline constexpr f64 kTrickNutmegPush = 3.2;
 // A roulette turns the player this far (radians) — a half turn away.
@@ -245,8 +245,8 @@ inline constexpr f64 kMatchFinalWhistleWarning = 30.0;
 inline constexpr f64 kCameraBallBias = 0.65;
 
 // --- Weather and the clock (stage 24) ---
-inline constexpr f64 kWorldSunrise = 6.0;   // before this it is night
-inline constexpr f64 kWorldSunset = 19.0;   // from this hour it is night
+inline constexpr f64 kWorldSunrise = 6.0;      // before this it is night
+inline constexpr f64 kWorldSunset = 19.0;      // from this hour it is night
 inline constexpr f64 kWorldNightLight = 0.12;  // floodlights: never pitch black
 
 // --- Object builder constants (all chosen from menus) ---
@@ -270,11 +270,11 @@ inline constexpr f64 kWorldHoleDepth = 0.02;  // disc thickness (sits flush in t
 // Shot mode («mode shot»): aim turns at this rate, the charge fills 0 -> 1
 // in 1/kWorldChargeRate seconds and wraps, and a rolling ball is "at rest"
 // below kWorldShotStopSpeed (the next shot is taken from there).
-inline constexpr f64 kWorldAimRate = 0.9;       // radians per second
-inline constexpr f64 kWorldChargeRate = 0.9;    // power per second
+inline constexpr f64 kWorldAimRate = 0.9;     // radians per second
+inline constexpr f64 kWorldChargeRate = 0.9;  // power per second
 inline constexpr f64 kWorldShotStopSpeed = 0.05;
-inline constexpr f64 kWorldPlaceSpeed = 2.0;       // ghost/move speed
-inline constexpr f64 kWorldPlaceSpeedFine = 0.5;   // with Shift (ریز)
-inline constexpr f64 kWorldNudgeStep = 0.1;        // inspector: position/scale per tap
+inline constexpr f64 kWorldPlaceSpeed = 2.0;      // ghost/move speed
+inline constexpr f64 kWorldPlaceSpeedFine = 0.5;  // with Shift (ریز)
+inline constexpr f64 kWorldNudgeStep = 0.1;       // inspector: position/scale per tap
 
 }  // namespace kimia

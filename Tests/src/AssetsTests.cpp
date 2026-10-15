@@ -243,13 +243,14 @@ KIMIA_TEST(audio_encode_wav_bytes_match_the_file_writer_and_reload) {
   KIMIA_REQUIRE(std::string(bytes.begin(), bytes.begin() + 4) == "RIFF");
   KIMIA_REQUIRE(std::string(bytes.begin() + 8, bytes.begin() + 16) == "WAVEfmt ");
   KIMIA_REQUIRE(std::string(bytes.begin() + 36, bytes.begin() + 40) == "data");
-  KIMIA_REQUIRE(bytes[22] == 1 && bytes[23] == 0);      // channels
+  KIMIA_REQUIRE(bytes[22] == 1 && bytes[23] == 0);        // channels
   KIMIA_REQUIRE(bytes[24] == 0x40 && bytes[25] == 0x1F);  // 8000 Hz
-  KIMIA_REQUIRE(bytes[34] == 16 && bytes[35] == 0);     // bits per sample
+  KIMIA_REQUIRE(bytes[34] == 16 && bytes[35] == 0);       // bits per sample
   KIMIA_REQUIRE(bytes[40] == 0x40 && bytes[41] == 0x06);  // 1600 data bytes
   KIMIA_REQUIRE(tone.writeWAV(tmpPath("cue.kimi.wav")));
   std::ifstream in(tmpPath("cue.kimi.wav"), std::ios::binary);
-  const std::vector<kimia::u8> fromFile((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  const std::vector<kimia::u8> fromFile((std::istreambuf_iterator<char>(in)),
+                                        std::istreambuf_iterator<char>());
   KIMIA_REQUIRE(fromFile == bytes);
   std::string error;
   const auto reloaded = kimia::AudioBuffer::load(tmpPath("cue.kimi.wav"), error);
@@ -271,7 +272,8 @@ KIMIA_TEST(audio_procedural_cues_are_deterministic_and_decay) {
   for (f32 sample : tone.samples) peak = std::max(peak, std::abs(sample));
   KIMIA_REQUIRE(peak > 0.5f && peak <= 0.6f);
   f32 tail = 0.0f;
-  for (usize i = tone.samples.size() - 100U; i < tone.samples.size(); ++i) tail = std::max(tail, std::abs(tone.samples[i]));
+  for (usize i = tone.samples.size() - 100U; i < tone.samples.size(); ++i)
+    tail = std::max(tail, std::abs(tone.samples[i]));
   KIMIA_REQUIRE(tail < 0.01f);
   KIMIA_REQUIRE(AudioBuffer::tone(660.0, 0.2).samples == tone.samples);  // deterministic
   // A pitch slide changes the samples but not the shape.
@@ -283,7 +285,8 @@ KIMIA_TEST(audio_procedural_cues_are_deterministic_and_decay) {
   KIMIA_REQUIRE(thock.frameCount == 2205U);
   f64 headEnergy = 0.0;
   f64 tailEnergy = 0.0;
-  for (usize i = 0; i < 200U; ++i) headEnergy += static_cast<f64>(thock.samples[i]) * static_cast<f64>(thock.samples[i]);
+  for (usize i = 0; i < 200U; ++i)
+    headEnergy += static_cast<f64>(thock.samples[i]) * static_cast<f64>(thock.samples[i]);
   for (usize i = thock.samples.size() - 200U; i < thock.samples.size(); ++i) {
     tailEnergy += static_cast<f64>(thock.samples[i]) * static_cast<f64>(thock.samples[i]);
   }
@@ -537,8 +540,8 @@ KIMIA_TEST(pipeline_detects_types_case_insensitive) {
   KIMIA_REQUIRE(kimia::assets::detectType("x.flac") == kimia::assets::AssetType::Audio);
   KIMIA_REQUIRE(!kimia::assets::detectType("x.txt").has_value());
   KIMIA_REQUIRE(!kimia::assets::detectType("no_extension").has_value());
-  KIMIA_REQUIRE(!kimia::assets::detectType("x.mtl").has_value());   // auxiliary, read via OBJ
-  KIMIA_REQUIRE(!kimia::assets::detectType("x.blend").has_value()); // export path, not a format
+  KIMIA_REQUIRE(!kimia::assets::detectType("x.mtl").has_value());    // auxiliary, read via OBJ
+  KIMIA_REQUIRE(!kimia::assets::detectType("x.blend").has_value());  // export path, not a format
 }
 
 KIMIA_TEST(pipeline_blend_error_points_at_the_export_path) {
@@ -597,8 +600,8 @@ KIMIA_TEST(street_pack_models_load_with_materials) {
   const char* files[] = {
       "assets/street/props/goal_small.obj", "assets/street/props/cone.obj",
       "assets/street/props/tire_stack.obj", "assets/street/props/brick_stack.obj",
-      "assets/street/props/bench.obj", "assets/street/kids/kid_ali.obj",
-      "assets/street/kids/kid_reza.obj", "assets/street/kids/kid_hassan.obj",
+      "assets/street/props/bench.obj",      "assets/street/kids/kid_ali.obj",
+      "assets/street/kids/kid_reza.obj",    "assets/street/kids/kid_hassan.obj",
   };
   std::string error;
   if (!kimia::assets::loadMesh(files[0], error).has_value()) {

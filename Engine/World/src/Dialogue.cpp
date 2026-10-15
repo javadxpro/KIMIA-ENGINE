@@ -15,7 +15,6 @@ namespace kimia {
 
 using namespace worldinternal;  // the World module's own toolbox (see the header)
 
-
 void WorldEditor::showDialogue(const std::string& speaker, DialogueComponent line) {
   if (line.line.empty() || line.holdSeconds <= 0.0) return;
   // One line per speaker: a second line from the same person replaces the

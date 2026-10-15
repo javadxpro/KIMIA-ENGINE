@@ -161,8 +161,8 @@ KIMIA_TEST(world_file_carries_the_profile_and_field) {
   WorldEditor editor;
   createWorldFor(editor, "grass");  // 40 x 25
   editor.choose(0);
-  editor.choose(2);  // block
-  editor.choose(2);  // large
+  editor.choose(2);                                 // block
+  editor.choose(2);                                 // large
   editor.setGhostPosition(Vec3{10.0, 0.0, -15.0});  // outside a 20 x 20 sandbox, inside the pitch
   editor.choose(0);
   exitPlace(editor);
@@ -276,7 +276,8 @@ KIMIA_TEST(world_profile_menu_pages_and_user_profiles) {
     custom.title = "بازی سفارشی " + std::to_string(i);
     custom.fieldLength = 10.0 + static_cast<f64>(i);
     std::string error;
-    KIMIA_REQUIRE(kimia::ProfileIO::saveToFile(custom, dir + "/custom" + std::to_string(i) + ".kimiaprofile", error));
+    KIMIA_REQUIRE(
+        kimia::ProfileIO::saveToFile(custom, dir + "/custom" + std::to_string(i) + ".kimiaprofile", error));
   }
   // A user file that RETUNES a built-in (same name) replaces it in place.
   {
@@ -401,7 +402,7 @@ KIMIA_TEST(world_a_curled_kick_lands_wide_of_a_straight_one) {
   const auto kickLanding = [](f64 curl) {
     WorldEditor editor;
     createWorldFor(editor, "street");  // kick pops the ball up 2.0 m/s
-    editor.setAiSkill(0.0);  // measure the curl, not a defender's boot
+    editor.setAiSkill(0.0);            // measure the curl, not a defender's boot
     addGolfBall(editor, Vec3{0.0, 0.0, 0.0});
     exitPlace(editor);
     editor.choose(3);

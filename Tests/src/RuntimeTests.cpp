@@ -8,9 +8,9 @@ KIMIA_TEST(runtime_loop_ticks_at_a_fixed_rate) {
   kimia::RuntimeLoop loop(options);
   kimia::u32 steps = 0U;
   KIMIA_REQUIRE(loop.tick(1.0 / 30.0, [&steps](kimia::f64 dt) {
-                  KIMIA_REQUIRE(dt == 1.0 / 60.0);
-                  ++steps;
-                }) == 2U);
+    KIMIA_REQUIRE(dt == 1.0 / 60.0);
+    ++steps;
+  }) == 2U);
   KIMIA_REQUIRE(steps == 2U);
   KIMIA_REQUIRE(loop.stats().simulationSteps == 2U);
 }

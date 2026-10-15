@@ -134,18 +134,16 @@ void copyMatrix(f32 (&destination)[16], const Mat4& source) {
 
 const char* featureLevelString(D3D_FEATURE_LEVEL level) {
   switch (level) {
-    case D3D_FEATURE_LEVEL_11_1:
-      return "11_1";
-    case D3D_FEATURE_LEVEL_11_0:
-      return "11_0";
-    default:
-      return "unknown";
+    case D3D_FEATURE_LEVEL_11_1: return "11_1";
+    case D3D_FEATURE_LEVEL_11_0: return "11_0";
+    default: return "unknown";
   }
 }
 
 std::string narrowAdapterName(const DXGI_ADAPTER_DESC& description) {
   if (description.Description[0] == L'\0') return "D3D11 hardware adapter";
-  const int length = WideCharToMultiByte(CP_UTF8, 0, description.Description, -1, nullptr, 0, nullptr, nullptr);
+  const int length =
+      WideCharToMultiByte(CP_UTF8, 0, description.Description, -1, nullptr, 0, nullptr, nullptr);
   if (length <= 1) return "D3D11 hardware adapter";
   std::string result(static_cast<usize>(length), '\0');
   WideCharToMultiByte(CP_UTF8, 0, description.Description, -1, result.data(), length, nullptr, nullptr);
@@ -371,16 +369,18 @@ bool D3D11Renderer::initialize(const D3D11Options& options, std::string& error) 
   swapDescription.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
 
   D3D_FEATURE_LEVEL selected{};
-  HRESULT result = D3D11CreateDeviceAndSwapChain(
-      nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels, static_cast<UINT>(sizeof(levels) / sizeof(levels[0])),
-      D3D11_SDK_VERSION, &swapDescription, &impl_->swapChain, &impl_->device, &selected, &impl_->context);
+  HRESULT result = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels,
+                                                 static_cast<UINT>(sizeof(levels) / sizeof(levels[0])),
+                                                 D3D11_SDK_VERSION, &swapDescription, &impl_->swapChain,
+                                                 &impl_->device, &selected, &impl_->context);
   if (FAILED(result)) {
     // Some older Windows installations reject flip-discard even though the
     // GPU supports D3D11. Retry with the conservative discard swap effect.
     swapDescription.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
-    result = D3D11CreateDeviceAndSwapChain(
-        nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels, static_cast<UINT>(sizeof(levels) / sizeof(levels[0])),
-        D3D11_SDK_VERSION, &swapDescription, &impl_->swapChain, &impl_->device, &selected, &impl_->context);
+    result = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels,
+                                           static_cast<UINT>(sizeof(levels) / sizeof(levels[0])),
+                                           D3D11_SDK_VERSION, &swapDescription, &impl_->swapChain,
+                                           &impl_->device, &selected, &impl_->context);
   }
   if (FAILED(result)) {
     // A stripped-down Windows image may expose the 11.0 runtime but not the
@@ -416,15 +416,15 @@ bool D3D11Renderer::initialize(const D3D11Options& options, std::string& error) 
     shutdown();
     return false;
   }
-  result = impl_->device->CreateVertexShader(vertexBytecode->GetBufferPointer(), vertexBytecode->GetBufferSize(),
-                                             nullptr, &impl_->vertexShader);
+  result = impl_->device->CreateVertexShader(vertexBytecode->GetBufferPointer(),
+                                             vertexBytecode->GetBufferSize(), nullptr, &impl_->vertexShader);
   if (FAILED(result)) {
     error = "CreateVertexShader failed";
     shutdown();
     return false;
   }
-  result = impl_->device->CreatePixelShader(pixelBytecode->GetBufferPointer(), pixelBytecode->GetBufferSize(), nullptr,
-                                            &impl_->pixelShader);
+  result = impl_->device->CreatePixelShader(pixelBytecode->GetBufferPointer(), pixelBytecode->GetBufferSize(),
+                                            nullptr, &impl_->pixelShader);
   if (FAILED(result)) {
     error = "CreatePixelShader failed";
     shutdown();
@@ -436,9 +436,9 @@ bool D3D11Renderer::initialize(const D3D11Options& options, std::string& error) 
       {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
       {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0},
   };
-  result = impl_->device->CreateInputLayout(inputDescription, static_cast<UINT>(sizeof(inputDescription) / sizeof(inputDescription[0])),
-                                            vertexBytecode->GetBufferPointer(), vertexBytecode->GetBufferSize(),
-                                            &impl_->inputLayout);
+  result = impl_->device->CreateInputLayout(
+      inputDescription, static_cast<UINT>(sizeof(inputDescription) / sizeof(inputDescription[0])),
+      vertexBytecode->GetBufferPointer(), vertexBytecode->GetBufferSize(), &impl_->inputLayout);
   if (FAILED(result)) {
     error = "CreateInputLayout failed";
     shutdown();
@@ -501,7 +501,7 @@ bool D3D11Renderer::resize(i32 width, i32 height, std::string& error) {
   impl_->depthView.Reset();
   impl_->depthTexture.Reset();
   HRESULT result = impl_->swapChain->ResizeBuffers(0, static_cast<UINT>(width), static_cast<UINT>(height),
-                                                    DXGI_FORMAT_UNKNOWN, 0);
+                                                   DXGI_FORMAT_UNKNOWN, 0);
   if (FAILED(result)) {
     error = "ResizeBuffers failed";
     return false;
@@ -528,9 +528,11 @@ bool D3D11Renderer::render(const RenderScene& scene, i32 width, i32 height, std:
   ID3D11RenderTargetView* renderTargets[] = {impl_->renderTarget.Get()};
   impl_->context->OMSetRenderTargets(1, renderTargets, impl_->depthView.Get());
   impl_->context->ClearRenderTargetView(impl_->renderTarget.Get(), clear);
-  impl_->context->ClearDepthStencilView(impl_->depthView.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0F, 0);
+  impl_->context->ClearDepthStencilView(impl_->depthView.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0F,
+                                        0);
 
-  const D3D11_VIEWPORT viewport{0.0F, 0.0F, static_cast<float>(width), static_cast<float>(height), 0.0F, 1.0F};
+  const D3D11_VIEWPORT viewport{0.0F, 0.0F, static_cast<float>(width), static_cast<float>(height),
+                                0.0F, 1.0F};
   impl_->context->RSSetViewports(1, &viewport);
   impl_->context->IASetInputLayout(impl_->inputLayout.Get());
   impl_->context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -576,7 +578,8 @@ bool D3D11Renderer::render(const RenderScene& scene, i32 width, i32 height, std:
       auto textureFound = impl_->textures.find(object.texture);
       auto signatureFound = frameTextureSignatures.find(object.texture);
       if (signatureFound == frameTextureSignatures.end()) {
-        signatureFound = frameTextureSignatures.emplace(object.texture, textureSignature(*object.texture)).first;
+        signatureFound =
+            frameTextureSignatures.emplace(object.texture, textureSignature(*object.texture)).first;
       }
       const u64 signature = signatureFound->second;
       if (textureFound == impl_->textures.end() || textureFound->second.signature != signature) {
@@ -592,7 +595,8 @@ bool D3D11Renderer::render(const RenderScene& scene, i32 width, i32 height, std:
     }
 
     D3D11_MAPPED_SUBRESOURCE mapped{};
-    const HRESULT mapResult = impl_->context->Map(impl_->constantBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
+    const HRESULT mapResult =
+        impl_->context->Map(impl_->constantBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
     if (FAILED(mapResult)) {
       error = "Map(frame constants) failed";
       return false;

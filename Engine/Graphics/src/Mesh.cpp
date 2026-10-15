@@ -64,7 +64,7 @@ i64 quantize(f64 value) { return static_cast<i64>(std::llround(value * 1000000.0
 
 DedupeKey vertexKey(const Vec3& position, const Vec3& normal, const Vec2& uv) {
   return DedupeKey{quantize(position.x), quantize(position.y), quantize(position.z), quantize(normal.x),
-                   quantize(normal.y),   quantize(normal.z),   quantize(uv.x),         quantize(uv.y)};
+                   quantize(normal.y),   quantize(normal.z),   quantize(uv.x),       quantize(uv.y)};
 }
 
 }  // namespace
@@ -116,14 +116,14 @@ MeshData makeCube(f64 size) {
     for (i32 corner = 0; corner < 4; ++corner) {
       const f64 a = corner == 1 || corner == 2 ? 1.0 : 0.0;
       const f64 b = corner == 2 || corner == 3 ? 1.0 : 0.0;
-      mesh.positions.push_back(face.n * half + face.u * (half * (2.0 * a - 1.0)) + face.v * (half * (2.0 * b - 1.0)));
+      mesh.positions.push_back(face.n * half + face.u * (half * (2.0 * a - 1.0)) +
+                               face.v * (half * (2.0 * b - 1.0)));
       mesh.normals.push_back(face.n);
       mesh.uvs.push_back(Vec2{a, b});
     }
     const u32 base = static_cast<u32>(mesh.positions.size() - 4U);
-    mesh.indices.insert(mesh.indices.end(),
-                        {base, static_cast<u32>(base + 1U), static_cast<u32>(base + 2U), base, static_cast<u32>(base + 2U),
-                         static_cast<u32>(base + 3U)});
+    mesh.indices.insert(mesh.indices.end(), {base, static_cast<u32>(base + 1U), static_cast<u32>(base + 2U),
+                                             base, static_cast<u32>(base + 2U), static_cast<u32>(base + 3U)});
   }
   return mesh;
 }
@@ -475,7 +475,8 @@ bool meshFromText(const std::string& text, MeshData& out, std::string& error) {
     }
     if (section == "indices" && tokens.size() >= 3U) {
       i64 a = 0, b = 0, c = 0;
-      if (parseI64(tokens[0], a) && parseI64(tokens[1], b) && parseI64(tokens[2], c) && a >= 0 && b >= 0 && c >= 0) {
+      if (parseI64(tokens[0], a) && parseI64(tokens[1], b) && parseI64(tokens[2], c) && a >= 0 && b >= 0 &&
+          c >= 0) {
         result.indices.push_back(static_cast<u32>(a));
         result.indices.push_back(static_cast<u32>(b));
         result.indices.push_back(static_cast<u32>(c));
@@ -497,7 +498,8 @@ bool meshFromText(const std::string& text, MeshData& out, std::string& error) {
     error = "uv count mismatch";
     return false;
   }
-  if (result.indices.empty() || result.indices.size() != expectedIndices || result.indices.size() % 3U != 0U) {
+  if (result.indices.empty() || result.indices.size() != expectedIndices ||
+      result.indices.size() % 3U != 0U) {
     error = "bad index data";
     return false;
   }

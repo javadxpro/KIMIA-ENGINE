@@ -168,8 +168,7 @@ KIMIA_TEST(input_source_names_survive_a_round_trip) {
 // --- Scanning the folder the user dropped files into ---
 
 KIMIA_TEST(assets_a_scan_sorts_and_recognises_what_it_finds) {
-  const std::vector<kimia::assetscan::ScannedAsset> found =
-      kimia::assetscan::scan("Tests/assets", false);
+  const std::vector<kimia::assetscan::ScannedAsset> found = kimia::assetscan::scan("Tests/assets", false);
   KIMIA_REQUIRE(found.size() > 5U);
 
   // Sorted, so picking the third item gets the same file next time.
@@ -201,8 +200,7 @@ KIMIA_TEST(assets_a_scan_sorts_and_recognises_what_it_finds) {
 KIMIA_TEST(assets_a_deep_scan_looks_inside_a_model) {
   // This is what lets a person PICK a clip from a list instead of
   // typing its name from memory.
-  const std::vector<kimia::assetscan::ScannedAsset> found =
-      kimia::assetscan::scan("Tests/assets", true);
+  const std::vector<kimia::assetscan::ScannedAsset> found = kimia::assetscan::scan("Tests/assets", true);
 
   bool checked = false;
   for (const kimia::assetscan::ScannedAsset& asset : found) {

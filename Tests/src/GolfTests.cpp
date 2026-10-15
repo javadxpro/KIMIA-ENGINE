@@ -195,8 +195,8 @@ KIMIA_TEST(golf_tee_and_hole_move_with_undo) {
 KIMIA_TEST(golf_save_load_roundtrip_with_demo_line) {
   GolfGame game;
   game.chargeBegin();
-  game.update(0.5);   // power 0.45
-  game.chargeEnd();   // records lastShot {aim 0.0, power 0.45}
+  game.update(0.5);  // power 0.45
+  game.chargeEnd();  // records lastShot {aim 0.0, power 0.45}
   game.setTool(BuilderTool::Wall);
   game.moveGhost(1.0, 0.0, false);
   KIMIA_REQUIRE(game.place());  // walls 2
@@ -219,8 +219,7 @@ KIMIA_TEST(golf_save_load_roundtrip_with_demo_line) {
 
 KIMIA_TEST(golf_stats_line_has_required_format) {
   GolfGame game;
-  KIMIA_REQUIRE(game.statsLine() ==
-                "KIMIA GOLF | AIM | stroke 0 | power 50% | tool wall len 4 Z | walls 1");
+  KIMIA_REQUIRE(game.statsLine() == "KIMIA GOLF | AIM | stroke 0 | power 50% | tool wall len 4 Z | walls 1");
   game.chargeBegin();
   game.update(0.5);
   const std::string charging = game.statsLine();

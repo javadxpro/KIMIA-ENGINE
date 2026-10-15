@@ -70,13 +70,13 @@ int main(int argc, char** argv) {
     return 1;
   }
   const std::vector<kimia::web::PadButton> pad = {
-      {"left", "a", true},      {"right", "d", true},       {"pitch up", "w", true},
-      {"pitch down", "s", true}, {"zoom in", "z", true},     {"zoom out", "x", true},
-      {"reset", "r", false},
+      {"left", "a", true},    {"right", "d", true},    {"pitch up", "w", true}, {"pitch down", "s", true},
+      {"zoom in", "z", true}, {"zoom out", "x", true}, {"reset", "r", false},
   };
   engine.server()->stop();
-  engine.server()->start(options.webPort, kimia::web::makePageHtml(
-      "KIMIA RemoteView", pad, "", "drag the pad to orbit; a/d/w/s rotate; z/x zoom; r resets"));
+  engine.server()->start(
+      options.webPort, kimia::web::makePageHtml("KIMIA RemoteView", pad, "",
+                                                "drag the pad to orbit; a/d/w/s rotate; z/x zoom; r resets"));
 
   std::printf("KIMIA RemoteView serving on port %d | GL: %s\n", engine.server()->port(),
               engine.glAvailable() ? "yes" : "no (software)");
@@ -109,19 +109,21 @@ int main(int argc, char** argv) {
     distance = kimia::clamp(distance, 2.0, 12.0);
     pitch = kimia::clamp(pitch, -1.45, 1.45);
 
-    const kimia::Vec3 cameraPosition{std::cos(yaw) * std::cos(pitch) * distance, std::sin(pitch) * distance + 0.6,
+    const kimia::Vec3 cameraPosition{std::cos(yaw) * std::cos(pitch) * distance,
+                                     std::sin(pitch) * distance + 0.6,
                                      std::sin(yaw) * std::cos(pitch) * distance};
     kimia::RenderScene scene;
     scene.cameraPosition = cameraPosition;
     scene.view = kimia::Mat4::lookAt(cameraPosition, kimia::Vec3{0.0, 0.0, 0.0}, kimia::Vec3{0.0, 1.0, 0.0});
     scene.projection = kimia::Mat4::perspective(kimia::radians(60.0), 4.0 / 3.0, 0.1, 100.0);
     scene.lightDirection = kimia::Vec3{-0.4, -0.8, -0.4};
-    scene.objects.push_back({&plane, kimia::Mat4::translation(kimia::Vec3{0.0, -0.5, 0.0}),
-                             kimia::Vec3{0.22, 0.45, 0.24}, 0.95});
-    scene.objects.push_back({&cube, kimia::Mat4::rotationY(static_cast<f64>(frame) * 0.01),
-                             kimia::Vec3{0.85, 0.2, 0.2}, 0.4});
-    scene.objects.push_back({&sphere, kimia::Mat4::translation(kimia::Vec3{1.4, -0.1, 0.8}) *
-                                         kimia::Mat4::scaling(kimia::Vec3{0.6, 0.6, 0.6}),
+    scene.objects.push_back(
+        {&plane, kimia::Mat4::translation(kimia::Vec3{0.0, -0.5, 0.0}), kimia::Vec3{0.22, 0.45, 0.24}, 0.95});
+    scene.objects.push_back(
+        {&cube, kimia::Mat4::rotationY(static_cast<f64>(frame) * 0.01), kimia::Vec3{0.85, 0.2, 0.2}, 0.4});
+    scene.objects.push_back({&sphere,
+                             kimia::Mat4::translation(kimia::Vec3{1.4, -0.1, 0.8}) *
+                                 kimia::Mat4::scaling(kimia::Vec3{0.6, 0.6, 0.6}),
                              kimia::Vec3{0.92, 0.92, 0.88}, 0.25});
 
     kimia::Image image;
@@ -134,10 +136,10 @@ int main(int argc, char** argv) {
       kimia::renderSoftware(scene, width, height, kimia::Vec3{0.05, 0.05, 0.06}, image);
     }
     jpg = image.encodeJPG();
-    engine.server()->publishFrame(std::move(jpg),
-                                  "KIMIA RemoteView | frame " + std::to_string(frame) + " | camera yaw " +
-                                      std::to_string(yaw) + " pitch " + std::to_string(pitch) + " dist " +
-                                      std::to_string(distance) + " | " + (renderer.ready() ? "GL" : "software"));
+    engine.server()->publishFrame(
+        std::move(jpg), "KIMIA RemoteView | frame " + std::to_string(frame) + " | camera yaw " +
+                            std::to_string(yaw) + " pitch " + std::to_string(pitch) + " dist " +
+                            std::to_string(distance) + " | " + (renderer.ready() ? "GL" : "software"));
     ++frame;
     engine.endFrame();
     std::this_thread::sleep_for(std::chrono::milliseconds(33));

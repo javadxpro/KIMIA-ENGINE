@@ -25,7 +25,7 @@ struct CameraInput {
     if (factor == 1.0 || zoomStepCount >= 3) return;
     zoomSteps[zoomStepCount++] = factor;
   }
-  bool reset = false;    // put the rig back at the default overview
+  bool reset = false;  // put the rig back at the default overview
   // True while an editor screen owns the arrows: the distance the user set by
   // hand then becomes the resting distance the director works from. During
   // play the hand-set zoom is remembered instead, so a chase camera pulling
@@ -42,7 +42,7 @@ struct CameraInput {
 // still worked. Here it is a pure function of (input, world state, dt), so a
 // test can assert on it.
 class CameraController {
-public:
+ public:
   CameraController() = default;
 
   // Applies one frame of orbit/zoom input.
@@ -71,7 +71,7 @@ public:
   // The editor's own starting point (arrow keys orbit, q/e zoom, c resets).
   void reset();
 
-private:
+ private:
   OrbitCamera orbit_;
   // The distance the user chose by hand: a broadcast camera moves
   // `distance` around every frame, so the manual zoom is kept here and used

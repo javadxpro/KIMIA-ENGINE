@@ -65,8 +65,8 @@ KIMIA_TEST(studio_brings_a_model_in_and_reports_its_dossier) {
   WorldEditor editor;
   streetWorld(editor);
 
-  const std::string brought = ask(editor, "/api/bring-in",
-                                  {{"file", "Tests/assets/spider.obj"}, {"size", "2"}});
+  const std::string brought =
+      ask(editor, "/api/bring-in", {{"file", "Tests/assets/spider.obj"}, {"size", "2"}});
   KIMIA_REQUIRE(has(brought, "\"ok\":true"));
   KIMIA_REQUIRE(has(brought, "\"name\":\"Model_1\""));
 
@@ -95,8 +95,8 @@ KIMIA_TEST(studio_bolts_a_body_on_and_the_physics_world_changes) {
   ask(editor, "/api/bring-in", {{"file", "Tests/assets/spider.obj"}, {"size", "1"}});
   const usize boxes = editor.physicsBoxCount();
 
-  const std::string fitted = ask(editor, "/api/fit-body",
-                                 {{"name", "Model_1"}, {"kind", "static"}, {"mass", "2"}});
+  const std::string fitted =
+      ask(editor, "/api/fit-body", {{"name", "Model_1"}, {"kind", "static"}, {"mass", "2"}});
   KIMIA_REQUIRE(has(fitted, "\"ok\":true"));
   KIMIA_REQUIRE(editor.physicsBoxCount() == boxes + 1U);
   KIMIA_REQUIRE(has(ask(editor, "/api/dossier", {{"name", "Model_1"}}), "\"kind\":\"static\""));
@@ -143,11 +143,9 @@ KIMIA_TEST(studio_wires_a_motion_to_a_button_and_pulling_it_fires) {
   streetWorld(editor);
   ask(editor, "/api/bring-in", {{"file", "Tests/assets/spider.obj"}});
 
-  KIMIA_REQUIRE(has(ask(editor, "/api/wire-motion",
-                        {{"name", "Model_1"}, {"clip", "Bend"}, {"wiring", "k"}}),
+  KIMIA_REQUIRE(has(ask(editor, "/api/wire-motion", {{"name", "Model_1"}, {"clip", "Bend"}, {"wiring", "k"}}),
                     "\"ok\":true"));
-  KIMIA_REQUIRE(has(ask(editor, "/api/wire-noise",
-                        {{"name", "Model_1"}, {"sound", "kick"}, {"wiring", "k"}}),
+  KIMIA_REQUIRE(has(ask(editor, "/api/wire-noise", {{"name", "Model_1"}, {"sound", "kick"}, {"wiring", "k"}}),
                     "\"ok\":true"));
 
   // Pulling a wire nothing is on does nothing.
@@ -159,7 +157,8 @@ KIMIA_TEST(studio_wires_a_motion_to_a_button_and_pulling_it_fires) {
   KIMIA_REQUIRE(has(pulled, "\"sounds\":[\"kick\"]"));
 
   // A half-filled form is refused rather than saved broken.
-  KIMIA_REQUIRE(has(ask(editor, "/api/wire-motion", {{"name", "Model_1"}, {"clip", "Bend"}}), "\"ok\":false"));
+  KIMIA_REQUIRE(
+      has(ask(editor, "/api/wire-motion", {{"name", "Model_1"}, {"clip", "Bend"}}), "\"ok\":false"));
   KIMIA_REQUIRE(has(ask(editor, "/api/wire-noise", {{"name", "Model_1"}, {"wiring", "k"}}), "\"ok\":false"));
 
   // Clearing takes the wiring back off.
@@ -172,15 +171,15 @@ KIMIA_TEST(studio_places_paints_and_scraps) {
   streetWorld(editor);
   ask(editor, "/api/bring-in", {{"file", "Tests/assets/spider.obj"}});
 
-  ask(editor, "/api/place", {{"name", "Model_1"}, {"px", "1.5"}, {"py", "0"}, {"pz", "-2"},
-                             {"sx", "2"}, {"sy", "2"}, {"sz", "2"}});
+  ask(editor, "/api/place",
+      {{"name", "Model_1"}, {"px", "1.5"}, {"py", "0"}, {"pz", "-2"}, {"sx", "2"}, {"sy", "2"}, {"sz", "2"}});
   const std::string moved = ask(editor, "/api/dossier", {{"name", "Model_1"}});
   KIMIA_REQUIRE(has(moved, "\"position\":[1.500000,0.000000,-2.000000]"));
   KIMIA_REQUIRE(has(moved, "\"scale\":[2.000000,2.000000,2.000000]"));
 
   ask(editor, "/api/paint", {{"name", "Model_1"}, {"r", "0.25"}, {"g", "0.5"}, {"b", "0.75"}});
-  KIMIA_REQUIRE(has(ask(editor, "/api/dossier", {{"name", "Model_1"}}),
-                    "\"color\":[0.250000,0.500000,0.750000]"));
+  KIMIA_REQUIRE(
+      has(ask(editor, "/api/dossier", {{"name", "Model_1"}}), "\"color\":[0.250000,0.500000,0.750000]"));
 
   KIMIA_REQUIRE(has(ask(editor, "/api/scrap", {{"name", "Model_1"}}), "\"ok\":true"));
   KIMIA_REQUIRE(has(ask(editor, "/api/dossier", {{"name", "Model_1"}}), "\"ok\":false"));
@@ -290,7 +289,8 @@ KIMIA_TEST(studio_fits_a_default_frame_you_can_then_edit) {
   ask(editor, "/api/bring-in", {{"file", "Tests/assets/crate.obj"}, {"size", "1"}});
 
   KIMIA_REQUIRE(has(ask(editor, "/api/dossier", {{"name", "Model_1"}}), "\"bones\":[]"));
-  KIMIA_REQUIRE(has(ask(editor, "/api/default-rig", {{"name", "Model_1"}, {"height", "1.7"}}), "\"ok\":true"));
+  KIMIA_REQUIRE(
+      has(ask(editor, "/api/default-rig", {{"name", "Model_1"}, {"height", "1.7"}}), "\"ok\":true"));
 
   const std::string sheet = ask(editor, "/api/dossier", {{"name", "Model_1"}});
   KIMIA_REQUIRE(has(sheet, "\"name\":\"LeftLeg\""));
@@ -314,10 +314,18 @@ KIMIA_TEST(studio_setting_a_bone_moves_it_rather_than_duplicating_it) {
   const kimia::usize before = editor.entity("Model_1")->rig.size();
 
   // Dragging a bone in the Bench calls this repeatedly with one name.
-  ask(editor, "/api/set-bone", {{"name", "Model_1"}, {"bone", "LeftLeg"}, {"parent", ""},
-                                {"fx", "0"}, {"fy", "0.9"}, {"fz", "0"},
-                                {"tx", "0.2"}, {"ty", "0.3"}, {"tz", "0"},
-                                {"thickness", "0.1"}, {"swing", "1.4"}});
+  ask(editor, "/api/set-bone",
+      {{"name", "Model_1"},
+       {"bone", "LeftLeg"},
+       {"parent", ""},
+       {"fx", "0"},
+       {"fy", "0.9"},
+       {"fz", "0"},
+       {"tx", "0.2"},
+       {"ty", "0.3"},
+       {"tz", "0"},
+       {"thickness", "0.1"},
+       {"swing", "1.4"}});
   KIMIA_REQUIRE(editor.entity("Model_1")->rig.size() == before);
 
   bool found = false;
@@ -332,10 +340,18 @@ KIMIA_TEST(studio_setting_a_bone_moves_it_rather_than_duplicating_it) {
 
   // A brand new name really is a new bone: characters are not limited to
   // the default frame's parts.
-  ask(editor, "/api/set-bone", {{"name", "Model_1"}, {"bone", "Tail"}, {"parent", "Torso"},
-                                {"fx", "0"}, {"fy", "0.9"}, {"fz", "0"},
-                                {"tx", "0"}, {"ty", "0.7"}, {"tz", "-0.5"},
-                                {"thickness", "0.05"}, {"swing", "0.4"}});
+  ask(editor, "/api/set-bone",
+      {{"name", "Model_1"},
+       {"bone", "Tail"},
+       {"parent", "Torso"},
+       {"fx", "0"},
+       {"fy", "0.9"},
+       {"fz", "0"},
+       {"tx", "0"},
+       {"ty", "0.7"},
+       {"tz", "-0.5"},
+       {"thickness", "0.05"},
+       {"swing", "0.4"}});
   KIMIA_REQUIRE(editor.entity("Model_1")->rig.size() == before + 1U);
 
   // A bone with no name is refused rather than saved unusable.
@@ -348,7 +364,8 @@ KIMIA_TEST(studio_dropping_a_bone_orphans_its_children_rather_than_losing_them) 
   ask(editor, "/api/bring-in", {{"file", "Tests/assets/crate.obj"}, {"size", "1"}});
   ask(editor, "/api/default-rig", {{"name", "Model_1"}, {"height", "1.7"}});
 
-  KIMIA_REQUIRE(has(ask(editor, "/api/drop-bone", {{"name", "Model_1"}, {"bone", "LeftLeg"}}), "\"ok\":true"));
+  KIMIA_REQUIRE(
+      has(ask(editor, "/api/drop-bone", {{"name", "Model_1"}, {"bone", "LeftLeg"}}), "\"ok\":true"));
   // The foot that hung off it is still there, now standing on its own,
   // because silently deleting somebody's work would be worse.
   bool footSurvived = false;
@@ -369,10 +386,18 @@ KIMIA_TEST(studio_custom_bones_survive_a_save_and_load) {
   streetWorld(editor);
   ask(editor, "/api/bring-in", {{"file", "Tests/assets/crate.obj"}, {"size", "1"}});
   ask(editor, "/api/default-rig", {{"name", "Model_1"}, {"height", "1.7"}});
-  ask(editor, "/api/set-bone", {{"name", "Model_1"}, {"bone", "Tail"}, {"parent", "Torso"},
-                                {"fx", "0.1"}, {"fy", "0.9"}, {"fz", "0.2"},
-                                {"tx", "0.3"}, {"ty", "0.7"}, {"tz", "-0.5"},
-                                {"thickness", "0.06"}, {"swing", "0.4"}});
+  ask(editor, "/api/set-bone",
+      {{"name", "Model_1"},
+       {"bone", "Tail"},
+       {"parent", "Torso"},
+       {"fx", "0.1"},
+       {"fy", "0.9"},
+       {"fz", "0.2"},
+       {"tx", "0.3"},
+       {"ty", "0.7"},
+       {"tz", "-0.5"},
+       {"thickness", "0.06"},
+       {"swing", "0.4"}});
 
   std::string text;
   KIMIA_REQUIRE(kimia::WorldIO::save(editor.world(), text));
@@ -412,8 +437,8 @@ KIMIA_TEST(studio_builds_a_whole_game_out_of_rules) {
   streetWorld(editor);
 
   // WHEN start DO set score 0
-  KIMIA_REQUIRE(has(ask(editor, "/api/add-rule", {{"rulename", "setup"}, {"trigger", "start"}}),
-                    "\"index\":0"));
+  KIMIA_REQUIRE(
+      has(ask(editor, "/api/add-rule", {{"rulename", "setup"}, {"trigger", "start"}}), "\"index\":0"));
   ask(editor, "/api/add-action", {{"index", "0"}, {"act", "set"}, {"target", "score"}, {"number", "0"}});
 
   // WHEN key space DO add score 1
@@ -422,8 +447,8 @@ KIMIA_TEST(studio_builds_a_whole_game_out_of_rules) {
 
   // WHEN every-frame IF score >= 3 DO message, end-game
   ask(editor, "/api/add-rule", {{"rulename", "win"}, {"trigger", "every-frame"}});
-  ask(editor, "/api/add-condition", {{"index", "2"}, {"variable", "score"}, {"compare", ">="},
-                                     {"number", "3"}});
+  ask(editor, "/api/add-condition",
+      {{"index", "2"}, {"variable", "score"}, {"compare", ">="}, {"number", "3"}});
   ask(editor, "/api/add-action", {{"index", "2"}, {"act", "message"}, {"text", "YOU WIN"}});
   ask(editor, "/api/add-action", {{"index", "2"}, {"act", "end-game"}, {"number", "1"}});
 
@@ -506,8 +531,8 @@ KIMIA_TEST(studio_rules_survive_a_save_and_load) {
   WorldEditor editor;
   streetWorld(editor);
   ask(editor, "/api/add-rule", {{"rulename", "on goal"}, {"trigger", "event"}, {"subject", "goal"}});
-  ask(editor, "/api/add-condition", {{"index", "0"}, {"variable", "lives"}, {"compare", ">"},
-                                     {"number", "0"}});
+  ask(editor, "/api/add-condition",
+      {{"index", "0"}, {"variable", "lives"}, {"compare", ">"}, {"number", "0"}});
   ask(editor, "/api/add-action", {{"index", "0"}, {"act", "add"}, {"target", "score"}, {"number", "10"}});
   ask(editor, "/api/set-var", {{"variable", "lives"}, {"number", "3"}});
 
@@ -693,12 +718,12 @@ KIMIA_TEST(studio_lays_out_a_hud_that_shows_the_game) {
   WorldEditor editor;
   streetWorld(editor);
   // A score label and a health bar, placed by fractions of the screen.
-  KIMIA_REQUIRE(has(ask(editor, "/api/set-panel", {{"panel", "score"}, {"kind", "label"},
-                                                   {"text", "Score: {score}"}, {"x", "0.02"},
-                                                   {"y", "0.02"}}),
-                    "\"ok\":true"));
-  KIMIA_REQUIRE(has(ask(editor, "/api/set-panel", {{"panel", "health"}, {"kind", "bar"},
-                                                   {"variable", "lives"}, {"maximum", "3"}}),
+  KIMIA_REQUIRE(has(
+      ask(editor, "/api/set-panel",
+          {{"panel", "score"}, {"kind", "label"}, {"text", "Score: {score}"}, {"x", "0.02"}, {"y", "0.02"}}),
+      "\"ok\":true"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/set-panel",
+                        {{"panel", "health"}, {"kind", "bar"}, {"variable", "lives"}, {"maximum", "3"}}),
                     "\"ok\":true"));
 
   const std::string panels = ask(editor, "/api/panels");
@@ -722,9 +747,15 @@ KIMIA_TEST(studio_a_hud_button_drives_the_rules) {
   // event, press it, and watch the game change.
   WorldEditor editor;
   streetWorld(editor);
-  ask(editor, "/api/set-panel", {{"panel", "give"}, {"kind", "button"}, {"text", "+10"},
-                                 {"event", "bonus"}, {"x", "0.3"}, {"y", "0.4"},
-                                 {"w", "0.4"}, {"h", "0.2"}});
+  ask(editor, "/api/set-panel",
+      {{"panel", "give"},
+       {"kind", "button"},
+       {"text", "+10"},
+       {"event", "bonus"},
+       {"x", "0.3"},
+       {"y", "0.4"},
+       {"w", "0.4"},
+       {"h", "0.2"}});
   ask(editor, "/api/add-rule", {{"rulename", "bonus"}, {"trigger", "event"}, {"subject", "bonus"}});
   ask(editor, "/api/add-action", {{"index", "0"}, {"act", "add"}, {"target", "score"}, {"number", "10"}});
 
@@ -750,11 +781,19 @@ KIMIA_TEST(studio_a_hud_button_drives_the_rules) {
 KIMIA_TEST(studio_the_hud_layout_survives_a_save_and_load) {
   WorldEditor editor;
   streetWorld(editor);
-  ask(editor, "/api/set-panel", {{"panel", "score"}, {"kind", "label"}, {"text", "Score: {score}"},
-                                 {"x", "0.1"}, {"y", "0.2"}, {"w", "0.4"}, {"h", "0.09"},
-                                 {"r", "1"}, {"g", "0.5"}, {"b", "0"}, {"scale", "3"}});
-  ask(editor, "/api/set-panel", {{"panel", "go"}, {"kind", "button"}, {"event", "start"},
-                                 {"text", "PLAY"}});
+  ask(editor, "/api/set-panel",
+      {{"panel", "score"},
+       {"kind", "label"},
+       {"text", "Score: {score}"},
+       {"x", "0.1"},
+       {"y", "0.2"},
+       {"w", "0.4"},
+       {"h", "0.09"},
+       {"r", "1"},
+       {"g", "0.5"},
+       {"b", "0"},
+       {"scale", "3"}});
+  ask(editor, "/api/set-panel", {{"panel", "go"}, {"kind", "button"}, {"event", "start"}, {"text", "PLAY"}});
 
   std::string text;
   KIMIA_REQUIRE(kimia::WorldIO::save(editor.world(), text));
@@ -890,15 +929,13 @@ KIMIA_TEST(studio_paints_an_image_from_the_file_list_onto_an_object) {
   ask(editor, "/api/bring-in", {{"file", "Tests/assets/crate.obj"}, {"size", "1"}});
   KIMIA_REQUIRE(editor.entity("Model_1")->texture.empty());
 
-  KIMIA_REQUIRE(has(ask(editor, "/api/skin", {{"name", "Model_1"},
-                                              {"image", "Tests/assets/crate_skin.png"}}),
+  KIMIA_REQUIRE(has(ask(editor, "/api/skin", {{"name", "Model_1"}, {"image", "Tests/assets/crate_skin.png"}}),
                     "\"ok\":true"));
   KIMIA_REQUIRE(editor.entity("Model_1")->texture == "Tests/assets/crate_skin.png");
 
   // A file that is not an image is refused, rather than leaving a blank
   // object and a person wondering why.
-  KIMIA_REQUIRE(has(ask(editor, "/api/skin", {{"name", "Model_1"},
-                                              {"image", "Tests/assets/crate.obj"}}),
+  KIMIA_REQUIRE(has(ask(editor, "/api/skin", {{"name", "Model_1"}, {"image", "Tests/assets/crate.obj"}}),
                     "\"ok\":false"));
   // The good texture survived the failed attempt.
   KIMIA_REQUIRE(editor.entity("Model_1")->texture == "Tests/assets/crate_skin.png");
@@ -914,9 +951,13 @@ KIMIA_TEST(studio_one_control_serves_key_screen_and_gamepad) {
   WorldEditor editor;
   streetWorld(editor);
   KIMIA_REQUIRE(has(ask(editor, "/api/set-control",
-                        {{"control", "jump"}, {"label", "JUMP"}, {"key", "space"},
-                         {"pad", "a"}, {"touch", "1"},
-                         {"clipfile", "Tests/assets/skinned_bar.fbx"}, {"clip", "Bend"}}),
+                        {{"control", "jump"},
+                         {"label", "JUMP"},
+                         {"key", "space"},
+                         {"pad", "a"},
+                         {"touch", "1"},
+                         {"clipfile", "Tests/assets/skinned_bar.fbx"},
+                         {"clip", "Bend"}}),
                     "\"ok\":true"));
 
   KIMIA_REQUIRE(editor.actionFromControl(kimia::Source::Key, "space") == "jump");
@@ -963,10 +1004,17 @@ KIMIA_TEST(studio_a_control_is_an_event_the_rules_can_use) {
 KIMIA_TEST(studio_controls_survive_a_save_and_load) {
   WorldEditor editor;
   streetWorld(editor);
-  ask(editor, "/api/set-control", {{"control", "jump"}, {"label", "JUMP UP"}, {"key", "space"},
-                                   {"pad", "a"}, {"touch", "1"}, {"x", "0.7"}, {"y", "0.8"},
-                                   {"clipfile", "assets/hero.fbx"}, {"clip", "Leap"},
-                                   {"sound", "boing"}});
+  ask(editor, "/api/set-control",
+      {{"control", "jump"},
+       {"label", "JUMP UP"},
+       {"key", "space"},
+       {"pad", "a"},
+       {"touch", "1"},
+       {"x", "0.7"},
+       {"y", "0.8"},
+       {"clipfile", "assets/hero.fbx"},
+       {"clip", "Leap"},
+       {"sound", "boing"}});
   ask(editor, "/api/stick", {{"on", "1"}});
 
   std::string text;
@@ -1014,14 +1062,11 @@ KIMIA_TEST(studio_object_create_duplicate_rename) {
   KIMIA_REQUIRE(has(copied, "\"name\":\"Cube_2\""));
   KIMIA_REQUIRE(has(ask(editor, "/api/object/duplicate", {{"name", "ghost"}}), "\"ok\":false"));
 
-  KIMIA_REQUIRE(has(ask(editor, "/api/object/rename", {{"name", "Cube_2"}, {"to", "Tower"}}),
-                        "\"ok\":true"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/object/rename", {{"name", "Cube_2"}, {"to", "Tower"}}), "\"ok\":true"));
   KIMIA_REQUIRE(has(ask(editor, "/api/rack"), "\"name\":\"Tower\""));
   // Taken names and the structural three are refused, not forced.
-  KIMIA_REQUIRE(has(ask(editor, "/api/object/rename", {{"name", "Tower"}, {"to", "Cube"}}),
-                        "\"ok\":false"));
-  KIMIA_REQUIRE(has(ask(editor, "/api/object/rename", {{"name", "Player"}, {"to", "Hero"}}),
-                        "\"ok\":false"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/object/rename", {{"name", "Tower"}, {"to", "Cube"}}), "\"ok\":false"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/object/rename", {{"name", "Player"}, {"to", "Hero"}}), "\"ok\":false"));
 }
 
 KIMIA_TEST(studio_object_rotate_euler_scale) {
@@ -1033,12 +1078,11 @@ KIMIA_TEST(studio_object_rotate_euler_scale) {
   KIMIA_REQUIRE(has(turned, "\"ok\":true"));
   KIMIA_REQUIRE(has(turned, "90.000000"));
   KIMIA_REQUIRE(has(ask(editor, "/api/dossier", {{"name", "Block_1"}}), "90.000000"));
-  KIMIA_REQUIRE(has(ask(editor, "/api/object/rotate", {{"name", "ghost"}, {"dyaw", "90"}}),
-                        "\"ok\":false"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/object/rotate", {{"name", "ghost"}, {"dyaw", "90"}}), "\"ok\":false"));
   // Writing degrees back turns the model the same way.
-  KIMIA_REQUIRE(has(ask(editor, "/api/object/euler",
-                            {{"name", "Block_1"}, {"x", "10"}, {"y", "20"}, {"z", "30"}}),
-                        "\"ok\":true"));
+  KIMIA_REQUIRE(
+      has(ask(editor, "/api/object/euler", {{"name", "Block_1"}, {"x", "10"}, {"y", "20"}, {"z", "30"}}),
+          "\"ok\":true"));
   const std::string sheet = ask(editor, "/api/dossier", {{"name", "Block_1"}});
   KIMIA_REQUIRE(has(sheet, "10.000000"));
   KIMIA_REQUIRE(has(sheet, "20.000000"));
@@ -1047,10 +1091,8 @@ KIMIA_TEST(studio_object_rotate_euler_scale) {
   const std::string grown = ask(editor, "/api/object/scale", {{"name", "Block_1"}, {"factor", "2"}});
   KIMIA_REQUIRE(has(grown, "2.000000"));
   ask(editor, "/api/object/create", {{"kind", "hole"}});
-  KIMIA_REQUIRE(has(ask(editor, "/api/object/scale", {{"name", "Hole_1"}, {"factor", "2"}}),
-                        "\"ok\":false"));
-  KIMIA_REQUIRE(has(ask(editor, "/api/object/scale", {{"name", "ghost"}, {"factor", "2"}}),
-                        "\"ok\":false"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/object/scale", {{"name", "Hole_1"}, {"factor", "2"}}), "\"ok\":false"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/object/scale", {{"name", "ghost"}, {"factor", "2"}}), "\"ok\":false"));
 }
 
 KIMIA_TEST(studio_numbers_that_are_not_numbers_never_reach_the_world) {
@@ -1062,13 +1104,15 @@ KIMIA_TEST(studio_numbers_that_are_not_numbers_never_reach_the_world) {
   WorldEditor editor;
   streetWorld(editor);
   ask(editor, "/api/object/create", {{"kind", "block"}});
-  KIMIA_REQUIRE(has(ask(editor, "/api/object/euler", {{"name", "Block_1"}, {"x", "10"}, {"y", "20"}, {"z", "30"}}),
-                    "\"ok\":true"));
+  KIMIA_REQUIRE(
+      has(ask(editor, "/api/object/euler", {{"name", "Block_1"}, {"x", "10"}, {"y", "20"}, {"z", "30"}}),
+          "\"ok\":true"));
   for (const char* junk : {"inf", "-inf", "nan", "NaN", "1e999"}) {
     ask(editor, "/api/object/euler", {{"name", "Block_1"}, {"x", junk}, {"y", junk}, {"z", junk}});
     ask(editor, "/api/object/rotate", {{"name", "Block_1"}, {"dyaw", junk}, {"dpitch", junk}});
     ask(editor, "/api/object/scale", {{"name", "Block_1"}, {"factor", junk}});
-    ask(editor, "/api/drag", {{"name", "Block_1"}, {"fromx", junk}, {"fromy", "0"}, {"tox", junk}, {"toy", "0"}});
+    ask(editor, "/api/drag",
+        {{"name", "Block_1"}, {"fromx", junk}, {"fromy", "0"}, {"tox", junk}, {"toy", "0"}});
     ask(editor, "/api/paint", {{"name", "Block_1"}, {"r", junk}, {"g", junk}, {"b", junk}});
     const kimia::EntityData* block = editor.entity("Block_1");
     KIMIA_REQUIRE(block != nullptr);
@@ -1094,7 +1138,8 @@ KIMIA_TEST(studio_numbers_that_are_not_numbers_never_reach_the_world) {
   KIMIA_REQUIRE(!editor.setEntityEulerDegrees("Block_1", Vec3{0.0, inf, 0.0}));
   KIMIA_REQUIRE(!editor.dragEntity("Block_1", 0.0, 0.0, nan, 0.0, 0.0));
   KIMIA_REQUIRE(near(editor.entity("Block_1")->transform.position.x, before.x));
-  KIMIA_REQUIRE(editor.setEntityTransform("Block_1", Vec3{1.0, 2.0, 3.0}, Vec3{1.0, 1.0, 1.0}));  // still works
+  KIMIA_REQUIRE(
+      editor.setEntityTransform("Block_1", Vec3{1.0, 2.0, 3.0}, Vec3{1.0, 1.0, 1.0}));  // still works
   // The saved file is clean, so what was built can be opened again.
   std::string text;
   KIMIA_REQUIRE(kimia::WorldIO::save(editor.world(), text));
@@ -1111,7 +1156,8 @@ KIMIA_TEST(studio_whole_number_params_are_clamped_before_the_cast) {
   ask(editor, "/api/add-rule", {{"rulename", "r"}, {"trigger", "start"}});
   for (const char* index : {"1e30", "-1e30", "inf", "nan", "-1", "99999999999"}) {
     KIMIA_REQUIRE(has(ask(editor, "/api/add-action", {{"index", index}, {"act", "add"}}), "\"ok\":false"));
-    KIMIA_REQUIRE(has(ask(editor, "/api/add-condition", {{"index", index}, {"variable", "x"}}), "\"ok\":false"));
+    KIMIA_REQUIRE(
+        has(ask(editor, "/api/add-condition", {{"index", index}, {"variable", "x"}}), "\"ok\":false"));
     KIMIA_REQUIRE(has(ask(editor, "/api/drop-rule", {{"index", index}}), "\"ok\":false"));
     KIMIA_REQUIRE(has(ask(editor, "/api/toggle-rule", {{"index", index}}), "\"ok\":false"));
     KIMIA_REQUIRE(has(ask(editor, "/api/move-rule", {{"index", index}, {"dir", "up"}}), "\"ok\":false"));
@@ -1139,14 +1185,13 @@ KIMIA_TEST(studio_object_clips_play_and_stop) {
   KIMIA_REQUIRE(has(plain, "\"skeleton\":false"));
   KIMIA_REQUIRE(has(plain, "\"clips\":[]"));
   // Playing shows up in the pulse; stopping clears it.
-  KIMIA_REQUIRE(has(ask(editor, "/api/object/play-clip", {{"name", name}, {"clip", "Bend"}}),
-                        "\"ok\":true"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/object/play-clip", {{"name", name}, {"clip", "Bend"}}), "\"ok\":true"));
   KIMIA_REQUIRE(has(ask(editor, "/api/pulse"), name + ":Bend"));
   KIMIA_REQUIRE(has(ask(editor, "/api/object/stop-clips", {{"name", name}}), "\"stopped\":true"));
   KIMIA_REQUIRE(has(ask(editor, "/api/object/stop-clips", {{"name", name}}), "\"stopped\":false"));
   // A prop with no model file has nothing to play.
-  KIMIA_REQUIRE(has(ask(editor, "/api/object/play-clip", {{"name", "Cube"}, {"clip", "Bend"}}),
-                        "\"ok\":false"));
+  KIMIA_REQUIRE(
+      has(ask(editor, "/api/object/play-clip", {{"name", "Cube"}, {"clip", "Bend"}}), "\"ok\":false"));
 }
 
 KIMIA_TEST(studio_transport_play_pause_step) {
@@ -1187,29 +1232,32 @@ KIMIA_TEST(studio_asset_rename_and_delete) {
   const fs::path sandbox = kimia::test::tmpPath("kimia_asset_files");
   fs::remove_all(sandbox);
   fs::create_directories(sandbox);
-  { std::ofstream out(sandbox / "a.obj"); out << "v 0 0 0\n"; }
-  { std::ofstream out(sandbox / "c.obj"); out << "v 1 1 1\n"; }
+  {
+    std::ofstream out(sandbox / "a.obj");
+    out << "v 0 0 0\n";
+  }
+  {
+    std::ofstream out(sandbox / "c.obj");
+    out << "v 1 1 1\n";
+  }
 
   WorldEditor editor;
   streetWorld(editor);
   editor.setImportDirectory(sandbox.string());
 
-  KIMIA_REQUIRE(has(ask(editor, "/api/asset/rename", {{"file", "a.obj"}, {"to", "b.obj"}}),
-                        "\"ok\":true"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/asset/rename", {{"file", "a.obj"}, {"to", "b.obj"}}), "\"ok\":true"));
   KIMIA_REQUIRE(!fs::exists(sandbox / "a.obj"));
   KIMIA_REQUIRE(fs::exists(sandbox / "b.obj"));
   KIMIA_REQUIRE(has(ask(editor, "/api/assets"), "b.obj"));
   // Refusals: taken names, missing files, and anything with a folder in it.
-  KIMIA_REQUIRE(has(ask(editor, "/api/asset/rename", {{"file", "b.obj"}, {"to", "c.obj"}}),
-                        "\"ok\":false"));
-  KIMIA_REQUIRE(has(ask(editor, "/api/asset/rename", {{"file", "ghost.obj"}, {"to", "x.obj"}}),
-                        "\"ok\":false"));
-  KIMIA_REQUIRE(has(ask(editor, "/api/asset/rename", {{"file", "../a.obj"}, {"to", "x.obj"}}),
-                        "\"ok\":false"));
-  KIMIA_REQUIRE(has(ask(editor, "/api/asset/rename", {{"file", "b.obj"}, {"to", "sub/x.obj"}}),
-                        "\"ok\":false"));
-  KIMIA_REQUIRE(has(ask(editor, "/api/asset/rename", {{"file", "b.obj"}, {"to", ".."}}),
-                        "\"ok\":false"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/asset/rename", {{"file", "b.obj"}, {"to", "c.obj"}}), "\"ok\":false"));
+  KIMIA_REQUIRE(
+      has(ask(editor, "/api/asset/rename", {{"file", "ghost.obj"}, {"to", "x.obj"}}), "\"ok\":false"));
+  KIMIA_REQUIRE(
+      has(ask(editor, "/api/asset/rename", {{"file", "../a.obj"}, {"to", "x.obj"}}), "\"ok\":false"));
+  KIMIA_REQUIRE(
+      has(ask(editor, "/api/asset/rename", {{"file", "b.obj"}, {"to", "sub/x.obj"}}), "\"ok\":false"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/asset/rename", {{"file", "b.obj"}, {"to", ".."}}), "\"ok\":false"));
 
   KIMIA_REQUIRE(has(ask(editor, "/api/asset/delete", {{"file", "b.obj"}}), "\"ok\":true"));
   KIMIA_REQUIRE(!fs::exists(sandbox / "b.obj"));
@@ -1235,7 +1283,10 @@ KIMIA_TEST(studio_asset_upload_saves_bytes) {
   const std::string done = kimia::studio::saveAssetFile(editor, query, "v 1 2 3\n");
   KIMIA_REQUIRE(has(done, "\"file\":\"up.obj\""));
   std::string back;
-  { std::ifstream in(sandbox / "up.obj"); std::getline(in, back); }
+  {
+    std::ifstream in(sandbox / "up.obj");
+    std::getline(in, back);
+  }
   KIMIA_REQUIRE(back == "v 1 2 3");
   // Never overwrite, never escape the folder.
   KIMIA_REQUIRE(has(kimia::studio::saveAssetFile(editor, query, "other"), "\"ok\":false"));
@@ -1267,8 +1318,14 @@ KIMIA_TEST(studio_asset_scan_sees_subfolders) {
   const fs::path sandbox = kimia::test::tmpPath("kimia_asset_tree");
   fs::remove_all(sandbox);
   fs::create_directories(sandbox / "actions");
-  { std::ofstream out(sandbox / "actions" / "Kick.fbx"); out << "fbx-ish\n"; }
-  { std::ofstream out(sandbox / "top.obj"); out << "v 0 0 0\n"; }
+  {
+    std::ofstream out(sandbox / "actions" / "Kick.fbx");
+    out << "fbx-ish\n";
+  }
+  {
+    std::ofstream out(sandbox / "top.obj");
+    out << "v 0 0 0\n";
+  }
 
   WorldEditor editor;
   streetWorld(editor);
@@ -1279,14 +1336,12 @@ KIMIA_TEST(studio_asset_scan_sees_subfolders) {
 
   // Rename inside the subfolder; `to` never moves between folders.
   KIMIA_REQUIRE(has(ask(editor, "/api/asset/rename", {{"file", "actions/Kick.fbx"}, {"to", "Pass.fbx"}}),
-                        "\"ok\":true"));
+                    "\"ok\":true"));
   KIMIA_REQUIRE(fs::exists(sandbox / "actions" / "Pass.fbx"));
-  KIMIA_REQUIRE(has(ask(editor, "/api/asset/rename",
-                            {{"file", "actions/Pass.fbx"}, {"to", "../top.obj"}}),
-                        "\"ok\":false"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/asset/rename", {{"file", "actions/Pass.fbx"}, {"to", "../top.obj"}}),
+                    "\"ok\":false"));
   // And no ".." segment escapes, however deep it hides.
-  KIMIA_REQUIRE(has(ask(editor, "/api/asset/delete", {{"file", "actions/../../top.obj"}}),
-                        "\"ok\":false"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/asset/delete", {{"file", "actions/../../top.obj"}}), "\"ok\":false"));
   KIMIA_REQUIRE(fs::exists(sandbox / "top.obj"));
   KIMIA_REQUIRE(has(ask(editor, "/api/asset/delete", {{"file", "actions/Pass.fbx"}}), "\"ok\":true"));
   KIMIA_REQUIRE(!fs::exists(sandbox / "actions" / "Pass.fbx"));
@@ -1371,9 +1426,11 @@ KIMIA_TEST(studio_control_targets_one_character_and_survives_serialization) {
   KIMIA_REQUIRE(!first.empty() && !second.empty());
 
   const std::string saved = ask(editor, "/api/set-control",
-                                {{"control", "kick"}, {"key", "k"},
+                                {{"control", "kick"},
+                                 {"key", "k"},
                                  {"clipfile", "Tests/assets/skinned_bar.fbx"},
-                                 {"clip", "Bend"}, {"target", second}});
+                                 {"clip", "Bend"},
+                                 {"target", second}});
   KIMIA_REQUIRE(has(saved, "\"ok\":true"));
   const std::string controls = ask(editor, "/api/controls");
   KIMIA_REQUIRE(has(controls, "\"target\":\"" + second + "\""));

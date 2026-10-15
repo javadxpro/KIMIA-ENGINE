@@ -217,8 +217,8 @@ KIMIA_TEST(profile_shipped_files_match_the_builtins) {
   for (const char* name : names) {
     GameProfile fromFile;
     std::string error;
-    KIMIA_REQUIRE(ProfileIO::loadFromFile(std::string(KIMIA_PROFILE_DIR) + "/" + name + ".kimiaprofile", fromFile,
-                                          error));
+    KIMIA_REQUIRE(ProfileIO::loadFromFile(std::string(KIMIA_PROFILE_DIR) + "/" + name + ".kimiaprofile",
+                                          fromFile, error));
     const GameProfile* builtin = findProfile(builtins, name);
     KIMIA_REQUIRE(builtin != nullptr);
     KIMIA_REQUIRE(ProfileIO::save(fromFile) == ProfileIO::save(*builtin));
@@ -230,17 +230,17 @@ KIMIA_TEST(profile_load_is_tolerant_and_clamps) {
       "# KIMIA profile v1\r\n"
       "name my_game\r\n"
       "title  بازی من \\n خط دوم\r\n"
-      "field 200 1\n"                      // clamped to [4, 80]
-      "environment moon\n"                 // unknown value: ignored, stays grass
-      "player speed 99 jump -2\n"          // clamped: speed 20, jump 0
+      "field 200 1\n"              // clamped to [4, 80]
+      "environment moon\n"         // unknown value: ignored, stays grass
+      "player speed 99 jump -2\n"  // clamped: speed 20, jump 0
       "ball fantasy choice on\n"
-      "ball accurate\n"                    // incomplete: ignored as a whole
-      "kick 1 2\n"                         // incomplete: ignored as a whole
-      "gravity 3.7\n"                      // unknown key
-      "mode flying\n"                      // unknown mode: ignored, stays kick
+      "ball accurate\n"  // incomplete: ignored as a whole
+      "kick 1 2\n"       // incomplete: ignored as a whole
+      "gravity 3.7\n"    // unknown key
+      "mode flying\n"    // unknown mode: ignored, stays kick
       "scoring hole\n"
-      "par 99.7\n"                         // clamped to 20 (whole strokes)
-      "par x\n"                            // not a number: ignored
+      "par 99.7\n"  // clamped to 20 (whole strokes)
+      "par x\n"     // not a number: ignored
       "\n"
       "kick 5 0.25 1.5\n";
   GameProfile loaded;
@@ -266,7 +266,7 @@ KIMIA_TEST(profile_load_is_tolerant_and_clamps) {
   KIMIA_REQUIRE(lowPar.par == 1U);  // at least one stroke
   GameProfile noPar;
   KIMIA_REQUIRE(ProfileIO::load("name q\n", noPar, error));
-  KIMIA_REQUIRE(noPar.par == 3U);   // default
+  KIMIA_REQUIRE(noPar.par == 3U);  // default
   // The title round-trips through the escape.
   GameProfile again;
   KIMIA_REQUIRE(ProfileIO::load(ProfileIO::save(loaded), again, error));
@@ -367,7 +367,7 @@ KIMIA_TEST(profile_wind_round_trips_clamps_and_defaults_to_calm) {
   KIMIA_REQUIRE(near(negative.windSpeed, 0.0));
   GameProfile partial;
   KIMIA_REQUIRE(ProfileIO::load("# KIMIA profile v1\nname w\nwind 5\nwind x y\n", partial, error));
-  KIMIA_REQUIRE(near(partial.windSpeed, 0.0));      // both lines refused whole
+  KIMIA_REQUIRE(near(partial.windSpeed, 0.0));  // both lines refused whole
   KIMIA_REQUIRE(near(partial.windDirection, 0.0));
 }
 
@@ -404,8 +404,8 @@ KIMIA_TEST(profile_surface_materials_are_named_and_tuned_in_one_table) {
   // The material table is content: names for the editor and numbers for the
   // physics. This pins both, so a retune is a visible change and not a
   // surprise in a save file.
-  const SurfaceKind all[] = {SurfaceKind::Grass,  SurfaceKind::Asphalt, SurfaceKind::Concrete,
-                             SurfaceKind::Metal,  SurfaceKind::Wood,    SurfaceKind::Rubber,
+  const SurfaceKind all[] = {SurfaceKind::Grass, SurfaceKind::Asphalt, SurfaceKind::Concrete,
+                             SurfaceKind::Metal, SurfaceKind::Wood,    SurfaceKind::Rubber,
                              SurfaceKind::Sand};
   for (const SurfaceKind kind : all) {
     SurfaceKind back = SurfaceKind::Grass;

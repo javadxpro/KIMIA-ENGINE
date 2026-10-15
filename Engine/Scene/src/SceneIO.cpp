@@ -151,7 +151,9 @@ bool parseHandle(const std::string& token, EntityHandle& out) {
 bool parseVec3(const std::vector<std::string>& tokens, usize& i, Vec3& out) {
   if (i + 3U >= tokens.size()) return false;
   f64 x = 0.0, y = 0.0, z = 0.0;
-  if (!parseF64Token(tokens[i + 1U], x) || !parseF64Token(tokens[i + 2U], y) || !parseF64Token(tokens[i + 3U], z)) return false;
+  if (!parseF64Token(tokens[i + 1U], x) || !parseF64Token(tokens[i + 2U], y) ||
+      !parseF64Token(tokens[i + 3U], z))
+    return false;
   out = Vec3{x, y, z};
   i += 4U;
   return true;
@@ -178,12 +180,9 @@ std::string quoteName(const std::string& name) {
 
 const char* meshName(MeshKind kind) {
   switch (kind) {
-    case MeshKind::Cube:
-      return "cube";
-    case MeshKind::Plane:
-      return "plane";
-    case MeshKind::Sphere:
-      return "sphere";
+    case MeshKind::Cube: return "cube";
+    case MeshKind::Plane: return "plane";
+    case MeshKind::Sphere: return "sphere";
   }
   return "cube";
 }
@@ -221,7 +220,8 @@ bool SceneIO::save(const Scene& scene, std::string& out) {
     if (r.x != 0.0 || r.y != 0.0 || r.z != 0.0 || r.w != 1.0) {
       stream << " rot " << format(r.x) << ' ' << format(r.y) << ' ' << format(r.z) << ' ' << format(r.w);
     }
-    stream << " color " << format(entity.color.x) << ' ' << format(entity.color.y) << ' ' << format(entity.color.z);
+    stream << " color " << format(entity.color.x) << ' ' << format(entity.color.y) << ' '
+           << format(entity.color.z);
     stream << " rough " << format(entity.roughness);
     if (entity.metallic != 0.0) stream << " metal " << format(entity.metallic);
     if (entity.emissive.x != 0.0 || entity.emissive.y != 0.0 || entity.emissive.z != 0.0) {
@@ -241,8 +241,7 @@ bool SceneIO::save(const Scene& scene, std::string& out) {
     if (entity.motor.has_value()) {
       const CharacterMotorComponent& motor = *entity.motor;
       stream << " motor " << format(motor.maxSpeed) << ' ' << format(motor.acceleration) << ' '
-             << format(motor.airControl) << ' ' << format(motor.jumpSpeed) << ' '
-             << format(motor.turnRate);
+             << format(motor.airControl) << ' ' << format(motor.jumpSpeed) << ' ' << format(motor.turnRate);
     }
     for (const AnimationComponent& clip : entity.animations) {
       stream << " anim " << quoteName(clip.clip) << ' ' << quoteName(clip.trigger) << ' '
@@ -392,8 +391,9 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
         f64 friction = 0.0;
         f64 restitution = 0.0;
         f64 radius = 0.0;
-        if (!kind.has_value() || !parseF64Token(tokens[i + 2U], mass) || !parseF64Token(tokens[i + 3U], friction) ||
-            !parseF64Token(tokens[i + 4U], restitution) || !parseF64Token(tokens[i + 5U], radius)) {
+        if (!kind.has_value() || !parseF64Token(tokens[i + 2U], mass) ||
+            !parseF64Token(tokens[i + 3U], friction) || !parseF64Token(tokens[i + 4U], restitution) ||
+            !parseF64Token(tokens[i + 5U], radius)) {
           complete = false;
           break;
         }
@@ -413,8 +413,10 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
           break;
         }
         CharacterMotorComponent motor;
-        if (!parseF64Token(tokens[i + 1U], motor.maxSpeed) || !parseF64Token(tokens[i + 2U], motor.acceleration) ||
-            !parseF64Token(tokens[i + 3U], motor.airControl) || !parseF64Token(tokens[i + 4U], motor.jumpSpeed) ||
+        if (!parseF64Token(tokens[i + 1U], motor.maxSpeed) ||
+            !parseF64Token(tokens[i + 2U], motor.acceleration) ||
+            !parseF64Token(tokens[i + 3U], motor.airControl) ||
+            !parseF64Token(tokens[i + 4U], motor.jumpSpeed) ||
             !parseF64Token(tokens[i + 5U], motor.turnRate)) {
           complete = false;
           break;
@@ -462,8 +464,9 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
         }
         RigBone bone;
         f64 fx = 0.0, fy = 0.0, fz = 0.0, tx = 0.0, ty = 0.0, tz = 0.0, thick = 0.0, swing = 0.0;
-        if (!parseF64Token(tokens[i + 3U], fx) || !parseF64Token(tokens[i + 4U], fy) || !parseF64Token(tokens[i + 5U], fz) ||
-            !parseF64Token(tokens[i + 6U], tx) || !parseF64Token(tokens[i + 7U], ty) || !parseF64Token(tokens[i + 8U], tz) ||
+        if (!parseF64Token(tokens[i + 3U], fx) || !parseF64Token(tokens[i + 4U], fy) ||
+            !parseF64Token(tokens[i + 5U], fz) || !parseF64Token(tokens[i + 6U], tx) ||
+            !parseF64Token(tokens[i + 7U], ty) || !parseF64Token(tokens[i + 8U], tz) ||
             !parseF64Token(tokens[i + 9U], thick) || !parseF64Token(tokens[i + 10U], swing)) {
           complete = false;
           break;
@@ -562,8 +565,8 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
           break;
         }
         f64 x = 0.0, y = 0.0, z = 0.0, w = 1.0;
-        if (!parseF64Token(tokens[i + 1U], x) || !parseF64Token(tokens[i + 2U], y) || !parseF64Token(tokens[i + 3U], z) ||
-            !parseF64Token(tokens[i + 4U], w)) {
+        if (!parseF64Token(tokens[i + 1U], x) || !parseF64Token(tokens[i + 2U], y) ||
+            !parseF64Token(tokens[i + 3U], z) || !parseF64Token(tokens[i + 4U], w)) {
           complete = false;
           break;
         }
@@ -636,8 +639,8 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
       // Partial line: ignored, exactly as before — but now with a reason, so
       // a broken file can say which line and which entity it lost.
       report.warnings.push_back("line " + std::to_string(lineNumber) + ": entity \"" + entity.name +
-                                "\" ignored (" + (dropped.empty() ? std::string("incomplete line") : dropped) +
-                                ")");
+                                "\" ignored (" +
+                                (dropped.empty() ? std::string("incomplete line") : dropped) + ")");
       continue;
     }
     // The file's own id when there is one (v2): a scene whose handles are not

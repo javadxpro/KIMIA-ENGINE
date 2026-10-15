@@ -82,8 +82,8 @@ f64 numberParam(const std::map<std::string, std::string>& params, const std::str
 // A whole-number parameter (an index, a count), read as a number and clamped
 // into [lo, hi] BEFORE the cast: converting an out-of-range double to an
 // integer is undefined behaviour, and "index=1e30" is one GET away.
-f64 wholeParam(const std::map<std::string, std::string>& params, const std::string& key, f64 fallback,
-               f64 lo, f64 hi) {
+f64 wholeParam(const std::map<std::string, std::string>& params, const std::string& key, f64 fallback, f64 lo,
+               f64 hi) {
   return std::floor(clamp(numberParam(params, key, fallback), lo, hi));
 }
 
@@ -350,8 +350,8 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     panel.variable = param(params, "variable");
     panel.maximum = numberParam(params, "maximum", 100.0);
     panel.event = param(params, "event");
-    panel.color = Vec3{numberParam(params, "r", 0.9), numberParam(params, "g", 0.9),
-                       numberParam(params, "b", 0.95)};
+    panel.color =
+        Vec3{numberParam(params, "r", 0.9), numberParam(params, "g", 0.9), numberParam(params, "b", 0.95)};
     panel.background = Vec3{numberParam(params, "br", 0.1), numberParam(params, "bg", 0.12),
                             numberParam(params, "bb", 0.15)};
     panel.opacity = numberParam(params, "opacity", 0.75);
@@ -529,15 +529,15 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     emitter.life = numberParam(params, "life", 0.8);
     emitter.speed = numberParam(params, "speed", 3.0);
     emitter.spread = numberParam(params, "spread", 1.0);
-    emitter.direction = Vec3{numberParam(params, "dx", 0.0), numberParam(params, "dy", 1.0),
-                             numberParam(params, "dz", 0.0)};
+    emitter.direction =
+        Vec3{numberParam(params, "dx", 0.0), numberParam(params, "dy", 1.0), numberParam(params, "dz", 0.0)};
     emitter.gravity = numberParam(params, "gravity", -4.0);
     emitter.size = numberParam(params, "size", 0.12);
     emitter.shrink = numberParam(params, "shrink", 1.0);
-    emitter.colorStart = Vec3{numberParam(params, "r", 1.0), numberParam(params, "g", 0.75),
-                              numberParam(params, "b", 0.2)};
-    emitter.colorEnd = Vec3{numberParam(params, "r2", 0.5), numberParam(params, "g2", 0.1),
-                            numberParam(params, "b2", 0.0)};
+    emitter.colorStart =
+        Vec3{numberParam(params, "r", 1.0), numberParam(params, "g", 0.75), numberParam(params, "b", 0.2)};
+    emitter.colorEnd =
+        Vec3{numberParam(params, "r2", 0.5), numberParam(params, "g2", 0.1), numberParam(params, "b2", 0.0)};
     emitter.drag = numberParam(params, "drag", 0.0);
     if (!editor.setEmitter(emitter)) return errorJson("could not set that effect");
     return okJson();
@@ -610,7 +610,8 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
   // What did I tap? Returns the object's name and opens its Dossier, so a
   // tap on the picture and a click in the Rack do the same thing.
   if (path == "/api/tap") {
-    const std::string name = editor.pickEntityAt(numberParam(params, "x", 0.0), numberParam(params, "y", 0.0));
+    const std::string name =
+        editor.pickEntityAt(numberParam(params, "x", 0.0), numberParam(params, "y", 0.0));
     if (name.empty()) return "{\"ok\":true,\"name\":\"\"}";  // a miss is not an error
     editor.selectEntity(name);
     return okJson("name", name);
@@ -649,8 +650,9 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     std::string out = "{\"ok\":true,\"surface\":" + quoted(surfaceName(profile.surface));
     out += ",\"grip\":" + number(tuning.grip) + ",\"bounce\":" + number(tuning.restitution);
     out += ",\"surfaces\":[";
-    const SurfaceKind all[] = {SurfaceKind::Grass,  SurfaceKind::Asphalt, SurfaceKind::Concrete, SurfaceKind::Metal,
-                               SurfaceKind::Wood,   SurfaceKind::Rubber,  SurfaceKind::Sand};
+    const SurfaceKind all[] = {SurfaceKind::Grass, SurfaceKind::Asphalt, SurfaceKind::Concrete,
+                               SurfaceKind::Metal, SurfaceKind::Wood,    SurfaceKind::Rubber,
+                               SurfaceKind::Sand};
     for (usize i = 0U; i < sizeof(all) / sizeof(all[0]); ++i) {
       if (i > 0U) out += ",";
       out += quoted(surfaceName(all[i]));
@@ -735,15 +737,15 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
   // hard-code a list that could drift from the engine.
   if (path == "/api/rule-parts") {
     std::string out = "{\"ok\":true,\"triggers\":[";
-    const char* triggers[] = {"start", "every-frame", "key", "key-held", "collision",
-                              "area-enter", "area-exit", "timer", "variable", "event"};
+    const char* triggers[] = {"start",      "every-frame", "key",   "key-held", "collision",
+                              "area-enter", "area-exit",   "timer", "variable", "event"};
     for (usize i = 0; i < sizeof(triggers) / sizeof(triggers[0]); ++i) {
       if (i > 0U) out += ",";
       out += quoted(triggers[i]);
     }
     out += "],\"compares\":[\"==\",\"!=\",\"<\",\"<=\",\">\",\">=\"],\"actions\":[";
-    const char* acts[] = {"set", "add", "move", "move-to", "rotate", "spawn", "destroy",
-                          "sound", "animate", "message", "raise", "scene", "wait", "end-game"};
+    const char* acts[] = {"set",   "add",     "move",    "move-to", "rotate", "spawn", "destroy",
+                          "sound", "animate", "message", "raise",   "scene",  "wait",  "end-game"};
     for (usize i = 0; i < sizeof(acts) / sizeof(acts[0]); ++i) {
       if (i > 0U) out += ",";
       out += quoted(acts[i]);
@@ -770,7 +772,8 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     if (index >= book.rules.size()) return errorJson("no such rule");
     Condition condition;
     condition.variable = param(params, "variable");
-    if (!compareFromName(param(params, "compare", "=="), condition.compare)) condition.compare = Compare::Equal;
+    if (!compareFromName(param(params, "compare", "=="), condition.compare))
+      condition.compare = Compare::Equal;
     condition.text = param(params, "text");
     condition.useText = !condition.text.empty();
     condition.number = numberParam(params, "number", 0.0);
@@ -788,8 +791,8 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     action.target = param(params, "target");
     action.text = param(params, "text");
     action.number = numberParam(params, "number", 0.0);
-    action.amount = Vec3{numberParam(params, "ax", 0.0), numberParam(params, "ay", 0.0),
-                         numberParam(params, "az", 0.0)};
+    action.amount =
+        Vec3{numberParam(params, "ax", 0.0), numberParam(params, "ay", 0.0), numberParam(params, "az", 0.0)};
     book.rules[index].actions.push_back(action);
     return okJson();
   }
@@ -807,8 +810,7 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
   }
   // Order matters: it decides which rule wins when two disagree.
   if (path == "/api/move-rule") {
-    if (!editor.moveRule(indexParam(params, "index"),
-                         param(params, "dir") == "up")) {
+    if (!editor.moveRule(indexParam(params, "index"), param(params, "dir") == "up")) {
       return errorJson("cannot move it there");
     }
     return okJson();
@@ -843,7 +845,8 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
   }
 
   if (path == "/api/paint") {
-    const Vec3 color{numberParam(params, "r", 1.0), numberParam(params, "g", 1.0), numberParam(params, "b", 1.0)};
+    const Vec3 color{numberParam(params, "r", 1.0), numberParam(params, "g", 1.0),
+                     numberParam(params, "b", 1.0)};
     if (!editor.setEntityColor(param(params, "name"), color)) return errorJson("no such object");
     return okJson();
   }
@@ -917,8 +920,8 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     CameraTargetComponent target;
     target.weight = numberParam(params, "weight", 1.0);
     target.whilePlaying = flagParam(params, "play", true);
-    target.offset = Vec3{numberParam(params, "ox", 0.0), numberParam(params, "oy", 0.0),
-                         numberParam(params, "oz", 0.0)};
+    target.offset =
+        Vec3{numberParam(params, "ox", 0.0), numberParam(params, "oy", 0.0), numberParam(params, "oz", 0.0)};
     if (!editor.setEntityCameraTarget(name, target)) return errorJson("no such object");
     return okJson();
   }
@@ -962,10 +965,10 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     RigBone bone;
     bone.name = param(params, "bone");
     bone.parent = param(params, "parent");
-    bone.from = Vec3{numberParam(params, "fx", 0.0), numberParam(params, "fy", 0.0),
-                     numberParam(params, "fz", 0.0)};
-    bone.to = Vec3{numberParam(params, "tx", 0.0), numberParam(params, "ty", 0.0),
-                   numberParam(params, "tz", 0.0)};
+    bone.from =
+        Vec3{numberParam(params, "fx", 0.0), numberParam(params, "fy", 0.0), numberParam(params, "fz", 0.0)};
+    bone.to =
+        Vec3{numberParam(params, "tx", 0.0), numberParam(params, "ty", 0.0), numberParam(params, "tz", 0.0)};
     bone.thickness = numberParam(params, "thickness", 0.08);
     bone.swing = numberParam(params, "swing", 0.0);
     if (bone.name.empty()) return errorJson("a bone needs a name");
@@ -992,18 +995,21 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
 
   // Labels.
   if (path == "/api/label") {
-    if (!editor.addEntityTag(param(params, "name"), param(params, "label"))) return errorJson("could not label");
+    if (!editor.addEntityTag(param(params, "name"), param(params, "label")))
+      return errorJson("could not label");
     return okJson();
   }
   if (path == "/api/unlabel") {
-    if (!editor.removeEntityTag(param(params, "name"), param(params, "label"))) return errorJson("no such label");
+    if (!editor.removeEntityTag(param(params, "name"), param(params, "label")))
+      return errorJson("no such label");
     return okJson();
   }
 
   // Bringing a model in from a file, and throwing one away.
   if (path == "/api/bring-in") {
     std::string error;
-    const std::string name = editor.importModel(param(params, "file"), numberParam(params, "size", 1.0), error);
+    const std::string name =
+        editor.importModel(param(params, "file"), numberParam(params, "size", 1.0), error);
     if (name.empty()) return errorJson(error.empty() ? "could not import" : error);
     return okJson("name", name);
   }
@@ -1056,15 +1062,14 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
   if (path == "/api/object/rotate") {
     const std::string name = param(params, "name");
     if (!editor.rotateEntity(name, radians(numberParam(params, "dyaw", 0.0)),
-                            radians(numberParam(params, "dpitch", 0.0)))) {
+                             radians(numberParam(params, "dpitch", 0.0)))) {
       return errorJson("no such object");
     }
     return "{\"ok\":true,\"rotation\":" + vec3Json(editor.entityEulerDegrees(name)) + "}";
   }
   if (path == "/api/object/scale") {
     const std::string name = param(params, "name");
-    if (!editor.scaleEntity(name, numberParam(params, "factor", 1.0)))
-      return errorJson("cannot scale that");
+    if (!editor.scaleEntity(name, numberParam(params, "factor", 1.0))) return errorJson("cannot scale that");
     const EntityData* grown = editor.entity(name);
     if (grown == nullptr) return errorJson("no such object");
     return "{\"ok\":true,\"scale\":" + vec3Json(grown->transform.scale) + "}";
@@ -1109,10 +1114,8 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     if (!requested.empty()) {
       for (const BoneMarker& marker : markers) {
         if (marker.name != requested) continue;
-        return "{\"ok\":true,\"name\":" + quoted(marker.name) +
-               ",\"local\":" + vec3Json(marker.localCenter) +
-               ",\"world\":" + vec3Json(marker.center) +
-               ",\"x\":" + number(marker.center.x) +
+        return "{\"ok\":true,\"name\":" + quoted(marker.name) + ",\"local\":" + vec3Json(marker.localCenter) +
+               ",\"world\":" + vec3Json(marker.center) + ",\"x\":" + number(marker.center.x) +
                ",\"z\":" + number(marker.center.z) + "}";
       }
       return errorJson("no such bone");
@@ -1168,8 +1171,9 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     if (!safeAssetPath(from) || !plainFileName(to)) return errorJson("a plain file name, no tricks");
     const std::string oldPath = editor.importDirectory() + "/" + from;
     const usize slash = from.find_last_of('/');
-    const std::string folder =
-        slash == std::string::npos ? editor.importDirectory() : editor.importDirectory() + "/" + from.substr(0U, slash);
+    const std::string folder = slash == std::string::npos
+                                   ? editor.importDirectory()
+                                   : editor.importDirectory() + "/" + from.substr(0U, slash);
     const std::string newPath = folder + "/" + to;
     if (!fileExists(oldPath)) return errorJson("no such file");
     if (fileExists(newPath)) return errorJson("that name is taken");
@@ -1206,7 +1210,6 @@ std::string saveAssetFile(WorldEditor& editor, const std::map<std::string, std::
   }
   return okJson("file", name);
 }
-
 
 std::string benchPage() {
   // One self-contained document: no external files, so the editor works

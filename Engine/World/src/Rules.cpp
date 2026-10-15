@@ -20,7 +20,6 @@ namespace kimia {
 
 using namespace worldinternal;  // the World module's own toolbox (see the header)
 
-
 const char* WorldEditor::stoppageName(Stoppage stoppage) {
   switch (stoppage) {
     case Stoppage::ThrowIn: return "THROW IN";
@@ -82,8 +81,8 @@ void WorldEditor::updateStamina(f64 seconds, bool running) {
   }
   // Running drains, standing recovers — and recovery is slower than the
   // drain, so you cannot sprint the whole match.
-  const f64 rate = running ? -kRulesStaminaDrain * world_.profile.stamina
-                           : kRulesStaminaRecover * world_.profile.stamina;
+  const f64 rate =
+      running ? -kRulesStaminaDrain * world_.profile.stamina : kRulesStaminaRecover * world_.profile.stamina;
   stamina_ += rate * seconds;
   if (stamina_ < 0.0) stamina_ = 0.0;
   if (stamina_ > 1.0) stamina_ = 1.0;
@@ -233,8 +232,10 @@ void WorldEditor::updateRules(f64 seconds) {
   // --- Fouls ---
   // Charging into an opponent at speed is a foul. A tackle for the ball is
   // fair; running through somebody is not.
-  const Vec3 playerVelocity = physics_.character() != nullptr ? physics_.character()->velocity : Vec3{0.0, 0.0, 0.0};
-  const f64 chargeSpeed = std::sqrt(playerVelocity.x * playerVelocity.x + playerVelocity.z * playerVelocity.z);
+  const Vec3 playerVelocity =
+      physics_.character() != nullptr ? physics_.character()->velocity : Vec3{0.0, 0.0, 0.0};
+  const f64 chargeSpeed =
+      std::sqrt(playerVelocity.x * playerVelocity.x + playerVelocity.z * playerVelocity.z);
   if (chargeSpeed <= kRulesFoulSpeed) return;
   for (const u32 id : physics_.characterIds()) {
     if (id == kPrimaryCharacter) continue;

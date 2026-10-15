@@ -38,7 +38,7 @@ namespace kimia {
 // later. Files without `# profile` lines (stage-10..17 worlds) load as the
 // sandbox game with the field sized from their ground plane.
 class WorldIO {
-public:
+ public:
   static bool save(const WorldData& world, std::string& out);
   static bool saveToFile(const WorldData& world, const std::string& path, std::string& error);
   static bool load(const std::string& text, WorldData& out, std::string& error);

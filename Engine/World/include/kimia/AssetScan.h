@@ -21,8 +21,8 @@ namespace assetscan {
 enum class AssetKind { Model, Texture, Sound, Unknown };
 
 struct ScannedAsset {
-  std::string file;   // name inside the folder, e.g. "hero.fbx"
-  std::string path;   // the whole path, ready to hand to a loader
+  std::string file;  // name inside the folder, e.g. "hero.fbx"
+  std::string path;  // the whole path, ready to hand to a loader
   AssetKind kind = AssetKind::Unknown;
   u64 bytes = 0U;
 

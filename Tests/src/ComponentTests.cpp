@@ -65,11 +65,11 @@ KIMIA_TEST(dialogue_lines_play_through_the_trigger_names_and_the_hud) {
   KIMIA_REQUIRE(editor.addEntityDialogue(speaker, hello));
   KIMIA_REQUIRE(editor.addEntityDialogue(speaker, goal));
   KIMIA_REQUIRE(editor.entityDialogue(speaker).size() == 2U);
-  KIMIA_REQUIRE(editor.entityDialogue("Nobody").empty());          // no guessing
-  KIMIA_REQUIRE(!editor.addEntityDialogue("Nobody", hello));       // no such entity
+  KIMIA_REQUIRE(editor.entityDialogue("Nobody").empty());     // no guessing
+  KIMIA_REQUIRE(!editor.addEntityDialogue("Nobody", hello));  // no such entity
   DialogueComponent silent;
   silent.trigger = "t";
-  KIMIA_REQUIRE(!editor.addEntityDialogue(speaker, silent));      // no words, no line
+  KIMIA_REQUIRE(!editor.addEntityDialogue(speaker, silent));  // no words, no line
 
   // A key press fires the line through the public trigger path — the same one
   // animations and sounds use, so one key can play all three.

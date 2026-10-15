@@ -28,7 +28,6 @@ namespace kimia {
 
 using namespace worldinternal;  // the World module's own toolbox (see the header)
 
-
 void WorldEditor::stepOnce(f64 seconds) {
   if (seconds <= 0.0) return;
   const bool wasPaused = paused_;
@@ -89,14 +88,16 @@ void WorldEditor::playClip(const std::string& file, const std::string& clip, con
   std::vector<std::string> targets;
   if (!target.empty()) {
     const EntityData* requested = entity(target);
-    if (requested != nullptr && (!requested->meshFile.empty() || !requested->rig.empty())) targets.push_back(target);
+    if (requested != nullptr && (!requested->meshFile.empty() || !requested->rig.empty()))
+      targets.push_back(target);
   } else {
     // Legacy wiring to a model file still means "all characters using this
     // file". A basename match keeps old worlds portable when their asset root
     // spelling changed.
     world_.scene.forEach([&file, &targets](EntityHandle, const EntityData& candidate) {
       if (candidate.meshFile.empty()) return;
-      if (candidate.meshFile == file || baseName(candidate.meshFile) == baseName(file)) targets.push_back(candidate.name);
+      if (candidate.meshFile == file || baseName(candidate.meshFile) == baseName(file))
+        targets.push_back(candidate.name);
     });
 
     // New animator wiring can use a separate one-clip FBX. In that case pick
@@ -223,13 +224,15 @@ const assets::SkinnedAsset* WorldEditor::skinnedForEntity(const EntityData& targ
   for (const Bone& bone : fallback.skinned.skeleton.bones) rest.push_back(bone.restPose);
   std::vector<Mat4> world;
   computeWorldMatrices(fallback.skinned.skeleton, rest, world);
-  for (usize i = 0; i < world.size(); ++i) fallback.skinned.skeleton.bones[i].inverseBindPose = world[i].inverse();
+  for (usize i = 0; i < world.size(); ++i)
+    fallback.skinned.skeleton.bones[i].inverseBindPose = world[i].inverse();
 
   auto inserted = authorRigCache_.emplace(key, std::optional<assets::SkinnedAsset>(std::move(fallback)));
   return inserted.first->second.has_value() ? &(*inserted.first->second) : nullptr;
 }
 
-void WorldEditor::startClip(const std::string& entityName, const std::string& clipName, bool loop, f64 speed) {
+void WorldEditor::startClip(const std::string& entityName, const std::string& clipName, bool loop,
+                            f64 speed) {
   startClipFrom(entityName, std::string(), clipName, loop, speed, entityName);
 }
 
@@ -245,8 +248,7 @@ void WorldEditor::startClipFrom(const std::string& entityName, const std::string
   // `playClip("hero.fbx", ...)` is intentionally allowed when the scene
   // stores `characters/hero.fbx`; the source cache needs the entity's
   // resolved spelling even though the diagnostic keeps the short spelling.
-  if (sourceAsset == nullptr && !sourceFile.empty() &&
-      baseName(target->meshFile) == baseName(sourceFile)) {
+  if (sourceAsset == nullptr && !sourceFile.empty() && baseName(target->meshFile) == baseName(sourceFile)) {
     resolvedSourceFile = target->meshFile;
     sourceAsset = skinnedFor(resolvedSourceFile);
   }
@@ -278,7 +280,8 @@ void WorldEditor::startClipFrom(const std::string& entityName, const std::string
   playing->loop = loop;
   playing->speed = speed > 0.01 ? speed : 0.01;
   playing->pendingTime = 0.0;
-  playing->duration = sourceClip != nullptr && sourceClip->duration > 0.0 ? sourceClip->duration : kTriggerClipSeconds;
+  playing->duration =
+      sourceClip != nullptr && sourceClip->duration > 0.0 ? sourceClip->duration : kTriggerClipSeconds;
 
   if (targetAsset == nullptr || sourceAsset == nullptr || sourceClip == nullptr ||
       !Animator::retargetable(sourceAsset->skinned.skeleton, targetAsset->skinned.skeleton)) {
@@ -293,9 +296,11 @@ void WorldEditor::startClipFrom(const std::string& entityName, const std::string
     } else if (sourceAsset == nullptr) {
       animationError_ = "clip source '" + sourceFile + "' could not be loaded";
     } else if (sourceClip == nullptr) {
-      animationError_ = "clip '" + clipName + "' was not found in '" + (sourceFile.empty() ? target->meshFile : sourceFile) + "'";
+      animationError_ = "clip '" + clipName + "' was not found in '" +
+                        (sourceFile.empty() ? target->meshFile : sourceFile) + "'";
     } else {
-      animationError_ = "clip '" + clipName + "' has no compatible bone names for target '" + entityName + "'";
+      animationError_ =
+          "clip '" + clipName + "' has no compatible bone names for target '" + entityName + "'";
     }
     return;
   }

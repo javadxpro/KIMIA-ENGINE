@@ -40,8 +40,7 @@ struct DrainedInput {
 // `showEditorLink` is false for a published game: the person you gave it
 // to is a player, and a route into the builder is a way to break it.
 std::string makePageHtml(const std::string& title, const std::vector<PadButton>& padButtons,
-                         const std::string& keymapJs, const std::string& hint,
-                         bool showEditorLink = true);
+                         const std::string& keymapJs, const std::string& hint, bool showEditorLink = true);
 
 struct ServerOptions {
   // Loopback is intentional: the editor API can mutate files and a project, so
@@ -80,7 +79,7 @@ struct ServerOptions {
 //        once; the connection is refused on the accept thread without
 //        spawning another.
 class Server {
-public:
+ public:
   struct Impl;  // opaque; definition lives in the .cpp
 
   Server();
@@ -118,16 +117,15 @@ public:
   // decision about the world in the World layer, where it is testable.
   //
   // Called on the accept thread, so the handler must do its own locking.
-  using ApiHandler = std::function<std::string(const std::string& path,
-                                               const std::map<std::string, std::string>& params)>;
+  using ApiHandler =
+      std::function<std::string(const std::string& path, const std::map<std::string, std::string>& params)>;
   void setApiHandler(ApiHandler handler);
   // File uploads (the Project panel's Upload button). Like the API handler
   // but with the POST body attached: the server reads at most 32 MB of body
   // and hands it over. Called on the accept thread, so the handler must do
   // its own locking.
-  using UploadHandler = std::function<std::string(const std::string& path,
-                                                  const std::map<std::string, std::string>& params,
-                                                  const std::string& body)>;
+  using UploadHandler = std::function<std::string(
+      const std::string& path, const std::map<std::string, std::string>& params, const std::string& body)>;
   void setUploadHandler(UploadHandler handler);
   // Extra pages served alongside the main one, e.g. "/studio".
   void setPage(const std::string& path, const std::string& html);
@@ -136,7 +134,7 @@ public:
   void playSound(const std::string& name);
   u64 soundSequence() const;
 
-private:
+ private:
   // shared_ptr, not unique_ptr: each connection is served on its own detached
   // thread, and the last request may still be running when the Server object
   // goes away. A shared owner keeps that handler's state alive instead of

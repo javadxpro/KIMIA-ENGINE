@@ -11,24 +11,30 @@ namespace {
 // key k" works with no engine change, and a component wired to "k" fires at
 // the same moment.
 const std::pair<Key, const char*> kNamedKeys[] = {
-    {Key::A, "a"},     {Key::B, "b"},     {Key::C, "c"},     {Key::D, "d"},     {Key::E, "e"},
-    {Key::F, "f"},     {Key::G, "g"},     {Key::H, "h"},     {Key::I, "i"},     {Key::J, "j"},
-    {Key::K, "k"},     {Key::L, "l"},     {Key::M, "m"},     {Key::N, "n"},     {Key::O, "o"},
-    {Key::P, "p"},     {Key::Q, "q"},     {Key::R, "r"},     {Key::S, "s"},     {Key::T, "t"},
-    {Key::U, "u"},     {Key::V, "v"},     {Key::W, "w"},     {Key::X, "x"},     {Key::Y, "y"},
-    {Key::Z, "z"},     {Key::Space, "space"}, {Key::Up, "up"}, {Key::Down, "down"},
-    {Key::Left, "left"}, {Key::Right, "right"}, {Key::Return, "return"},
+    {Key::A, "a"},         {Key::B, "b"},           {Key::C, "c"},   {Key::D, "d"},       {Key::E, "e"},
+    {Key::F, "f"},         {Key::G, "g"},           {Key::H, "h"},   {Key::I, "i"},       {Key::J, "j"},
+    {Key::K, "k"},         {Key::L, "l"},           {Key::M, "m"},   {Key::N, "n"},       {Key::O, "o"},
+    {Key::P, "p"},         {Key::Q, "q"},           {Key::R, "r"},   {Key::S, "s"},       {Key::T, "t"},
+    {Key::U, "u"},         {Key::V, "v"},           {Key::W, "w"},   {Key::X, "x"},       {Key::Y, "y"},
+    {Key::Z, "z"},         {Key::Space, "space"},   {Key::Up, "up"}, {Key::Down, "down"}, {Key::Left, "left"},
+    {Key::Right, "right"}, {Key::Return, "return"},
 };
 
 // Native controller buttons use the same action map as the WebWorkbench pads,
 // so a rule listens for the game's own action rather than for hardware.
 const std::pair<GamepadButton, const char*> kGamepadButtons[] = {
-    {GamepadButton::A, "a"},               {GamepadButton::B, "b"},
-    {GamepadButton::X, "x"},               {GamepadButton::Y, "y"},
-    {GamepadButton::LeftShoulder, "l1"},   {GamepadButton::RightShoulder, "r1"},
-    {GamepadButton::Back, "back"},         {GamepadButton::Start, "start"},
-    {GamepadButton::DpadUp, "up"},         {GamepadButton::DpadDown, "down"},
-    {GamepadButton::DpadLeft, "left"},     {GamepadButton::DpadRight, "right"},
+    {GamepadButton::A, "a"},
+    {GamepadButton::B, "b"},
+    {GamepadButton::X, "x"},
+    {GamepadButton::Y, "y"},
+    {GamepadButton::LeftShoulder, "l1"},
+    {GamepadButton::RightShoulder, "r1"},
+    {GamepadButton::Back, "back"},
+    {GamepadButton::Start, "start"},
+    {GamepadButton::DpadUp, "up"},
+    {GamepadButton::DpadDown, "down"},
+    {GamepadButton::DpadLeft, "left"},
+    {GamepadButton::DpadRight, "right"},
 };
 
 }  // namespace

@@ -101,7 +101,8 @@ bool readTextFile(const std::string& path, std::string& out, std::string& error)
 std::string sanitizedName(const std::string& name) {
   std::string out;
   for (char c : name) {
-    const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+    const bool ok =
+        (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
     out.push_back(ok ? c : '_');
   }
   if (out.empty()) out = "material";
@@ -207,7 +208,8 @@ void writeEmbeddedTexture(const ufbx_texture* texture, const std::string& fbxPat
     outPath.clear();
     return;
   }
-  file.write(reinterpret_cast<const char*>(texture->content.data), static_cast<std::streamsize>(texture->content.size));
+  file.write(reinterpret_cast<const char*>(texture->content.data),
+             static_cast<std::streamsize>(texture->content.size));
 }
 
 std::optional<MeshAsset> loadFBXImpl(const std::string& path, std::string& error) {
@@ -369,9 +371,10 @@ std::optional<AssetType> detectType(const std::string& path) {
 std::optional<MeshLoadResult> loadMesh(const std::string& path, std::string& error) {
   const std::string ext = extension(path);
   if (ext == ".blend") {
-    error = "'.blend' files cannot be loaded directly. In Blender use File > Export > "
-            "Wavefront (.obj) or FBX (.fbx) and load the exported file instead: " +
-            path;
+    error =
+        "'.blend' files cannot be loaded directly. In Blender use File > Export > "
+        "Wavefront (.obj) or FBX (.fbx) and load the exported file instead: " +
+        path;
     return std::nullopt;
   }
   if (ext == ".obj") {
@@ -547,11 +550,13 @@ std::optional<SkinnedAsset> loadFBXSkinned(const std::string& path, std::string&
   if (mesh != nullptr && skin != nullptr) {
     // --- The mesh itself, with one skin entry per emitted vertex ---
     const ufbx_node* meshNode = mesh->instances.count > 0U ? mesh->instances.data[0] : nullptr;
-    const ufbx_matrix geometryToWorld = meshNode != nullptr ? meshNode->geometry_to_world : ufbx_identity_matrix;
+    const ufbx_matrix geometryToWorld =
+        meshNode != nullptr ? meshNode->geometry_to_world : ufbx_identity_matrix;
     const ufbx_matrix normalMatrix = ufbx_matrix_for_normals(&geometryToWorld);
 
     MeshData& out = asset.skinned.bindMesh;
-    out.name = meshNode != nullptr && meshNode->name.length > 0U ? ufbxString(meshNode->name) : ufbxString(mesh->name);
+    out.name = meshNode != nullptr && meshNode->name.length > 0U ? ufbxString(meshNode->name)
+                                                                 : ufbxString(mesh->name);
 
     std::vector<u32> triangleBuffer(static_cast<usize>(mesh->max_face_triangles) * 3U + 3U);
     for (usize faceIndex = 0; faceIndex < mesh->faces.count; ++faceIndex) {
@@ -588,8 +593,8 @@ std::optional<SkinnedAsset> loadFBXSkinned(const std::string& path, std::string&
             const ufbx_skin_vertex& skinVertex = skin->vertices.data[controlPoint];
             // ufbx sorts weights heaviest first, so the first four are the
             // best four to keep.
-            const u32 take = skinVertex.num_weights < kMaxBoneInfluences ? skinVertex.num_weights
-                                                                         : kMaxBoneInfluences;
+            const u32 take =
+                skinVertex.num_weights < kMaxBoneInfluences ? skinVertex.num_weights : kMaxBoneInfluences;
             for (u32 w = 0; w < take; ++w) {
               const ufbx_skin_weight& weight = skin->weights.data[skinVertex.weight_begin + w];
               if (weight.cluster_index >= skin->clusters.count) continue;
@@ -607,7 +612,6 @@ std::optional<SkinnedAsset> loadFBXSkinned(const std::string& path, std::string&
         }
       }
     }
-
   }
 
   // --- Animation: one clip per stack, sampled on a fixed grid ---
@@ -670,9 +674,10 @@ std::optional<MeshAsset> loadMeshAsset(const std::string& path, std::string& err
   // The same advice loadMesh() gives: a .blend is a project file, not a mesh,
   // and saying so beats "unsupported format".
   if (ext == ".blend") {
-    error = "'.blend' files cannot be loaded directly. In Blender use File > Export > "
-            "Wavefront (.obj) or FBX (.fbx) and load the exported file instead: " +
-            path;
+    error =
+        "'.blend' files cannot be loaded directly. In Blender use File > Export > "
+        "Wavefront (.obj) or FBX (.fbx) and load the exported file instead: " +
+        path;
     return std::nullopt;
   }
   if (ext == ".obj") return loadOBJAsset(path, error);
@@ -740,13 +745,16 @@ std::optional<MeshAsset> loadOBJAsset(const std::string& path, std::string& erro
     MeshData sub;
     sub.name = asset.mesh.name;
     sub.materialName = group.material;
-    sub.positions.assign(asset.mesh.positions.begin() + static_cast<std::ptrdiff_t>(group.vertexBegin),
-                         asset.mesh.positions.begin() + static_cast<std::ptrdiff_t>(group.vertexBegin + group.vertexCount));
-    sub.normals.assign(asset.mesh.normals.begin() + static_cast<std::ptrdiff_t>(group.vertexBegin),
-                       asset.mesh.normals.begin() + static_cast<std::ptrdiff_t>(group.vertexBegin + group.vertexCount));
+    sub.positions.assign(
+        asset.mesh.positions.begin() + static_cast<std::ptrdiff_t>(group.vertexBegin),
+        asset.mesh.positions.begin() + static_cast<std::ptrdiff_t>(group.vertexBegin + group.vertexCount));
+    sub.normals.assign(
+        asset.mesh.normals.begin() + static_cast<std::ptrdiff_t>(group.vertexBegin),
+        asset.mesh.normals.begin() + static_cast<std::ptrdiff_t>(group.vertexBegin + group.vertexCount));
     if (!asset.mesh.uvs.empty()) {
-      sub.uvs.assign(asset.mesh.uvs.begin() + static_cast<std::ptrdiff_t>(group.vertexBegin),
-                     asset.mesh.uvs.begin() + static_cast<std::ptrdiff_t>(group.vertexBegin + group.vertexCount));
+      sub.uvs.assign(
+          asset.mesh.uvs.begin() + static_cast<std::ptrdiff_t>(group.vertexBegin),
+          asset.mesh.uvs.begin() + static_cast<std::ptrdiff_t>(group.vertexBegin + group.vertexCount));
     }
     sub.indices.reserve(group.indexCount);
     for (usize i = 0; i < group.indexCount; ++i) {
@@ -767,9 +775,13 @@ std::optional<MeshAsset> loadFBXAsset(const std::string& path, std::string& erro
   return loadFBXImpl(path, error);
 }
 
-std::optional<Image> loadImage(const std::string& path, std::string& error) { return Image::load(path, error); }
+std::optional<Image> loadImage(const std::string& path, std::string& error) {
+  return Image::load(path, error);
+}
 
-std::optional<AudioBuffer> loadAudio(const std::string& path, std::string& error) { return AudioBuffer::load(path, error); }
+std::optional<AudioBuffer> loadAudio(const std::string& path, std::string& error) {
+  return AudioBuffer::load(path, error);
+}
 
 }  // namespace assets
 }  // namespace kimia

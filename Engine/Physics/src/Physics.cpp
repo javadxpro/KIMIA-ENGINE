@@ -33,8 +33,8 @@ Vec3 closestPointOnBox(const Vec3& point, const Vec3& center, const Vec3& halfEx
 // the box and `penetration` is the overlap depth. `embedded` is true when the
 // sphere CENTER is inside the box (deep overlap): such contacts only correct
 // position (exit through the top), never apply a velocity impulse.
-bool sphereBoxContact(const Vec3& spherePos, f64 radius, const Vec3& boxPos, const Vec3& half,
-                      Vec3& normal, f64& penetration, bool& embedded) {
+bool sphereBoxContact(const Vec3& spherePos, f64 radius, const Vec3& boxPos, const Vec3& half, Vec3& normal,
+                      f64& penetration, bool& embedded) {
   const Vec3 closest = closestPointOnBox(spherePos, boxPos, half);
   const Vec3 delta = spherePos - closest;  // points from the box toward the sphere
   const f64 distanceSquared = delta.lengthSquared();
@@ -59,8 +59,8 @@ bool sphereBoxContact(const Vec3& spherePos, f64 radius, const Vec3& boxPos, con
 }
 
 // Axis-aligned box-vs-box contact. On success `normal` points from A toward B.
-bool boxBoxContact(const Vec3& posA, const Vec3& halfA, const Vec3& posB, const Vec3& halfB,
-                   Vec3& normal, f64& penetration) {
+bool boxBoxContact(const Vec3& posA, const Vec3& halfA, const Vec3& posB, const Vec3& halfB, Vec3& normal,
+                   f64& penetration) {
   const f64 dx = halfA.x + halfB.x - std::abs(posB.x - posA.x);
   const f64 dy = halfA.y + halfB.y - std::abs(posB.y - posA.y);
   const f64 dz = halfA.z + halfB.z - std::abs(posB.z - posA.z);
@@ -157,16 +157,14 @@ void PhysicsWorld::clear() {
   // Characters: the extra players go away, but player 1 is KEPT as it is.
   // clear() rebuilds the level, not the player — the game positions the
   // player itself (resetCharacter) and used to rely on it surviving here.
-  const CharacterBody primary = characters_.count(kPrimaryCharacter) > 0U
-                                    ? characters_.at(kPrimaryCharacter)
-                                    : CharacterBody{};
+  const CharacterBody primary =
+      characters_.count(kPrimaryCharacter) > 0U ? characters_.at(kPrimaryCharacter) : CharacterBody{};
   characters_.clear();
   nextCharacterId_ = kPrimaryCharacter;
   addCharacter(primary);
   time_ = 0.0;
   steps_ = 0U;
 }
-
 
 //
 // Sweep and prune along X. The bodies are sorted by the low edge of their AABB
@@ -214,8 +212,7 @@ bool PhysicsWorld::collectDynamicPairs() const {
     proxy.half = pair.second.halfExtents;
     proxies_.push_back(proxy);
   }
-  std::sort(proxies_.begin(), proxies_.end(),
-            [](const Proxy& a, const Proxy& b) { return a.id < b.id; });
+  std::sort(proxies_.begin(), proxies_.end(), [](const Proxy& a, const Proxy& b) { return a.id < b.id; });
 
   sweepOrder_.resize(proxies_.size());
   for (usize i = 0; i < sweepOrder_.size(); ++i) sweepOrder_[i] = static_cast<u32>(i);
@@ -264,8 +261,9 @@ void PhysicsWorld::collectContacts(std::vector<Contact>& contacts) const {
       ++tests;
       const f64 distance = sphere.position.y - sphere.radius - planePair.second.y;
       if (distance <= 0.0) {  // touching counts: resting bodies stay damped
-        contacts.push_back(Contact{true, false, true, true, false, spherePair.first, planePair.first, Vec3{0.0, -1.0, 0.0},
-                                   -distance, sphere.restitution * surface_.restitution});
+        contacts.push_back(Contact{true, false, true, true, false, spherePair.first, planePair.first,
+                                   Vec3{0.0, -1.0, 0.0}, -distance,
+                                   sphere.restitution * surface_.restitution});
       }
     }
   }
@@ -280,8 +278,8 @@ void PhysicsWorld::collectContacts(std::vector<Contact>& contacts) const {
       bool embedded = false;
       if (sphereBoxContact(sphere.position, sphere.radius, boxPair.second.center, boxPair.second.halfExtents,
                            normal, penetration, embedded)) {
-        contacts.push_back(Contact{true, false, true, false, embedded, spherePair.first, boxPair.first, normal,
-                                   penetration, sphere.restitution});
+        contacts.push_back(Contact{true, false, true, false, embedded, spherePair.first, boxPair.first,
+                                   normal, penetration, sphere.restitution});
       }
     }
   }
@@ -338,8 +336,8 @@ void PhysicsWorld::collectContacts(std::vector<Contact>& contacts) const {
       ++tests;
       const f64 distance = box.position.y - box.halfExtents.y - planePair.second.y;
       if (distance <= 0.0) {  // touching counts: resting bodies stay damped
-        contacts.push_back(Contact{false, false, true, true, false, boxPair.first, planePair.first, Vec3{0.0, -1.0, 0.0},
-                                   -distance, box.restitution * surface_.restitution});
+        contacts.push_back(Contact{false, false, true, true, false, boxPair.first, planePair.first,
+                                   Vec3{0.0, -1.0, 0.0}, -distance, box.restitution * surface_.restitution});
       }
     }
   }
@@ -351,11 +349,10 @@ void PhysicsWorld::collectContacts(std::vector<Contact>& contacts) const {
       ++tests;
       Vec3 normal;
       f64 penetration = 0.0;
-      if (boxBoxContact(box.position, box.halfExtents, staticPair.second.center, staticPair.second.halfExtents,
-                        normal, penetration)) {
-        contacts.push_back(
-            Contact{false, false, true, false, false, boxPair.first, staticPair.first, normal, penetration,
-                    box.restitution});
+      if (boxBoxContact(box.position, box.halfExtents, staticPair.second.center,
+                        staticPair.second.halfExtents, normal, penetration)) {
+        contacts.push_back(Contact{false, false, true, false, false, boxPair.first, staticPair.first, normal,
+                                   penetration, box.restitution});
       }
     }
   }
@@ -369,7 +366,8 @@ void PhysicsWorld::collectContacts(std::vector<Contact>& contacts) const {
     f64 penetration = 0.0;
     if (!boxBoxContact(a->position, a->halfExtents, b->position, b->halfExtents, normal, penetration)) return;
     const f64 restitution = std::max(a->restitution, b->restitution);
-    contacts.push_back(Contact{false, false, false, false, false, idA, idB, normal, penetration, restitution});
+    contacts.push_back(
+        Contact{false, false, false, false, false, idA, idB, normal, penetration, restitution});
   };
   if (candidateDriven) {
     for (const auto& pair : candidates_) {
@@ -394,8 +392,8 @@ void PhysicsWorld::collectContacts(std::vector<Contact>& contacts) const {
     Vec3 normal;
     f64 penetration = 0.0;
     bool embedded = false;
-    if (!sphereBoxContact(body->position, body->radius, box->position, box->halfExtents, normal,
-                          penetration, embedded)) {
+    if (!sphereBoxContact(body->position, body->radius, box->position, box->halfExtents, normal, penetration,
+                          embedded)) {
       return;
     }
     const f64 restitution = std::max(body->restitution, box->restitution);
@@ -479,7 +477,8 @@ void PhysicsWorld::resolvePair(const Contact& contact, bool countContacts) {
   const f64 approach = kimia::dot(velocityB - velocityA, contact.normal);
   if (approach < 0.0 && !contact.embedded) {
     const f64 impulse =
-        (-approach >= kContactRestitutionThreshold ? -(1.0 + contact.restitution) * approach : -approach) / total;
+        (-approach >= kContactRestitutionThreshold ? -(1.0 + contact.restitution) * approach : -approach) /
+        total;
     if (velA != nullptr) *velA -= contact.normal * (impulse * invA);
     if (velB != nullptr) *velB += contact.normal * (impulse * invB);
   }
@@ -498,8 +497,8 @@ namespace {
 // grown by the sphere radius (the Minkowski sum: exact on the faces, a little
 // conservative at the corners — which is the safe direction. It can stop a ball
 // early near an edge; it can never let one through).
-bool sweepSegmentBox(const Vec3& from, const Vec3& delta, const Vec3& center, const Vec3& half, f64 radius, f64& time,
-                     Vec3& normal) {
+bool sweepSegmentBox(const Vec3& from, const Vec3& delta, const Vec3& center, const Vec3& half, f64 radius,
+                     f64& time, Vec3& normal) {
   const Vec3 grow{half.x + radius, half.y + radius, half.z + radius};
   const Vec3 low = center - grow;
   const Vec3 high = center + grow;
@@ -546,7 +545,8 @@ bool sweepSegmentBox(const Vec3& from, const Vec3& delta, const Vec3& center, co
 
 }  // namespace
 
-bool PhysicsWorld::sweepSpherePlane(const Vec3& from, const Vec3& delta, f64 radius, f64& time, Vec3& normal) const {
+bool PhysicsWorld::sweepSpherePlane(const Vec3& from, const Vec3& delta, f64 radius, f64& time,
+                                    Vec3& normal) const {
   if (delta.y >= -kEpsilon) return false;  // not descending onto the ground
   for (const auto& planePair : planes_) {
     const f64 surface = planePair.second.y + radius;
@@ -560,7 +560,8 @@ bool PhysicsWorld::sweepSpherePlane(const Vec3& from, const Vec3& delta, f64 rad
   return false;
 }
 
-bool PhysicsWorld::sweepSphereBoxes(const Vec3& from, const Vec3& delta, f64 radius, f64& time, Vec3& normal) const {
+bool PhysicsWorld::sweepSphereBoxes(const Vec3& from, const Vec3& delta, f64 radius, f64& time,
+                                    Vec3& normal) const {
   bool found = false;
   const auto consider = [&](const Vec3& center, const Vec3& half) {
     f64 t = 0.0;
@@ -622,8 +623,9 @@ u32 PhysicsWorld::moveSphereContinuous(SphereBody& body) {
     used += time * (1.0 - used);
     const f64 approach = kimia::dot(body.velocity, normal);
     if (approach < 0.0) {
-      const f64 restitution =
-          approach <= -kContactRestitutionThreshold ? body.restitution * (ground ? surface_.restitution : 1.0) : 0.0;
+      const f64 restitution = approach <= -kContactRestitutionThreshold
+                                  ? body.restitution * (ground ? surface_.restitution : 1.0)
+                                  : 0.0;
       body.velocity -= normal * ((1.0 + restitution) * approach);
     }
     ++hits;
@@ -657,24 +659,28 @@ void PhysicsWorld::applyPairFriction(const Contact& contact) {
   if (contact.sphereA) {
     SphereBody* body = sphere(contact.idA);
     if (body != nullptr) {
-      dampTangential(body->velocity, contact.normal, (body->friction + body->rollingFriction) * grip, fixedDt_);
+      dampTangential(body->velocity, contact.normal, (body->friction + body->rollingFriction) * grip,
+                     fixedDt_);
     }
   } else {
     DynamicBox* body = dynamicBox(contact.idA);
     if (body != nullptr) {
-      dampTangential(body->velocity, contact.normal, (body->friction + body->rollingFriction) * grip, fixedDt_);
+      dampTangential(body->velocity, contact.normal, (body->friction + body->rollingFriction) * grip,
+                     fixedDt_);
     }
   }
   if (!contact.staticB) {
     if (contact.sphereB) {
       SphereBody* body = sphere(contact.idB);
       if (body != nullptr) {
-        dampTangential(body->velocity, contact.normal, (body->friction + body->rollingFriction) * grip, fixedDt_);
+        dampTangential(body->velocity, contact.normal, (body->friction + body->rollingFriction) * grip,
+                       fixedDt_);
       }
     } else {
       DynamicBox* body = dynamicBox(contact.idB);
       if (body != nullptr) {
-        dampTangential(body->velocity, contact.normal, (body->friction + body->rollingFriction) * grip, fixedDt_);
+        dampTangential(body->velocity, contact.normal, (body->friction + body->rollingFriction) * grip,
+                       fixedDt_);
       }
     }
   }
@@ -682,7 +688,9 @@ void PhysicsWorld::applyPairFriction(const Contact& contact) {
 
 // --- Wind ---
 
-f64 Wind::speed() const { return std::sqrt(acceleration.x * acceleration.x + acceleration.z * acceleration.z); }
+f64 Wind::speed() const {
+  return std::sqrt(acceleration.x * acceleration.x + acceleration.z * acceleration.z);
+}
 
 f64 Wind::direction() const {
   // Mirror of WorldEditor::aimDirection: yaw 0 points toward -Z, and yaw
@@ -743,7 +751,8 @@ void PhysicsWorld::step() {
     // The speed the body ARRIVED with, before this step's gravity: a ball
     // parked on the ground reads exactly zero here (the contact solver
     // zeroed it last step), which is what makes "at rest" detectable.
-    const f64 arrivedHorizontal = std::sqrt(body.velocity.x * body.velocity.x + body.velocity.z * body.velocity.z);
+    const f64 arrivedHorizontal =
+        std::sqrt(body.velocity.x * body.velocity.x + body.velocity.z * body.velocity.z);
     body.velocity.y -= kGravity * fixedDt_;
     if (body.windFactor != 0.0 && wind_.active()) {
       // A ball at rest is held by friction: the breeze can never start it
@@ -831,8 +840,8 @@ bool characterBoxOverlaps(const Vec3& aPosition, const Vec3& aHalf, const Vec3& 
 
 // How deep the character's box is inside `box` along one axis. <= 0 means the
 // two are apart on that axis.
-f64 characterAxisOverlap(const Vec3& position, const Vec3& half, const Vec3& boxCenter,
-                         const Vec3& boxHalf, i32 axis) {
+f64 characterAxisOverlap(const Vec3& position, const Vec3& half, const Vec3& boxCenter, const Vec3& boxHalf,
+                         i32 axis) {
   if (axis == 0) return half.x + boxHalf.x - std::abs(position.x - boxCenter.x);
   if (axis == 1) return half.y + boxHalf.y - std::abs(position.y - boxCenter.y);
   return half.z + boxHalf.z - std::abs(position.z - boxCenter.z);
@@ -849,12 +858,14 @@ f64 characterAxisOverlap(const Vec3& position, const Vec3& half, const Vec3& box
 // character standing on a stair tread get shoved sideways out of the next
 // riser. Resolving an overlap the move did not create is the bug, not the
 // precision.
-void characterResolveAxis(CharacterBody& character, const Vec3& boxCenter, const Vec3& boxHalf,
-                          i32 axis, f64 before) {
+void characterResolveAxis(CharacterBody& character, const Vec3& boxCenter, const Vec3& boxHalf, i32 axis,
+                          f64 before) {
   if (!characterBoxOverlaps(character.position, character.halfExtents, boxCenter, boxHalf)) return;
-  const f64 overlap = characterAxisOverlap(character.position, character.halfExtents, boxCenter, boxHalf, axis);
+  const f64 overlap =
+      characterAxisOverlap(character.position, character.halfExtents, boxCenter, boxHalf, axis);
   if (overlap <= 0.0) return;
-  if (overlap <= characterAxisOverlap(Vec3{before, before, before}, character.halfExtents, boxCenter, boxHalf, axis)) {
+  if (overlap <=
+      characterAxisOverlap(Vec3{before, before, before}, character.halfExtents, boxCenter, boxHalf, axis)) {
     return;  // already there before the move: not this axis' doing
   }
   f64* position = nullptr;
@@ -1041,8 +1052,7 @@ void PhysicsWorld::characterResolveVertical(CharacterBody& character, u32 selfId
   if (character.velocity.y == 0.0 && falling) character.onGround = true;
 }
 
-bool PhysicsWorld::characterBlocked(const CharacterBody& character, u32 selfId,
-                                   const Vec3& position) const {
+bool PhysicsWorld::characterBlocked(const CharacterBody& character, u32 selfId, const Vec3& position) const {
   for (const auto& pair : planes_) {
     if (position.y - character.halfExtents.y < pair.second.y) return true;
   }
@@ -1062,15 +1072,15 @@ bool PhysicsWorld::characterBlocked(const CharacterBody& character, u32 selfId,
   return false;
 }
 
-bool PhysicsWorld::characterGroundBelow(const CharacterBody& character, u32 selfId,
-                                       const Vec3& position, f64 maxDrop, f64& outFeet) const {
+bool PhysicsWorld::characterGroundBelow(const CharacterBody& character, u32 selfId, const Vec3& position,
+                                        f64 maxDrop, f64& outFeet) const {
   constexpr f64 kTolerance = 1e-6;
   const f64 feet = position.y - character.halfExtents.y;
   bool found = false;
   f64 best = 0.0;
   const auto consider = [&](f64 top, f64 centerX, f64 centerZ, f64 halfX, f64 halfZ) {
-    if (top > feet + kTolerance) return;     // that surface is above the feet
-    if (top < feet - maxDrop) return;        // further down than we may drop
+    if (top > feet + kTolerance) return;  // that surface is above the feet
+    if (top < feet - maxDrop) return;     // further down than we may drop
     // Under the foot print: see kCharacterGroundOverlap.
     const f64 reachX = halfX + character.halfExtents.x - kCharacterGroundOverlap;
     const f64 reachZ = halfZ + character.halfExtents.z - kCharacterGroundOverlap;
@@ -1098,13 +1108,13 @@ bool PhysicsWorld::characterGroundBelow(const CharacterBody& character, u32 self
   return found;
 }
 
-bool PhysicsWorld::characterStepUp(CharacterBody& character, u32 selfId, f64 dt,
-                                  const Vec3& desiredVelocity, const Vec3& startPosition) const {
+bool PhysicsWorld::characterStepUp(CharacterBody& character, u32 selfId, f64 dt, const Vec3& desiredVelocity,
+                                   const Vec3& startPosition) const {
   CharacterBody trial = character;
   trial.position = startPosition;
-  trial.position.y += character.stepHeight;  // phase one: straight up
+  trial.position.y += character.stepHeight;                           // phase one: straight up
   if (characterBlocked(trial, selfId, trial.position)) return false;  // no headroom
-  trial.velocity.x = desiredVelocity.x;  // the wall may have eaten these
+  trial.velocity.x = desiredVelocity.x;                               // the wall may have eaten these
   trial.velocity.z = desiredVelocity.z;
   trial.velocity.y = 0.0;
   characterCollideAndSlide(trial, selfId, dt);  // phase two: across
@@ -1202,9 +1212,12 @@ bool rayBox(const Vec3& origin, const Vec3& direction, const Vec3& center, const
   }
   outDistance = nearest;
   outNormal = Vec3{0.0, 0.0, 0.0};
-  if (nearAxis == 0) outNormal.x = nearSign;
-  else if (nearAxis == 1) outNormal.y = nearSign;
-  else outNormal.z = nearSign;
+  if (nearAxis == 0)
+    outNormal.x = nearSign;
+  else if (nearAxis == 1)
+    outNormal.y = nearSign;
+  else
+    outNormal.z = nearSign;
   return true;
 }
 
@@ -1245,7 +1258,8 @@ PhysicsWorld::RayHit PhysicsWorld::raycast(const Vec3& origin, const Vec3& direc
     if (entry.first == ignoreCharacter) continue;  // never shoot yourself
     f64 distance = 0.0;
     Vec3 normal{0.0, 0.0, 0.0};
-    if (!rayBox(origin, ray, entry.second.position, entry.second.halfExtents, maxDistance, distance, normal)) {
+    if (!rayBox(origin, ray, entry.second.position, entry.second.halfExtents, maxDistance, distance,
+                normal)) {
       continue;
     }
     consider(distance, origin + ray * distance, normal, entry.first, 0U, false);
@@ -1261,6 +1275,5 @@ PhysicsWorld::RayHit PhysicsWorld::raycast(const Vec3& origin, const Vec3& direc
   }
   return best;
 }
-
 
 }  // namespace kimia

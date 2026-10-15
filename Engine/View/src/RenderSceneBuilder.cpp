@@ -50,18 +50,18 @@ void RenderSceneBuilder::addGoalShape(RenderScene& scene, const EntityData& enti
   const Vec3 color = entity.color;
   const Mat4 spin = Mat4::translation(at) * entity.transform.rotation.toMat4() *
                     Mat4::translation(Vec3{-at.x, -at.y, -at.z});
-  scene.objects.push_back(
-      {&cubeMesh_, spin * Mat4::translation(Vec3{at.x - width * 0.5 + 0.06, at.y, at.z}) *
-                       Mat4::scaling(Vec3{0.12, entity.transform.scale.y, 0.12}),
-       color, entity.roughness});
-  scene.objects.push_back(
-      {&cubeMesh_, spin * Mat4::translation(Vec3{at.x + width * 0.5 - 0.06, at.y, at.z}) *
-                       Mat4::scaling(Vec3{0.12, entity.transform.scale.y, 0.12}),
-       color, entity.roughness});
-  scene.objects.push_back(
-      {&cubeMesh_, spin * Mat4::translation(Vec3{at.x, at.y + half, at.z}) *
-                       Mat4::scaling(Vec3{width + 0.12, 0.12, 0.12}),
-       color, entity.roughness});
+  scene.objects.push_back({&cubeMesh_,
+                           spin * Mat4::translation(Vec3{at.x - width * 0.5 + 0.06, at.y, at.z}) *
+                               Mat4::scaling(Vec3{0.12, entity.transform.scale.y, 0.12}),
+                           color, entity.roughness});
+  scene.objects.push_back({&cubeMesh_,
+                           spin * Mat4::translation(Vec3{at.x + width * 0.5 - 0.06, at.y, at.z}) *
+                               Mat4::scaling(Vec3{0.12, entity.transform.scale.y, 0.12}),
+                           color, entity.roughness});
+  scene.objects.push_back({&cubeMesh_,
+                           spin * Mat4::translation(Vec3{at.x, at.y + half, at.z}) *
+                               Mat4::scaling(Vec3{width + 0.12, 0.12, 0.12}),
+                           color, entity.roughness});
 }
 
 // The eight corner marks around whichever object is selected, so "delete" and
@@ -75,9 +75,9 @@ void RenderSceneBuilder::addSelectionMarkers(RenderScene& scene, const EntityDat
       for (i32 sz = -1; sz <= 1; sz += 2) {
         const Vec3 corner{at.x + half.x * static_cast<f64>(sx), at.y + half.y * static_cast<f64>(sy),
                           at.z + half.z * static_cast<f64>(sz)};
-        scene.objects.push_back(
-            {&cubeMesh_, Mat4::translation(corner) * Mat4::scaling(Vec3{marker, marker, marker}),
-             kSelectionColor, 0.9});
+        scene.objects.push_back({&cubeMesh_,
+                                 Mat4::translation(corner) * Mat4::scaling(Vec3{marker, marker, marker}),
+                                 kSelectionColor, 0.9});
       }
     }
   }
@@ -90,33 +90,35 @@ void RenderSceneBuilder::addGhostShape(RenderScene& scene, const WorldEditor& ed
   const f64 size = editor.ghostSize();
   switch (editor.ghostKind()) {
     case ObjectKind::Player: {
-      scene.objects.push_back({&cubeMesh_, Mat4::translation(Vec3{ghost.x, 0.5, ghost.z}) *
-                                              Mat4::scaling(Vec3{0.6, 1.0, 0.6}),
-                               kGhostColor, 0.9});
-      scene.objects.push_back({&cubeMesh_, Mat4::translation(Vec3{ghost.x, 1.15, ghost.z}) *
-                                              Mat4::scaling(Vec3{0.3, 0.3, 0.3}),
-                               kGhostColor, 0.9});
+      scene.objects.push_back(
+          {&cubeMesh_, Mat4::translation(Vec3{ghost.x, 0.5, ghost.z}) * Mat4::scaling(Vec3{0.6, 1.0, 0.6}),
+           kGhostColor, 0.9});
+      scene.objects.push_back(
+          {&cubeMesh_, Mat4::translation(Vec3{ghost.x, 1.15, ghost.z}) * Mat4::scaling(Vec3{0.3, 0.3, 0.3}),
+           kGhostColor, 0.9});
       break;
     }
     case ObjectKind::Ball: {
       const f64 radius = editor.world().ball.radius;
-      scene.objects.push_back({&sphereMesh_, Mat4::translation(Vec3{ghost.x, radius, ghost.z}) *
-                                                 Mat4::scaling(Vec3{radius, radius, radius}),
-                               kGhostColor, 0.9});
+      scene.objects.push_back(
+          {&sphereMesh_,
+           Mat4::translation(Vec3{ghost.x, radius, ghost.z}) * Mat4::scaling(Vec3{radius, radius, radius}),
+           kGhostColor, 0.9});
       break;
     }
     case ObjectKind::Block:
     case ObjectKind::Crate:
     case ObjectKind::Model:
-      scene.objects.push_back({&cubeMesh_, Mat4::translation(Vec3{ghost.x, size * 0.5, ghost.z}) *
-                                              Mat4::scaling(Vec3{size, size, size}),
-                               kGhostColor, 0.9});
+      scene.objects.push_back(
+          {&cubeMesh_,
+           Mat4::translation(Vec3{ghost.x, size * 0.5, ghost.z}) * Mat4::scaling(Vec3{size, size, size}),
+           kGhostColor, 0.9});
       break;
     case ObjectKind::Wall:
       scene.objects.push_back(
-          {&cubeMesh_, Mat4::translation(Vec3{ghost.x, 0.5, ghost.z}) *
-                           Mat4::scaling(editor.ghostAxisZ() ? Vec3{0.5, 1.0, size}
-                                                            : Vec3{size, 1.0, 0.5}),
+          {&cubeMesh_,
+           Mat4::translation(Vec3{ghost.x, 0.5, ghost.z}) *
+               Mat4::scaling(editor.ghostAxisZ() ? Vec3{0.5, 1.0, size} : Vec3{size, 1.0, 0.5}),
            kGhostColor, 0.9});
       break;
     case ObjectKind::Goal: {
@@ -132,13 +134,13 @@ void RenderSceneBuilder::addGhostShape(RenderScene& scene, const WorldEditor& ed
       // The cup preview: a flat disc (a squashed sphere), drawn slightly
       // above the ground so it is visible while placing.
       const f64 radius = kWorldHoleRadius;
-      scene.objects.push_back({&sphereMesh_, Mat4::translation(Vec3{ghost.x, 0.03, ghost.z}) *
-                                                 Mat4::scaling(Vec3{radius, 0.03, radius}),
-                               kGhostColor, 0.9});
+      scene.objects.push_back(
+          {&sphereMesh_,
+           Mat4::translation(Vec3{ghost.x, 0.03, ghost.z}) * Mat4::scaling(Vec3{radius, 0.03, radius}),
+           kGhostColor, 0.9});
       break;
     }
-    default:
-      break;
+    default: break;
   }
 }
 
@@ -154,9 +156,10 @@ void RenderSceneBuilder::addAimIndicator(RenderScene& scene, const WorldEditor& 
     const f64 t = static_cast<f64>(i) / static_cast<f64>(count);
     const Vec3 at = from + direction * (reach * t);
     const f64 marker = 0.05 + 0.02 * (1.0 - t);
-    scene.objects.push_back({&cubeMesh_, Mat4::translation(Vec3{at.x, marker * 0.5, at.z}) *
-                                             Mat4::scaling(Vec3{marker, marker, marker}),
-                             kGhostColor, 0.9});
+    scene.objects.push_back(
+        {&cubeMesh_,
+         Mat4::translation(Vec3{at.x, marker * 0.5, at.z}) * Mat4::scaling(Vec3{marker, marker, marker}),
+         kGhostColor, 0.9});
   }
 }
 
@@ -183,18 +186,17 @@ void RenderSceneBuilder::addLimbs(RenderScene& scene, const std::vector<FigureLi
         orient = Quat::fromAxisAngle(axis, std::acos(dot)).toMat4();
       }
     }
-    scene.objects.push_back({&cubeMesh_,
-                             Mat4::translation(middle) * orient *
-                                 Mat4::scaling(Vec3{limb.thickness, length, limb.thickness}),
-                             color, 1.0, 0.0, nullptr});
+    scene.objects.push_back(
+        {&cubeMesh_,
+         Mat4::translation(middle) * orient * Mat4::scaling(Vec3{limb.thickness, length, limb.thickness}),
+         color, 1.0, 0.0, nullptr});
   }
 }
 
 // Draws one posed figure. The scratch buffers are members (not function-local
 // statics) so a frame that draws twenty characters still allocates nothing.
-void RenderSceneBuilder::addFigure(RenderScene& scene, const Skeleton& rig,
-                                   const FigureMotion& motion, const Vec3& at, f64 facing,
-                                   const Vec3& color) {
+void RenderSceneBuilder::addFigure(RenderScene& scene, const Skeleton& rig, const FigureMotion& motion,
+                                   const Vec3& at, f64 facing, const Vec3& color) {
   poseFigure(rig, motion, poseScratch_);
   figureLimbs(rig, poseScratch_, at, facing, limbScratch_);
   addLimbs(scene, limbScratch_, color);
@@ -300,13 +302,13 @@ void RenderSceneBuilder::addSquads(RenderScene& scene, WorldEditor& editor) {
 // which cup is next (the others are plain discs). Nothing on a finished round.
 void RenderSceneBuilder::addCurrentCupFlag(RenderScene& scene, const WorldEditor& editor) const {
   if (!editor.holeScoring() || !editor.playing() || editor.roundOver()) return;
-  const EntityData* cup =
-      editor.world().scene.get(editor.world().scene.find(editor.currentHoleName()));
+  const EntityData* cup = editor.world().scene.get(editor.world().scene.find(editor.currentHoleName()));
   if (cup == nullptr) return;
   const Vec3 base = cup->transform.position;
   const f64 poleHeight = 1.2;
-  scene.objects.push_back({&cubeMesh_, Mat4::translation(Vec3{base.x, poleHeight * 0.5, base.z}) *
-                                           Mat4::scaling(Vec3{0.04, poleHeight, 0.04}),
+  scene.objects.push_back({&cubeMesh_,
+                           Mat4::translation(Vec3{base.x, poleHeight * 0.5, base.z}) *
+                               Mat4::scaling(Vec3{0.04, poleHeight, 0.04}),
                            Vec3{0.92, 0.92, 0.92}, 0.6});
   scene.objects.push_back({&cubeMesh_,
                            Mat4::translation(Vec3{base.x + 0.16, poleHeight - 0.12, base.z}) *
@@ -338,9 +340,7 @@ const std::string& RenderSceneBuilder::modelTexturePath(const std::string& meshF
   return modelTexturePaths_.emplace(meshFile, std::move(path)).first->second;
 }
 
-std::map<std::string, std::string> RenderSceneBuilder::failedAssets() const {
-  return failedModels_;
-}
+std::map<std::string, std::string> RenderSceneBuilder::failedAssets() const { return failedModels_; }
 
 // --- The frame --------------------------------------------------------------
 
@@ -389,8 +389,7 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
     // table, the per-material sub-meshes, the diffuse map — hangs off this one
     // pointer, so a model is parsed once for the whole frame path instead of
     // once per user of it.
-    const assets::MeshAsset* asset =
-        entity.meshFile.empty() ? nullptr : assets_.meshAsset(entity.meshFile);
+    const assets::MeshAsset* asset = entity.meshFile.empty() ? nullptr : assets_.meshAsset(entity.meshFile);
     if (!entity.meshFile.empty()) {
       if (asset != nullptr) {
         mesh = &asset->mesh;
@@ -487,8 +486,7 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
           // painted on the entity remains the override for every slot.
           if (entity.texture.empty()) {
             for (const MaterialData& material : asset->materials) {
-              if (material.name != asset->subMeshes[i].materialName ||
-                  material.texturePath.empty()) {
+              if (material.name != asset->subMeshes[i].materialName || material.texturePath.empty()) {
                 continue;
               }
               const AssetManager::Texture loaded = assets_.texture(material.texturePath);
@@ -502,7 +500,7 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
     }
     if (draws.empty()) draws.push_back(DrawCall{mesh, entity.color, texture});
     for (const DrawCall& draw : draws) {
-      RenderObject object{draw.mesh,    model,           draw.color,      entity.roughness,
+      RenderObject object{draw.mesh,       model,        draw.color,      entity.roughness,
                           entity.metallic, draw.texture, entity.emissive, entity.alpha};
       // The per-material pieces come straight from the asset (static); only
       // the whole-mesh draw can be this frame's pose.
@@ -512,9 +510,10 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
     // A full-body model needs no extra block head; the bare cube does.
     if (kind == ObjectKind::Player && entity.meshFile.empty()) {
       // A little head so the player reads as a character.
-      scene.objects.push_back({&cubeMesh_, Mat4::translation(position + Vec3{0.0, 0.65, 0.0}) *
-                                               Mat4::scaling(Vec3{0.3, 0.3, 0.3}),
-                               entity.color, entity.roughness});
+      scene.objects.push_back(
+          {&cubeMesh_,
+           Mat4::translation(position + Vec3{0.0, 0.65, 0.0}) * Mat4::scaling(Vec3{0.3, 0.3, 0.3}),
+           entity.color, entity.roughness});
     }
   });
 
@@ -524,10 +523,10 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
   // where the game needs one to run).
   if (editor.world().scene.find("Ball") != 0 || editor.playing()) {
     const f64 ballRadius = editor.world().ball.radius;
-    scene.objects.push_back({&sphereMesh_,
-                             Mat4::translation(editor.ballPosition()) *
-                                 Mat4::scaling(Vec3{ballRadius, ballRadius, ballRadius}),
-                             editor.world().ball.color, 0.3});
+    scene.objects.push_back(
+        {&sphereMesh_,
+         Mat4::translation(editor.ballPosition()) * Mat4::scaling(Vec3{ballRadius, ballRadius, ballRadius}),
+         editor.world().ball.color, 0.3});
   }
   // Ghost preview while placing, selection markers while managing.
   if (editor.placing()) addGhostShape(scene, editor);
@@ -538,8 +537,7 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
     const f64 size = particle.sizeNow();
     if (size <= 0.001) continue;
     scene.objects.push_back({&cubeMesh_,
-                             Mat4::translation(particle.position) *
-                                 Mat4::scaling(Vec3{size, size, size}),
+                             Mat4::translation(particle.position) * Mat4::scaling(Vec3{size, size, size}),
                              particle.colorNow(), 1.0, 0.0, nullptr});
   }
 
@@ -556,8 +554,7 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
       for (i32 i = 1; i <= beads; ++i) {
         const f64 t = static_cast<f64>(i) / static_cast<f64>(beads + 1);
         const Vec3 at = from + along * t;
-        scene.objects.push_back({&cubeMesh_,
-                                 Mat4::translation(at) * Mat4::scaling(Vec3{0.05, 0.05, 0.05}),
+        scene.objects.push_back({&cubeMesh_, Mat4::translation(at) * Mat4::scaling(Vec3{0.05, 0.05, 0.05}),
                                  Vec3{1.0, 0.9, 0.4}, 0.9});
       }
     }

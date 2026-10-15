@@ -87,7 +87,7 @@ struct NativeConfig {
   i32 fps = 60;
   bool shadows = true;
   bool msaa = false;
-  i32 mode = 0;               // 0 = play, 1 = edit (phase 1: in-world editor)
+  i32 mode = 0;  // 0 = play, 1 = edit (phase 1: in-world editor)
 };
 
 // --- Shared state between the UI thread (JNI) and the render thread ------
@@ -121,28 +121,39 @@ struct Finger {
 
 std::mutex gInputMutex;
 Finger gFingers[2];
-bool gArenaMode = false;    // editor.arenaMode(), refreshed by the render loop
-bool gActionDown = false;   // a press started on the action button
-bool gActionUp = false;     // a press ended on the action button
-bool gReloadTap = false;    // a tap landed on the reload button
-float gPinchPrev = 0.0f;    // last pinch distance (normalized units)
+bool gArenaMode = false;   // editor.arenaMode(), refreshed by the render loop
+bool gActionDown = false;  // a press started on the action button
+bool gActionUp = false;    // a press ended on the action button
+bool gReloadTap = false;   // a tap landed on the reload button
+float gPinchPrev = 0.0f;   // last pinch distance (normalized units)
 bool gPinchActive = false;
 
 // --- Edit-mode scratch state (phase 1) -----------------------------------
 // Lives on the render thread; the UI thread only asks for snapshots via
 // editor.* and pushes commands through gEditCmd. The command queue is one
 // slot deep because the Java UI sends exactly one action at a time.
-enum class EditCmd { None, Select, BeginDrag, DragTo, EndDrag, SetColor, Delete, NewCube,
-                     NewSphere, NewPlane, Save };
+enum class EditCmd {
+  None,
+  Select,
+  BeginDrag,
+  DragTo,
+  EndDrag,
+  SetColor,
+  Delete,
+  NewCube,
+  NewSphere,
+  NewPlane,
+  Save
+};
 struct EditCommand {
   EditCmd kind = EditCmd::None;
-  std::string name;        // selected entity for Select/Delete; file name for Save
+  std::string name;  // selected entity for Select/Delete; file name for Save
   float fromX = 0.0f, fromY = 0.0f, toX = 0.0f, toY = 0.0f;
   float r = 0.0f, g = 0.0f, b = 0.0f;
 };
 std::mutex gEditMutex;
 EditCommand gEditCmd;
-std::string gEditSelected;     // last selection set by the render loop
+std::string gEditSelected;  // last selection set by the render loop
 bool gEditSelectionChanged = false;
 // A cached snapshot of the entity list for the UI (avoids the UI thread
 // poking the editor while the render thread is mutating it).
@@ -190,18 +201,18 @@ void addGoalShape(RenderScene& scene, const EntityData& entity, const MeshData& 
   const Vec3 color = entity.color;
   const Mat4 spin = Mat4::translation(at) * entity.transform.rotation.toMat4() *
                     Mat4::translation(Vec3{-at.x, -at.y, -at.z});
-  scene.objects.push_back(
-      {&cube, spin * Mat4::translation(Vec3{at.x - width * 0.5 + 0.06, at.y, at.z}) *
-                  Mat4::scaling(Vec3{0.12, entity.transform.scale.y, 0.12}),
-       color, entity.roughness});
-  scene.objects.push_back(
-      {&cube, spin * Mat4::translation(Vec3{at.x + width * 0.5 - 0.06, at.y, at.z}) *
-                  Mat4::scaling(Vec3{0.12, entity.transform.scale.y, 0.12}),
-       color, entity.roughness});
-  scene.objects.push_back(
-      {&cube, spin * Mat4::translation(Vec3{at.x, at.y + half, at.z}) *
-                  Mat4::scaling(Vec3{width + 0.12, 0.12, 0.12}),
-       color, entity.roughness});
+  scene.objects.push_back({&cube,
+                           spin * Mat4::translation(Vec3{at.x - width * 0.5 + 0.06, at.y, at.z}) *
+                               Mat4::scaling(Vec3{0.12, entity.transform.scale.y, 0.12}),
+                           color, entity.roughness});
+  scene.objects.push_back({&cube,
+                           spin * Mat4::translation(Vec3{at.x + width * 0.5 - 0.06, at.y, at.z}) *
+                               Mat4::scaling(Vec3{0.12, entity.transform.scale.y, 0.12}),
+                           color, entity.roughness});
+  scene.objects.push_back({&cube,
+                           spin * Mat4::translation(Vec3{at.x, at.y + half, at.z}) *
+                               Mat4::scaling(Vec3{width + 0.12, 0.12, 0.12}),
+                           color, entity.roughness});
 }
 
 void addLimbs(RenderScene& scene, const MeshData& cube, const std::vector<kimia::FigureLimb>& limbs,
@@ -219,14 +230,15 @@ void addLimbs(RenderScene& scene, const MeshData& cube, const std::vector<kimia:
       if (dot < -0.9999) {
         orient = Mat4::rotationX(3.14159265358979323846);
       } else {
-        const Vec3 axis{up.y * dir.z - up.z * dir.y, up.z * dir.x - up.x * dir.z, up.x * dir.y - up.y * dir.x};
+        const Vec3 axis{up.y * dir.z - up.z * dir.y, up.z * dir.x - up.x * dir.z,
+                        up.x * dir.y - up.y * dir.x};
         orient = kimia::Quat::fromAxisAngle(axis, std::acos(dot)).toMat4();
       }
     }
-    scene.objects.push_back({&cube,
-                             Mat4::translation(middle) * orient *
-                                 Mat4::scaling(Vec3{limb.thickness, length, limb.thickness}),
-                             color, 1.0, 0.0, nullptr});
+    scene.objects.push_back(
+        {&cube,
+         Mat4::translation(middle) * orient * Mat4::scaling(Vec3{limb.thickness, length, limb.thickness}),
+         color, 1.0, 0.0, nullptr});
   }
 }
 
@@ -276,22 +288,26 @@ void addAimIndicator(RenderScene& scene, const WorldEditor& editor, const MeshDa
     const Vec3 at = from + direction * (reach * t);
     const f64 marker = 0.05 + 0.02 * (1.0 - t);
     scene.objects.push_back(
-        {&cube, Mat4::translation(Vec3{at.x, marker * 0.5, at.z}) * Mat4::scaling(Vec3{marker, marker, marker}),
+        {&cube,
+         Mat4::translation(Vec3{at.x, marker * 0.5, at.z}) * Mat4::scaling(Vec3{marker, marker, marker}),
          Vec3{1.0, 0.85, 0.2}, 0.9});
   }
 }
 
 void addCurrentCupFlag(RenderScene& scene, const WorldEditor& editor, const MeshData& cube) {
   if (!editor.holeScoring() || !editor.playing() || editor.roundOver()) return;
-  const kimia::EntityData* cup = editor.world().scene.get(editor.world().scene.find(editor.currentHoleName()));
+  const kimia::EntityData* cup =
+      editor.world().scene.get(editor.world().scene.find(editor.currentHoleName()));
   if (cup == nullptr) return;
   const Vec3 base = cup->transform.position;
   const f64 poleHeight = 1.2;
-  scene.objects.push_back({&cube, Mat4::translation(Vec3{base.x, poleHeight * 0.5, base.z}) *
-                                      Mat4::scaling(Vec3{0.04, poleHeight, 0.04}),
+  scene.objects.push_back({&cube,
+                           Mat4::translation(Vec3{base.x, poleHeight * 0.5, base.z}) *
+                               Mat4::scaling(Vec3{0.04, poleHeight, 0.04}),
                            Vec3{0.92, 0.92, 0.92}, 0.6});
-  scene.objects.push_back({&cube, Mat4::translation(Vec3{base.x + 0.16, poleHeight - 0.12, base.z}) *
-                                      Mat4::scaling(Vec3{0.3, 0.2, 0.02}),
+  scene.objects.push_back({&cube,
+                           Mat4::translation(Vec3{base.x + 0.16, poleHeight - 0.12, base.z}) *
+                               Mat4::scaling(Vec3{0.3, 0.2, 0.02}),
                            Vec3{0.9, 0.15, 0.1}, 0.8});
 }
 
@@ -316,23 +332,24 @@ void buildScene(const WorldEditor& editor, const OrbitCamera& orbit, i32 width, 
     // here (the desktop loop's model path is for user-authored worlds).
     const bool playCharacter = kind == ObjectKind::Player && editor.playing();
     const Vec3 position = playCharacter ? editor.playerPosition() : entity.transform.position;
-    const Vec3 scale = entity.mesh == kimia::MeshKind::Sphere ? entity.transform.scale * 0.5
-                                                              : entity.transform.scale;
-    const Mat4 model = Mat4::translation(position) * entity.transform.rotation.toMat4() * Mat4::scaling(scale);
-    scene.objects.push_back(
-        {mesh, model, entity.color, entity.roughness, entity.metallic, nullptr, entity.emissive, entity.alpha});
+    const Vec3 scale =
+        entity.mesh == kimia::MeshKind::Sphere ? entity.transform.scale * 0.5 : entity.transform.scale;
+    const Mat4 model =
+        Mat4::translation(position) * entity.transform.rotation.toMat4() * Mat4::scaling(scale);
+    scene.objects.push_back({mesh, model, entity.color, entity.roughness, entity.metallic, nullptr,
+                             entity.emissive, entity.alpha});
     if (kind == ObjectKind::Player && entity.mesh == kimia::MeshKind::Cube) {
-      scene.objects.push_back({&cubeMesh,
-                               Mat4::translation(position + Vec3{0.0, 0.65, 0.0}) *
-                                   Mat4::scaling(Vec3{0.3, 0.3, 0.3}),
-                               entity.color, entity.roughness});
+      scene.objects.push_back(
+          {&cubeMesh, Mat4::translation(position + Vec3{0.0, 0.65, 0.0}) * Mat4::scaling(Vec3{0.3, 0.3, 0.3}),
+           entity.color, entity.roughness});
     }
   });
 
   if (editor.world().scene.find("Ball") != 0 || editor.playing()) {
     const f64 ballRadius = editor.world().ball.radius;
     scene.objects.push_back(
-        {&sphereMesh, Mat4::translation(editor.ballPosition()) * Mat4::scaling(Vec3{ballRadius, ballRadius, ballRadius}),
+        {&sphereMesh,
+         Mat4::translation(editor.ballPosition()) * Mat4::scaling(Vec3{ballRadius, ballRadius, ballRadius}),
          editor.world().ball.color, 0.3});
   }
   for (const kimia::Particle& particle : editor.particles().particles()) {
@@ -401,7 +418,8 @@ void drawHud(Image& image, const WorldEditor& editor) {
     kimia::font::fillRect(image, x - 4, y - 8 - labelHeight, barWidth + 8, barHeight + labelHeight + 12,
                           Vec3{0.0, 0.0, 0.0}, 0.55);
     kimia::font::drawText(image, x, y - 4 - labelHeight, "POWER", Vec3{1.0, 1.0, 1.0}, scale);
-    kimia::font::drawBar(image, x, y, barWidth, barHeight, power, Vec3{1.0, 0.55, 0.1}, Vec3{0.15, 0.15, 0.15});
+    kimia::font::drawBar(image, x, y, barWidth, barHeight, power, Vec3{1.0, 0.55, 0.1},
+                         Vec3{0.15, 0.15, 0.15});
   }
   // The game's own user-laid-out interface.
   kimia::drawHud(image, editor.hud(), editor.logic());
@@ -413,8 +431,8 @@ void drawHud(Image& image, const WorldEditor& editor) {
 void drawControls(Image& image, const WorldEditor& editor) {
   if (!editor.playing()) return;
   const i32 shortSide = std::min(image.width, image.height);
-  const auto circle = [&](f64 fx, f64 fy, f64 fsize, const Vec3& fill, const Vec3& ink, const std::string& label,
-                          f64 alpha) {
+  const auto circle = [&](f64 fx, f64 fy, f64 fsize, const Vec3& fill, const Vec3& ink,
+                          const std::string& label, f64 alpha) {
     const i32 radius = static_cast<i32>(fsize * 0.5 * static_cast<f64>(shortSide));
     const i32 cx = static_cast<i32>(fx * static_cast<f64>(image.width));
     const i32 cy = static_cast<i32>(fy * static_cast<f64>(image.height));
@@ -442,33 +460,36 @@ struct OverlayBlit {
   bool ready = false;
 
   bool init(std::string& error) {
-    const char* vs = "#version 300 es\n"
-                     "precision highp float;\n"
-                     "layout(location=0) in vec2 aPos;\n"
-                     "layout(location=1) in vec2 aUV;\n"
-                     "out vec2 vUV;\n"
-                     "void main(){ vUV=aUV; gl_Position=vec4(aPos,0.0,1.0); }\n";
-    const char* fs = "#version 300 es\n"
-                     "precision highp float;\n"
-                     "in vec2 vUV;\n"
-                     "uniform sampler2D uTex;\n"
-                     "out vec4 fragColor;\n"
-                     "void main(){ fragColor = texture(uTex, vUV); }\n";
+    const char* vs =
+        "#version 300 es\n"
+        "precision highp float;\n"
+        "layout(location=0) in vec2 aPos;\n"
+        "layout(location=1) in vec2 aUV;\n"
+        "out vec2 vUV;\n"
+        "void main(){ vUV=aUV; gl_Position=vec4(aPos,0.0,1.0); }\n";
+    const char* fs =
+        "#version 300 es\n"
+        "precision highp float;\n"
+        "in vec2 vUV;\n"
+        "uniform sampler2D uTex;\n"
+        "out vec4 fragColor;\n"
+        "void main(){ fragColor = texture(uTex, vUV); }\n";
     if (!shader.compile(vs, fs, error)) return false;
     kimia::GLFunctions& gl = kimia::GLFunctions::instance();
     const float vertices[] = {
-        -1.0f, -1.0f, 0.0f, 1.0f,  1.0f, -1.0f, 1.0f, 1.0f,
-        -1.0f, 1.0f,  0.0f, 0.0f,  1.0f, 1.0f,  1.0f, 0.0f,
+        -1.0f, -1.0f, 0.0f, 1.0f, 1.0f, -1.0f, 1.0f, 1.0f, -1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f,
     };
     const u32 indices[] = {0, 1, 2, 1, 3, 2};
     gl.genVertexArrays(1, &vao);
     gl.bindVertexArray(vao);
     gl.genBuffers(1, &vbo);
     gl.bindBuffer(kimia::GL_ARRAY_BUFFER, vbo);
-    gl.bufferData(kimia::GL_ARRAY_BUFFER, static_cast<i64>(sizeof(vertices)), vertices, kimia::GL_STATIC_DRAW);
+    gl.bufferData(kimia::GL_ARRAY_BUFFER, static_cast<i64>(sizeof(vertices)), vertices,
+                  kimia::GL_STATIC_DRAW);
     gl.genBuffers(1, &ebo);
     gl.bindBuffer(kimia::GL_ELEMENT_ARRAY_BUFFER, ebo);
-    gl.bufferData(kimia::GL_ELEMENT_ARRAY_BUFFER, static_cast<i64>(sizeof(indices)), indices, kimia::GL_STATIC_DRAW);
+    gl.bufferData(kimia::GL_ELEMENT_ARRAY_BUFFER, static_cast<i64>(sizeof(indices)), indices,
+                  kimia::GL_STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, kimia::GL_FLOAT, 0, 4 * sizeof(float), 0);
     gl.enableVertexAttribArray(1);
@@ -551,8 +572,8 @@ bool presentSoftware(ANativeWindow* window, const Image& image) {
 // files dir, so the self-contained APK needs nothing next to it.
 std::string unpackAssets(const std::string& filesDir) {
 #ifdef KIMIA_EMBEDDED_ASSETS
-  std::filesystem::path base = filesDir.empty() ? std::filesystem::temp_directory_path()
-                                                : std::filesystem::path(filesDir);
+  std::filesystem::path base =
+      filesDir.empty() ? std::filesystem::temp_directory_path() : std::filesystem::path(filesDir);
   base /= "kimia_engine";
   base /= kimia::kEngineVersion;
   std::error_code ec;
@@ -579,8 +600,8 @@ bool setupGame(WorldEditor& editor, const std::string& game, const std::string& 
   if (game == "street") {
     // The shipped street duel (walls, goals, pitch) plays straight away.
     std::string error;
-    const std::string path = root.empty() ? std::string("worlds/street_kids.kimia")
-                                          : root + "/worlds/street_kids.kimia";
+    const std::string path =
+        root.empty() ? std::string("worlds/street_kids.kimia") : root + "/worlds/street_kids.kimia";
     if (!editor.startPublished(path, error)) {
       LOGE("street world failed to open: %s", error.c_str());
       return false;
@@ -676,7 +697,8 @@ void applyInput(WorldEditor& editor, OrbitCamera& orbit, const FrameInput& in) {
   if (editor.shotMode()) {
     // Golf: horizontal drags aim, the chase camera follows the aim; the
     // stick's horizontal push also nudges the aim.
-    const f64 aimDelta = static_cast<f64>(in.dragX) * kAimScale + (in.moveActive ? in.moveX * 0.5 * 0.03 : 0.0);
+    const f64 aimDelta =
+        static_cast<f64>(in.dragX) * kAimScale + (in.moveActive ? in.moveX * 0.5 * 0.03 : 0.0);
     editor.setAimYaw(editor.aimYaw() + aimDelta);
     orbit.orbit(0.0, static_cast<f64>(in.dragY) * kLookPitchScale);
     editor.setMoveInput(0.0, 0.0);
@@ -692,9 +714,12 @@ void applyInput(WorldEditor& editor, OrbitCamera& orbit, const FrameInput& in) {
     if (editor.arenaMode()) editor.setFireHeld(true);
   }
   if (in.actionUp) {
-    if (editor.shotMode()) editor.setShootHeld(false);
-    else if (editor.arenaMode()) editor.setFireHeld(false);
-    else editor.jumpPressed();  // kick football: tap to jump
+    if (editor.shotMode())
+      editor.setShootHeld(false);
+    else if (editor.arenaMode())
+      editor.setFireHeld(false);
+    else
+      editor.jumpPressed();  // kick football: tap to jump
   }
   if (in.reloadTap && editor.arenaMode()) editor.reload();
 }
@@ -714,8 +739,8 @@ void processEditCommands(WorldEditor& editor, i32 viewWidth, i32 viewHeight) {
   switch (cmd.kind) {
     case EditCmd::None: break;
     case EditCmd::Select: {
-      const std::string picked = editor.pickEntityAt(static_cast<f64>(cmd.fromX),
-                                                     static_cast<f64>(cmd.fromY));
+      const std::string picked =
+          editor.pickEntityAt(static_cast<f64>(cmd.fromX), static_cast<f64>(cmd.fromY));
       if (!picked.empty()) {
         editor.selectEntity(picked);
         gEditSelected = picked;
@@ -727,8 +752,8 @@ void processEditCommands(WorldEditor& editor, i32 viewWidth, i32 viewHeight) {
       break;
     }
     case EditCmd::BeginDrag: {
-      const std::string picked = editor.pickEntityAt(static_cast<f64>(cmd.fromX),
-                                                     static_cast<f64>(cmd.fromY));
+      const std::string picked =
+          editor.pickEntityAt(static_cast<f64>(cmd.fromX), static_cast<f64>(cmd.fromY));
       if (!picked.empty()) {
         editor.selectEntity(picked);
         gEditSelected = picked;
@@ -739,10 +764,8 @@ void processEditCommands(WorldEditor& editor, i32 viewWidth, i32 viewHeight) {
     case EditCmd::DragTo: {
       if (!gEditSelected.empty()) {
         // grid = 0 (free move); the engine snaps the position to ground.
-        editor.dragEntity(gEditSelected,
-                          static_cast<f64>(cmd.fromX), static_cast<f64>(cmd.fromY),
-                          static_cast<f64>(cmd.toX),   static_cast<f64>(cmd.toY),
-                          0.0);
+        editor.dragEntity(gEditSelected, static_cast<f64>(cmd.fromX), static_cast<f64>(cmd.fromY),
+                          static_cast<f64>(cmd.toX), static_cast<f64>(cmd.toY), 0.0);
       }
       break;
     }
@@ -764,9 +787,9 @@ void processEditCommands(WorldEditor& editor, i32 viewWidth, i32 viewHeight) {
     case EditCmd::NewCube:
     case EditCmd::NewSphere:
     case EditCmd::NewPlane: {
-      const char* kind = cmd.kind == EditCmd::NewCube   ? "cube"
-                       : cmd.kind == EditCmd::NewSphere ? "sphere"
-                                                        : "plane";
+      const char* kind = cmd.kind == EditCmd::NewCube     ? "cube"
+                         : cmd.kind == EditCmd::NewSphere ? "sphere"
+                                                          : "plane";
       const std::string name = editor.createObject(kind, Vec3{0.0, 0.0, 0.0});
       if (!name.empty()) {
         editor.selectEntity(name);
@@ -777,9 +800,9 @@ void processEditCommands(WorldEditor& editor, i32 viewWidth, i32 viewHeight) {
     }
     case EditCmd::Save: {
       std::string error;
-      const std::string path = cmd.name.empty()
-                                   ? (editor.worldPath().empty() ? std::string("my_world.kimia") : editor.worldPath())
-                                   : cmd.name;
+      const std::string path =
+          cmd.name.empty() ? (editor.worldPath().empty() ? std::string("my_world.kimia") : editor.worldPath())
+                           : cmd.name;
       if (!editor.saveWorld(path, error)) {
         LOGE("saveWorld failed: %s", error.c_str());
       } else {
@@ -906,8 +929,9 @@ void renderLoop() {
       }
 
       const auto now = std::chrono::steady_clock::now();
-      f64 dt = static_cast<f64>(std::chrono::duration_cast<std::chrono::microseconds>(now - lastTime).count()) /
-               1000000.0;
+      f64 dt =
+          static_cast<f64>(std::chrono::duration_cast<std::chrono::microseconds>(now - lastTime).count()) /
+          1000000.0;
       lastTime = now;
       dt = std::clamp(dt, 0.0, 0.1);
 
@@ -929,12 +953,14 @@ void renderLoop() {
 
       // Camera framing (same easing as the desktop loop).
       if (editor.cameraFollowsAim() && !inEdit) {
-        orbitCamera.yaw += angleDelta(orbitCamera.yaw, editor.aimYaw()) * std::min(1.0, kimia::kCameraFollowRate * dt);
+        orbitCamera.yaw +=
+            angleDelta(orbitCamera.yaw, editor.aimYaw()) * std::min(1.0, kimia::kCameraFollowRate * dt);
       }
       if (!inEdit) {
         orbitCamera.center = editor.cameraTarget();
         const f64 wantedDistance = editor.cameraDistance(restingDistance);
-        orbitCamera.distance += (wantedDistance - orbitCamera.distance) * std::min(1.0, kimia::kCameraFollowRate * dt);
+        orbitCamera.distance +=
+            (wantedDistance - orbitCamera.distance) * std::min(1.0, kimia::kCameraFollowRate * dt);
       }
 
       // Advance the sim on the fixed clock.
@@ -963,12 +989,12 @@ void renderLoop() {
         const std::string sel = editor.selectedName();
         if (!sel.empty()) {
           if (const EntityData* e = editor.world().scene.get(editor.world().scene.find(sel))) {
-            const Vec3 highlight{e->transform.position.x, e->transform.position.y + 0.02, e->transform.position.z};
+            const Vec3 highlight{e->transform.position.x, e->transform.position.y + 0.02,
+                                 e->transform.position.z};
             const Vec3 hs{e->transform.scale.x * 1.04, e->transform.scale.y * 1.04 + 0.04,
                           e->transform.scale.z * 1.04};
-            scene.objects.push_back(
-                {&cubeMesh, Mat4::translation(highlight) * Mat4::scaling(hs),
-                 Vec3{1.0, 0.85, 0.15}, 1.0, 0.0, nullptr});
+            scene.objects.push_back({&cubeMesh, Mat4::translation(highlight) * Mat4::scaling(hs),
+                                     Vec3{1.0, 0.85, 0.15}, 1.0, 0.0, nullptr});
           }
         }
         refreshEditSnapshot(editor);
@@ -1007,10 +1033,9 @@ void renderLoop() {
 }  // namespace
 
 // --- JNI surface ----------------------------------------------------------
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeStart(JNIEnv* env, jclass, jstring filesDir, jstring game, jint backend,
-                                              jint width, jint height, jint fps, jboolean shadows,
-                                              jboolean msaa) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeStart(
+    JNIEnv* env, jclass, jstring filesDir, jstring game, jint backend, jint width, jint height, jint fps,
+    jboolean shadows, jboolean msaa) {
   if (gThread.joinable()) return;
   gConfig = NativeConfig{};
   if (filesDir != nullptr) {
@@ -1037,8 +1062,8 @@ Java_com_kimia_world_NativeEngine_nativeStart(JNIEnv* env, jclass, jstring files
   gThread = std::thread(renderLoop);
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeSetSurface(JNIEnv* env, jclass, jobject surface) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeSetSurface(JNIEnv* env, jclass,
+                                                                                     jobject surface) {
   std::lock_guard<std::mutex> lock(gSurfaceMutex);
   if (gWindow != nullptr) ANativeWindow_release(gWindow);
   gWindow = surface != nullptr ? ANativeWindow_fromSurface(env, surface) : nullptr;
@@ -1046,8 +1071,9 @@ Java_com_kimia_world_NativeEngine_nativeSetSurface(JNIEnv* env, jclass, jobject 
   gSurfaceCv.notify_all();
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeSurfaceChanged(JNIEnv*, jclass, jint width, jint height) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeSurfaceChanged(JNIEnv*, jclass,
+                                                                                         jint width,
+                                                                                         jint height) {
   std::lock_guard<std::mutex> lock(gSurfaceMutex);
   if (width == gViewWidth && height == gViewHeight && gWindow != nullptr) return;  // no-op resize
   gViewWidth = width;
@@ -1056,8 +1082,7 @@ Java_com_kimia_world_NativeEngine_nativeSurfaceChanged(JNIEnv*, jclass, jint wid
   gSurfaceCv.notify_all();
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeSurfaceDestroyed(JNIEnv*, jclass) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeSurfaceDestroyed(JNIEnv*, jclass) {
   std::lock_guard<std::mutex> lock(gSurfaceMutex);
   if (gWindow != nullptr) {
     ANativeWindow_release(gWindow);
@@ -1067,8 +1092,9 @@ Java_com_kimia_world_NativeEngine_nativeSurfaceDestroyed(JNIEnv*, jclass) {
   gSurfaceCv.notify_all();
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeTouch(JNIEnv*, jclass, jint action, jint pointerId, jfloat x, jfloat y) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeTouch(JNIEnv*, jclass, jint action,
+                                                                                jint pointerId, jfloat x,
+                                                                                jfloat y) {
   std::lock_guard<std::mutex> lock(gInputMutex);
   // Android MotionEvent: action = getActionMasked() (0 down, 1 up, 2 move,
   // 5 pointer_down, 6 pointer_up); pointerId = getActionIndex(). We track at
@@ -1092,8 +1118,7 @@ Java_com_kimia_world_NativeEngine_nativeTouch(JNIEnv*, jclass, jint action, jint
   }
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeStop(JNIEnv*, jclass) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeStop(JNIEnv*, jclass) {
   gQuit.store(true);
   {
     std::lock_guard<std::mutex> lock(gSurfaceMutex);
@@ -1107,13 +1132,13 @@ Java_com_kimia_world_NativeEngine_nativeStop(JNIEnv*, jclass) {
 // queue inside its frame loop. The snapshot reader returns a flat table the
 // ListView can show directly.
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeSetMode(JNIEnv*, jclass, jint mode) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeSetMode(JNIEnv*, jclass,
+                                                                                  jint mode) {
   gConfig.mode = mode;
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditSelect(JNIEnv*, jclass, jfloat x, jfloat y) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeEditSelect(JNIEnv*, jclass,
+                                                                                     jfloat x, jfloat y) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   gEditCmd = EditCommand{};
   gEditCmd.kind = EditCmd::Select;
@@ -1121,8 +1146,8 @@ Java_com_kimia_world_NativeEngine_nativeEditSelect(JNIEnv*, jclass, jfloat x, jf
   gEditCmd.fromY = y;
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditBeginDrag(JNIEnv*, jclass, jfloat x, jfloat y) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeEditBeginDrag(JNIEnv*, jclass,
+                                                                                        jfloat x, jfloat y) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   gEditCmd = EditCommand{};
   gEditCmd.kind = EditCmd::BeginDrag;
@@ -1130,8 +1155,10 @@ Java_com_kimia_world_NativeEngine_nativeEditBeginDrag(JNIEnv*, jclass, jfloat x,
   gEditCmd.fromY = y;
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditDragTo(JNIEnv*, jclass, jfloat fromX, jfloat fromY, jfloat toX, jfloat toY) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeEditDragTo(JNIEnv*, jclass,
+                                                                                     jfloat fromX,
+                                                                                     jfloat fromY, jfloat toX,
+                                                                                     jfloat toY) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   gEditCmd = EditCommand{};
   gEditCmd.kind = EditCmd::DragTo;
@@ -1141,15 +1168,15 @@ Java_com_kimia_world_NativeEngine_nativeEditDragTo(JNIEnv*, jclass, jfloat fromX
   gEditCmd.toY = toY;
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditEndDrag(JNIEnv*, jclass) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeEditEndDrag(JNIEnv*, jclass) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   gEditCmd = EditCommand{};
   gEditCmd.kind = EditCmd::EndDrag;
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditSetColor(JNIEnv*, jclass, jfloat r, jfloat g, jfloat b) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeEditSetColor(JNIEnv*, jclass,
+                                                                                       jfloat r, jfloat g,
+                                                                                       jfloat b) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   gEditCmd = EditCommand{};
   gEditCmd.kind = EditCmd::SetColor;
@@ -1158,24 +1185,21 @@ Java_com_kimia_world_NativeEngine_nativeEditSetColor(JNIEnv*, jclass, jfloat r, 
   gEditCmd.b = b;
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditDelete(JNIEnv*, jclass) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeEditDelete(JNIEnv*, jclass) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   gEditCmd = EditCommand{};
   gEditCmd.kind = EditCmd::Delete;
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditNew(JNIEnv*, jclass, jint kind) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeEditNew(JNIEnv*, jclass,
+                                                                                  jint kind) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   gEditCmd = EditCommand{};
-  gEditCmd.kind = kind == 0 ? EditCmd::NewCube
-                : kind == 1 ? EditCmd::NewSphere
-                            : EditCmd::NewPlane;
+  gEditCmd.kind = kind == 0 ? EditCmd::NewCube : kind == 1 ? EditCmd::NewSphere : EditCmd::NewPlane;
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditSave(JNIEnv* env, jclass, jstring path) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeEditSave(JNIEnv* env, jclass,
+                                                                                   jstring path) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   gEditCmd = EditCommand{};
   gEditCmd.kind = EditCmd::Save;
@@ -1193,8 +1217,7 @@ Java_com_kimia_world_NativeEngine_nativeEditSave(JNIEnv* env, jclass, jstring pa
 //   - on subsequent calls, the same number if the snapshot is fresh, or -1
 //     if no change happened.
 // The Java side keeps its own array; this only tells it WHEN to re-read.
-extern "C" JNIEXPORT jint JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditRefresh(JNIEnv*, jclass) {
+extern "C" JNIEXPORT jint JNICALL Java_com_kimia_world_NativeEngine_nativeEditRefresh(JNIEnv*, jclass) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   if (!gEditSnapshot.valid) return -1;
   // A simple change marker: the selected name + a sequence counter derived
@@ -1205,8 +1228,8 @@ Java_com_kimia_world_NativeEngine_nativeEditRefresh(JNIEnv*, jclass) {
 
 // Fills a Java String[] with the snapshot's entity names. The caller passes
 // a Java array of the size reported by nativeEditRefresh().
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditGetNames(JNIEnv* env, jclass, jobjectArray out) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeEditGetNames(JNIEnv* env, jclass,
+                                                                                       jobjectArray out) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   if (!gEditSnapshot.valid || out == nullptr) return;
   const jsize n = env->GetArrayLength(out);
@@ -1216,53 +1239,47 @@ Java_com_kimia_world_NativeEngine_nativeEditGetNames(JNIEnv* env, jclass, jobjec
   }
 }
 
-extern "C" JNIEXPORT jstring JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditGetSelected(JNIEnv* env, jclass) {
+extern "C" JNIEXPORT jstring JNICALL Java_com_kimia_world_NativeEngine_nativeEditGetSelected(JNIEnv* env,
+                                                                                             jclass) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   return env->NewStringUTF(gEditSnapshot.selected.c_str());
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditGetColor(JNIEnv*, jclass, jfloatArray out) {
+extern "C" JNIEXPORT void JNICALL Java_com_kimia_world_NativeEngine_nativeEditGetColor(JNIEnv*, jclass,
+                                                                                       jfloatArray out) {
   // Kept for API symmetry; the Java side uses the R/G/B getters instead so
   // it doesn't have to manage array copies.
   static_cast<void>(out);
 }
 
-extern "C" JNIEXPORT jfloat JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditGetColorR(JNIEnv*, jclass) {
+extern "C" JNIEXPORT jfloat JNICALL Java_com_kimia_world_NativeEngine_nativeEditGetColorR(JNIEnv*, jclass) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   return gEditSnapshot.selR;
 }
-extern "C" JNIEXPORT jfloat JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditGetColorG(JNIEnv*, jclass) {
+extern "C" JNIEXPORT jfloat JNICALL Java_com_kimia_world_NativeEngine_nativeEditGetColorG(JNIEnv*, jclass) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   return gEditSnapshot.selG;
 }
-extern "C" JNIEXPORT jfloat JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditGetColorB(JNIEnv*, jclass) {
+extern "C" JNIEXPORT jfloat JNICALL Java_com_kimia_world_NativeEngine_nativeEditGetColorB(JNIEnv*, jclass) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   return gEditSnapshot.selB;
 }
 
-extern "C" JNIEXPORT jfloat JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditGetPosX(JNIEnv*, jclass) {
+extern "C" JNIEXPORT jfloat JNICALL Java_com_kimia_world_NativeEngine_nativeEditGetPosX(JNIEnv*, jclass) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   return gEditSnapshot.selPosX;
 }
-extern "C" JNIEXPORT jfloat JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditGetPosY(JNIEnv*, jclass) {
+extern "C" JNIEXPORT jfloat JNICALL Java_com_kimia_world_NativeEngine_nativeEditGetPosY(JNIEnv*, jclass) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   return gEditSnapshot.selPosY;
 }
-extern "C" JNIEXPORT jfloat JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditGetPosZ(JNIEnv*, jclass) {
+extern "C" JNIEXPORT jfloat JNICALL Java_com_kimia_world_NativeEngine_nativeEditGetPosZ(JNIEnv*, jclass) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   return gEditSnapshot.selPosZ;
 }
 
-extern "C" JNIEXPORT jint JNICALL
-Java_com_kimia_world_NativeEngine_nativeEditSelectionChanged(JNIEnv*, jclass) {
+extern "C" JNIEXPORT jint JNICALL Java_com_kimia_world_NativeEngine_nativeEditSelectionChanged(JNIEnv*,
+                                                                                               jclass) {
   std::lock_guard<std::mutex> lock(gEditMutex);
   if (!gEditSelectionChanged) return 0;
   gEditSelectionChanged = false;

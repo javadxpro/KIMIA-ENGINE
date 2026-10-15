@@ -12,7 +12,7 @@ namespace kimia {
 //                      Android); the native Android GPU path renders into it
 //                      and swapBuffers() presents the frame.
 class EGLContext {
-public:
+ public:
   EGLContext() = default;
   ~EGLContext();
   EGLContext(const EGLContext&) = delete;
@@ -27,7 +27,7 @@ public:
   void destroy();
   bool valid() const { return valid_; }
 
-private:
+ private:
   void* library_ = nullptr;
   void* display_ = nullptr;
   void* surface_ = nullptr;

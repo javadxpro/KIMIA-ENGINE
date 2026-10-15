@@ -152,7 +152,8 @@ void* openEgl(EglApi& api) {
   api.chooseConfig = reinterpret_cast<PFNChooseConfig>(dlsym(library, "eglChooseConfig"));
   api.createContext = reinterpret_cast<PFNCreateContext>(dlsym(library, "eglCreateContext"));
   api.createPbuffer = reinterpret_cast<PFNCreatePbufferSurface>(dlsym(library, "eglCreatePbufferSurface"));
-  api.createWindowSurface = reinterpret_cast<PFNCreateWindowSurface>(dlsym(library, "eglCreateWindowSurface"));
+  api.createWindowSurface =
+      reinterpret_cast<PFNCreateWindowSurface>(dlsym(library, "eglCreateWindowSurface"));
   api.makeCurrent = reinterpret_cast<PFNMakeCurrent>(dlsym(library, "eglMakeCurrent"));
   api.swapBuffers = reinterpret_cast<PFNSwapBuffers>(dlsym(library, "eglSwapBuffers"));
   api.destroyContext = reinterpret_cast<PFNDestroyContext>(dlsym(library, "eglDestroyContext"));
@@ -189,8 +190,8 @@ bool EGLContext::create(i32 width, i32 height) {
     return false;
   }
 
-  const EglInt configAttribs[] = {kSurfaceType, kPbufferBit, kRenderableType, kOpenGLBit, kRedSize,    8,
-                                  kGreenSize,   8,           kBlueSize,      8,          kDepthSize,  24,
+  const EglInt configAttribs[] = {kSurfaceType, kPbufferBit, kRenderableType, kOpenGLBit, kRedSize,   8,
+                                  kGreenSize,   8,           kBlueSize,       8,          kDepthSize, 24,
                                   kNone};
   EglConfig config = nullptr;
   EglInt configCount = 0;
@@ -204,8 +205,8 @@ bool EGLContext::create(i32 width, i32 height) {
   const EglInt majorVersions[] = {3, 3, 2};
   const EglInt minorVersions[] = {3, 0, 1};
   for (i32 attempt = 0; attempt < 3; ++attempt) {
-    const EglInt contextAttribs[] = {kContextMajorVersion, majorVersions[attempt],
-                                     kContextMinorVersion, minorVersions[attempt], kNone};
+    const EglInt contextAttribs[] = {kContextMajorVersion, majorVersions[attempt], kContextMinorVersion,
+                                     minorVersions[attempt], kNone};
     context_ = api.createContext(display_, config, nullptr, contextAttribs);
     if (context_ != nullptr) break;
   }
@@ -260,9 +261,9 @@ bool EGLContext::createWindow(void* nativeWindow, i32 width, i32 height, bool ms
   const i32 renderableBit = kOpenGLBit;
 #endif
 
-  std::vector<EglInt> configAttribs = {kSurfaceType,    kWindowBit, kRenderableType, renderableBit,
-                                       kRedSize,        8,          kGreenSize,      8,
-                                       kBlueSize,       8,          kDepthSize,      24};
+  std::vector<EglInt> configAttribs = {kSurfaceType, kWindowBit, kRenderableType, renderableBit,
+                                       kRedSize,     8,          kGreenSize,      8,
+                                       kBlueSize,    8,          kDepthSize,      24};
   if (msaa) {
     configAttribs.push_back(kSampleBuffers);
     configAttribs.push_back(1);
@@ -291,8 +292,8 @@ bool EGLContext::createWindow(void* nativeWindow, i32 width, i32 height, bool ms
   const EglInt majorVersions[] = {3, 3, 2};
   const EglInt minorVersions[] = {3, 0, 1};
   for (i32 attempt = 0; attempt < 3; ++attempt) {
-    const EglInt contextAttribs[] = {kContextMajorVersion, majorVersions[attempt],
-                                     kContextMinorVersion, minorVersions[attempt], kNone};
+    const EglInt contextAttribs[] = {kContextMajorVersion, majorVersions[attempt], kContextMinorVersion,
+                                     minorVersions[attempt], kNone};
     context_ = api.createContext(display_, config, nullptr, contextAttribs);
     if (context_ != nullptr) break;
   }

@@ -114,7 +114,8 @@ void Shader::setVec3(const char* name, const Vec3& value) const {
   GLFunctions& gl = GLFunctions::instance();
   const GLint location = gl.getUniformLocation(program_, name);
   if (location < 0) return;
-  gl.uniform3f(location, static_cast<GLfloat>(value.x), static_cast<GLfloat>(value.y), static_cast<GLfloat>(value.z));
+  gl.uniform3f(location, static_cast<GLfloat>(value.x), static_cast<GLfloat>(value.y),
+               static_cast<GLfloat>(value.z));
 }
 
 void Shader::setFloat(const char* name, f64 value) const {

@@ -23,7 +23,6 @@ namespace kimia {
 
 using namespace worldinternal;  // the World module's own toolbox (see the header)
 
-
 u32 WorldEditor::aiChaser(u32 team) const {
   if (!aiActive()) return 0U;
   const SphereBody* ball = physics_.sphere(ballId_);
@@ -221,7 +220,8 @@ Vec3 WorldEditor::aiPassLeadTarget(u32 mateId, f64 seconds) const {
   const CharacterBody* mate = physics_.characterById(mateId);
   if (mate == nullptr) return Vec3{0.0, 0.0, 0.0};
   const f64 lead = std::max(0.0, seconds);
-  return Vec3{mate->position.x + mate->velocity.x * lead, mate->position.y, mate->position.z + mate->velocity.z * lead};
+  return Vec3{mate->position.x + mate->velocity.x * lead, mate->position.y,
+              mate->position.z + mate->velocity.z * lead};
 }
 
 WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
@@ -233,8 +233,9 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
   // shape (see aiTargetFor), and inventing an action for them would put a lie
   // in the debug view.
   if (aiRole(id) != AiRole::Attack) return decision;
-  const f64 ballDistance = std::sqrt((ball->position.x - body->position.x) * (ball->position.x - body->position.x) +
-                                     (ball->position.z - body->position.z) * (ball->position.z - body->position.z));
+  const f64 ballDistance =
+      std::sqrt((ball->position.x - body->position.x) * (ball->position.x - body->position.x) +
+                (ball->position.z - body->position.z) * (ball->position.z - body->position.z));
   if (ballDistance >= world_.ball.radius + kAiTackleReach + kAiApproachOffset) return decision;
   const u32 team = body->team;
   const f64 skill = world_.profile.aiSkill;
@@ -282,8 +283,9 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
     for (const u32 rival : physics_.characterIds()) {
       const CharacterBody* opponent = physics_.characterById(rival);
       if (opponent == nullptr || opponent->team == team) continue;
-      const f64 gap = std::sqrt((opponent->position.x - mate->position.x) * (opponent->position.x - mate->position.x) +
-                                (opponent->position.z - mate->position.z) * (opponent->position.z - mate->position.z));
+      const f64 gap =
+          std::sqrt((opponent->position.x - mate->position.x) * (opponent->position.x - mate->position.x) +
+                    (opponent->position.z - mate->position.z) * (opponent->position.z - mate->position.z));
       room = std::min(room, gap);
     }
     const f64 freeSpace = std::min(1.0, room / kAiPassLaneClear);
@@ -407,9 +409,10 @@ Vec3 WorldEditor::aiTargetFor(u32 id) const {
     const f64 want = distance - kArenaEngageRange;
     // Fan out sideways so a squad does not advance in single file.
     const f64 lane = (static_cast<f64>(id % 3U) - 1.0) * kArenaSpreadOut;
-    return Vec3{std::min(boundX, std::max(-boundX, body->position.x + dx / distance * want - dz / distance * lane)),
-                body->position.y,
-                std::min(boundZ, std::max(-boundZ, body->position.z + dz / distance * want + dx / distance * lane))};
+    return Vec3{
+        std::min(boundX, std::max(-boundX, body->position.x + dx / distance * want - dz / distance * lane)),
+        body->position.y,
+        std::min(boundZ, std::max(-boundZ, body->position.z + dz / distance * want + dx / distance * lane))};
   }
 
   const SphereBody* ball = physics_.sphere(ballId_);
@@ -600,8 +603,8 @@ void WorldEditor::updateAi(f64 seconds) {
     // After kAiStuckTime of that, sidestep for a moment to walk around it.
     const bool tryingToMove = distance > kAiStuckDistance;
     const Vec3 previous = aiLastPos_.count(id) > 0U ? aiLastPos_[id] : body->position;
-    const f64 travelled =
-        std::sqrt(std::pow(body->position.x - previous.x, 2.0) + std::pow(body->position.z - previous.z, 2.0));
+    const f64 travelled = std::sqrt(std::pow(body->position.x - previous.x, 2.0) +
+                                    std::pow(body->position.z - previous.z, 2.0));
     f64& stuckFor = aiStuckFor_[id];
     f64& unstickFor = aiUnstickFor_[id];
     // Moving slower than a crawl while trying to run = something is in the way.
@@ -676,7 +679,8 @@ void WorldEditor::updateAi(f64 seconds) {
     if (ball != nullptr && aiRole(id) == AiRole::Attack) {
       const f64 ballDx = ball->position.x - body->position.x;
       const f64 ballDz = ball->position.z - body->position.z;
-      if (std::sqrt(ballDx * ballDx + ballDz * ballDz) < world_.ball.radius + kAiTackleReach + kAiApproachOffset) {
+      if (std::sqrt(ballDx * ballDx + ballDz * ballDz) <
+          world_.ball.radius + kAiTackleReach + kAiApproachOffset) {
         // Push it at the NET. Pushing it toward the player's own waypoint
         // sent it sideways or backwards, because that waypoint is a spot
         // beside the ball rather than somewhere to take it.
@@ -698,20 +702,22 @@ void WorldEditor::updateAi(f64 seconds) {
         // shoot, pass to a team-mate, or carry it yourself (stage 37). The
         // scores are in aiDecision() and the editor can print them.
         const AiDecision choice = aiDecision(id);
-        Vec3 aimXZ = want;              // where the ball is being sent
-        f64 push = kAiDribblePush;      // how hard
+        Vec3 aimXZ = want;          // where the ball is being sent
+        f64 push = kAiDribblePush;  // how hard
         if (choice.action == AiAction::Shoot) {
           push = kAiShootSpeed;
         } else if (choice.action == AiAction::Pass) {
           const CharacterBody* mate = physics_.characterById(choice.targetId);
           const f64 passDistance =
-              mate != nullptr ? std::sqrt((mate->position.x - ball->position.x) * (mate->position.x - ball->position.x) +
-                                          (mate->position.z - ball->position.z) * (mate->position.z - ball->position.z))
-                              : 0.0;
+              mate != nullptr
+                  ? std::sqrt((mate->position.x - ball->position.x) * (mate->position.x - ball->position.x) +
+                              (mate->position.z - ball->position.z) * (mate->position.z - ball->position.z))
+                  : 0.0;
           // Lead the runner: aim where the team-mate WILL be when the ball
           // arrives, not where they are now — a pass to a walking player's feet
           // is a pass to where the ball was.
-          const f64 passSpeed = std::min(kAiPassMaxSpeed, std::max(kAiPassMinSpeed, passDistance * kAiPassSpeedPerMeter));
+          const f64 passSpeed =
+              std::min(kAiPassMaxSpeed, std::max(kAiPassMinSpeed, passDistance * kAiPassSpeedPerMeter));
           const f64 flight = passSpeed > kMoveEpsilon ? passDistance / passSpeed : 0.0;
           const Vec3 predicted = aiPassLeadTarget(choice.targetId, flight);
           aimXZ = Vec3{predicted.x, 0.0, predicted.z};
@@ -789,8 +795,8 @@ void WorldEditor::updateAi(f64 seconds) {
       // being played in, and the match goes one-way again (the test that guards
       // the tackle's fairness caught exactly that).
       const f64 endGap = (world_.halfLength() - kAiWallEscape) - std::abs(ball->position.z);
-      const f64 upfield = endGap >= 0.0 ? 0.0
-                                        : -std::copysign(std::min(-endGap / kAiWallEscape, 1.0), ball->position.z);
+      const f64 upfield =
+          endGap >= 0.0 ? 0.0 : -std::copysign(std::min(-endGap / kAiWallEscape, 1.0), ball->position.z);
       f64 outX = ballDx / awayLength + infield;
       f64 outZ = ballDz / awayLength + upfield;
       const f64 outLength = std::sqrt(outX * outX + outZ * outZ);

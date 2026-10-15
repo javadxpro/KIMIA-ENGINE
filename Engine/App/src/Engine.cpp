@@ -26,7 +26,8 @@ bool Engine::initialize(const EngineOptions& options) {
   if (std::getenv("XDG_RUNTIME_DIR") == nullptr) {
     // Termux has no /tmp; it points TMPDIR at its own scratch directory.
     const char* tmp = std::getenv("TMPDIR");
-    const std::string runtimeDir = std::string(tmp != nullptr && tmp[0] != '\0' ? tmp : "/tmp") + "/kimia-xdg";
+    const std::string runtimeDir =
+        std::string(tmp != nullptr && tmp[0] != '\0' ? tmp : "/tmp") + "/kimia-xdg";
     ::mkdir(runtimeDir.c_str(), 0700);
     ::setenv("XDG_RUNTIME_DIR", runtimeDir.c_str(), 1);
   }
@@ -41,7 +42,8 @@ bool Engine::initialize(const EngineOptions& options) {
   // plain dlopen; then a headless EGL context. Any failure is fine — the
   // software renderer covers it.
   if (!options.headless) {
-    window_ = Window::create(options.windowTitle, options.windowWidth, options.windowHeight, options.windowHidden);
+    window_ =
+        Window::create(options.windowTitle, options.windowWidth, options.windowHeight, options.windowHidden);
     if (window_ != nullptr && !window_->valid()) window_.reset();
   }
   bool wantD3D11 = options.preferD3D11;

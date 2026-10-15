@@ -44,7 +44,7 @@ namespace kimia {
 // - The reader accepts every version up to kVersion and REFUSES a file from a
 //   newer one, instead of quietly dropping what it does not understand.
 class SceneIO {
-public:
+ public:
   // The version this build writes, and the newest it can read.
   static constexpr i32 kVersion = 3;
   // The version that introduced each feature, so a writer can declare the
@@ -55,14 +55,14 @@ public:
   // What a load saw. Warnings carry line numbers, so a broken file can be
   // shown to the person who made it (phase 10 validation leans on this).
   struct LoadReport {
-    i32 version = 1;      // the version the file declares (1 when it declares none)
+    i32 version = 1;  // the version the file declares (1 when it declares none)
     // The load had to invent identity for something: a file with no ids (every
     // v1 file) was numbered here in line order, or a duplicate id was repaired.
     // A v2 file read by a v3 build is NOT a migration — everything in it is
     // understood as written.
     bool migrated = false;
-    usize restoredIds = 0U;  // entities that kept the id stored in the file
-    usize assignedIds = 0U;  // entities that got the next free id instead
+    usize restoredIds = 0U;                    // entities that kept the id stored in the file
+    usize assignedIds = 0U;                    // entities that got the next free id instead
     std::vector<std::string> ignoredKeywords;  // sorted, unique
     std::vector<std::string> warnings;
   };

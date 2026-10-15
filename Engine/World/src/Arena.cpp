@@ -18,7 +18,6 @@ namespace kimia {
 
 using namespace worldinternal;  // the World module's own toolbox (see the header)
 
-
 u32 WorldEditor::health(u32 id) const {
   if (!arenaMode()) return 0U;
   const auto found = arenaHealth_.find(id);
@@ -161,8 +160,8 @@ void WorldEditor::updateArena(f64 seconds) {
         arenaAmmo_[id] = world_.profile.magazine;
         CharacterBody* body = physics_.characterById(id);
         if (body != nullptr) {
-          const f64 ownEnd = body->team == 1U ? world_.halfLength() - kPlayerMargin
-                                              : -(world_.halfLength() - kPlayerMargin);
+          const f64 ownEnd =
+              body->team == 1U ? world_.halfLength() - kPlayerMargin : -(world_.halfLength() - kPlayerMargin);
           body->position.z = ownEnd;
           body->velocity = Vec3{0.0, 0.0, 0.0};
           if (id == kPrimaryCharacter) playerPos_ = body->position;

@@ -256,7 +256,8 @@ Vec3 sampleCosineHemisphere(Rng& rng, const Vec3& normal) {
   Vec3 tangent;
   Vec3 bitangent;
   basisAround(normal, tangent, bitangent);
-  return (tangent * (radius * std::cos(angle)) + bitangent * (radius * std::sin(angle)) + normal * std::sqrt(1.0 - u1))
+  return (tangent * (radius * std::cos(angle)) + bitangent * (radius * std::sin(angle)) +
+          normal * std::sqrt(1.0 - u1))
       .normalized();
 }
 
@@ -291,8 +292,9 @@ bool traceAny(const ShadeContext& ctx, const Ray& ray) {
 Vec3 radiance(const ShadeContext& ctx, const Ray& ray, Rng& rng, i32 depth) {
   Hit hit;
   const bool found = ctx.bvh != nullptr ? intersectBvh(ray, *ctx.bvh, ctx.scene.vertices, hit)
-                                         : intersectBrute(ray, ctx.scene.vertices, hit);
-  if (!found) return skyColor(ray.direction, ctx.sunDir, ctx.settings.sunIntensity, ctx.settings.skyIntensity);
+                                        : intersectBrute(ray, ctx.scene.vertices, hit);
+  if (!found)
+    return skyColor(ray.direction, ctx.sunDir, ctx.settings.sunIntensity, ctx.settings.skyIntensity);
 
   const usize tri = static_cast<usize>(hit.triangle);
   const Vec3 position = ray.origin + ray.direction * hit.t;
@@ -350,8 +352,8 @@ Vec3 radiance(const ShadeContext& ctx, const Ray& ray, Rng& rng, i32 depth) {
       basisAround(ray.direction * -1.0, tangent, bitangent);
       const Vec3 reflected = (ray.direction - normal * (2.0 * dot(ray.direction, normal))).normalized();
       const f64 spread = roughness * 0.6;
-      const Vec3 jitter = tangent * ((rng.unit() * 2.0 - 1.0) * spread) +
-                          bitangent * ((rng.unit() * 2.0 - 1.0) * spread);
+      const Vec3 jitter =
+          tangent * ((rng.unit() * 2.0 - 1.0) * spread) + bitangent * ((rng.unit() * 2.0 - 1.0) * spread);
       const Vec3 bounceDir = (reflected + jitter).normalized();
       const Ray bounce{position + normal * kRayOffset, bounceDir};
       const Vec3 incoming = radiance(ctx, bounce, rng, depth + 1);
@@ -388,8 +390,8 @@ void RaytraceScene::addTriangle(const Vec3& a, const Vec3& b, const Vec3& c, con
 
 namespace {
 
-void addMeshTriangles(RaytraceScene& out, const MeshData& mesh, const Mat4& model, const Vec3& color, f64 rough,
-                      f64 metal) {
+void addMeshTriangles(RaytraceScene& out, const MeshData& mesh, const Mat4& model, const Vec3& color,
+                      f64 rough, f64 metal) {
   for (usize i = 0; i + 2U < mesh.indices.size(); i += 3U) {
     const Vec3 a = model * mesh.positions[static_cast<usize>(mesh.indices[i])];
     const Vec3 b = model * mesh.positions[static_cast<usize>(mesh.indices[i + 1U])];
@@ -439,7 +441,8 @@ bool buildFromWorld(const WorldData& world, RaytraceScene& out, std::string& err
   if (world.scene.find("Ball") == kNullEntity) {
     const f64 radius = world.ball.radius;
     const MeshData sphere = makeSphere(16, 8);
-    const Mat4 model = Mat4::translation(Vec3{0.0, radius, 0.0}) * Mat4::scaling(Vec3{radius, radius, radius});
+    const Mat4 model =
+        Mat4::translation(Vec3{0.0, radius, 0.0}) * Mat4::scaling(Vec3{radius, radius, radius});
     addMeshTriangles(out, sphere, model, world.ball.color, 0.3, 0.15);
   }
 
@@ -453,8 +456,8 @@ void applyWorldSky(const WorldData& world, RaytraceSettings& settings) {
   // The sun tracks a simple arc: up at noon, below the horizon at night,
   // and swinging east to west across the day.
   const f64 dayAngle = hour / 24.0 * 2.0 * kPi;
-  const f64 height = -std::cos(dayAngle);   // -1 midnight ... +1 midday
-  const f64 across = std::sin(dayAngle);    // east in the morning, west by evening
+  const f64 height = -std::cos(dayAngle);  // -1 midnight ... +1 midday
+  const f64 across = std::sin(dayAngle);   // east in the morning, west by evening
   // sunDirection is the direction the light TRAVELS, so it points down when
   // the sun is up: negate the height.
   Vec3 direction{across * 0.6, -height, -0.35};
@@ -474,13 +477,15 @@ void applyWorldSky(const WorldData& world, RaytraceSettings& settings) {
   settings.skyIntensity = skyNight + (skyDay - skyNight) * above;
 }
 
-bool render(const RaytraceScene& scene, const RaytraceSettings& settings, const RaytraceCamera& camera, Image& out) {
+bool render(const RaytraceScene& scene, const RaytraceSettings& settings, const RaytraceCamera& camera,
+            Image& out) {
   return render(scene, settings, camera, false, out);
 }
 
 bool render(const RaytraceScene& scene, const RaytraceSettings& settings, const RaytraceCamera& camera,
             bool bruteForce, Image& out) {
-  if (settings.width <= 0 || settings.height <= 0 || settings.samplesPerPixel <= 0 || scene.triangleCount() == 0U) {
+  if (settings.width <= 0 || settings.height <= 0 || settings.samplesPerPixel <= 0 ||
+      scene.triangleCount() == 0U) {
     return false;
   }
   const i32 width = settings.width;
@@ -489,7 +494,11 @@ bool render(const RaytraceScene& scene, const RaytraceSettings& settings, const 
   Bvh bvh = buildBvh(scene.vertices);
   static_cast<void>(bruteForce);  // traversal switch below
 
-  ShadeContext ctx{scene, settings, bruteForce ? nullptr : &bvh, Vec3{0.0, 0.0, 0.0}, Vec3{1.0, 0.0, 0.0},
+  ShadeContext ctx{scene,
+                   settings,
+                   bruteForce ? nullptr : &bvh,
+                   Vec3{0.0, 0.0, 0.0},
+                   Vec3{1.0, 0.0, 0.0},
                    Vec3{0.0, 1.0, 0.0}};
   ctx.sunDir = settings.sunDirection.normalized();
   basisAround(ctx.sunDir, ctx.sunTangent, ctx.sunBitangent);

@@ -60,7 +60,8 @@ struct RaytraceCamera {
 
 // Renders into `out` (RGB8). `bruteForce` skips the BVH (test hook: results
 // are bit-identical either way).
-bool render(const RaytraceScene& scene, const RaytraceSettings& settings, const RaytraceCamera& camera, Image& out);
+bool render(const RaytraceScene& scene, const RaytraceSettings& settings, const RaytraceCamera& camera,
+            Image& out);
 bool render(const RaytraceScene& scene, const RaytraceSettings& settings, const RaytraceCamera& camera,
             bool bruteForce, Image& out);
 

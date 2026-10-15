@@ -111,10 +111,12 @@ KIMIA_TEST(mat4_perspective_ndc_values) {
 
 KIMIA_TEST(mat4_lookat_values) {
   // Looking straight down -Z from the origin is the identity view.
-  const kimia::Mat4 view = kimia::Mat4::lookAt(Vec3{0.0, 0.0, 0.0}, Vec3{0.0, 0.0, -1.0}, Vec3{0.0, 1.0, 0.0});
+  const kimia::Mat4 view =
+      kimia::Mat4::lookAt(Vec3{0.0, 0.0, 0.0}, Vec3{0.0, 0.0, -1.0}, Vec3{0.0, 1.0, 0.0});
   KIMIA_REQUIRE(near3(view * Vec3{1.0, 2.0, 3.0}, Vec3{1.0, 2.0, 3.0}));
   // Camera at (0, 2, 10) looking at (0, 2, 0): the target lands at view z = -10.
-  const kimia::Mat4 view2 = kimia::Mat4::lookAt(Vec3{0.0, 2.0, 10.0}, Vec3{0.0, 2.0, 0.0}, Vec3{0.0, 1.0, 0.0});
+  const kimia::Mat4 view2 =
+      kimia::Mat4::lookAt(Vec3{0.0, 2.0, 10.0}, Vec3{0.0, 2.0, 0.0}, Vec3{0.0, 1.0, 0.0});
   KIMIA_REQUIRE(near3(view2 * Vec3{0.0, 2.0, 0.0}, Vec3{0.0, 0.0, -10.0}, kEps4));
   // The world +X axis maps to view +X (right).
   KIMIA_REQUIRE(near3(view2 * Vec3{1.0, 2.0, 0.0}, Vec3{1.0, 0.0, -10.0}, kEps4));
@@ -122,9 +124,12 @@ KIMIA_TEST(mat4_lookat_values) {
 
 KIMIA_TEST(mat4_rotation_directions) {
   // Right-hand rule about each axis.
-  KIMIA_REQUIRE(near3(kimia::Mat4::rotationX(kimia::kHalfPi) * Vec3{0.0, 1.0, 0.0}, Vec3{0.0, 0.0, 1.0}, kEps4));
-  KIMIA_REQUIRE(near3(kimia::Mat4::rotationY(kimia::kHalfPi) * Vec3{1.0, 0.0, 0.0}, Vec3{0.0, 0.0, -1.0}, kEps4));
-  KIMIA_REQUIRE(near3(kimia::Mat4::rotationZ(kimia::kHalfPi) * Vec3{1.0, 0.0, 0.0}, Vec3{0.0, 1.0, 0.0}, kEps4));
+  KIMIA_REQUIRE(
+      near3(kimia::Mat4::rotationX(kimia::kHalfPi) * Vec3{0.0, 1.0, 0.0}, Vec3{0.0, 0.0, 1.0}, kEps4));
+  KIMIA_REQUIRE(
+      near3(kimia::Mat4::rotationY(kimia::kHalfPi) * Vec3{1.0, 0.0, 0.0}, Vec3{0.0, 0.0, -1.0}, kEps4));
+  KIMIA_REQUIRE(
+      near3(kimia::Mat4::rotationZ(kimia::kHalfPi) * Vec3{1.0, 0.0, 0.0}, Vec3{0.0, 1.0, 0.0}, kEps4));
 }
 
 KIMIA_TEST(mat4_inverse_of_translation) {
@@ -135,8 +140,8 @@ KIMIA_TEST(mat4_inverse_of_translation) {
 }
 
 KIMIA_TEST(mat4_inverse_roundtrip_composite) {
-  const kimia::Mat4 m =
-      kimia::Mat4::translation(Vec3{2.0, 3.0, 4.0}) * kimia::Mat4::rotationY(0.7) * kimia::Mat4::scaling(Vec3{2.0, 0.5, 3.0});
+  const kimia::Mat4 m = kimia::Mat4::translation(Vec3{2.0, 3.0, 4.0}) * kimia::Mat4::rotationY(0.7) *
+                        kimia::Mat4::scaling(Vec3{2.0, 0.5, 3.0});
   const kimia::Mat4 inv = m.inverse();
   KIMIA_REQUIRE(nearMat(m * inv, kimia::Mat4{}, 1e-9));
   KIMIA_REQUIRE(nearMat(inv * m, kimia::Mat4{}, 1e-9));
@@ -215,7 +220,10 @@ KIMIA_TEST(quat_euler_single_axis_values) {
 KIMIA_TEST(quat_euler_round_trip) {
   // Arbitrary spins survive the round trip (away from the poles).
   const Vec3 angles[] = {
-      Vec3{0.3, -0.7, 0.1}, Vec3{-0.5, 0.2, -1.1}, Vec3{1.2, 0.9, -0.4}, Vec3{0.0, 2.5, 0.0},
+      Vec3{0.3, -0.7, 0.1},
+      Vec3{-0.5, 0.2, -1.1},
+      Vec3{1.2, 0.9, -0.4},
+      Vec3{0.0, 2.5, 0.0},
   };
   for (const Vec3& a : angles) {
     const kimia::Quat q = kimia::quatFromEuler(a.x, a.y, a.z);

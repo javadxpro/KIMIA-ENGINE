@@ -26,8 +26,8 @@ struct CompareName {
   const char* name;
 };
 const CompareName kCompares[] = {
-    {Compare::Equal, "=="},        {Compare::NotEqual, "!="}, {Compare::Less, "<"},
-    {Compare::LessOrEqual, "<="},  {Compare::Greater, ">"},   {Compare::GreaterOrEqual, ">="},
+    {Compare::Equal, "=="},       {Compare::NotEqual, "!="}, {Compare::Less, "<"},
+    {Compare::LessOrEqual, "<="}, {Compare::Greater, ">"},   {Compare::GreaterOrEqual, ">="},
 };
 
 struct ActName {
@@ -35,14 +35,11 @@ struct ActName {
   const char* name;
 };
 const ActName kActs[] = {
-    {Act::SetVariable, "set"},        {Act::AddVariable, "add"},
-    {Act::Move, "move"},              {Act::MoveTo, "move-to"},
-    {Act::Rotate, "rotate"},          {Act::Spawn, "spawn"},
-    {Act::Destroy, "destroy"},        {Act::PlaySound, "sound"},
-    {Act::PlayAnimation, "animate"},  {Act::ShowMessage, "message"},
-    {Act::RaiseEvent, "raise"},       {Act::GoToScene, "scene"},
-    {Act::Effect_, "effect"},         {Act::Wait, "wait"},
-    {Act::EndGame, "end-game"},
+    {Act::SetVariable, "set"},     {Act::AddVariable, "add"},  {Act::Move, "move"},
+    {Act::MoveTo, "move-to"},      {Act::Rotate, "rotate"},    {Act::Spawn, "spawn"},
+    {Act::Destroy, "destroy"},     {Act::PlaySound, "sound"},  {Act::PlayAnimation, "animate"},
+    {Act::ShowMessage, "message"}, {Act::RaiseEvent, "raise"}, {Act::GoToScene, "scene"},
+    {Act::Effect_, "effect"},      {Act::Wait, "wait"},        {Act::EndGame, "end-game"},
 };
 
 std::string trimZeros(f64 value) {
@@ -200,11 +197,8 @@ std::string describeRule(const Rule& rule) {
       case Act::SetVariable:
       case Act::AddVariable:
       case Act::Rotate:
-      case Act::Wait:
-        out << ' ' << trimZeros(action.number);
-        break;
-      default:
-        break;
+      case Act::Wait: out << ' ' << trimZeros(action.number); break;
+      default: break;
     }
   }
   return out.str();
@@ -259,16 +253,11 @@ bool LogicRuntime::conditionsHold(const LogicBook& book, const Rule& rule) const
 
 bool LogicRuntime::matches(const LogicBook& book, const Rule& rule, const LogicInput& input, usize index) {
   switch (rule.trigger) {
-    case Trigger::Start:
-      return false;  // handled by begin(), never by step()
-    case Trigger::EveryFrame:
-      return true;
-    case Trigger::KeyPressed:
-      return listHas(input.keysPressed, rule.subject);
-    case Trigger::KeyHeld:
-      return listHas(input.keysHeld, rule.subject);
-    case Trigger::Collision:
-      return pairHas(input.collisions, rule.subject, rule.other);
+    case Trigger::Start: return false;  // handled by begin(), never by step()
+    case Trigger::EveryFrame: return true;
+    case Trigger::KeyPressed: return listHas(input.keysPressed, rule.subject);
+    case Trigger::KeyHeld: return listHas(input.keysHeld, rule.subject);
+    case Trigger::Collision: return pairHas(input.collisions, rule.subject, rule.other);
     case Trigger::AreaEnter: {
       // Entering means inside now and not inside last frame — otherwise
       // the rule would fire every frame somebody stands in the area.
@@ -289,8 +278,7 @@ bool LogicRuntime::matches(const LogicBook& book, const Rule& rule, const LogicI
       due -= rule.number;
       return true;
     }
-    case Trigger::VariableIs:
-      return compareNumbers(book.numberOf(rule.subject), Compare::Equal, rule.number);
+    case Trigger::VariableIs: return compareNumbers(book.numberOf(rule.subject), Compare::Equal, rule.number);
     case Trigger::Event: {
       if (listHas(input.events, rule.subject)) return true;
       // Raised earlier in this frame by a rule above this one: heard now.
@@ -333,8 +321,7 @@ void LogicRuntime::perform(LogicBook& book, const Rule& rule, std::vector<Effect
         finished_ = true;
         won_ = action.number != 0.0;
         break;
-      default:
-        break;  // everything else is for the caller to carry out
+      default: break;  // everything else is for the caller to carry out
     }
     // The caller sees every action, including the variable ones, so a HUD
     // can show what changed.

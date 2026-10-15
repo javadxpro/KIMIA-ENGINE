@@ -133,7 +133,7 @@ KIMIA_TEST(world_golf_aim_charge_and_shot_use_the_profile_numbers) {
   KIMIA_REQUIRE(editor.ballAtRest());
   const Vec3 rest = editor.ballPosition();
   KIMIA_REQUIRE(rest.z < 6.0);  // it moved a real distance down the fairway
-  chargeAndShoot(editor, 0.2);   // a tap: power 0.18 -> ~4.9 m/s
+  chargeAndShoot(editor, 0.2);  // a tap: power 0.18 -> ~4.9 m/s
   KIMIA_REQUIRE(editor.strokes() == 2U);
   editor.update(1.0 / 120.0);
   KIMIA_REQUIRE(editor.ballPosition().z < rest.z);  // continues from the rest spot
@@ -331,7 +331,7 @@ KIMIA_TEST(world_golf_course_plays_the_cups_in_order_and_ends_with_a_scorecard) 
   exitPlace(editor);
   addHole(editor, Vec3{2.0, 0.0, -4.0});  // Hole_2
   exitPlace(editor);
-  addHole(editor, Vec3{2.0, 0.0, 4.0});   // Hole_3
+  addHole(editor, Vec3{2.0, 0.0, 4.0});  // Hole_3
   exitPlace(editor);
   addGolfBall(editor, Vec3{0.0, 0.0, 6.0});
   exitPlace(editor);
@@ -368,7 +368,8 @@ KIMIA_TEST(world_golf_course_plays_the_cups_in_order_and_ends_with_a_scorecard) 
   }
   KIMIA_REQUIRE(holed);
   KIMIA_REQUIRE(editor.score() == 1U);
-  KIMIA_REQUIRE(editor.menuTitle() == "رفت تو سوراخ! ضربه‌ها: 1 — بعدی: سوراخ 2");
+  KIMIA_REQUIRE(editor.menuTitle() ==
+                "رفت تو سوراخ! ضربه‌ها: 1 — بعدی: سوراخ 2");
   editor.update(2.5);  // celebration over -> cup 2, played from cup 1's spot
   KIMIA_REQUIRE(!editor.celebrating());
   KIMIA_REQUIRE(!editor.roundOver());
@@ -389,7 +390,8 @@ KIMIA_TEST(world_golf_course_plays_the_cups_in_order_and_ends_with_a_scorecard) 
   const Vec3 offCup = editor.ballPosition();
   KIMIA_REQUIRE(offCup.z > -3.6);
   // Back over Hole_1 (current is Hole_2): must roll through, not drop.
-  editor.setBallVelocity(Vec3{0.0, 0.0, -3.0});  // arrives at Hole_1 at ~2.2 m/s, slow enough to be captured IF it counted
+  editor.setBallVelocity(
+      Vec3{0.0, 0.0, -3.0});  // arrives at Hole_1 at ~2.2 m/s, slow enough to be captured IF it counted
   for (i32 i = 0; i < 120 * 5 && !editor.ballAtRest(); ++i) editor.update(1.0 / 120.0);
   KIMIA_REQUIRE(!editor.celebrating());
   KIMIA_REQUIRE(editor.ballPosition().z < -4.3);  // went past Hole_1
@@ -588,7 +590,7 @@ KIMIA_TEST(world_best_round_records_persists_and_only_improves) {
 
   playRound(3U);
   KIMIA_REQUIRE(editor.totalStrokes() == 3U);
-  KIMIA_REQUIRE(editor.bestRound() == 3U);      // first finished round sets it
+  KIMIA_REQUIRE(editor.bestRound() == 3U);  // first finished round sets it
   KIMIA_REQUIRE(editor.bestRoundIsNew());
   std::vector<std::string> hud = editor.hudLines();
   KIMIA_REQUIRE(hud.size() == 3U);
@@ -666,10 +668,10 @@ KIMIA_TEST(world_wind_comes_from_the_profile_and_bends_a_shot) {
     return editor.ballPosition();
   };
   const Vec3 calm = shotLanding(0.0, 0.0);
-  KIMIA_REQUIRE(near(calm.x, 0.0, 1e-9));  // no wind: perfectly straight
+  KIMIA_REQUIRE(near(calm.x, 0.0, 1e-9));                 // no wind: perfectly straight
   const Vec3 blown = shotLanding(6.0, kimia::kPi * 0.5);  // 6 m/s^2 toward -X
-  KIMIA_REQUIRE(blown.x < -0.05);                          // pushed to -X
-  KIMIA_REQUIRE(near(blown.z, calm.z, 0.6));               // mostly a sideways effect
+  KIMIA_REQUIRE(blown.x < -0.05);                         // pushed to -X
+  KIMIA_REQUIRE(near(blown.z, calm.z, 0.6));              // mostly a sideways effect
   // A tailwind carries the ball FARTHER than calm (aim 0 = -Z, wind 0 = -Z).
   const Vec3 tail = shotLanding(6.0, 0.0);
   KIMIA_REQUIRE(tail.z < calm.z - 0.02);
@@ -693,9 +695,9 @@ KIMIA_TEST(world_wind_hud_and_stats_read_relative_to_the_aim) {
   KIMIA_REQUIRE(editor.windHudText() == "WIND 3 <-");
   // Turn to face the wind: it becomes a headwind.
   editor.setAimYaw(kimia::kPi * 0.5);
-  KIMIA_REQUIRE(editor.windHudText() == "WIND 3 ^");   // blowing exactly where I aim = tail
+  KIMIA_REQUIRE(editor.windHudText() == "WIND 3 ^");  // blowing exactly where I aim = tail
   editor.setAimYaw(-kimia::kPi * 0.5);
-  KIMIA_REQUIRE(editor.windHudText() == "WIND 3 v");   // straight into my face
+  KIMIA_REQUIRE(editor.windHudText() == "WIND 3 v");  // straight into my face
   editor.setAimYaw(kimia::kPi);
   KIMIA_REQUIRE(editor.windHudText() == "WIND 3 ->");
   // It shows up on the HUD and in the stats line while playing.
@@ -745,7 +747,8 @@ KIMIA_TEST(world_wind_rides_along_in_the_world_file) {
   KIMIA_REQUIRE(again == text);
   // An old file with no wind line is calm.
   kimia::WorldData old;
-  KIMIA_REQUIRE(kimia::WorldIO::load("# KIMIA scene v1\ne \"Ground\" mesh plane pos 0 0 0 scale 20 1 20 color 0.2 0.4 0.2 rough 0.9\n",
-                                     old, error));
+  KIMIA_REQUIRE(kimia::WorldIO::load(
+      "# KIMIA scene v1\ne \"Ground\" mesh plane pos 0 0 0 scale 20 1 20 color 0.2 0.4 0.2 rough 0.9\n", old,
+      error));
   KIMIA_REQUIRE(near(old.profile.windSpeed, 0.0));
 }

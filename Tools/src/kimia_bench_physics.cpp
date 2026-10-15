@@ -60,8 +60,7 @@ PhysicsWorld build(const Scene& scene) {
   for (usize i = 0; i < scene.spheres; ++i) {
     SphereBody ball;
     const f64 t = static_cast<f64>(i);
-    ball.position = Vec3{std::fmod(t * kGolden, 1.0) * scene.spread - scene.spread * 0.5,
-                         2.0 + t * 0.01,
+    ball.position = Vec3{std::fmod(t * kGolden, 1.0) * scene.spread - scene.spread * 0.5, 2.0 + t * 0.01,
                          std::fmod(t * kSilver, 1.0) * scene.spread - scene.spread * 0.5};
     ball.velocity = Vec3{0.4, 0.0, -0.3};
     world.addSphere(ball);
@@ -71,14 +70,13 @@ PhysicsWorld build(const Scene& scene) {
     const f64 t = static_cast<f64>(i);
     if (scene.stackGap > 0.0) {
       // A pile: 4 x 4 towers, stacked up until the boxes run out.
-      box.position =
-          Vec3{static_cast<f64>(i % 4U) * scene.stackGap - 1.5,
-               0.5 + static_cast<f64>(i / 16U) * scene.stackGap,
-               static_cast<f64>((i / 4U) % 4U) * scene.stackGap - 1.5};
+      box.position = Vec3{static_cast<f64>(i % 4U) * scene.stackGap - 1.5,
+                          0.5 + static_cast<f64>(i / 16U) * scene.stackGap,
+                          static_cast<f64>((i / 4U) % 4U) * scene.stackGap - 1.5};
     } else {
-      box.position = Vec3{std::fmod(t * 0.3819660112501051, 1.0) * scene.spread - scene.spread * 0.5,
-                          0.5 + t * 0.5,
-                          std::fmod(t * 0.5698402909980532, 1.0) * scene.spread - scene.spread * 0.5};
+      box.position =
+          Vec3{std::fmod(t * 0.3819660112501051, 1.0) * scene.spread - scene.spread * 0.5, 0.5 + t * 0.5,
+               std::fmod(t * 0.5698402909980532, 1.0) * scene.spread - scene.spread * 0.5};
     }
     world.addDynamicBox(box);
   }
@@ -107,16 +105,14 @@ Result measure(PhysicsWorld& world, u32 steps) {
   const usize bodies = world.sphereCount() + world.dynamicBoxCount();
   result.msPerStep = seconds * 1000.0 / static_cast<f64>(steps);
   result.pairTestsPerStep = static_cast<f64>(world.stats().pairTests) / static_cast<f64>(steps);
-  result.candidatePairsPerStep =
-      static_cast<f64>(world.stats().candidatePairs) / static_cast<f64>(steps);
-  result.allPairsPerCollect =
-      static_cast<f64>(bodies) * static_cast<f64>(bodies - 1U) / 2.0;
+  result.candidatePairsPerStep = static_cast<f64>(world.stats().candidatePairs) / static_cast<f64>(steps);
+  result.allPairsPerCollect = static_cast<f64>(bodies) * static_cast<f64>(bodies - 1U) / 2.0;
   return result;
 }
 
 void printScene(const Scene& scene, u32 steps, bool linear, bool ccd) {
-  std::printf("\n%s  (%zu spheres + %zu crates = %zu dynamic bodies, ccd %s)\n", scene.name.c_str(), scene.spheres,
-              scene.boxes, scene.spheres + scene.boxes, ccd ? "on" : "off");
+  std::printf("\n%s  (%zu spheres + %zu crates = %zu dynamic bodies, ccd %s)\n", scene.name.c_str(),
+              scene.spheres, scene.boxes, scene.spheres + scene.boxes, ccd ? "on" : "off");
   std::printf("  %-9s %12s %16s %16s %14s\n", "path", "ms/step", "pairs/step", "candidates/step",
               "all-pairs");
 
@@ -124,8 +120,8 @@ void printScene(const Scene& scene, u32 steps, bool linear, bool ccd) {
   grid.setBroadPhaseEnabled(true);
   grid.setCcdEnabled(ccd);
   const Result withGrid = measure(grid, steps);
-  std::printf("  %-9s %12.3f %16.0f %16.0f %14.0f\n", "sweep", withGrid.msPerStep,
-              withGrid.pairTestsPerStep, withGrid.candidatePairsPerStep, withGrid.allPairsPerCollect);
+  std::printf("  %-9s %12.3f %16.0f %16.0f %14.0f\n", "sweep", withGrid.msPerStep, withGrid.pairTestsPerStep,
+              withGrid.candidatePairsPerStep, withGrid.allPairsPerCollect);
 
   if (linear) {
     PhysicsWorld plain = build(scene);
@@ -135,9 +131,10 @@ void printScene(const Scene& scene, u32 steps, bool linear, bool ccd) {
     std::printf("  %-9s %12.3f %16.0f %16s %14.0f\n", "all-pairs", without.msPerStep,
                 without.pairTestsPerStep, "-", without.allPairsPerCollect);
     if (without.msPerStep > 0.0) {
-      std::printf("  speedup: %.1fx, pair-work reduction: %.1fx\n",
-                  without.msPerStep / (withGrid.msPerStep > 0.0 ? withGrid.msPerStep : 1e-9),
-                  without.pairTestsPerStep / (withGrid.pairTestsPerStep > 0.0 ? withGrid.pairTestsPerStep : 1e-9));
+      std::printf(
+          "  speedup: %.1fx, pair-work reduction: %.1fx\n",
+          without.msPerStep / (withGrid.msPerStep > 0.0 ? withGrid.msPerStep : 1e-9),
+          without.pairTestsPerStep / (withGrid.pairTestsPerStep > 0.0 ? withGrid.pairTestsPerStep : 1e-9));
     }
   }
 }
@@ -161,8 +158,8 @@ int main(int argc, char** argv) {
     steps = static_cast<u32>(std::max(1, std::atoi(arg.c_str())));
   }
 
-  std::printf("KIMIA physics benchmark — %u fixed steps per scene, %.0f Hz, solver 20 iterations\n",
-              steps, 1.0 / PhysicsWorld{}.fixedDt());
+  std::printf("KIMIA physics benchmark — %u fixed steps per scene, %.0f Hz, solver 20 iterations\n", steps,
+              1.0 / PhysicsWorld{}.fixedDt());
   if (!linear) std::printf("(add --linear to also run the all-pairs path being replaced)\n");
 
   const Scene loose10{"field: 10 loose bodies", 6U, 4U, 20.0, 0.0};

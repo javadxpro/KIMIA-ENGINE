@@ -7,7 +7,7 @@ namespace kimia {
 
 // GPU upload of a MeshData: VAO + VBO (interleaved pos/normal/uv) + EBO.
 class GpuMesh {
-public:
+ public:
   GpuMesh() = default;
   ~GpuMesh();
   GpuMesh(const GpuMesh&) = delete;
@@ -20,7 +20,7 @@ public:
   bool valid() const { return vao_ != 0; }
   void draw() const;
 
-private:
+ private:
   GLuint vao_ = 0;
   GLuint vbo_ = 0;
   GLuint ebo_ = 0;

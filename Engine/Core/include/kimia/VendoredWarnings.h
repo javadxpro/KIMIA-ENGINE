@@ -22,6 +22,7 @@
 #define KIMIA_VENDORED_WARNINGS_PUSH __pragma(warning(push, 0))
 #define KIMIA_VENDORED_WARNINGS_POP __pragma(warning(pop))
 #elif defined(__GNUC__) || defined(__clang__)
+// clang-format off
 #define KIMIA_VENDORED_WARNINGS_PUSH                     \
   _Pragma("GCC diagnostic push")                         \
   _Pragma("GCC diagnostic ignored \"-Wconversion\"")     \
@@ -29,6 +30,7 @@
   _Pragma("GCC diagnostic ignored \"-Wshadow\"")         \
   _Pragma("GCC diagnostic ignored \"-Wunused-parameter\"") \
   _Pragma("GCC diagnostic ignored \"-Wmissing-field-initializers\"")
+// clang-format on
 #define KIMIA_VENDORED_WARNINGS_POP _Pragma("GCC diagnostic pop")
 #else
 #define KIMIA_VENDORED_WARNINGS_PUSH

@@ -11,11 +11,13 @@ namespace kimia {
 namespace {
 
 // Signed edge function in screen space.
-f64 edge(f64 ax, f64 ay, f64 bx, f64 by, f64 px, f64 py) { return (px - ax) * (by - ay) - (py - ay) * (bx - ax); }
+f64 edge(f64 ax, f64 ay, f64 bx, f64 by, f64 px, f64 py) {
+  return (px - ax) * (by - ay) - (py - ay) * (bx - ax);
+}
 
 struct Vertex {
-  f64 x = 0.0;   // screen x (pixels)
-  f64 y = 0.0;   // screen y (pixels)
+  f64 x = 0.0;  // screen x (pixels)
+  f64 y = 0.0;  // screen y (pixels)
   f64 clipZ = 0.0;
   f64 clipW = 1.0;
 };
@@ -183,9 +185,8 @@ bool renderSoftware(const RenderScene& scene, i32 width, i32 height, const Vec3&
           const Vec3 direction = toLight * (1.0 / dist);
           const Vec3 lampColor{lamp.color.x * attenuation, lamp.color.y * attenuation,
                                lamp.color.z * attenuation};
-          const Vec3 contribution =
-              kimia::cookTorrance(albedo, object.roughness, object.metallic, normal, viewDir,
-                                  direction, lampColor);
+          const Vec3 contribution = kimia::cookTorrance(albedo, object.roughness, object.metallic, normal,
+                                                        viewDir, direction, lampColor);
           lit.x += contribution.x;
           lit.y += contribution.y;
           lit.z += contribution.z;
@@ -241,7 +242,8 @@ bool renderSoftware(const RenderScene& scene, i32 width, i32 height, const Vec3&
             // Depth: clip z and w are affine in screen space for planar
             // surfaces, so interpolate both and divide (NDC depth = z/w).
             const f64 depth = (w0b * v0.clipZ + w1b * v1.clipZ + w2b * v2.clipZ) /
-                              (w0b * v0.clipW + w1b * v1.clipW + w2b * v2.clipW) * 0.5 + 0.5;
+                                  (w0b * v0.clipW + w1b * v1.clipW + w2b * v2.clipW) * 0.5 +
+                              0.5;
             const usize index = static_cast<usize>(y) * static_cast<usize>(width) + static_cast<usize>(x);
             if (depth >= zBuffer[index]) continue;
             u8* pixel = out.at(x, y);
@@ -315,9 +317,12 @@ bool renderSoftware(const RenderScene& scene, i32 width, i32 height, const Vec3&
             // Translucent: "over" blend, no depth write so later glass
             // stacks on top.
             const f64 a = object.alpha;
-            pixel[0] = static_cast<u8>(std::lround(static_cast<f64>(sr) * a + static_cast<f64>(pixel[0]) * (1.0 - a)));
-            pixel[1] = static_cast<u8>(std::lround(static_cast<f64>(sg) * a + static_cast<f64>(pixel[1]) * (1.0 - a)));
-            pixel[2] = static_cast<u8>(std::lround(static_cast<f64>(sb) * a + static_cast<f64>(pixel[2]) * (1.0 - a)));
+            pixel[0] = static_cast<u8>(
+                std::lround(static_cast<f64>(sr) * a + static_cast<f64>(pixel[0]) * (1.0 - a)));
+            pixel[1] = static_cast<u8>(
+                std::lround(static_cast<f64>(sg) * a + static_cast<f64>(pixel[1]) * (1.0 - a)));
+            pixel[2] = static_cast<u8>(
+                std::lround(static_cast<f64>(sb) * a + static_cast<f64>(pixel[2]) * (1.0 - a)));
           }
         }
       }
@@ -334,13 +339,11 @@ bool renderSoftware(const RenderScene& scene, i32 width, i32 height, const Vec3&
   for (const RenderObject& object : scene.objects) {
     if (object.alpha < 1.0 && object.mesh != nullptr) translucent.push_back(&object);
   }
-  std::stable_sort(translucent.begin(), translucent.end(),
-                   [&](const RenderObject* a, const RenderObject* b) {
-                     const Vec3 pa = a->model * Vec3{0.0, 0.0, 0.0};
-                     const Vec3 pb = b->model * Vec3{0.0, 0.0, 0.0};
-                     return (pa - scene.cameraPosition).lengthSquared() >
-                            (pb - scene.cameraPosition).lengthSquared();
-                   });
+  std::stable_sort(translucent.begin(), translucent.end(), [&](const RenderObject* a, const RenderObject* b) {
+    const Vec3 pa = a->model * Vec3{0.0, 0.0, 0.0};
+    const Vec3 pb = b->model * Vec3{0.0, 0.0, 0.0};
+    return (pa - scene.cameraPosition).lengthSquared() > (pb - scene.cameraPosition).lengthSquared();
+  });
   for (const RenderObject* object : translucent) rasterizeObject(*object, true);
 
   return true;

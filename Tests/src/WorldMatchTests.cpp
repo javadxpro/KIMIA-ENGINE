@@ -66,7 +66,7 @@ KIMIA_TEST(world_street_profile_fills_the_pitch_with_five_a_side) {
   }
   // Nobody is standing on anybody: every slot is a different x per row.
   KIMIA_REQUIRE(!near3(editor.squadPosition(ids[1]), editor.squadPosition(ids[2])));
-  KIMIA_REQUIRE(editor.squadTeam(999U) == 0U);            // unknown id
+  KIMIA_REQUIRE(editor.squadTeam(999U) == 0U);  // unknown id
   KIMIA_REQUIRE(near3(editor.squadPosition(999U), Vec3{0.0, 0.0, 0.0}));
 }
 
@@ -370,7 +370,8 @@ KIMIA_TEST(world_match_score_is_saved_with_the_world) {
   // A world with no match line loads 0-0: no old file changed meaning.
   kimia::WorldData old;
   KIMIA_REQUIRE(kimia::WorldIO::load(
-      "# KIMIA scene v1\ne \"Ground\" mesh plane pos 0 0 0 scale 20 1 20 color 0.2 0.4 0.2 rough 0.9\n", old, error));
+      "# KIMIA scene v1\ne \"Ground\" mesh plane pos 0 0 0 scale 20 1 20 color 0.2 0.4 0.2 rough 0.9\n", old,
+      error));
   KIMIA_REQUIRE(old.scoreTeam1 == 0U);
   KIMIA_REQUIRE(old.scoreTeam2 == 0U);
 }

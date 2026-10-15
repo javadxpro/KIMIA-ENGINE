@@ -21,7 +21,8 @@ std::string lower(std::string value) {
 
 bool Animator::bindAction(const std::string& action, const AnimatorClip& clip, bool loop, f64 speed,
                           f64 blendSeconds) {
-  if (action.empty() || !clip.valid() || target_ == nullptr || !retargetable(*clip.skeleton, *target_)) return false;
+  if (action.empty() || !clip.valid() || target_ == nullptr || !retargetable(*clip.skeleton, *target_))
+    return false;
   AnimatorBinding binding;
   binding.action = action;
   binding.clip = clip;
@@ -48,7 +49,8 @@ bool Animator::playAction(const std::string& action) {
   const auto found = bindings_.find(action);
   if (found == bindings_.end()) return false;
   const AnimatorBinding& binding = found->second;
-  if (!binding.clip.valid() || target_ == nullptr || !retargetable(*binding.clip.skeleton, *target_)) return false;
+  if (!binding.clip.valid() || target_ == nullptr || !retargetable(*binding.clip.skeleton, *target_))
+    return false;
 
   if (current_.valid() && sameClip(current_.clip, binding.clip) && currentAction_ == action) {
     current_.time = 0.0;
@@ -150,7 +152,8 @@ std::string Animator::normalizedBoneName(const std::string& name) {
   // other common exporter prefixes.
   if (value.rfind("mixamorig", 0U) == 0U) {
     usize at = 9U;
-    while (at < value.size() && (std::isdigit(static_cast<unsigned char>(value[at])) || value[at] == '_')) ++at;
+    while (at < value.size() && (std::isdigit(static_cast<unsigned char>(value[at])) || value[at] == '_'))
+      ++at;
     if (at < value.size() && (value[at] == ':' || value[at] == '|')) ++at;
     value.erase(0U, at);
     return value;
@@ -195,7 +198,8 @@ bool Animator::sampleState(const State& state, std::vector<Transform3D>& out) co
         }
       }
     }
-    if (targetIndex < 0 || static_cast<usize>(targetIndex) >= out.size() || sourceIndex >= sourcePose.size()) continue;
+    if (targetIndex < 0 || static_cast<usize>(targetIndex) >= out.size() || sourceIndex >= sourcePose.size())
+      continue;
     out[static_cast<usize>(targetIndex)] = sourcePose[sourceIndex];
     matched = true;
   }

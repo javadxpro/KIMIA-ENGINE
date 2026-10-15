@@ -30,8 +30,7 @@ AssetKind kindOfFile(const std::string& file) {
   const std::string name = asciiLowered(file);
   if (endsWith(name, ".fbx") || endsWith(name, ".obj")) return AssetKind::Model;
   if (endsWith(name, ".png") || endsWith(name, ".jpg") || endsWith(name, ".jpeg")) return AssetKind::Texture;
-  if (endsWith(name, ".wav") || endsWith(name, ".mp3") || endsWith(name, ".ogg") ||
-      endsWith(name, ".flac")) {
+  if (endsWith(name, ".wav") || endsWith(name, ".mp3") || endsWith(name, ".ogg") || endsWith(name, ".flac")) {
     return AssetKind::Sound;
   }
   return AssetKind::Unknown;

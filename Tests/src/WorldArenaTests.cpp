@@ -42,7 +42,7 @@ KIMIA_TEST(world_arena_is_a_battleground_thing_only) {
     KIMIA_REQUIRE(football.health(kimia::kPrimaryCharacter) == 0U);
     KIMIA_REQUIRE(football.ammo(kimia::kPrimaryCharacter) == 0U);
     KIMIA_REQUIRE(football.arenaHudText().empty());
-    KIMIA_REQUIRE(!football.fire());   // no rifle in a football match
+    KIMIA_REQUIRE(!football.fire());  // no rifle in a football match
     KIMIA_REQUIRE(!football.reload());
     // And no cover blocks are dropped onto a pitch.
     KIMIA_REQUIRE(football.objectCount() == 0U);

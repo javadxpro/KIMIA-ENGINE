@@ -65,7 +65,8 @@ KIMIA_TEST(world_hud_lines_follow_the_golf_round_and_events_drain_once) {
   KIMIA_REQUIRE(hud[1] == "STROKE 1  TOTAL 1");
   // Run until the ball rests or drops; a 0.9 power shot (14.65 m/s) from
   // 14 m flies over the cup and stops (no capture) — so hole it explicitly.
-  for (i32 i = 0; i < 120 * 30 && !editor.ballAtRest() && !editor.celebrating(); ++i) editor.update(1.0 / 120.0);
+  for (i32 i = 0; i < 120 * 30 && !editor.ballAtRest() && !editor.celebrating(); ++i)
+    editor.update(1.0 / 120.0);
   KIMIA_REQUIRE(!editor.celebrating());
   editor.setBallPosition(Vec3{0.0, kGolfBallRadius, -6.0});
   editor.setBallVelocity(Vec3{0.0, 0.0, -std::sqrt(4.0 + 2.0 * 0.40 * 9.81 * 1.0)});
@@ -93,7 +94,7 @@ KIMIA_TEST(world_hud_lines_follow_the_golf_round_and_events_drain_once) {
   KIMIA_REQUIRE(hud.size() == 3U);
   KIMIA_REQUIRE(hud[0] == "ROUND OVER  1 (PAR 3)  2 UNDER");
   KIMIA_REQUIRE(hud[1] == "CARD 1");
-  KIMIA_REQUIRE(hud[2] == "NEW BEST 1");  // the first finished round sets the record
+  KIMIA_REQUIRE(hud[2] == "NEW BEST 1");       // the first finished round sets the record
   KIMIA_REQUIRE(!editor.chaseCameraActive());  // the scorecard is a still screen
   // «دور جدید» resets the HUD and leaves nothing queued.
   editor.choose(0);
@@ -144,7 +145,8 @@ KIMIA_TEST(world_hud_words_for_over_par_even_par_and_plural_strokes) {
     for (i32 i = 0; i < 120 * 5 && !editor.ballAtRest(); ++i) editor.update(1.0 / 120.0);
   }
   const f64 d2 = editor.ballPosition().z - (-1.0);
-  const i32 frames2 = static_cast<i32>(std::ceil((std::sqrt(4.0 + 2.0 * 0.40 * 9.81 * d2) - 2.5) / 13.5 * 120.0 / 0.9));
+  const i32 frames2 =
+      static_cast<i32>(std::ceil((std::sqrt(4.0 + 2.0 * 0.40 * 9.81 * d2) - 2.5) / 13.5 * 120.0 / 0.9));
   editor.setAimYaw(0.0);
   chargeAndShoot(editor, static_cast<f64>(frames2) / 120.0);
   holed = false;
@@ -163,7 +165,7 @@ KIMIA_TEST(world_hud_and_events_in_kick_mode_score_and_goal) {
   WorldEditor editor = editorWithWorld();
   addGoal(editor, 1, Vec3{0.0, 0.0, -2.0});
   exitPlace(editor);
-  editor.choose(3);  // PLAY
+  editor.choose(3);                            // PLAY
   KIMIA_REQUIRE(!editor.chaseCameraActive());  // the runner keeps the free orbit camera
   std::vector<std::string> hud = editor.hudLines();
   KIMIA_REQUIRE(hud.size() == 1U);

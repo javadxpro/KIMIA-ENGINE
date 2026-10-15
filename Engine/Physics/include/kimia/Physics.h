@@ -118,7 +118,6 @@ struct CharacterBody {
   f64 stepHeight = kCharacterStepHeight;
 };
 
-
 // Falls faster than this are clamped so a slow frame cannot tunnel through
 // a one-unit obstacle (6 m/s * 0.1 s = 0.6 m per host frame).
 inline constexpr f64 kMaxCharacterFallSpeed = 6.0;
@@ -255,7 +254,7 @@ inline constexpr f64 kCcdEpsilon = 1e-4;
 // a step cap (default 5) so a slow frame cannot spiral. Bodies are referenced
 // by 1-based ids (0 is null); ids are never reused.
 class PhysicsWorld {
-public:
+ public:
   explicit PhysicsWorld(f64 fixedDt = 1.0 / 120.0, u32 maxStepsPerFrame = 5U);
 
   u32 addSphere(const SphereBody& body);
@@ -279,7 +278,7 @@ public:
   // needs is "what does this line hit first".
   struct RayHit {
     bool hit = false;
-    f64 distance = 0.0;      // along the ray, in meters
+    f64 distance = 0.0;  // along the ray, in meters
     Vec3 point{0.0, 0.0, 0.0};
     Vec3 normal{0.0, 0.0, 0.0};
     // What was struck. Exactly one of these is set when `hit` is true.
@@ -291,8 +290,7 @@ public:
   // Casts `direction` (need not be normalised) from `origin` up to
   // `maxDistance`, returning the NEAREST hit. `ignoreCharacter` skips the
   // shooter so nobody shoots themselves in the foot.
-  RayHit raycast(const Vec3& origin, const Vec3& direction, f64 maxDistance,
-                 u32 ignoreCharacter = 0U) const;
+  RayHit raycast(const Vec3& origin, const Vec3& direction, f64 maxDistance, u32 ignoreCharacter = 0U) const;
 
   // --- Characters (stage 21: N of them) ---
   //
@@ -406,13 +404,13 @@ public:
   usize planeCount() const { return planes_.size(); }
   usize boxCount() const { return boxes_.size(); }
 
-private:
+ private:
   struct Contact {
-    bool sphereA = false;  // A is a dynamic sphere (else a dynamic box)
-    bool sphereB = false;  // B is a dynamic sphere; false = dynamic box
-    bool staticB = false;  // B is a static plane or box (A is never static)
-    bool ground = false;   // B is the ground plane, so the surface material applies
-    bool embedded = false; // sphere center inside a box: position-only fix
+    bool sphereA = false;   // A is a dynamic sphere (else a dynamic box)
+    bool sphereB = false;   // B is a dynamic sphere; false = dynamic box
+    bool staticB = false;   // B is a static plane or box (A is never static)
+    bool ground = false;    // B is the ground plane, so the surface material applies
+    bool embedded = false;  // sphere center inside a box: position-only fix
     // NOTE: collectContacts builds these positionally. The order above — and
     // `ground` sitting before `embedded` — is what the literals there assume.
     u32 idA = 0U;
@@ -438,8 +436,8 @@ private:
   // the feet, and reports where those feet would rest. `stepUp` is the
   // up-across-down attempt described at kCharacterStepHeight.
   bool characterBlocked(const CharacterBody& character, u32 selfId, const Vec3& position) const;
-  bool characterGroundBelow(const CharacterBody& character, u32 selfId, const Vec3& position,
-                            f64 maxDrop, f64& outFeet) const;
+  bool characterGroundBelow(const CharacterBody& character, u32 selfId, const Vec3& position, f64 maxDrop,
+                            f64& outFeet) const;
   // `startPosition` is where the move began (before the wall-slide), so the
   // step attempt replays the same dt from the same place rather than adding a
   // second helping of movement on top of the slide.
@@ -488,7 +486,7 @@ private:
     Vec3 half{0.0, 0.0, 0.0};
   };
   mutable std::vector<Proxy> proxies_;
-  mutable std::vector<u32> sweepOrder_;  // proxy indices, sorted by low X edge
+  mutable std::vector<u32> sweepOrder_;                  // proxy indices, sorted by low X edge
   mutable std::vector<std::pair<u32, u32>> candidates_;  // ascending by id
   mutable Stats stats_;
 };

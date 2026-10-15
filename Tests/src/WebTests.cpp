@@ -44,7 +44,8 @@ HttpResponse requestWithHeaders(u16 port, const std::string& method, const std::
     ::close(fd);
     return response;
   }
-  const std::string requestText = method + " " + target + " HTTP/1.1\r\n" + headers + "Connection: close\r\n\r\n";
+  const std::string requestText =
+      method + " " + target + " HTTP/1.1\r\n" + headers + "Connection: close\r\n\r\n";
   usize sent = 0;
   while (sent < requestText.size()) {
     const ssize_t n = ::send(fd, requestText.data() + sent, requestText.size() - sent, 0);
@@ -268,8 +269,7 @@ KIMIA_TEST(web_token_bootstrap_never_shifts_or_truncates_the_body) {
   kimia::web::ServerOptions options;
   options.authToken = "sekret";
   KIMIA_REQUIRE(server.start(0, makeTestPage(), options));
-  server.setApiHandler([](const std::string& path,
-                          const std::map<std::string, std::string>&) {
+  server.setApiHandler([](const std::string& path, const std::map<std::string, std::string>&) {
     return std::string("{\"path\":\"") + path + "\",\"ok\":true,\"n\":1234567890}";
   });
 
@@ -318,15 +318,16 @@ KIMIA_TEST(web_another_pages_request_cannot_drive_the_api) {
     ++apiCalls;
     return std::string("{\"ok\":true}");
   });
-  server.setUploadHandler([](const std::string&, const std::map<std::string, std::string>&, const std::string&) {
-    return std::string("{\"ok\":true}");
-  });
+  server.setUploadHandler([](const std::string&, const std::map<std::string, std::string>&,
+                             const std::string&) { return std::string("{\"ok\":true}"); });
   const u16 port = server.port();
   const std::string host = "Host: 127.0.0.1:" + std::to_string(port) + "\r\n";
 
   // What the Workbench itself sends: a same-origin fetch, and a navigation.
-  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/api/rack", host + "Sec-Fetch-Site: same-origin\r\n").status == 200);
-  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/api/rack", host + "Sec-Fetch-Site: none\r\n").status == 200);
+  KIMIA_REQUIRE(
+      requestWithHeaders(port, "GET", "/api/rack", host + "Sec-Fetch-Site: same-origin\r\n").status == 200);
+  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/api/rack", host + "Sec-Fetch-Site: none\r\n").status ==
+                200);
   KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/api/rack", host).status == 200);  // curl, no labels at all
   KIMIA_REQUIRE(requestWithHeaders(port, "POST", "/api/asset/upload?name=a.obj",
                                    host + "Origin: http://127.0.0.1:" + std::to_string(port) +
@@ -343,24 +344,27 @@ KIMIA_TEST(web_another_pages_request_cannot_drive_the_api) {
       requestWithHeaders(port, "GET", "/api/object/delete?name=X", host + "Sec-Fetch-Site: cross-site\r\n");
   KIMIA_REQUIRE(crossSite.status == 403);
   KIMIA_REQUIRE(crossSite.body.find("cross-site") != std::string::npos);
-  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/api/object/delete?name=X", host + "Sec-Fetch-Site: same-site\r\n")
-                    .status == 403);  // another port on this machine is another page too
-  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/api/object/delete?name=X",
-                                   host + "Origin: http://evil.example\r\n")
-                    .status == 403);
-  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/api/object/delete?name=X", host + "Origin: null\r\n").status ==
-                403);
-  KIMIA_REQUIRE(requestWithHeaders(port, "POST", "/input?tap=space", host + "Origin: http://evil.example\r\n")
-                    .status == 403);
+  KIMIA_REQUIRE(
+      requestWithHeaders(port, "GET", "/api/object/delete?name=X", host + "Sec-Fetch-Site: same-site\r\n")
+          .status == 403);  // another port on this machine is another page too
+  KIMIA_REQUIRE(
+      requestWithHeaders(port, "GET", "/api/object/delete?name=X", host + "Origin: http://evil.example\r\n")
+          .status == 403);
+  KIMIA_REQUIRE(
+      requestWithHeaders(port, "GET", "/api/object/delete?name=X", host + "Origin: null\r\n").status == 403);
+  KIMIA_REQUIRE(
+      requestWithHeaders(port, "POST", "/input?tap=space", host + "Origin: http://evil.example\r\n").status ==
+      403);
   KIMIA_REQUIRE(requestWithHeaders(port, "POST", "/api/asset/upload?name=a.obj",
                                    host + "Origin: http://evil.example\r\nContent-Length: 0\r\n")
                     .status == 403);
-  KIMIA_REQUIRE(apiCalls == 3);  // none of those reached the handler
+  KIMIA_REQUIRE(apiCalls == 3);                // none of those reached the handler
   KIMIA_REQUIRE(server.drain().taps.empty());  // and the foreign tap did not land
 
   // Read-only routes are not state, and a cross-site page cannot read their
   // answers anyway: they stay reachable (the frame is embedded as an image).
-  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/stats", host + "Sec-Fetch-Site: cross-site\r\n").status == 200);
+  KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/stats", host + "Sec-Fetch-Site: cross-site\r\n").status ==
+                200);
   KIMIA_REQUIRE(requestWithHeaders(port, "GET", "/", host + "Sec-Fetch-Site: cross-site\r\n").status == 200);
   server.stop();
 }
@@ -391,8 +395,9 @@ KIMIA_TEST(web_a_loopback_server_without_a_token_refuses_a_foreign_host_name) {
   kimia::web::ServerOptions options;
   options.authToken = "sekret";
   KIMIA_REQUIRE(server.start(0, makeTestPage(), options));
-  KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/stats?token=sekret", "Host: evil.example\r\n").status ==
-                200);
+  KIMIA_REQUIRE(
+      requestWithHeaders(server.port(), "GET", "/stats?token=sekret", "Host: evil.example\r\n").status ==
+      200);
   server.stop();
 }
 
@@ -455,7 +460,8 @@ KIMIA_TEST(web_server_caps_the_connections_it_serves_at_once) {
 
 KIMIA_TEST(web_make_page_contains_title_buttons_and_keymap) {
   const std::vector<kimia::web::PadButton> buttons = {{"Shoot", "space", true}, {"Place", "return", false}};
-  const std::string page = kimia::web::makePageHtml("KIMIA Golf", buttons, "var keymap = {'a':'h:a'};", "hint text");
+  const std::string page =
+      kimia::web::makePageHtml("KIMIA Golf", buttons, "var keymap = {'a':'h:a'};", "hint text");
   KIMIA_REQUIRE(page.find("KIMIA Golf") != std::string::npos);
   KIMIA_REQUIRE(page.find("Shoot") != std::string::npos);
   KIMIA_REQUIRE(page.find("Place") != std::string::npos);
@@ -487,12 +493,13 @@ KIMIA_TEST(web_menu_roundtrip_with_persian_labels) {
   kimia::web::Server server;
   KIMIA_REQUIRE(server.start(0, makeTestPage()));
   kimia::web::Menu menu;
-  menu.title = "\xD8\xAA\xD9\x88\xD9\xBE\x3A \xD8\xAF\xD9\x82\xDB\x8C\xD9\x82 "  // "توپ: دقیق "
-              "\xD8\xA8\xD8\xA7\xD8\xB4\xD9\x87 \xDB\x8C\xD8\xA7 "
-              "\xD9\x81\xD8\xA7\xD9\x86\xD8\xAA\xD8\xB2\xDB\x8C\x3F";              // "باشه یا فانتزی؟"
-  menu.taps.push_back({"\xD8\xAF\xD9\x82\xDB\x8C\xD9\x82", "num1"});   // دقیق
+  menu.title =
+      "\xD8\xAA\xD9\x88\xD9\xBE\x3A \xD8\xAF\xD9\x82\xDB\x8C\xD9\x82 "  // "توپ: دقیق "
+      "\xD8\xA8\xD8\xA7\xD8\xB4\xD9\x87 \xDB\x8C\xD8\xA7 "
+      "\xD9\x81\xD8\xA7\xD9\x86\xD8\xAA\xD8\xB2\xDB\x8C\x3F";                         // "باشه یا فانتزی؟"
+  menu.taps.push_back({"\xD8\xAF\xD9\x82\xDB\x8C\xD9\x82", "num1"});                  // دقیق
   menu.taps.push_back({"\xD9\x81\xD8\xA7\xD9\x86\xD8\xAA\xD8\xB2\xDB\x8C", "num2"});  // فانتزی
-  menu.holds.push_back({"\xD8\xA8\xD8\xA7\xD9\x84\xD8\xA7", "up"});   // بالا
+  menu.holds.push_back({"\xD8\xA8\xD8\xA7\xD9\x84\xD8\xA7", "up"});                   // بالا
   server.setMenu(menu);
   const HttpResponse response = request(server.port(), "GET", "/menu");
   KIMIA_REQUIRE(response.status == 200);
@@ -590,7 +597,8 @@ KIMIA_TEST(web_page_carries_the_skippable_splash) {
   KIMIA_REQUIRE(page.find("stalls") != std::string::npos);
   // The splash starts hidden and is only revealed when /intro.mp4 answers,
   // so a build with no branding never shows a black box.
-  KIMIA_REQUIRE(page.find("#splash{position:fixed;inset:0;background:#000;display:none") != std::string::npos);
+  KIMIA_REQUIRE(page.find("#splash{position:fixed;inset:0;background:#000;display:none") !=
+                std::string::npos);
   KIMIA_REQUIRE(page.find("'HEAD'") != std::string::npos || page.find("method:'HEAD'") != std::string::npos);
   // It must always be escapable and never replay in the same tab.
   KIMIA_REQUIRE(page.find("id=\"skip\"") != std::string::npos);
@@ -681,7 +689,9 @@ KIMIA_TEST(web_shipped_intro_film_is_streamable_from_the_first_byte) {
   kimia::usize mdatAt = 0U;
   kimia::usize offset = 0U;
   while (offset + 8U <= bytes.size()) {
-    const auto byteAt = [&bytes](kimia::usize i) { return static_cast<kimia::u64>(static_cast<kimia::u8>(bytes[i])); };
+    const auto byteAt = [&bytes](kimia::usize i) {
+      return static_cast<kimia::u64>(static_cast<kimia::u8>(bytes[i]));
+    };
     kimia::u64 size = (byteAt(offset) << 24) | (byteAt(offset + 1U) << 16) | (byteAt(offset + 2U) << 8) |
                       byteAt(offset + 3U);
     const std::string type(bytes.data() + offset + 4U, 4U);

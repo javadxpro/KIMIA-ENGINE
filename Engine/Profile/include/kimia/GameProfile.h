@@ -129,26 +129,26 @@ inline constexpr f64 kProfileFieldMax = 80.0;
 // self-contained. Every key here is consumed by the engine today — nothing
 // is decorative.
 struct GameProfile {
-  std::string name = "sandbox";      // stable id: one ASCII token
-  std::string title = "زمین آزاد";   // menu label (any text)
-  f64 fieldLength = kWorldFloorHalf * 2.0;  // Z extent (goals face Z)
-  f64 fieldWidth = kWorldFloorHalf * 2.0;   // X extent
+  std::string name = "sandbox";                          // stable id: one ASCII token
+  std::string title = "زمین آزاد";                       // menu label (any text)
+  f64 fieldLength = kWorldFloorHalf * 2.0;               // Z extent (goals face Z)
+  f64 fieldWidth = kWorldFloorHalf * 2.0;                // X extent
   EnvironmentKind environment = EnvironmentKind::Grass;  // default for new worlds
-  f64 playerSpeed = kWorldPlayerNormal;     // default player speed
-  f64 jumpHeight = kWorldJumpHeight;        // feet apex in meters
+  f64 playerSpeed = kWorldPlayerNormal;                  // default player speed
+  f64 jumpHeight = kWorldJumpHeight;                     // feet apex in meters
   BallType ballDefault = BallType::Accurate;
   bool ballChoice = true;  // ask «دقیق یا فانتزی؟» when the ball is added
   f64 kickBase = kWorldKickBase;
   f64 kickSpeedScale = kWorldKickSpeedScale;
   f64 kickUp = kWorldKickUp;
-  PlayMode mode = PlayMode::Kick;    // kick = football runner, shot = golf aim/charge
-  Scoring scoring = Scoring::Gate;   // gate = goal line, hole = cup
-  u32 par = 3U;                      // hole scoring: strokes each cup is rated at (scorecard)
-  f64 windSpeed = 0.0;               // m/s^2 on the airborne ball (0 = calm)
-  f64 windDirection = 0.0;           // radians, 0 = toward -Z (like the aim yaw)
-  f64 rain = 0.0;                    // 0 = dry ... 1 = downpour (stage 24)
-  f64 wetness = 0.0;                 // 0 = dry grip ... 1 = very slick
-  f64 hour = 12.0;                   // kick-off time, 0..24, 12 = midday
+  PlayMode mode = PlayMode::Kick;   // kick = football runner, shot = golf aim/charge
+  Scoring scoring = Scoring::Gate;  // gate = goal line, hole = cup
+  u32 par = 3U;                     // hole scoring: strokes each cup is rated at (scorecard)
+  f64 windSpeed = 0.0;              // m/s^2 on the airborne ball (0 = calm)
+  f64 windDirection = 0.0;          // radians, 0 = toward -Z (like the aim yaw)
+  f64 rain = 0.0;                   // 0 = dry ... 1 = downpour (stage 24)
+  f64 wetness = 0.0;                // 0 = dry grip ... 1 = very slick
+  f64 hour = 12.0;                  // kick-off time, 0..24, 12 = midday
   // Squad size per side (stage 21): 5 = street football, 11 = grass, 4 = a
   // battleground team, 1 = the lone player of golf/sandbox. The engine
   // spawns teamSize - 1 team-mates plus teamSize opponents when a world
@@ -187,16 +187,16 @@ struct GameProfile {
   // the weapon, the profile only supplies numbers — no pay-to-win, because
   // there is nothing to buy.
   bool arena = false;
-  u32 health = 100U;      // hit points each fighter starts with
-  u32 magazine = 30U;     // rounds before a reload
-  f64 fireRate = 6.0;     // shots per second
+  u32 health = 100U;   // hit points each fighter starts with
+  u32 magazine = 30U;  // rounds before a reload
+  f64 fireRate = 6.0;  // shots per second
   // Six hits to kill at 6 rounds a second is a one-second time-to-kill IF
   // every shot lands — which leaves room to react, take cover and shoot
   // back. The first tuning (five hits at 8/s) killed in half a second and
   // an eight-man arena produced 183 kills a minute.
   u32 damage = 17U;
-  f64 range = 60.0;       // how far a shot carries, meters
-  f64 reloadTime = 1.8;   // seconds
+  f64 range = 60.0;      // how far a shot carries, meters
+  f64 reloadTime = 1.8;  // seconds
 
   f64 halfLength() const { return fieldLength * 0.5; }
   f64 halfWidth() const { return fieldWidth * 0.5; }
@@ -255,7 +255,7 @@ std::vector<GameProfile> loadProfiles(const std::string& dir);
 // numbers are clamped. `name` is the only required line. Numbers print as
 // %.6f, so save -> load -> save is byte-identical.
 class ProfileIO {
-public:
+ public:
   static std::string save(const GameProfile& profile);
   static bool saveToFile(const GameProfile& profile, const std::string& path, std::string& error);
   static bool load(const std::string& text, GameProfile& out, std::string& error);
