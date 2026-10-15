@@ -59,33 +59,6 @@ inline f64 turnToward(f64 from, f64 to, f64 maxStep) {
   return from + (delta > 0.0 ? maxStep : -maxStep);
 }
 
-inline const char* screenName(int screen) {
-  switch (screen) {
-    case 0: return "MAIN";
-    case 1: return "BUILDER";
-    case 2: return "CATALOG";
-    case 3: return "PLAYER";
-    case 4: return "BALL";
-    case 5: return "BLOCK";
-    case 6: return "WALLLEN";
-    case 7: return "WALLAXIS";
-    case 8: return "GOALQ";
-    case 9: return "PLACE";
-    case 10: return "MANAGE";
-    case 11: return "MOVE";
-    case 12: return "DELETE";
-    case 13: return "COLOR";
-    case 14: return "ENV";
-    case 15: return "PLAY";
-    case 16: return "GOAL";
-    case 17: return "MODELFILE";
-    case 18: return "MODELSIZE";
-    case 19: return "INSPECTOR";
-    case 20: return "PROFILE";
-    default: return "ROUNDEND";
-  }
-}
-
 inline const char* playerSpeedName(f64 speed) {
   if (speed >= kWorldPlayerFast - 0.5) return "fast";
   if (speed <= kWorldPlayerSlow + 0.5) return "slow";

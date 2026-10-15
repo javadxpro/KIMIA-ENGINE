@@ -1,8 +1,10 @@
 #include <kimia/Log.h>
+
 #include <iostream>
 #include <utility>
 
 namespace kimia {
+
 Logger& Logger::instance() {
   static Logger logger;
   return logger;
@@ -19,11 +21,12 @@ void Logger::write(LogLevel level, const std::string& message) {
     sink_(level, message);
     return;
   }
-  std::ostream& stream = level == LogLevel::error ? std::cerr : std::clog;
+  std::ostream& stream = level == LogLevel::Error ? std::cerr : std::clog;
   stream << message << '\n';
 }
 
 void log(LogLevel level, const std::string& message) {
   Logger::instance().write(level, message);
 }
-}
+
+}  // namespace kimia

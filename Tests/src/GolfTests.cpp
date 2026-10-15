@@ -20,8 +20,6 @@ using kimia::GolfMode;
 using kimia::Vec3;
 using kimia::f64;
 using kimia::i32;
-using kimia::kGolfCupCaptureDistance;
-using kimia::kGolfCupCaptureSpeed;
 using kimia::kGolfLaunchBaseSpeed;
 using kimia::kGolfLaunchPowerScale;
 

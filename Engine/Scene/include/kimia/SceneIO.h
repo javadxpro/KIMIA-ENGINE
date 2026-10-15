@@ -46,16 +46,16 @@ namespace kimia {
 class SceneIO {
 public:
   // The version this build writes, and the newest it can read.
-  static constexpr int kVersion = 3;
+  static constexpr i32 kVersion = 3;
   // The version that introduced each feature, so a writer can declare the
   // oldest one that can express the scene in front of it.
-  static constexpr int kIdVersion = 2;     // `id <n>` per entity
-  static constexpr int kMotorVersion = 3;  // `motor <speed> <accel> <air> <jump> <turn>`
+  static constexpr i32 kIdVersion = 2;     // `id <n>` per entity
+  static constexpr i32 kMotorVersion = 3;  // `motor <speed> <accel> <air> <jump> <turn>`
 
   // What a load saw. Warnings carry line numbers, so a broken file can be
   // shown to the person who made it (phase 10 validation leans on this).
   struct LoadReport {
-    int version = 1;      // the version the file declares (1 when it declares none)
+    i32 version = 1;      // the version the file declares (1 when it declares none)
     // The load had to invent identity for something: a file with no ids (every
     // v1 file) was numbered here in line order, or a duplicate id was repaired.
     // A v2 file read by a v3 build is NOT a migration — everything in it is

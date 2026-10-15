@@ -9,8 +9,6 @@
 #include <stb_image.h>
 #include <stb_image_write.h>
 
-#include <stdexcept>
-
 namespace kimia {
 
 namespace {
@@ -46,13 +44,6 @@ std::optional<Image> Image::load(const std::string& path, std::string& error) {
   image.pixels.assign(data, data + byteCount);
   stbi_image_free(data);
   return image;
-}
-
-Image Image::loadOrThrow(const std::string& path) {
-  std::string error;
-  auto image = load(path, error);
-  if (!image.has_value()) throw std::runtime_error(error);
-  return *image;
 }
 
 std::vector<u8> Image::encodePNG() const {

@@ -526,15 +526,15 @@ KIMIA_TEST(fbx_embedded_texture_extracts_next_to_file) {
 // --- Pipeline dispatch ---
 
 KIMIA_TEST(pipeline_detects_types_case_insensitive) {
-  KIMIA_REQUIRE(kimia::assets::detectType("a.obj") == kimia::assets::AssetType::mesh);
-  KIMIA_REQUIRE(kimia::assets::detectType("A.FBX") == kimia::assets::AssetType::mesh);
-  KIMIA_REQUIRE(kimia::assets::detectType("x.PNG") == kimia::assets::AssetType::image);
-  KIMIA_REQUIRE(kimia::assets::detectType("x.jpg") == kimia::assets::AssetType::image);
-  KIMIA_REQUIRE(kimia::assets::detectType("x.jpeg") == kimia::assets::AssetType::image);
-  KIMIA_REQUIRE(kimia::assets::detectType("x.wav") == kimia::assets::AssetType::audio);
-  KIMIA_REQUIRE(kimia::assets::detectType("x.Mp3") == kimia::assets::AssetType::audio);
-  KIMIA_REQUIRE(kimia::assets::detectType("x.OGG") == kimia::assets::AssetType::audio);
-  KIMIA_REQUIRE(kimia::assets::detectType("x.flac") == kimia::assets::AssetType::audio);
+  KIMIA_REQUIRE(kimia::assets::detectType("a.obj") == kimia::assets::AssetType::Mesh);
+  KIMIA_REQUIRE(kimia::assets::detectType("A.FBX") == kimia::assets::AssetType::Mesh);
+  KIMIA_REQUIRE(kimia::assets::detectType("x.PNG") == kimia::assets::AssetType::Image);
+  KIMIA_REQUIRE(kimia::assets::detectType("x.jpg") == kimia::assets::AssetType::Image);
+  KIMIA_REQUIRE(kimia::assets::detectType("x.jpeg") == kimia::assets::AssetType::Image);
+  KIMIA_REQUIRE(kimia::assets::detectType("x.wav") == kimia::assets::AssetType::Audio);
+  KIMIA_REQUIRE(kimia::assets::detectType("x.Mp3") == kimia::assets::AssetType::Audio);
+  KIMIA_REQUIRE(kimia::assets::detectType("x.OGG") == kimia::assets::AssetType::Audio);
+  KIMIA_REQUIRE(kimia::assets::detectType("x.flac") == kimia::assets::AssetType::Audio);
   KIMIA_REQUIRE(!kimia::assets::detectType("x.txt").has_value());
   KIMIA_REQUIRE(!kimia::assets::detectType("no_extension").has_value());
   KIMIA_REQUIRE(!kimia::assets::detectType("x.mtl").has_value());   // auxiliary, read via OBJ

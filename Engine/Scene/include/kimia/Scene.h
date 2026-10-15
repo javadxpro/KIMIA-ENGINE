@@ -22,7 +22,7 @@ struct Transform {
 
 // Mesh reference: primitive kind (scene v1) — later stages extend this with
 // real mesh assets.
-enum class MeshKind { cube, plane, sphere };
+enum class MeshKind { Cube, Plane, Sphere };
 
 // --- Components and tags (stage 31) ---
 //
@@ -151,7 +151,7 @@ struct SoundComponent {
 struct EntityData {
   std::string name;
   Transform transform;
-  MeshKind mesh = MeshKind::cube;
+  MeshKind mesh = MeshKind::Cube;
   // Model entities: a mesh asset file (OBJ/FBX) placed in the scene. Empty
   // for primitive entities. Rendering resolves this path at run time; the
   // primitive mesh acts as the fallback shape.

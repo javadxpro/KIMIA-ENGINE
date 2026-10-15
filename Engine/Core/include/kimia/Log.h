@@ -1,12 +1,14 @@
 #pragma once
 
 #include <kimia/Types.h>
+
 #include <functional>
 #include <mutex>
 #include <string>
 
 namespace kimia {
-enum class LogLevel { debug, info, warning, error };
+
+enum class LogLevel { Debug, Info, Warning, Error };
 using LogSink = std::function<void(LogLevel, const std::string&)>;
 
 class Logger final {
@@ -21,4 +23,5 @@ private:
 };
 
 void log(LogLevel level, const std::string& message);
-}
+
+}  // namespace kimia

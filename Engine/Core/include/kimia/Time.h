@@ -3,6 +3,7 @@
 #include <kimia/Types.h>
 
 namespace kimia {
+
 class FixedTimeStep final {
 public:
   explicit FixedTimeStep(f64 stepSeconds, u32 maxSteps = 5U);
@@ -25,4 +26,5 @@ private:
   f64 accumulator_ = 0.0;
   u32 maxSteps_;
 };
-}
+
+}  // namespace kimia

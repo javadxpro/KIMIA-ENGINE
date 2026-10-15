@@ -34,7 +34,7 @@ WorldData ballWorld() {
   WorldData world = groundWorld();
   EntityData ball;
   ball.name = "Ball";
-  ball.mesh = MeshKind::sphere;
+  ball.mesh = MeshKind::Sphere;
   ball.transform.position = Vec3{1.0, 0.12, 0.0};
   ball.transform.scale = Vec3{0.24, 0.24, 0.24};  // diameter; rendered as 0.12 radius
   ball.color = Vec3{0.95, 0.95, 0.92};
@@ -47,7 +47,7 @@ WorldData blockWorld() {
   WorldData world = groundWorld();
   EntityData block;
   block.name = "Block_1";
-  block.mesh = MeshKind::cube;
+  block.mesh = MeshKind::Cube;
   block.transform.position = Vec3{0.0, 1.0, 0.0};
   block.transform.scale = Vec3{2.0, 2.0, 2.0};
   block.color = Vec3{0.6, 0.6, 0.6};

@@ -13,7 +13,7 @@
 namespace kimia {
 namespace assets {
 
-enum class AssetType { mesh, image, audio };
+enum class AssetType { Mesh, Image, Audio };
 
 // Case-insensitive extension detection. Returns nullopt for unknown types.
 // `.mtl` is auxiliary (read through its OBJ); `.blend` is documented as an

@@ -28,6 +28,63 @@
 
 ---
 
+## نسخهٔ 0.31.5 — ناترازی‌های کد: یک قرارداد، یک قالب، یک‌جا
+
+**تاریخ:** ۱۴۰۵/۰۷/۲۳ (2026-10-15)
+
+رفتار موتور عوض نشده (همان ۵۹۰ تست، بدون تغییر در هیچ فرمت فایل یا API
+عمومی)؛ این نسخه جاهایی را تراز می‌کند که کد یک کار را به دو شکل انجام می‌داد.
+کار در سه کامیت جدا آمده تا تاریخچهٔ هر خط خوانا بماند: تغییرهای معنادار،
+بعد قالب‌بندی خالص، بعد پروندهٔ `.git-blame-ignore-revs`.
+
+- **قراردادهای نام‌گذاری.** سه `enum class` که اعضایشان با حرف کوچک بود
+  (`MeshKind`، `AssetType`، `LogLevel`) مثل بقیهٔ enumهای موتور PascalCase
+  شدند (`MeshKind::Cube`، `AssetType::Mesh`، `LogLevel::Warning`) — ۲۱ فایل
+  مصرف‌کننده همراهشان. ثابت‌های نسخهٔ `SceneIO`، گزینه‌های `WorldServer` و
+  چند متغیر محلی که `int` خام بودند `i32` شدند (مرزهای C مثل `main` و
+  JNI عمداً `int` ماندند)؛ `Profiler` به‌جای `double` از `f64` موتور
+  استفاده می‌کند.
+- **فایل‌های قدیمی `Engine/Core` هم‌قالب بقیه شدند:** خط خالی پس از
+  `namespace kimia {`، بستن با `}  // namespace kimia`، گروه‌بندی
+  includeها (موتور / استاندارد). ترتیب includeهای استاندارد در چند فایل
+  دیگر هم مرتب شد.
+- **عددهای جادویی صفحه در `World.cpp`** (`screen == 9/11/15/16/21`) با
+  `Screen::Place/Move/Play/Goal/RoundEnd` جایگزین شدند و `screenName` که
+  `int` می‌گرفت حالا تابع خصوصی `WorldEditor::screenName(Screen)` است.
+- **`Image::loadOrThrow` حذف شد:** تنها بارگذار پرتاب‌کنندهٔ استثنا در
+  موتور بود و هیچ‌کس صدایش نمی‌زد؛ قرارداد یک‌دست همان
+  `std::optional + std::string& error` است.
+- **ساختار.** ثابت‌های تنظیم شبیه‌سازی (حدود ۲۸۰ خط `kWorld*`، `kAi*`،
+  `kArena*`، …) از بالای `World.h` به `Engine/World/include/kimia/WorldTuning.h`
+  رفتند (جابه‌جایی خالص؛ `World.h` آن را include می‌کند، پس هیچ
+  مصرف‌کننده‌ای تغییر نکرد). `Tests/src/WorldTests.cpp` که ۵٬۹۵۶ خط و ۱۷۹
+  تست در یک فایل بود، بر اساس بخش‌های خودش به نُه فایل شکست:
+  `WorldBuilderTests`، `WorldPlayerTests`، `WorldGolfTests`،
+  `WorldMatchTests`، `WorldPresentationTests`، `WorldAiTests`،
+  `WorldArenaTests`، `WorldEntityTests`، `WorldModelTests`؛ کمک‌تابع‌های
+  مشترک (ورود به دنیا، چیدن اشیا، صحنه‌های آمادهٔ مسابقه) در
+  `Tests/include/world_test_helpers.h`. هیچ تستی تغییر نکرد؛ نام و تعداد
+  همان است.
+- **مستندات.** جدول ماژول‌های README حالا `Engine/Runtime` و `Engine/View`
+  را دارد و جدول مستندات چهار سند جاافتاده (`AssetManager`،
+  `CharacterMotor`، `Perf`، `View`) را. `Documentation/View.md` که تنها سند
+  تمام‌انگلیسی بود به فارسی برگردانده شد. `Architecture.md` ردیف
+  `Engine/View` و `WorldTuning.h` را گرفت.
+- **قالب‌بندی سراسری (کامیت جدا، بدون تغییر کد).** همهٔ `.cpp/.h` دست‌اول
+  (`Engine`، `Examples`، `Tests`، `Tools`، `Android/.../cpp`) یک بار از
+  `clang-format` با همان `.clang-format` ریپو گذشتند؛ جدول‌های دستی
+  (گلیف‌های `BitmapFont`، …) با `// clang-format off/on` محافظت شدند.
+  هش آن کامیت در `.git-blame-ignore-revs` است تا
+  `git blame` (با `git config blame.ignoreRevsFile .git-blame-ignore-revs`)
+  از رویش بپرد. `ThirdParty/` مثل همیشه دست‌نخورده است.
+- **عمداً دست‌نخورده:** کلاس بزرگ `WorldEditor` (تقسیمش به
+  `WorldRuntime` با کار بازپخش می‌آید، طبق `View.md`)، نشانه‌های
+  «(stage N)/(phase N)» در کامنت‌ها (تاریخچه‌اند)، `Logger`/`Profiler` که
+  جز تست‌ها مصرف‌کننده ندارند ولی API هستند، `int` در مرزهای C، و
+  `kimia_jni` بدون `-Werror`.
+
+---
+
 ## نسخهٔ 0.31.4 — دو تستی که روی Termux قرمز می‌شدند
 
 **تاریخ:** ۱۴۰۵/۰۷/۲۳ (2026-10-15)

@@ -23,7 +23,6 @@ struct Image {
   // Loads PNG / JPG / JPEG (and BMP/TGA/GIF via stb_image). Sets `error` and
   // returns nullopt on failure.
   static std::optional<Image> load(const std::string& path, std::string& error);
-  static Image loadOrThrow(const std::string& path);
 
   std::vector<u8> encodePNG() const;
   // JPEG is lossy but several times faster to encode than PNG, so the web

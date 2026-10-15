@@ -4,6 +4,7 @@
 #include <cstdint>
 
 namespace kimia {
+
 using i8 = std::int8_t;
 using i16 = std::int16_t;
 using i32 = std::int32_t;
@@ -15,4 +16,5 @@ using u64 = std::uint64_t;
 using f32 = float;
 using f64 = double;
 using usize = std::size_t;
-}
+
+}  // namespace kimia

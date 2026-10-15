@@ -46,7 +46,7 @@ case "$PORT" in ''|*[!0-9]*) die "--port needs a number (got '$PORT')" ;; esac
 export PATH="$HOME/.local/bin:$PATH"
 
 # Default parallelism: one compile per core, but never more than 4 on a
-# phone — the big translation units (World.cpp, WorldTests.cpp, ufbx.c) each
+# phone — the big translation units (World.cpp, WorldAiTests.cpp, ufbx.c) each
 # want a few hundred MB and eight of them at once get the process killed.
 IS_TERMUX=0
 if [ -n "${TERMUX_VERSION:-}" ] || [ -d /data/data/com.termux/files/usr ]; then IS_TERMUX=1; fi

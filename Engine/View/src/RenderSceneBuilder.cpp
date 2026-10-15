@@ -373,8 +373,8 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
     }
     if (hideRoleTemplates && isRoleTemplateName(entity.name)) return;
     const MeshData* mesh = &cubeMesh_;
-    if (entity.mesh == MeshKind::plane) mesh = &planeMesh_;
-    if (entity.mesh == MeshKind::sphere) mesh = &sphereMesh_;
+    if (entity.mesh == MeshKind::Plane) mesh = &planeMesh_;
+    if (entity.mesh == MeshKind::Sphere) mesh = &sphereMesh_;
     const Image* texture = nullptr;
     bool isPosed = false;
     // A mesh rebuilt for this frame (a posed or stick figure): the GPU paths
@@ -448,7 +448,7 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
     // ground instead of floating.
     if (playCharacter && !entity.meshFile.empty()) position.y -= 0.5;
     const Vec3 scale =
-        entity.mesh == MeshKind::sphere ? entity.transform.scale * 0.5 : entity.transform.scale;
+        entity.mesh == MeshKind::Sphere ? entity.transform.scale * 0.5 : entity.transform.scale;
     // The human's locomotion pose, when a character model with gait clips is
     // authored on the Player entity: the person you control bends and strides
     // like the squad does instead of sliding as an unrotated box. Facing comes

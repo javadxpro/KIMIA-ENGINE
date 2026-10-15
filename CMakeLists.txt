@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 # literal lives in Engine/Core/include/kimia/Version.h; the configure step
 # below and a unit test keep the two identical. Bump both + add the entry at
 # the top of CHANGELOG.md per release.
-project(KIMIA VERSION 0.31.4 LANGUAGES C CXX)
+project(KIMIA VERSION 0.31.5 LANGUAGES C CXX)
 file(STRINGS Engine/Core/include/kimia/Version.h KIMIA_VERSION_LINE REGEX "#define KIMIA_ENGINE_VERSION \"")
 string(REGEX REPLACE ".*\"([0-9.]+)\".*" "\\1" KIMIA_HEADER_VERSION "${KIMIA_VERSION_LINE}")
 if(NOT KIMIA_HEADER_VERSION STREQUAL PROJECT_VERSION)
@@ -300,7 +300,15 @@ add_executable(kimia_tests
     Tests/src/WebTests.cpp
     Tests/src/RendererTests.cpp
     Tests/src/GolfTests.cpp
-    Tests/src/WorldTests.cpp
+    Tests/src/WorldBuilderTests.cpp
+    Tests/src/WorldPlayerTests.cpp
+    Tests/src/WorldGolfTests.cpp
+    Tests/src/WorldMatchTests.cpp
+    Tests/src/WorldPresentationTests.cpp
+    Tests/src/WorldAiTests.cpp
+    Tests/src/WorldArenaTests.cpp
+    Tests/src/WorldEntityTests.cpp
+    Tests/src/WorldModelTests.cpp
     Tests/src/RaytracerTests.cpp
     Tests/src/SkeletonTests.cpp
     Tests/src/StudioTests.cpp

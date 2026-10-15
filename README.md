@@ -2,7 +2,7 @@
 
 موتور بازی C++17 و ویرایشگر گزینه‌محور **KIMIA World** — از صفر، بدون وابستگی اجباری و بدون کتابخانهٔ غیرآزاد.
 
-نسخهٔ فعلی موتور: **`0.31.4`** (در `Engine/Core/include/kimia/Version.h`؛ تاریخچهٔ کامل در [CHANGELOG.md](CHANGELOG.md)).
+نسخهٔ فعلی موتور: **`0.31.5`** (در `Engine/Core/include/kimia/Version.h`؛ تاریخچهٔ کامل در [CHANGELOG.md](CHANGELOG.md)).
 
 > انشعاب کاری موتور: یک شاخهٔ `arena/*` (شاخهٔ کنونی `arena/76a3226d-kimia-engine`)؛ `main` فقط اسکلت ابتدایی دارد.
 
@@ -76,6 +76,7 @@ cmake --build build-nosdl -j4
 
 ```
 Engine/Core       هسته: انواع، گزارش، پروفایلر، گام ثابت
+Engine/Runtime    RuntimeLoop: ساعت گام‌ثابت مشترک حلقهٔ بازی و ویرایشگر
 Engine/Math       بردار، ماتریس، کواترنیون، دوربین (header-only)
 Engine/Graphics   مش و پریمیتیوها، بیت‌مپ‌فونت، اسکلت و انیمیشن، Image
 Engine/Assets     خط لولهٔ دارایی: OBJ/FBX، تصویر، صدا
@@ -84,6 +85,7 @@ Engine/Physics    فیزیک گام‌ثابت + کنترل‌گر کاراکت�
 Engine/Renderer   GL/GLES3/WebGL2/D3D11 + رسترایزر نرم‌افزاری
 Engine/Platform   ورودی + پنجرهٔ اختیاری SDL2
 Engine/App        بوت‌استرپ Engine + WebViewer + دارایی‌های جاسازی‌شده
+Engine/View       نیمهٔ موتوریِ فریم: سازندهٔ صحنه، دوربین، مسیریاب ورودی، رویدادهای گیم‌پلی
 Engine/Golf       بازی مرجع گلف
 Engine/World      ویرایشگر گزینه‌محور و شبیه‌سازی بازی
 Engine/Profile    پروفایل بازی (*.kimiaprofile)
@@ -108,6 +110,10 @@ Web/              پوستهٔ WebGL (Emscripten)
 | [Architecture](Documentation/Architecture.md) | لایه‌های موتور و جریان داده |
 | [Rendering](Documentation/Rendering.md) | مسیرهای رندر و خط لولهٔ رنگ |
 | [Physics](Documentation/Physics.md) | موتور فیزیک |
+| [CharacterMotor](Documentation/CharacterMotor.md) | کنترل‌گر کاراکتر: حرکت، پرش، چرخش |
+| [View](Documentation/View.md) | Engine/View: سازندهٔ صحنه، دوربین، ورودی و رویدادهای فریم |
+| [AssetManager](Documentation/AssetManager.md) | کش دارایی حلقهٔ فریم |
+| [Perf](Documentation/Perf.md) | کارایی: اندازه‌گیری و بودجه‌ها |
 | [Ai](Documentation/Ai.md) | نقش‌ها، تصمیم امتیازدهی‌شده و ابزار دیباگ هوش مصنوعی |
 | [Scene](Documentation/Scene.md) | صحنه، SceneIO و قراردادهای ریاضی |
 | [WorldEditor](Documentation/WorldEditor.md) | ویرایشگر و رابط کاربری |

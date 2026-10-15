@@ -20,7 +20,7 @@ constexpr const char* kHeaderV2 = "# KIMIA scene v2";
 constexpr const char* kHeaderV3 = "# KIMIA scene v3";
 constexpr const char* kHeaderPrefix = "# KIMIA scene v";
 
-const char* headerFor(int version) {
+const char* headerFor(i32 version) {
   if (version >= 3) return kHeaderV3;
   if (version >= 2) return kHeaderV2;
   return kHeaderV1;
@@ -28,12 +28,12 @@ const char* headerFor(int version) {
 
 // Reads the version out of a header line, or 0 when the line is not one.
 // The text comes from the file, so anything at all can be in it.
-int versionOfHeader(const std::string& line) {
+i32 versionOfHeader(const std::string& line) {
   const std::string prefix = kHeaderPrefix;
   if (line.compare(0U, prefix.size(), prefix) != 0) return 0;
   const std::string digits = line.substr(prefix.size());
   if (digits.empty()) return 0;
-  int version = 0;
+  i32 version = 0;
   for (const char c : digits) {
     if (c < '0' || c > '9') return 0;
     version = version * 10 + (c - '0');
@@ -62,8 +62,8 @@ bool needsIds(const Scene& scene) {
 // and which version that makes the file are two DIFFERENT questions, and
 // deriving one from the other wrote `id` on every v3 file, including the ones
 // whose handles were already 1..N.
-int versionFor(const Scene& scene, bool withIds) {
-  int version = withIds ? SceneIO::kIdVersion : 1;
+i32 versionFor(const Scene& scene, bool withIds) {
+  i32 version = withIds ? SceneIO::kIdVersion : 1;
   // One line per feature of the format: adding a field below must not renumber
   // every file that never uses it.
   scene.forEach([&version](EntityHandle, const EntityData& entity) {
@@ -178,20 +178,20 @@ std::string quoteName(const std::string& name) {
 
 const char* meshName(MeshKind kind) {
   switch (kind) {
-    case MeshKind::cube:
+    case MeshKind::Cube:
       return "cube";
-    case MeshKind::plane:
+    case MeshKind::Plane:
       return "plane";
-    case MeshKind::sphere:
+    case MeshKind::Sphere:
       return "sphere";
   }
   return "cube";
 }
 
 std::optional<MeshKind> meshKind(const std::string& token) {
-  if (token == "cube") return MeshKind::cube;
-  if (token == "plane") return MeshKind::plane;
-  if (token == "sphere") return MeshKind::sphere;
+  if (token == "cube") return MeshKind::Cube;
+  if (token == "plane") return MeshKind::Plane;
+  if (token == "sphere") return MeshKind::Sphere;
   return std::nullopt;
 }
 
@@ -202,7 +202,7 @@ bool SceneIO::save(const Scene& scene, std::string& out) {
   // ids existed, and every scene that has never had an object deleted and
   // carries no motor, still writes exactly the same bytes it always did.
   const bool withIds = needsIds(scene);
-  const int version = versionFor(scene, withIds);
+  const i32 version = versionFor(scene, withIds);
   std::ostringstream stream;
   stream << headerFor(version) << '\n';
   scene.forEach([&stream, withIds](EntityHandle handle, const EntityData& entity) {
@@ -311,7 +311,7 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
       // The version line. A world file can carry more than one (WorldIO
       // writes its own header and embeds the scene text), so the highest
       // one seen wins: the file as a whole is as new as its newest part.
-      const int declared = versionOfHeader(line);
+      const i32 declared = versionOfHeader(line);
       if (declared != 0) {
         report.version = std::max(report.version, declared);
         if (declared > kVersion) {

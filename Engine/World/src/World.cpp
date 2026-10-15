@@ -2,17 +2,17 @@
 #include <kimia/MathUtils.h>
 #include <kimia/Skeleton.h>
 #include <kimia/World.h>
-#include <fstream>
-#include <filesystem>
 #include <kimia/WorldIO.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <cmath>
 #include <cstring>
-#include <map>
+#include <filesystem>
+#include <fstream>
 #include <iomanip>
+#include <map>
 #include <sstream>
 
 #include "WorldInternal.h"
@@ -84,7 +84,7 @@ void buildEmptyWorldScene(WorldData& world) {
   world.scene.clear();
   EntityData ground;
   ground.name = "Ground";
-  ground.mesh = MeshKind::plane;
+  ground.mesh = MeshKind::Plane;
   ground.transform.scale = Vec3{world.profile.fieldWidth, 1.0, world.profile.fieldLength};
   ground.color = environmentColors(world.environment).floor;
   ground.roughness = 0.95;
@@ -321,7 +321,7 @@ void WorldEditor::createWorld(const GameProfile& profile) {
       block.name = "Block_" + std::to_string(index++);
       block.transform.position = Vec3{spot.x, kWorldBlockMedium * 0.5, spot.z};
       block.transform.scale = Vec3{kWorldBlockMedium * 1.6, kWorldBlockMedium, kWorldBlockMedium * 1.6};
-      block.mesh = MeshKind::cube;
+      block.mesh = MeshKind::Cube;
       block.color = Vec3{0.55, 0.48, 0.38};
       world_.scene.create(block);
     }
@@ -800,19 +800,18 @@ void WorldEditor::update(f64 hostSeconds) {
   // the line it just showed would be a bug of its own.
   updateDialogue(hostSeconds);
   if (paused_ && playing()) return;  // toolbar Pause: the sim freezes, the menus don't
-  const int screen = static_cast<int>(screen_);
   // The ghost and a live-moved object stay inside the field (same margin
   // as the inspector nudges) — on a 5-wide street court this matters.
   const f64 editBoundX = world_.halfWidth() - kEditMargin;
   const f64 editBoundZ = world_.halfLength() - kEditMargin;
-  if (screen == 9) {  // Place: move the ghost with the arrows.
+  if (screen_ == Screen::Place) {  // move the ghost with the arrows
     const f64 speed = fine_ ? kWorldPlaceSpeedFine : kWorldPlaceSpeed;
     ghost_.x = std::min(editBoundX, std::max(-editBoundX, ghost_.x + moveInput_.x * speed * hostSeconds));
     ghost_.z = std::min(editBoundZ, std::max(-editBoundZ, ghost_.z + moveInput_.z * speed * hostSeconds));
     resetBallToCenter();
     return;
   }
-  if (screen == 11) {  // Move: move the selected object live.
+  if (screen_ == Screen::Move) {  // move the selected object live
     if (managedIndex_ < managed_.size()) {
       EntityData* entity = world_.scene.get(managed_[managedIndex_]);
       if (entity != nullptr) {
@@ -825,7 +824,7 @@ void WorldEditor::update(f64 hostSeconds) {
     resetBallToCenter();
     return;
   }
-  if (screen == 15 && shotMode()) {  // Play, shot mode (golf): aim / charge / roll
+  if (screen_ == Screen::Play && shotMode()) {  // shot mode (golf): aim / charge / roll
     SphereBody* ball = physics_.sphere(ballId_);
     const bool resting = ballAtRest();
     if (resting) {
@@ -903,7 +902,7 @@ void WorldEditor::update(f64 hostSeconds) {
     }
     return;
   }
-  if (screen == 15) {  // Play
+  if (screen_ == Screen::Play) {
     // The match clock. It only runs while the ball is in play, never during
     // the goal celebration, and full time waits for the ball to be dead.
     if (matchMode() && !matchOver_) {
@@ -1230,7 +1229,7 @@ void WorldEditor::update(f64 hostSeconds) {
     }
     return;
   }
-  if (screen == 16) {  // Goal celebration (a goal, or a holed ball)
+  if (screen_ == Screen::Goal) {  // celebration (a goal, or a holed ball)
     if (holeScoring()) {
       // The ball sits in the cup while we celebrate.
       SphereBody* ball = physics_.sphere(ballId_);
@@ -1280,7 +1279,7 @@ void WorldEditor::update(f64 hostSeconds) {
     }
     return;
   }
-  if (screen == 21) {  // Round over: the scorecard waits for «دور جدید» / «منو»
+  if (screen_ == Screen::RoundEnd) {  // the scorecard waits for «دور جدید» / «منو»
     SphereBody* ball = physics_.sphere(ballId_);
     if (ball != nullptr) ball->velocity = Vec3{0.0, 0.0, 0.0};
     return;
@@ -2278,7 +2277,7 @@ std::string WorldEditor::importModel(const std::string& file, f64 size, std::str
   }
   model.name = name;
   model.meshFile = file;
-  model.mesh = MeshKind::cube;  // fallback shape while the mesh loads
+  model.mesh = MeshKind::Cube;  // fallback shape while the mesh loads
   model.transform.position = Vec3{0.0, 0.0, 0.0};
 
   // Fit the model's largest dimension to the requested size, so any file
@@ -2686,9 +2685,37 @@ std::vector<WorldEditor::GameEvent> WorldEditor::drainEvents() {
   return drained;
 }
 
+const char* WorldEditor::screenName(Screen screen) {
+  switch (screen) {
+    case Screen::Main: return "MAIN";
+    case Screen::Builder: return "BUILDER";
+    case Screen::Catalog: return "CATALOG";
+    case Screen::AskPlayer: return "PLAYER";
+    case Screen::AskBall: return "BALL";
+    case Screen::AskBlock: return "BLOCK";
+    case Screen::AskWallLen: return "WALLLEN";
+    case Screen::AskWallAxis: return "WALLAXIS";
+    case Screen::AskGoal: return "GOALQ";
+    case Screen::Place: return "PLACE";
+    case Screen::Manage: return "MANAGE";
+    case Screen::Move: return "MOVE";
+    case Screen::ConfirmDelete: return "DELETE";
+    case Screen::AskColor: return "COLOR";
+    case Screen::AskEnvironment: return "ENV";
+    case Screen::Play: return "PLAY";
+    case Screen::Goal: return "GOAL";
+    case Screen::AskModelFile: return "MODELFILE";
+    case Screen::AskModelSize: return "MODELSIZE";
+    case Screen::Inspector: return "INSPECTOR";
+    case Screen::AskProfile: return "PROFILE";
+    case Screen::RoundEnd: return "ROUNDEND";
+  }
+  return "ROUNDEND";
+}
+
 std::string WorldEditor::statsLine() const {
   std::ostringstream line;
-  line << "KIMIA WORLD | " << screenName(static_cast<int>(screen_)) << " | world " << world_.name
+  line << "KIMIA WORLD | " << screenName(screen_) << " | world " << world_.name
        << " | game " << world_.profile.name << " | player " << playerSpeedName(world_.player.speed)
        << " | ball " << ballTypeName(world_.ball.type) << " | env " << environmentName(world_.environment)
        << " | score " << world_.score << " | objects " << objectCount();

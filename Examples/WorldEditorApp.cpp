@@ -38,14 +38,14 @@
 
 #include <algorithm>
 #include <atomic>
-#include <filesystem>
-#include <fstream>
 #include <chrono>
-#include <mutex>
 #include <cmath>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -56,14 +56,8 @@
 
 using kimia::Engine;
 using kimia::EngineOptions;
-using kimia::EntityData;
-using kimia::GamepadButton;
 using kimia::Image;
-using kimia::MouseButton;
 using kimia::Key;
-using kimia::Mat4;
-using kimia::MeshData;
-using kimia::ObjectKind;
 using kimia::RenderScene;
 using kimia::Renderer;
 using kimia::Vec3;
@@ -225,7 +219,7 @@ void printUsage() {
 }  // namespace
 
 int main(int argc, char** argv) {
-  int port = 8080;
+  i32 port = 8080;
   std::string webBindAddress = "127.0.0.1";
   std::string webAuthToken;
   std::string worldPath = "my_world.kimia";
@@ -234,11 +228,11 @@ int main(int argc, char** argv) {
   std::string brandingDir;  // empty = look in Branding, ../Branding, ../../Branding
   std::string playWorld;    // non-empty = a published game, not the editor
   bool desktopMode = false;
-  int frameWidth = 640;   // software-capture size; the phone runs cooler with less
-  int frameHeight = 480;
-  int maxFps = 30;        // web frame cap; lower = less CPU, cooler device
-  int jpegQuality = 80;   // JPEG encode quality; lower = faster + cooler
-  for (int i = 1; i < argc; ++i) {
+  i32 frameWidth = 640;   // software-capture size; the phone runs cooler with less
+  i32 frameHeight = 480;
+  i32 maxFps = 30;        // web frame cap; lower = less CPU, cooler device
+  i32 jpegQuality = 80;   // JPEG encode quality; lower = faster + cooler
+  for (i32 i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--port" && i + 1 < argc) {
       port = std::atoi(argv[++i]);
@@ -314,7 +308,7 @@ int main(int argc, char** argv) {
 int runWorldServer(const WorldServerOptions& opts) {
   running.store(true);  // re-arm after a shutdown, so the APK can restart
 
-  const int port = opts.port;
+  const i32 port = opts.port;
   const std::string webBindAddress = opts.bindAddress;
   const std::string webAuthToken = opts.authToken;
   const std::string worldPath = opts.worldPath;
@@ -323,10 +317,10 @@ int runWorldServer(const WorldServerOptions& opts) {
   std::string brandingDir = opts.brandingDir;
   const std::string playWorld = opts.playWorld;
   const bool desktopMode = opts.desktopMode;
-  const int frameWidth = opts.frameWidth;
-  const int frameHeight = opts.frameHeight;
-  const int maxFps = opts.maxFps;
-  const int jpegQuality = opts.jpegQuality;
+  const i32 frameWidth = opts.frameWidth;
+  const i32 frameHeight = opts.frameHeight;
+  const i32 maxFps = opts.maxFps;
+  const i32 jpegQuality = opts.jpegQuality;
 
 #ifdef KIMIA_EMBEDDED_ASSETS
   // Self-contained build (single .exe / .apk): unpack the bundled

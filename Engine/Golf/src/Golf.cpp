@@ -30,7 +30,7 @@ void GolfGame::resetToDefaultCourse() {
   {
     EntityData green;
     green.name = "Green";
-    green.mesh = MeshKind::plane;
+    green.mesh = MeshKind::Plane;
     green.transform.scale = Vec3{30.0, 1.0, 30.0};
     green.color = Vec3{0.22, 0.45, 0.24};
     green.roughness = 0.95;
@@ -39,7 +39,7 @@ void GolfGame::resetToDefaultCourse() {
   {
     EntityData wall;
     wall.name = "Wall_1";
-    wall.mesh = MeshKind::cube;
+    wall.mesh = MeshKind::Cube;
     wall.transform.position = Vec3{2.4, 0.5, 0.0};
     wall.transform.scale = Vec3{0.5, 1.0, 4.4};
     wall.color = Vec3{0.7, 0.68, 0.62};
@@ -49,7 +49,7 @@ void GolfGame::resetToDefaultCourse() {
   {
     EntityData tee;
     tee.name = "Tee";
-    tee.mesh = MeshKind::cube;
+    tee.mesh = MeshKind::Cube;
     tee.transform.position = Vec3{0.0, 0.01, 7.0};
     tee.transform.scale = Vec3{0.4, 0.02, 0.4};
     tee.color = Vec3{0.9, 0.85, 0.3};
@@ -59,7 +59,7 @@ void GolfGame::resetToDefaultCourse() {
   {
     EntityData hole;
     hole.name = "Hole";
-    hole.mesh = MeshKind::cube;
+    hole.mesh = MeshKind::Cube;
     hole.transform.position = Vec3{0.0, 0.01, -7.0};
     hole.transform.scale = Vec3{0.56, 0.02, 0.56};
     hole.color = Vec3{0.05, 0.05, 0.05};
@@ -69,7 +69,7 @@ void GolfGame::resetToDefaultCourse() {
   {
     EntityData pole;
     pole.name = "FlagPole";
-    pole.mesh = MeshKind::cube;
+    pole.mesh = MeshKind::Cube;
     pole.transform.position = Vec3{0.0, 0.9, -7.0};
     pole.transform.scale = Vec3{0.03, 1.8, 0.03};
     pole.color = Vec3{0.9, 0.9, 0.9};
@@ -79,7 +79,7 @@ void GolfGame::resetToDefaultCourse() {
   {
     EntityData cloth;
     cloth.name = "FlagCloth";
-    cloth.mesh = MeshKind::cube;
+    cloth.mesh = MeshKind::Cube;
     cloth.transform.position = Vec3{0.31, 1.62, -7.0};
     cloth.transform.scale = Vec3{0.6, 0.35, 0.02};
     cloth.color = Vec3{0.85, 0.15, 0.15};
@@ -89,7 +89,7 @@ void GolfGame::resetToDefaultCourse() {
   {
     EntityData ball;
     ball.name = "Ball";
-    ball.mesh = MeshKind::sphere;
+    ball.mesh = MeshKind::Sphere;
     ball.transform.position = Vec3{0.0, 0.0, 0.0};
     ball.color = Vec3{0.95, 0.95, 0.92};
     ball.roughness = 0.3;
@@ -324,7 +324,7 @@ bool GolfGame::place() {
   if (tool_ == BuilderTool::Wall) {
     EntityData wall;
     wall.name = "Wall_" + std::to_string(nextWallNumber());
-    wall.mesh = MeshKind::cube;
+    wall.mesh = MeshKind::Cube;
     wall.transform.position = Vec3{ghost_.x, 0.5, ghost_.z};
     wall.transform.scale = wallScale();
     wall.color = Vec3{0.7, 0.68, 0.62};
@@ -455,7 +455,7 @@ bool GolfGame::saveCourse(const std::string& path, std::string& error) {
   } else {
     EntityData ball;
     ball.name = "Ball";
-    ball.mesh = MeshKind::sphere;
+    ball.mesh = MeshKind::Sphere;
     ball.transform.position = teeRest_;
     ball.color = Vec3{0.95, 0.95, 0.92};
     ball.roughness = 0.3;

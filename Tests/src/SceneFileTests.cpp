@@ -10,8 +10,8 @@
 #include <cstdio>
 #include <fstream>
 #include <sstream>
-#include <vector>
 #include <string>
+#include <vector>
 
 #ifndef KIMIA_TEST_TMP
 #error "KIMIA_TEST_TMP must be defined by CMake"
@@ -31,7 +31,7 @@ using kimia::SceneIO;
 EntityData makeCube(const std::string& name) {
   EntityData entity;
   entity.name = name;
-  entity.mesh = MeshKind::cube;
+  entity.mesh = MeshKind::Cube;
   return entity;
 }
 
@@ -335,7 +335,7 @@ KIMIA_TEST(worldio_carries_ids_through_a_world_file) {
   kimia::WorldData world;
   world.name = "Holes";
   EntityData ground = makeCube("Ground");
-  ground.mesh = MeshKind::plane;
+  ground.mesh = MeshKind::Plane;
   world.scene.create(ground);          // id 1
   const EntityHandle removed = world.scene.create(makeCube("Gone"));
   world.scene.restore(9U, makeCube("Far"));  // a scene that is not 1..N

@@ -310,18 +310,18 @@ void buildScene(const WorldEditor& editor, const OrbitCamera& orbit, i32 width, 
       return;
     }
     const MeshData* mesh = &cubeMesh;
-    if (entity.mesh == kimia::MeshKind::plane) mesh = &planeMesh;
-    if (entity.mesh == kimia::MeshKind::sphere) mesh = &sphereMesh;
+    if (entity.mesh == kimia::MeshKind::Plane) mesh = &planeMesh;
+    if (entity.mesh == kimia::MeshKind::Sphere) mesh = &sphereMesh;
     // Built-in games are primitive-only, so no OBJ/FBX loading is needed
     // here (the desktop loop's model path is for user-authored worlds).
     const bool playCharacter = kind == ObjectKind::Player && editor.playing();
     const Vec3 position = playCharacter ? editor.playerPosition() : entity.transform.position;
-    const Vec3 scale = entity.mesh == kimia::MeshKind::sphere ? entity.transform.scale * 0.5
+    const Vec3 scale = entity.mesh == kimia::MeshKind::Sphere ? entity.transform.scale * 0.5
                                                               : entity.transform.scale;
     const Mat4 model = Mat4::translation(position) * entity.transform.rotation.toMat4() * Mat4::scaling(scale);
     scene.objects.push_back(
         {mesh, model, entity.color, entity.roughness, entity.metallic, nullptr, entity.emissive, entity.alpha});
-    if (kind == ObjectKind::Player && entity.mesh == kimia::MeshKind::cube) {
+    if (kind == ObjectKind::Player && entity.mesh == kimia::MeshKind::Cube) {
       scene.objects.push_back({&cubeMesh,
                                Mat4::translation(position + Vec3{0.0, 0.65, 0.0}) *
                                    Mat4::scaling(Vec3{0.3, 0.3, 0.3}),

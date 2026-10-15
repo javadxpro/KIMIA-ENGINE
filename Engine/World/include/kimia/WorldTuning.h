@@ -1,0 +1,280 @@
+#pragma once
+
+#include <kimia/Types.h>
+
+// Every number the world simulation is tuned by, in one place: kick reach,
+// dribbling, skill moves, the computer players, gaits, the camera director,
+// the laws of the game, arena mode, the clock and the builder's menu sizes.
+// (Player speeds, the kick formula, jump height, ball presets and the sandbox
+// floor size live in GameProfile.h — a world copies them from its profile.)
+// World.h includes this, so nothing that used these names has to change.
+
+namespace kimia {
+
+// --- Kicking and collisions ---
+inline constexpr f64 kWorldKickReach = 0.55;  // horizontal distance player-ball
+inline constexpr f64 kWorldPlayerRadius = 0.35;  // XZ radius the ball collides with
+inline constexpr f64 kWorldPlayerRestitution = 0.4;  // bounce off a still player
+// How much speed the ball keeps off the boards. The street pitch is a cage, so
+// the boards are real: a ball hits them and comes back. Letting the clamp kill
+// the velocity instead parks the ball ON the line, and a ball on the line is
+// unreachable — pushing it back into play needs a player between the ball and
+// the boards, and the pitch ends first.
+inline constexpr f64 kWorldBoardRestitution = 0.55;
+
+// --- Ball control (stage 23) ---
+// Dribbling: a ball this close to a walking player is nudged along instead
+// of blasted, so the ball stays at the feet rather than running away.
+inline constexpr f64 kWorldDribbleReach = 0.85;
+// The dribbled ball is kept at this distance ahead of the feet and never
+// pushed faster than the player's own speed times this.
+inline constexpr f64 kWorldDribbleHold = 0.42;
+inline constexpr f64 kWorldDribbleSpeed = 1.15;
+// Curl: a shot with the curl stick fully over gets this much side spin
+// (rad/s). Positive curls to the right of the aim.
+inline constexpr f64 kWorldMaxCurl = 14.0;
+
+// --- Skill moves (stage 26) ---
+// A trick takes real time: you are committed the moment you start one, and
+// a defender can take the ball off you while you are showing off. That is
+// what makes it a risk and not a free win.
+inline constexpr f64 kTrickNutmegTime = 0.45;   // knock it through their legs
+inline constexpr f64 kTrickRouletteTime = 0.70; // spin away with the ball
+inline constexpr f64 kTrickJuggleTime = 0.55;   // flick it up and keep it up
+// How far in front the ball is pushed by a nutmeg, in meters.
+inline constexpr f64 kTrickNutmegPush = 3.2;
+// A roulette turns the player this far (radians) — a half turn away.
+inline constexpr f64 kTrickRouletteTurn = 3.14159265358979323846;
+// Upward speed of a juggle flick, m/s.
+inline constexpr f64 kTrickJuggleLift = 4.5;
+// Style points, awarded only when the trick COMPLETES.
+inline constexpr u32 kTrickNutmegPoints = 50U;
+inline constexpr u32 kTrickRoulettePoints = 30U;
+inline constexpr u32 kTrickJugglePoints = 10U;
+// A nutmeg only counts against an opponent within this range.
+inline constexpr f64 kTrickNutmegRange = 2.5;
+// Get the ball this far from your feet mid-trick and the move is lost.
+inline constexpr f64 kTrickLoseBall = 2.0;
+
+// --- Computer players (stage 27) ---
+// Only the closest team-mate on each side actually goes for the ball. The
+// rest hold their shape, or a match turns into every player chasing the
+// same ball in a heap — which is what school football looks like, not a
+// game worth playing against.
+// How fast a computer player runs, as a share of the human's speed. Even
+// a perfect one is a shade slower so a good player can beat them.
+inline constexpr f64 kAiMaxSpeedFactor = 0.92;
+// A chaser this close to the ball is considered to be ON it.
+inline constexpr f64 kAiTackleReach = 0.75;
+// How hard a tackle knocks the ball away, m/s at full skill.
+inline constexpr f64 kAiTacklePush = 4.0;
+// A keeper never strays further than this from its own line.
+inline constexpr f64 kAiKeeperRange = 2.5;
+// Support players hold this far behind the ball, up their own half.
+inline constexpr f64 kAiSupportGap = 3.0;
+// Below this skill the computer players do not move at all.
+inline constexpr f64 kAiIdleSkill = 0.05;
+
+// --- Keeping the computer players unstuck (stage 27.1) ---
+// Players push each other apart when they get closer than this, so two of
+// them can never occupy the same spot and deadlock.
+inline constexpr f64 kAiPersonalSpace = 1.1;
+// How hard that push is, relative to running pace.
+inline constexpr f64 kAiSeparationForce = 1.4;
+// A chaser aims for a spot this far BEHIND the ball (on its own goal
+// side), so it arrives able to push the ball forward instead of standing
+// on top of it — which is what made two chasers meet and stop dead.
+inline constexpr f64 kAiApproachOffset = 0.45;
+// A player that wants to move but has covered less than this in
+// kAiStuckTime seconds is jammed, and sidesteps to get around whatever is
+// in the way.
+inline constexpr f64 kAiStuckDistance = 0.25;
+inline constexpr f64 kAiStuckTime = 0.6;
+// How long a player keeps sidestepping once it decides it is stuck.
+inline constexpr f64 kAiUnstickTime = 0.7;
+// A player carrying the ball drives it at goal from this far out.
+inline constexpr f64 kAiShootRange = 6.0;
+// A ball this close to a SIDE wall is trapped: the attacker takes it back
+// toward the middle instead of pinning it against the boards. The end
+// walls are deliberately excluded — that is where the goals are, and
+// treating them as trouble is what stopped anyone ever scoring.
+inline constexpr f64 kAiWallEscape = 1.2;
+// Where the attacker aims: the mouth of the opposition goal.
+inline constexpr f64 kAiGoalAim = 0.9;
+// How far toward a post the attacker aims, as a share of the half width.
+// Shooting straight down the middle is where the keeper already stands.
+inline constexpr f64 kAiGoalCorner = 0.7;
+// How hard the player on the ball nudges it along, m/s. Without this the
+// ball only ever moves when somebody collides with it by luck.
+inline constexpr f64 kAiDribblePush = 2.6;
+// Inside this range of the net the attacker stops dribbling and SHOOTS.
+// Walking the ball in never worked: at dribble pace the defence always got
+// back first, so one side could dominate possession and still never score.
+inline constexpr f64 kAiShootFrom = 4.5;
+inline constexpr f64 kAiShootSpeed = 9.0;
+
+// --- Passing (stage 37) ---
+//
+// Until this existed the player on the ball always drove it at the net, so a
+// side with a team-mate standing free in front of goal still walked into the
+// defence alone. Passing is what makes a five-a-side team a team: the carrier
+// now picks between shooting, passing to a chosen team-mate and carrying the
+// ball, and the choice is a SCORE (see WorldEditor::aiDecision) rather than a
+// chain of ifs, so it can be printed, tested and tuned.
+// How wide a cone down a pass lane must be clear for the pass to count as easy.
+inline constexpr f64 kAiPassLaneClear = 1.4;
+// A team-mate further up the pitch than the carrier by this much is a real
+// option; anything less is a square ball that gains nothing.
+inline constexpr f64 kAiPassMinGain = 1.0;
+// Pass speed: proportional to the distance, then clamped. A pass fired at a
+// fixed speed either arrives late or arrives as a rocket, and both look wrong.
+inline constexpr f64 kAiPassSpeedPerMeter = 2.2;
+inline constexpr f64 kAiPassMinSpeed = 4.0;
+inline constexpr f64 kAiPassMaxSpeed = 12.0;
+// The carrier drives the ball itself when nothing better exists (this is the
+// old dribble-at-goal behaviour, kept as the fallback rather than the default).
+inline constexpr f64 kAiCarryScore = 0.35;
+// How much the decision prefers the safe option when the skill is low: a weak
+// side plays the simple ball, a strong one tries the harder pass.
+inline constexpr f64 kAiPassSkillWeight = 0.6;
+// How long after playing the ball before the same player may fire another
+// pass/kick/tackle EVENT. The push itself repeats while the player stays on the
+// ball (that is how the ball is carried), but an event is a TOUCH, not a frame:
+// without this a three-minute match reported 687 passes and 3996 tackles, which
+// would machine-gun any animation, sound or user rule hanging off them.
+inline constexpr f64 kAiTouchCooldown = 0.6;
+// How hard a keeper clears a caught ball (m/s), and how many seconds of the
+// ball's flight the keeper is allowed to read when choosing where to stand.
+// A keeper that only watches the ball's CURRENT position is a cone to run
+// around; one that reads the whole flight is a wall. The cap keeps the read
+// local (and the decision stable), the clear speed puts the ball back in play
+// instead of on the roof.
+inline constexpr f64 kAiKeeperClearSpeed = 9.0;
+// A diving keeper's lateral burst, as a multiple of the AI run speed. Shots
+// cross the line faster than a shuffle can cover; without the dive whether a
+// corner shot goes in depends on FP rounding rather than the keeper.
+inline constexpr f64 kAiKeeperDiveFactor = 1.8;
+// Extra catch radius while diving: a keeper flat out reaches further.
+inline constexpr f64 kAiKeeperDiveReach = 0.2;
+inline constexpr f64 kAiKeeperPredict = 0.5;
+// When the other side has the ball, supporting players form a line this
+// fraction of the way from their own goal to the ball, instead of holding an
+// attacking shape around a ball they do not have.
+inline constexpr f64 kAiDefendLineFraction = 0.35;
+// Gait speed bands, as fractions of the profile's running speed, and the
+// deceleration that counts as "stopping" (m/s per second). Fractions, not
+// metres per second, so a fast profile sprints later than a slow one.
+inline constexpr f64 kGaitWalkFraction = 0.30;
+inline constexpr f64 kGaitRunFraction = 0.75;
+inline constexpr f64 kGaitStopDecel = 6.0;
+inline constexpr f64 kGaitBlendTime = 0.25;
+
+// Locomotion clip playback. The rate follows the character's REAL speed as a
+// fraction of the profile's run speed, clamped at both ends: crossing a band
+// boundary (a jog that becomes a run) must not make the cycle crawl or race,
+// and a walk is not played at a fifth speed just because the walk band starts
+// low. Idle and stopping keep the authored rate — breathing and a braking step
+// are not strides.
+inline constexpr f64 kGaitClipSpeedMin = 0.35;
+inline constexpr f64 kGaitClipSpeedMax = 1.60;
+
+// --- Camera director (stage 28) ---
+// How fast the camera swings to follow the aim, 1/s.
+inline constexpr f64 kCameraFollowRate = 6.0;
+// A broadcast camera pulls back as the ball and player separate: this is
+// the closest it ever gets, and how much further per meter between them.
+inline constexpr f64 kCameraBroadcastNear = 7.0;
+inline constexpr f64 kCameraBroadcastPerMeter = 0.9;
+inline constexpr f64 kCameraBroadcastFar = 18.0;
+// --- The laws of the game (stage 29) ---
+// How long play is stopped for a restart (throw-in, free kick) before the
+// ball is live again, in seconds.
+inline constexpr f64 kRulesRestartPause = 1.2;
+// A throw-in is taken from where the ball left, pulled this far back
+// inside the touchline so it restarts in play rather than on the line.
+inline constexpr f64 kRulesRestartInset = 0.3;
+// Where a goal kick is taken from: this far back from the end line, in
+// front of the goal. Further than a throw-in because a keeper plays it
+// out of the six-yard area, not from the paint.
+inline constexpr f64 kRulesGoalKickInset = 2.0;
+
+// Running into an opponent faster than this is a foul, not a fair
+// challenge. A tackle is legal; a charge is not.
+inline constexpr f64 kRulesFoulSpeed = 3.4;
+// An attacker must be at least this far beyond the last defender before
+// the flag goes up: level is onside, and a hair's breadth is not offside.
+inline constexpr f64 kRulesOffsideMargin = 0.5;
+// Sprinting drains stamina this fast at profile stamina 1.0, per second;
+// standing still recovers at this rate.
+inline constexpr f64 kRulesStaminaDrain = 0.10;
+inline constexpr f64 kRulesStaminaRecover = 0.06;
+// A completely spent player still runs at this share of full pace: you
+// tire, you do not stop dead.
+inline constexpr f64 kRulesTiredPace = 0.55;
+
+// How long a triggered animation clip runs before it retires, in seconds.
+// Real clip lengths arrive with the skeleton work; this keeps a triggered
+// move visible for a sensible beat in the meantime.
+inline constexpr f64 kTriggerClipSeconds = 0.8;
+// Cross-fade between two clips on the same rig instead of snapping from the
+// old pose to the new one. The clip files in assets are separate one-clip
+// FBX exports, so the transition is owned by the runtime, not the importer.
+inline constexpr f64 kAnimationBlendSeconds = 0.15;
+
+// --- Arena mode (stage 30) ---
+// A shot leaves the muzzle at about chest height, not from the floor.
+inline constexpr f64 kArenaMuzzleHeight = 0.35;
+// A downed fighter respawns after this long, at their own end.
+inline constexpr f64 kArenaRespawnTime = 3.0;
+// How wide the computer fighters' aim wanders at skill 0, in radians.
+// A perfect AI is a dead shot, so skill has to spoil the aim.
+inline constexpr f64 kArenaAiSpread = 0.30;
+// Computer fighters only shoot when the target is roughly in front.
+inline constexpr f64 kArenaAiAimCone = 0.9;
+// How far a computer fighter holds off its target: close enough to shoot,
+// far enough that a firefight is not decided by who bumped into whom.
+inline constexpr f64 kArenaEngageRange = 8.0;
+// Sideways offset so a squad advances spread out, not in single file.
+inline constexpr f64 kArenaSpreadOut = 3.0;
+
+// The match clock blows a whistle at kick-off and at full time, and warns
+// when the last stretch begins.
+inline constexpr f64 kMatchFinalWhistleWarning = 30.0;
+// A broadcast shot frames the midpoint of the play, biased toward the ball
+// because that is what the viewer is watching.
+inline constexpr f64 kCameraBallBias = 0.65;
+
+// --- Weather and the clock (stage 24) ---
+inline constexpr f64 kWorldSunrise = 6.0;   // before this it is night
+inline constexpr f64 kWorldSunset = 19.0;   // from this hour it is night
+inline constexpr f64 kWorldNightLight = 0.12;  // floodlights: never pitch black
+
+// --- Object builder constants (all chosen from menus) ---
+inline constexpr f64 kWorldBlockSmall = 0.5;
+inline constexpr f64 kWorldBlockMedium = 1.0;
+inline constexpr f64 kWorldBlockLarge = 2.0;
+inline constexpr f64 kWorldWallShort = 3.0;
+inline constexpr f64 kWorldWallMedium = 6.0;
+inline constexpr f64 kWorldWallLong = 9.0;
+inline constexpr f64 kWorldGoalSmall = 2.0;
+inline constexpr f64 kWorldGoalMedium = 3.0;
+inline constexpr f64 kWorldGoalLarge = 4.0;
+inline constexpr f64 kWorldGoalHeight = 2.0;
+// Hole («سوراخ», golf scoring): the ball is in when its centre is within
+// kWorldHoleCapture of the cup centre AND slower than kWorldHoleCaptureSpeed —
+// the reference golf rule. Drawn as a flat dark disc of kWorldHoleRadius.
+inline constexpr f64 kWorldHoleRadius = 0.22;
+inline constexpr f64 kWorldHoleCapture = 0.28;
+inline constexpr f64 kWorldHoleCaptureSpeed = 5.0;
+inline constexpr f64 kWorldHoleDepth = 0.02;  // disc thickness (sits flush in the ground)
+// Shot mode («mode shot»): aim turns at this rate, the charge fills 0 -> 1
+// in 1/kWorldChargeRate seconds and wraps, and a rolling ball is "at rest"
+// below kWorldShotStopSpeed (the next shot is taken from there).
+inline constexpr f64 kWorldAimRate = 0.9;       // radians per second
+inline constexpr f64 kWorldChargeRate = 0.9;    // power per second
+inline constexpr f64 kWorldShotStopSpeed = 0.05;
+inline constexpr f64 kWorldPlaceSpeed = 2.0;       // ghost/move speed
+inline constexpr f64 kWorldPlaceSpeedFine = 0.5;   // with Shift (ریز)
+inline constexpr f64 kWorldNudgeStep = 0.1;        // inspector: position/scale per tap
+
+}  // namespace kimia

@@ -703,7 +703,7 @@ Wind makeWind(f64 speed, f64 direction) {
 
 f64 PhysicsWorld::resolveSpawnHeight(const Vec3& center, f64 radius, f64 maxHeight) const {
   f64 y = center.y;
-  for (int iteration = 0; iteration < 8; ++iteration) {
+  for (i32 iteration = 0; iteration < 8; ++iteration) {
     f64 raiseTo = y;
     for (const auto& boxPair : boxes_) {
       const StaticBox& box = boxPair.second;

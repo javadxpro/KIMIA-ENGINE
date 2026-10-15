@@ -157,7 +157,7 @@ void WorldEditor::confirmPlace() {
     case ObjectKind::Player: {
       EntityData player;
       player.name = "Player";
-      player.mesh = MeshKind::cube;
+      player.mesh = MeshKind::Cube;
       player.transform.position = Vec3{ghost_.x, 0.5, ghost_.z};
       player.transform.scale = Vec3{0.6, 1.0, 0.6};
       player.color = world_.player.color;
@@ -175,7 +175,7 @@ void WorldEditor::confirmPlace() {
       const f64 radius = world_.ball.radius;
       EntityData ball;
       ball.name = "Ball";
-      ball.mesh = MeshKind::sphere;
+      ball.mesh = MeshKind::Sphere;
       ball.transform.position = Vec3{ghost_.x, radius, ghost_.z};
       ball.transform.scale = Vec3{radius * 2.0, radius * 2.0, radius * 2.0};
       ball.color = world_.ball.color;
@@ -193,7 +193,7 @@ void WorldEditor::confirmPlace() {
     case ObjectKind::Block: {
       EntityData block;
       block.name = "Block_" + std::to_string(nextNumber(world_.scene, "Block_"));
-      block.mesh = MeshKind::cube;
+      block.mesh = MeshKind::Cube;
       block.transform.position = Vec3{ghost_.x, pendingSize_ * 0.5, ghost_.z};
       block.transform.scale = Vec3{pendingSize_, pendingSize_, pendingSize_};
       block.color = Vec3{kBlockColor, kBlockColor, kBlockColor};
@@ -205,7 +205,7 @@ void WorldEditor::confirmPlace() {
     case ObjectKind::Wall: {
       EntityData wall;
       wall.name = "Wall_" + std::to_string(nextNumber(world_.scene, "Wall_"));
-      wall.mesh = MeshKind::cube;
+      wall.mesh = MeshKind::Cube;
       wall.transform.position = Vec3{ghost_.x, 0.5, ghost_.z};
       wall.transform.scale = pendingAxisZ_ ? Vec3{0.5, 1.0, pendingSize_} : Vec3{pendingSize_, 1.0, 0.5};
       wall.color = Vec3{kWallColorR, kWallColorG, kWallColorB};
@@ -217,7 +217,7 @@ void WorldEditor::confirmPlace() {
     case ObjectKind::Goal: {
       EntityData goal;
       goal.name = "Goal_" + std::to_string(nextNumber(world_.scene, "Goal_"));
-      goal.mesh = MeshKind::cube;
+      goal.mesh = MeshKind::Cube;
       goal.transform.position = Vec3{ghost_.x, kWorldGoalHeight * 0.5, ghost_.z};
       goal.transform.scale = Vec3{pendingSize_, kWorldGoalHeight, 0.12};
       goal.color = Vec3{0.9, 0.9, 0.9};
@@ -229,7 +229,7 @@ void WorldEditor::confirmPlace() {
     case ObjectKind::Crate: {
       EntityData crate;
       crate.name = "Crate_" + std::to_string(nextNumber(world_.scene, "Crate_"));
-      crate.mesh = MeshKind::cube;
+      crate.mesh = MeshKind::Cube;
       crate.transform.position = Vec3{ghost_.x, kWorldCrateSize * 0.5, ghost_.z};
       crate.transform.scale = Vec3{kWorldCrateSize, kWorldCrateSize, kWorldCrateSize};
       crate.color = Vec3{kCrateColorR, kCrateColorG, kCrateColorB};
@@ -244,7 +244,7 @@ void WorldEditor::confirmPlace() {
       // unless it is slow enough to drop in (captureHole).
       EntityData hole;
       hole.name = "Hole_" + std::to_string(nextNumber(world_.scene, "Hole_"));
-      hole.mesh = MeshKind::sphere;
+      hole.mesh = MeshKind::Sphere;
       hole.transform.position = Vec3{ghost_.x, kWorldHoleDepth * 0.5, ghost_.z};
       hole.transform.scale = Vec3{kWorldHoleRadius * 2.0, kWorldHoleDepth, kWorldHoleRadius * 2.0};
       hole.color = Vec3{kHoleColor, kHoleColor, kHoleColor};
@@ -255,7 +255,7 @@ void WorldEditor::confirmPlace() {
     case ObjectKind::Model: {
       EntityData model;
       model.name = "Model_" + std::to_string(nextNumber(world_.scene, "Model_"));
-      model.mesh = MeshKind::cube;  // fallback shape; meshFile drives rendering
+      model.mesh = MeshKind::Cube;  // fallback shape; meshFile drives rendering
       model.transform.position = Vec3{ghost_.x, ghost_.y, ghost_.z};
       model.transform.scale = Vec3{pendingSize_, pendingSize_, pendingSize_};
       model.color = Vec3{1.0, 1.0, 1.0};
@@ -342,11 +342,11 @@ std::string WorldEditor::createObject(const std::string& kind, const Vec3& at) {
   const f64 x = std::clamp(at.x, -world_.halfWidth(), world_.halfWidth());
   const f64 z = std::clamp(at.z, -world_.halfLength(), world_.halfLength());
   EntityData made;
-  made.mesh = MeshKind::cube;
+  made.mesh = MeshKind::Cube;
   bool needsPhysics = false;
   if (kind == "cube" || kind == "sphere" || kind == "plane") {
     made.name = uniqueName(world_.scene, kind == "cube" ? "Cube" : (kind == "sphere" ? "Sphere" : "Plane"));
-    made.mesh = kind == "cube" ? MeshKind::cube : (kind == "sphere" ? MeshKind::sphere : MeshKind::plane);
+    made.mesh = kind == "cube" ? MeshKind::Cube : (kind == "sphere" ? MeshKind::Sphere : MeshKind::Plane);
     made.transform.position =
         kind == "plane" ? Vec3{x, 0.02, z} : Vec3{x, 0.5, z};  // a plane floats just over the grass
     made.transform.scale = kind == "plane" ? Vec3{2.0, 1.0, 2.0} : Vec3{1.0, 1.0, 1.0};
@@ -376,7 +376,7 @@ std::string WorldEditor::createObject(const std::string& kind, const Vec3& at) {
       made.color = Vec3{kCrateColorR, kCrateColorG, kCrateColorB};
     } else {
       made.name = "Hole_" + std::to_string(nextNumber(world_.scene, "Hole_"));
-      made.mesh = MeshKind::sphere;
+      made.mesh = MeshKind::Sphere;
       made.transform.position = Vec3{x, kWorldHoleDepth * 0.5, z};
       made.transform.scale = Vec3{kWorldHoleRadius * 2.0, kWorldHoleDepth, kWorldHoleRadius * 2.0};
       made.color = Vec3{kHoleColor, kHoleColor, kHoleColor};
@@ -405,7 +405,7 @@ std::string WorldEditor::createObject(const std::string& kind, const Vec3& at) {
       made.roughness = 0.5;
     } else {
       made.name = "Ball";
-      made.mesh = MeshKind::sphere;
+      made.mesh = MeshKind::Sphere;
       made.transform.position = Vec3{x, world_.ball.radius, z};
       const f64 diameter = world_.ball.radius * 2.0;
       made.transform.scale = Vec3{diameter, diameter, diameter};

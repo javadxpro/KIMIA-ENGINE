@@ -18,7 +18,7 @@ constexpr const char* kProfilePrefix = "# profile ";  // + one ProfileIO body li
 // so a 20 x 20 sandbox file still plays on 20 x 20.
 void fieldFromGround(WorldData& world) {
   const EntityData* ground = world.scene.get(world.scene.find("Ground"));
-  if (ground == nullptr || ground->mesh != MeshKind::plane) return;
+  if (ground == nullptr || ground->mesh != MeshKind::Plane) return;
   const f64 width = ground->transform.scale.x;
   const f64 length = ground->transform.scale.z;
   if (width >= kProfileFieldMin && width <= kProfileFieldMax) world.profile.fieldWidth = width;

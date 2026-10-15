@@ -277,13 +277,13 @@ int main(int argc, char** argv) {
       continue;
     }
     switch (*type) {
-      case AssetType::mesh:
+      case AssetType::Mesh:
         failures += convertMesh(path, quiet);
         break;
-      case AssetType::image:
+      case AssetType::Image:
         failures += convertImage(path, quiet);
         break;
-      case AssetType::audio:
+      case AssetType::Audio:
         failures += convertAudio(path, quiet);
         break;
     }

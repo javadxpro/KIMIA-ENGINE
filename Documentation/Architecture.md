@@ -18,6 +18,7 @@
 | `Engine/Renderer` | GL/GLES3/WebGL2/D3D11 + رسترایزر نرم‌افزاری |
 | `Engine/Platform` | ورودی (LEVEL/EDGE) + پنجرهٔ اختیاری SDL2 |
 | `Engine/App` | بوت‌استرپ `Engine`، WebViewer، دارایی‌های جاسازی‌شده |
+| `Engine/View` | نیمهٔ موتوریِ حلقهٔ فریم: `RenderSceneBuilder`، `CameraController`، `InputRouter`، `GameplayEvents` ([View.md](View.md)) |
 | `Engine/Golf` | بازی مرجع گلف (`GolfGame` + سازندهٔ زمین) |
 | `Engine/World` | `WorldEditor` — شبیه‌سازی بازی و پرسش/پاسخ سازنده (چند فایل، بخش پایین) |
 | `Engine/Profile` | `GameProfile` + فرمت `*.kimiaprofile` |
@@ -61,6 +62,7 @@ Core → Math → Graphics/Assets/Scene → Physics/Renderer → World/Profile �
 | `Studio.cpp` | پاسخ‌های `/api/*` ویرایشگر وب (JSON) |
 | `web/editor.html` | خودِ صفحهٔ ویرایشگر (`/bench`): یک فایل HTML واقعی که `cmake/EmbedFile.cmake` هنگام ساخت به آرایهٔ بایت تبدیل می‌کند؛ باینری چیزی از دیسک نمی‌خواند |
 | `WorldInternal.h` | ابزار خصوصی ماژول (constant و helper مشترک). **API نیست** |
+| `include/kimia/WorldTuning.h` | همهٔ ثابت‌های تنظیم شبیه‌سازی (`kWorld*`, `kAi*`, `kArena*`, …) در یک جا؛ `World.h` آن را include می‌کند |
 
 قاعده‌ها:
 

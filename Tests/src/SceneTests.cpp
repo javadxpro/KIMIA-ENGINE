@@ -30,7 +30,7 @@ using kimia::usize;
 EntityData makeBall() {
   EntityData ball;
   ball.name = "Ball";
-  ball.mesh = MeshKind::sphere;
+  ball.mesh = MeshKind::Sphere;
   ball.color = Vec3{0.95, 0.95, 0.92};
   ball.roughness = 0.3;
   return ball;
@@ -56,7 +56,7 @@ KIMIA_TEST(scene_create_get_destroy) {
   const EntityData* ball = scene.get(handle);
   KIMIA_REQUIRE(ball != nullptr);
   KIMIA_REQUIRE(ball->name == "Ball");
-  KIMIA_REQUIRE(ball->mesh == MeshKind::sphere);
+  KIMIA_REQUIRE(ball->mesh == MeshKind::Sphere);
   KIMIA_REQUIRE(near(ball->roughness, 0.3));
   KIMIA_REQUIRE(near3(ball->color, Vec3{0.95, 0.95, 0.92}));
   KIMIA_REQUIRE(scene.destroy(handle));
@@ -100,7 +100,7 @@ KIMIA_TEST(scene_default_entity_values) {
   KIMIA_REQUIRE(entity != nullptr);
   KIMIA_REQUIRE(near3(entity->transform.position, Vec3{0.0, 0.0, 0.0}));
   KIMIA_REQUIRE(near3(entity->transform.scale, Vec3{1.0, 1.0, 1.0}));
-  KIMIA_REQUIRE(entity->mesh == MeshKind::cube);
+  KIMIA_REQUIRE(entity->mesh == MeshKind::Cube);
   KIMIA_REQUIRE(near(entity->roughness, 0.5));
   KIMIA_REQUIRE(near3(entity->color, Vec3{1.0, 1.0, 1.0}));
 }
@@ -109,13 +109,13 @@ KIMIA_TEST(sceneio_roundtrip_byte_identical) {
   Scene scene;
   EntityData green;
   green.name = "Green";
-  green.mesh = MeshKind::plane;
+  green.mesh = MeshKind::Plane;
   green.color = Vec3{0.22, 0.45, 0.24};
   green.roughness = 0.95;
   scene.create(green);
   EntityData wall;
   wall.name = "Wall \"north\" \\ 1";  // escapes must round-trip
-  wall.mesh = MeshKind::cube;
+  wall.mesh = MeshKind::Cube;
   wall.transform.position = Vec3{2.4, 0.5, -0.001};
   wall.transform.scale = Vec3{0.5, 1.0, 4.4};
   wall.color = Vec3{0.7, 0.68, 0.62};
@@ -136,7 +136,7 @@ KIMIA_TEST(sceneio_roundtrip_byte_identical) {
   const EntityData* wall2 = loaded.get(2U);
   KIMIA_REQUIRE(wall2 != nullptr);
   KIMIA_REQUIRE(wall2->name == "Wall \"north\" \\ 1");
-  KIMIA_REQUIRE(wall2->mesh == MeshKind::cube);
+  KIMIA_REQUIRE(wall2->mesh == MeshKind::Cube);
   KIMIA_REQUIRE(near3(wall2->transform.position, Vec3{2.4, 0.5, -0.001}));
   KIMIA_REQUIRE(near3(wall2->transform.scale, Vec3{0.5, 1.0, 4.4}));
   KIMIA_REQUIRE(near(wall2->roughness, 0.5));
@@ -159,18 +159,18 @@ KIMIA_TEST(sceneio_loads_handoff_example_file) {
 
   const EntityData* green = scene.get(1U);
   KIMIA_REQUIRE(green != nullptr);
-  KIMIA_REQUIRE(green->name == "Green" && green->mesh == MeshKind::plane);
+  KIMIA_REQUIRE(green->name == "Green" && green->mesh == MeshKind::Plane);
   KIMIA_REQUIRE(near3(green->color, Vec3{0.22, 0.45, 0.24}) && near(green->roughness, 0.95));
 
   const EntityData* pole = scene.get(5U);
   KIMIA_REQUIRE(pole != nullptr);
-  KIMIA_REQUIRE(pole->name == "FlagPole" && pole->mesh == MeshKind::cube);
+  KIMIA_REQUIRE(pole->name == "FlagPole" && pole->mesh == MeshKind::Cube);
   KIMIA_REQUIRE(near3(pole->transform.position, Vec3{0.0, 0.9, -7.0}));
   KIMIA_REQUIRE(near3(pole->transform.scale, Vec3{0.03, 1.8, 0.03}));
 
   const EntityData* ball = scene.get(7U);
   KIMIA_REQUIRE(ball != nullptr);
-  KIMIA_REQUIRE(ball->name == "Ball" && ball->mesh == MeshKind::sphere);
+  KIMIA_REQUIRE(ball->name == "Ball" && ball->mesh == MeshKind::Sphere);
   KIMIA_REQUIRE(near3(ball->color, Vec3{0.95, 0.95, 0.92}) && near(ball->roughness, 0.3));
 
   KIMIA_REQUIRE(scene.demoShot.has_value());
@@ -195,7 +195,7 @@ KIMIA_TEST(sceneio_tolerant_load) {
   KIMIA_REQUIRE(scene.count() == 1U);
   const EntityData* good = scene.get(1U);
   KIMIA_REQUIRE(good != nullptr);
-  KIMIA_REQUIRE(good->name == "Good" && good->mesh == MeshKind::plane);
+  KIMIA_REQUIRE(good->name == "Good" && good->mesh == MeshKind::Plane);
   KIMIA_REQUIRE(near3(good->transform.position, Vec3{1.0, 2.0, 3.0}));
   KIMIA_REQUIRE(near3(good->transform.scale, Vec3{2.0, 2.0, 2.0}));
   KIMIA_REQUIRE(near(good->roughness, 0.1));
@@ -207,7 +207,7 @@ KIMIA_TEST(sceneio_names_with_spaces_roundtrip) {
   Scene scene;
   EntityData entity;
   entity.name = "Green Grass Field";
-  entity.mesh = MeshKind::plane;
+  entity.mesh = MeshKind::Plane;
   scene.create(entity);
   std::string text;
   KIMIA_REQUIRE(kimia::SceneIO::save(scene, text));
@@ -236,7 +236,7 @@ KIMIA_TEST(sceneio_file_roundtrip) {
   Scene scene;
   EntityData hole;
   hole.name = "Hole";
-  hole.mesh = MeshKind::cube;
+  hole.mesh = MeshKind::Cube;
   hole.transform.position = Vec3{0.0, 0.01, -7.0};
   hole.transform.scale = Vec3{0.56, 0.02, 0.56};
   hole.color = Vec3{0.05, 0.05, 0.05};
@@ -262,11 +262,11 @@ KIMIA_TEST(scene_find_by_name) {
   // not break every test that builds one.
   EntityData alpha;
   alpha.name = "Alpha";
-  alpha.mesh = MeshKind::cube;
+  alpha.mesh = MeshKind::Cube;
   const EntityHandle a = scene.create(alpha);
   EntityData beta;
   beta.name = "Beta";
-  beta.mesh = MeshKind::plane;
+  beta.mesh = MeshKind::Plane;
   scene.create(beta);
   KIMIA_REQUIRE(scene.find("Beta") != kimia::kNullEntity);
   KIMIA_REQUIRE(scene.find("Alpha") == a);
@@ -281,7 +281,7 @@ KIMIA_TEST(sceneio_rotation_roundtrip_byte_identical) {
   Scene scene;
   EntityData box;
   box.name = "Turned";
-  box.mesh = MeshKind::cube;
+  box.mesh = MeshKind::Cube;
   box.transform.rotation = kimia::Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, 1.5707963267948966);
   scene.create(box);
   std::string first;

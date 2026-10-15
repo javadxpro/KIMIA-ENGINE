@@ -202,7 +202,7 @@ KIMIA_TEST(dialogue_and_camera_target_roundtrip_through_a_scene_file) {
   kimia::Scene scene;
   EntityData talker;
   talker.name = "Narrator";
-  talker.mesh = MeshKind::cube;
+  talker.mesh = MeshKind::Cube;
   DialogueComponent first;
   first.line = "یک روز، در کوچه...";
   first.trigger = "intro";

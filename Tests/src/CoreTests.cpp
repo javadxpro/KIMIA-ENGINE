@@ -33,9 +33,9 @@ KIMIA_TEST(fixed_step_accumulates_fraction) {
 KIMIA_TEST(logger_sink_receives_message) {
   bool received = false;
   kimia::Logger::instance().setSink([&received](kimia::LogLevel level, const std::string& message) {
-    received = level == kimia::LogLevel::info && message == "hello";
+    received = level == kimia::LogLevel::Info && message == "hello";
   });
-  kimia::log(kimia::LogLevel::info, "hello");
+  kimia::log(kimia::LogLevel::Info, "hello");
   kimia::Logger::instance().setSink({});
   KIMIA_REQUIRE(received);
 }

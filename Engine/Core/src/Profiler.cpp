@@ -1,12 +1,13 @@
 #include <kimia/Profiler.h>
 
 namespace kimia {
+
 Profiler& Profiler::instance() {
   static Profiler profiler;
   return profiler;
 }
 
-void Profiler::addSample(const std::string& name, double milliseconds) {
+void Profiler::addSample(const std::string& name, f64 milliseconds) {
   samples_.push_back({name, milliseconds});
 }
 
@@ -18,7 +19,8 @@ ScopedProfile::ScopedProfile(const char* name)
 
 ScopedProfile::~ScopedProfile() {
   const auto elapsed = std::chrono::steady_clock::now() - start_;
-  const double milliseconds = std::chrono::duration<double, std::milli>(elapsed).count();
+  const f64 milliseconds = std::chrono::duration<f64, std::milli>(elapsed).count();
   Profiler::instance().addSample(name_, milliseconds);
 }
-}
+
+}  // namespace kimia

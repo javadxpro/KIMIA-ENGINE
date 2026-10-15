@@ -13,8 +13,8 @@ KIMIA_VENDORED_WARNINGS_POP
 #include <cmath>
 #include <cstdint>
 #include <fstream>
-#include <map>
 #include <functional>
+#include <map>
 #include <sstream>
 #include <vector>
 
@@ -360,9 +360,9 @@ bool findMtlLib(const std::string& objText, std::string& out) {
 
 std::optional<AssetType> detectType(const std::string& path) {
   const std::string ext = extension(path);
-  if (ext == ".obj" || ext == ".fbx") return AssetType::mesh;
-  if (ext == ".png" || ext == ".jpg" || ext == ".jpeg") return AssetType::image;
-  if (ext == ".wav" || ext == ".mp3" || ext == ".ogg" || ext == ".flac") return AssetType::audio;
+  if (ext == ".obj" || ext == ".fbx") return AssetType::Mesh;
+  if (ext == ".png" || ext == ".jpg" || ext == ".jpeg") return AssetType::Image;
+  if (ext == ".wav" || ext == ".mp3" || ext == ".ogg" || ext == ".flac") return AssetType::Audio;
   return std::nullopt;  // .mtl (auxiliary), .blend (export path), unknown
 }
 

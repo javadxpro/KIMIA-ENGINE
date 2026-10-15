@@ -409,7 +409,7 @@ bool buildFromWorld(const WorldData& world, RaytraceScene& out, std::string& err
     Vec3 scale = entity.transform.scale;
     // Sphere entities store their DIAMETER as the scale, but the reference
     // sphere mesh has radius 1 (diameter 2) — so spheres take half scale.
-    if (entity.mesh == MeshKind::sphere && entity.meshFile.empty()) scale = scale * 0.5;
+    if (entity.mesh == MeshKind::Sphere && entity.meshFile.empty()) scale = scale * 0.5;
     const Mat4 model = Mat4::translation(entity.transform.position) * entity.transform.rotation.toMat4() *
                        Mat4::scaling(scale);
     const f64 metal = kind == ObjectKind::Ball ? 0.15 : 0.0;
@@ -424,9 +424,9 @@ bool buildFromWorld(const WorldData& world, RaytraceScene& out, std::string& err
         mesh = makeCube(1.0);  // unreadable model: fall back to the cube
         sawProblem = true;
       }
-    } else if (entity.mesh == MeshKind::plane) {
+    } else if (entity.mesh == MeshKind::Plane) {
       mesh = makePlane(1.0, 1.0);
-    } else if (entity.mesh == MeshKind::sphere) {
+    } else if (entity.mesh == MeshKind::Sphere) {
       mesh = makeSphere(16, 8);
     } else {
       mesh = makeCube(1.0);

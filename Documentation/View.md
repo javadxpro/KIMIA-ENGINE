@@ -1,62 +1,60 @@
-# Engine/View — the frame loop's engine half
+# Engine/View — نیمهٔ موتوریِ حلقهٔ فریم
 
-Phase 2 of the engine plan asks for `Examples/WorldEditorApp.cpp` to stop being
-the place where the engine lives. Before this module existed the example owned
-the scene builder, the camera rig, the whole input mapping and the gameplay
-event table, in about 900 lines of the 1282-line file. Nothing could be tested
-without opening a window, and the same logic would have had to be written a
-second time by any other front end (the Android runner, a tool, a test).
+فاز ۲ نقشهٔ موتور می‌خواست `Examples/WorldEditorApp.cpp` دیگر جایی نباشد که
+موتور در آن زندگی می‌کند. پیش از این ماژول، برنامهٔ نمونه خودش سازندهٔ صحنه،
+ریگ دوربین، کل نگاشت ورودی و جدول رویدادهای گیم‌پلی را داشت — حدود ۹۰۰ خط از
+یک فایل ۱٬۲۸۲ خطی. هیچ‌کدام بدون باز کردن پنجره تست نمی‌شد و هر جلوخان دیگری
+(اجراکنندهٔ اندروید، یک ابزار، یک تست) باید همان منطق را بار دوم می‌نوشت.
 
-`Engine/View` is that code, moved into the engine, split by what it answers:
+`Engine/View` همان کد است که به موتور آمده و بر اساس «به چه سؤالی جواب
+می‌دهد» تقسیم شده:
 
-| File | Answers |
+| فایل | جواب می‌دهد به |
 | --- | --- |
-| `RenderSceneBuilder.{h,cpp}` | "what does this frame draw?" — the draw list, built from the editor's state |
-| `CameraController.{h,cpp}` | "where is the camera, and what does it see?" — the rig, its smoothing and the view/projection it hands to the scene |
-| `InputRouter.{h,cpp}` | "what did the player just ask for?" — raw device state to editor calls, and the camera's share of it |
-| `GameplayEvents.{h,cpp}` | "what happened, and what does it sound like?" — the event table, the trigger names and the sound bank |
+| `RenderSceneBuilder.{h,cpp}` | «این فریم چه چیزی می‌کشد؟» — فهرست رسم، ساخته‌شده از وضعیت ویرایشگر |
+| `CameraController.{h,cpp}` | «دوربین کجاست و چه می‌بیند؟» — ریگ، نرم‌سازی‌اش و view/projection که به صحنه می‌دهد |
+| `InputRouter.{h,cpp}` | «بازیکن همین الان چه خواست؟» — وضعیت خام دستگاه به فراخوانی‌های ویرایشگر، و سهم دوربین از آن |
+| `GameplayEvents.{h,cpp}` | «چه شد و صدایش چیست؟» — جدول رویدادها، نام تریگرها و بانک صدا |
 
-`AssetManager` (see `Documentation/AssetManager.md`) is the fifth piece of the
-same phase: it is the only thing in the frame loop that opens a file.
+`AssetManager` (در [AssetManager.md](AssetManager.md)) قطعهٔ پنجم همین فاز
+است: تنها چیزی در حلقهٔ فریم که فایل باز می‌کند.
 
-## The contracts
+## قراردادها
 
-**No window, no GL, no file read of its own.** Every piece here is a plain
-function over engine types. `RenderSceneBuilder` reads models, material tables
-and images through the `AssetManager` it is constructed with; it never calls a
-loader and never resolves a path. `CameraController` and `InputRouter` touch no
-assets at all. That is why `Tests/src/ViewTests.cpp` can check all of them
-against the real editor and the real test assets.
+**نه پنجره، نه GL، نه خواندن فایل.** هر قطعهٔ این‌جا تابعی ساده روی انواع
+موتور است. `RenderSceneBuilder` مدل‌ها، جدول متریال و تصویرها را از
+`AssetManager`ی که با آن ساخته شده می‌خواند؛ هیچ‌وقت لودر صدا نمی‌زند و هیچ
+مسیری را resolve نمی‌کند. `CameraController` و `InputRouter` اصلاً به دارایی
+دست نمی‌زنند. برای همین `Tests/src/ViewTests.cpp` می‌تواند همهٔ این‌ها را
+روبه‌روی ویرایشگر واقعی و دارایی‌های تست واقعی بررسی کند.
 
-**The editor is the source of truth.** These are not a second world state.
-`RenderSceneBuilder::build(WorldEditor&, RenderScene&)` reads the editor — which
-screen it is on, where the ball is, which entity is selected — and writes only
-into the caller's `RenderScene`. `InputRouter::routeEditorInput(WorldEditor&,
-const InputState&, dt)` writes into the editor exactly where the inline version
-did, so key bindings have not moved; it returns what it did as a
-`RoutedInput` so a caller (or a test) does not have to re-derive it.
+**ویرایشگر منبع حقیقت است.** این‌ها وضعیت دوم دنیا نیستند.
+`RenderSceneBuilder::build(WorldEditor&, RenderScene&)` ویرایشگر را می‌خواند —
+روی کدام صفحه است، توپ کجاست، کدام موجودیت انتخاب شده — و فقط در
+`RenderScene` فراخواننده می‌نویسد. `InputRouter::routeEditorInput(WorldEditor&,
+const InputState&, dt)` دقیقاً همان‌جایی در ویرایشگر می‌نویسد که نسخهٔ درون‌خطی
+می‌نوشت، پس کلیدها جابه‌جا نشده‌اند؛ کاری را که کرده به‌صورت `RoutedInput`
+برمی‌گرداند تا فراخواننده (یا تست) مجبور نباشد دوباره آن را استخراج کند.
 
-**Pointers handed to the scene stay valid for the frame.** The builder owns the
-primitives every scene uses (cube, plane, sphere, the figure rig) and this
-frame's posed meshes; the asset manager owns everything that came from a file.
-Both are node-based and only grow, so a `RenderObject::mesh` pointer is stable
-across frames for unchanged geometry, which is the property the renderers'
-caches rely on. `SceneBuildReport` says what a frame cost: objects, posed
-entities, missing assets and the manager's counters.
+**اشاره‌گرهایی که به صحنه داده می‌شوند تا پایان فریم معتبرند.** سازنده مالک
+پریمیتیوهایی است که هر صحنه استفاده می‌کند (مکعب، صفحه، کره، ریگ آدمک) و
+مش‌های پوز‌شدهٔ همین فریم؛ مدیر دارایی مالک هر چیزی است که از فایل آمده. هر دو
+گره‌محورند و فقط رشد می‌کنند، پس اشاره‌گر `RenderObject::mesh` برای هندسهٔ
+تغییرنکرده بین فریم‌ها پایدار است — همان خاصیتی که کش رندررها به آن تکیه
+می‌کند. `SceneBuildReport` می‌گوید یک فریم چقدر خرج داشت: اجسام، موجودیت‌های
+پوز‌شده، دارایی‌های گم‌شده و شمارنده‌های مدیر.
 
-**One place per decision.** The rule "does this model draw in several tinted
-pieces?" lives in `assets::splitsByMaterial()`, not in the editor and the
-renderer separately; the event-to-trigger and event-to-sound tables live in
-`GameplayEvents.h`, not in the frame loop. When two callers have to agree, the
-answer is one function.
+**هر تصمیم یک جا.** قانون «این مدل در چند تکهٔ رنگ‌شده کشیده می‌شود؟» در
+`assets::splitsByMaterial()` است، نه جداگانه در ویرایشگر و رندرر؛ جدول
+رویداد→تریگر و رویداد→صدا در `GameplayEvents.h` است، نه در حلقهٔ فریم. وقتی دو
+فراخواننده باید هم‌نظر باشند، جواب یک تابع است.
 
-## What the example keeps
+## آنچه برای برنامهٔ نمونه می‌ماند
 
-`Examples/WorldEditorApp.cpp` (639 lines, was 1282) still owns everything that
-is genuinely the *application*: the window and the web server, the D3D11/GL/
-software render path, the on-frame HUD, the intro film, the menu plumbing over
-the engine's screens, and the runtime loop that calls the pieces above. Its
-frame reads, in order:
+`Examples/WorldEditorApp.cpp` (حدود ۷۰۰ خط، پیش‌تر ۱٬۲۸۲) هنوز مالک هر چیزی است
+که واقعاً *برنامه* است: پنجره و سرور وب، مسیر رندر D3D11/GL/نرم‌افزاری، HUD
+روی فریم، فیلم اینترو، سیم‌کشی منو روی صفحه‌های موتور، و حلقهٔ اجرایی که
+قطعه‌های بالا را صدا می‌زند. فریمش به ترتیب این است:
 
 ```cpp
 const kimia::RoutedInput routed = kimia::routeEditorInput(editor, input, dt);
@@ -69,30 +67,29 @@ sceneBuilder.build(editor, scene);
 cameraController.applyTo(scene, width, height);
 ```
 
-## What is still to do in this phase
+## آنچه از این فاز مانده
 
-* `WorldRuntime` — the fixed-step world update is still `Engine/Runtime`'s
-  `RuntimeLoop` plus two call sites in the example. Splitting it out is worth
-  doing together with the replay work (phase 7), because a replay is exactly
-  "the runtime, re-run from recorded input".
-* `CinematicCamera` and `ReplaySystem` — the camera modes (broadcast, goal
-  replay, skill replay, intro) and the replay stream are phase 7 features with
-  their own acceptance criteria; building the names now would leave two empty
-  systems next to each other, which the plan explicitly forbids.
-* `World.h` still holds the editor's whole interface (one class), and
-  `World.cpp` still holds its lifecycle, the play loop, shooting/passing and
-  the physics bridge. The modules that no longer need to be in it are out:
-  the AI, the match rules, animation, the camera's subject, dialogue and
-  arena mode each have their own file now, and the toolbox they share is
-  `Engine/World/src/WorldInternal.h`. What is left of the split is the play
-  loop itself, which belongs with `WorldRuntime` (phase 7: a replay is
-  exactly "the runtime, re-run from recorded input").
+* `WorldRuntime` — به‌روزرسانی گام‌ثابت دنیا هنوز `RuntimeLoop` در
+  `Engine/Runtime` است به‌علاوهٔ دو محل فراخوانی در برنامهٔ نمونه. جدا کردنش
+  ارزش دارد همراه کار بازپخش (فاز ۷) انجام شود، چون بازپخش دقیقاً «همان
+  runtime، دوباره اجراشده از ورودی ضبط‌شده» است.
+* `CinematicCamera` و `ReplaySystem` — حالت‌های دوربین (پخش تلویزیونی، بازپخش
+  گل، بازپخش حرکت نمایشی، اینترو) و جریان بازپخش ویژگی‌های فاز ۷ با معیار
+  پذیرش خودشان هستند؛ ساختن نام‌ها از حالا دو سیستم خالی کنار هم می‌گذاشت، که
+  نقشه صریحاً منع می‌کند.
+* `World.h` هنوز کل رابط ویرایشگر را در یک کلاس دارد و `World.cpp` چرخهٔ
+  عمر، حلقهٔ بازی، شوت/پاس و پل فیزیک را. ماژول‌هایی که دیگر لازم نبود آن‌جا
+  باشند بیرون آمده‌اند: هوش مصنوعی، قوانین مسابقه، انیمیشن، سوژهٔ دوربین،
+  دیالوگ و حالت آرنا هر کدام فایل خودشان را دارند و جعبه‌ابزار مشترکشان
+  `Engine/World/src/WorldInternal.h` است؛ ثابت‌های تنظیم هم در
+  `WorldTuning.h` هستند. آنچه از تقسیم مانده خود حلقهٔ بازی است که به
+  `WorldRuntime` تعلق دارد (فاز ۷).
 
-## Verification
+## راستی‌آزمایی
 
-`Tests/src/ViewTests.cpp` (11 tests) covers the event table and its pump, the
-input mapping (keys, stick precedence, held vs pressed, transport and ball
-control), the camera contract, the orbit/zoom/resting distance behaviour, the
-chase easing, and the scene builder against the real test assets: one read per
-model, no per-frame loads, stable pointers, a missing model reported once with
-its reason while the rest of the frame still draws.
+`Tests/src/ViewTests.cpp` (۱۴ تست) جدول رویداد و پمپش، نگاشت ورودی (کلیدها،
+اولویت استیک، نگه‌داشتن در برابر فشار، transport و کنترل توپ)، قرارداد دوربین،
+رفتار orbit/zoom/فاصلهٔ استراحت، نرمی تعقیب، و سازندهٔ صحنه را روبه‌روی
+دارایی‌های تست واقعی می‌پوشاند: یک خواندن برای هر مدل، بدون لود در هر فریم،
+اشاره‌گرهای پایدار، مدل گم‌شده‌ای که یک بار با دلیلش گزارش می‌شود در حالی که
+بقیهٔ فریم همچنان کشیده می‌شود.

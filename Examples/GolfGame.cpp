@@ -260,8 +260,8 @@ int main(int argc, char** argv) {
     game.scene().forEach([&](kimia::EntityHandle, const kimia::EntityData& entity) {
       if (entity.name == "Ball") return;  // the physics ball is drawn separately
       const MeshData* mesh = &cubeMesh;
-      if (entity.mesh == kimia::MeshKind::plane) mesh = &planeMesh;
-      if (entity.mesh == kimia::MeshKind::sphere) mesh = &sphereMesh;
+      if (entity.mesh == kimia::MeshKind::Plane) mesh = &planeMesh;
+      if (entity.mesh == kimia::MeshKind::Sphere) mesh = &sphereMesh;
       const Mat4 model = Mat4::translation(entity.transform.position) * Mat4::scaling(entity.transform.scale);
       scene.objects.push_back({mesh, model, entity.color, entity.roughness});
     });

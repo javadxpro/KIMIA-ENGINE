@@ -1,0 +1,707 @@
+// World suite: the player on the pitch. The character motor (walk, run,
+// jump, turn), ball control (dribble, curl, pass) and the skill moves.
+#include <world_test_helpers.h>
+#include <kimia/GameProfile.h>
+#include <kimia/Physics.h>
+#include <kimia/WorldIO.h>
+
+#include <dirent.h>
+#include <sys/stat.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using namespace kimia::test::world;  // the shared World-suite helpers
+
+namespace {
+
+using kimia::test::near;
+using kimia::test::near3;
+using kimia::test::tmpPath;
+
+using kimia::BallType;
+using kimia::EnvironmentKind;
+using kimia::EntityData;
+using kimia::Vec3;
+using kimia::WorldData;
+using kimia::WorldEditor;
+using kimia::WorldIO;
+using kimia::f64;
+using kimia::i32;
+using kimia::u32;
+using kimia::kWorldFantasyRadius;
+
+}  // namespace
+
+// --- The character motor (phase 3) -------------------------------------------
+// How an entity walks is data on the entity (Documentation/CharacterMotor.md).
+// These tests pin the three things that makes true: the pace it owns, the ramp
+// it adds, and the behaviour of a world that has no motor at all.
+
+KIMIA_TEST(world_without_a_motor_moves_exactly_as_before) {
+  WorldEditor editor = editorWithWorld();
+  addPlayer(editor, 1, Vec3{0.0, 0.0, -6.0});  // 1 = «معمولی» = 4 m/s
+  exitPlace(editor);
+  editor.choose(3);  // PLAY
+  KIMIA_REQUIRE(editor.playing());
+  KIMIA_REQUIRE(editor.characterMotor("Player") == nullptr);
+  editor.setPlayerPosition(Vec3{0.0, 0.5, -6.0});
+  editor.setMoveInput(1.0, 0.0);
+  editor.update(1.0 / 60.0);
+  // One frame of input is full speed, and one frame without it is a stop:
+  // the step the engine has always taken. A motor is what replaces it with a
+  // ramp, so this must keep saying exactly that.
+  KIMIA_REQUIRE(near(editor.squadSpeed(kimia::kPrimaryCharacter), kimia::kWorldPlayerNormal, 1e-9));
+  editor.setMoveInput(0.0, 0.0);
+  editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(editor.squadSpeed(kimia::kPrimaryCharacter) == 0.0);
+}
+
+KIMIA_TEST(character_motor_sets_the_pace_and_the_ramp) {
+  WorldEditor editor = editorWithWorld();
+  addPlayer(editor, 0, Vec3{0.0, 0.0, -6.0});  // 0 = «تند» = 6 m/s
+  exitPlace(editor);
+  editor.choose(3);  // PLAY
+
+  kimia::CharacterMotorComponent motor;
+  motor.maxSpeed = 2.0;
+  motor.acceleration = 4.0;  // 4 m/s^2: half a second to the top speed
+  motor.airControl = 0.25;
+  KIMIA_REQUIRE(editor.setEntityMotor("Player", motor));
+  const kimia::CharacterMotorComponent* stored = editor.characterMotor("Player");
+  KIMIA_REQUIRE(stored != nullptr);
+  KIMIA_REQUIRE(stored->maxSpeed == 2.0);
+
+  // The motor owns the pace: 2 m/s even though the world was built at 6. And
+  // the world's own number follows it, because kick strength, dribbling and
+  // the opponents are all tuned against that one number.
+  KIMIA_REQUIRE(editor.playerPace() == 2.0);
+  KIMIA_REQUIRE(editor.world().player.speed == 2.0);
+
+  editor.setPlayerPosition(Vec3{0.0, 0.5, -6.0});
+  // A teleport leaves the body technically off the ground for one frame (the
+  // physics lands it on the next move). Settle it first, so what is measured
+  // below is the ground ramp and not the air-control fraction of it.
+  editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(editor.physicsCharacterOnGround());
+  editor.setMoveInput(1.0, 0.0);
+  editor.update(1.0 / 60.0);
+  // One frame is 4 * (1/60) = 0.0667 m/s, not 2: the whole point of a motor.
+  const f64 first = editor.squadSpeed(kimia::kPrimaryCharacter);
+  KIMIA_REQUIRE(near(first, 4.0 / 60.0, 1e-9));
+  for (i32 i = 0; i < 120; ++i) editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(near(editor.squadSpeed(kimia::kPrimaryCharacter), 2.0, 1e-9));
+
+  // Releasing the key is a ramp too, not a wall.
+  editor.setMoveInput(0.0, 0.0);
+  editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(near(editor.squadSpeed(kimia::kPrimaryCharacter), 2.0 - 4.0 / 60.0, 1e-9));
+  for (i32 i = 0; i < 60; ++i) editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(editor.squadSpeed(kimia::kPrimaryCharacter) == 0.0);
+
+  // The pace menu writes the motor when there is one: two numbers, one pace.
+  editor.setPlayerPace(kimia::kWorldPlayerFast);
+  KIMIA_REQUIRE(editor.playerPace() == kimia::kWorldPlayerFast);
+  KIMIA_REQUIRE(editor.characterMotor("Player")->maxSpeed == kimia::kWorldPlayerFast);
+  editor.setMoveInput(1.0, 0.0);
+  editor.update(1.0 / 60.0);
+  editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(editor.squadSpeed(kimia::kPrimaryCharacter) > 4.0 / 60.0);  // ramping to 6, not 2
+
+  // Taking the motor off puts the entity back on the world's pace, instantly
+  // again — a world that never had one cannot be changed by this feature.
+  KIMIA_REQUIRE(editor.clearEntityMotor("Player"));
+  KIMIA_REQUIRE(editor.characterMotor("Player") == nullptr);
+  KIMIA_REQUIRE(!editor.clearEntityMotor("Player"));  // nothing left to remove
+  editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(near(editor.squadSpeed(kimia::kPrimaryCharacter), kimia::kWorldPlayerFast, 1e-9));
+}
+
+KIMIA_TEST(character_motor_owns_the_jump) {
+  WorldEditor editor = editorWithWorld();
+  addPlayer(editor, 1, Vec3{0.0, 0.0, -6.0});
+  exitPlace(editor);
+  editor.choose(3);  // PLAY
+
+  // Jump once and report how high the feet got. The sandbox has no obstacles
+  // where this player stands, so the apex is the take-off speed and gravity.
+  const auto apex = [&editor](f64 jumpSpeed) {
+    kimia::CharacterMotorComponent motor;
+    motor.jumpSpeed = jumpSpeed;
+    KIMIA_REQUIRE(editor.setEntityMotor("Player", motor));
+    editor.setPlayerPosition(Vec3{0.0, 0.5, -6.0});
+    editor.setMoveInput(0.0, 0.0);
+    editor.jumpPressed();
+    f64 highest = 0.0;
+    for (i32 i = 0; i < 180; ++i) {
+      editor.update(1.0 / 60.0);
+      highest = std::max(highest, editor.playerPosition().y);
+    }
+    KIMIA_REQUIRE(editor.physicsCharacterOnGround());  // and came back down
+    return highest;
+  };
+
+  const f64 low = apex(4.0);   // ~0.82 m of rise
+  const f64 high = apex(6.0);  // ~1.83 m
+  KIMIA_REQUIRE(high > low + 0.6);
+  KIMIA_REQUIRE(near(low, 0.5 + 4.0 * 4.0 / (2.0 * kimia::kGravity), 0.1));
+
+  // A motor with no take-off speed takes the jump AWAY, even though the world
+  // has one: a component overrides, it does not add.
+  KIMIA_REQUIRE(near(apex(0.0), 0.5, 1e-9));
+}
+
+KIMIA_TEST(world_file_carries_the_profile_and_field) {
+  WorldEditor editor;
+  createWorldFor(editor, "grass");  // 40 x 25
+  editor.choose(0);
+  editor.choose(2);  // block
+  editor.choose(2);  // large
+  editor.setGhostPosition(Vec3{10.0, 0.0, -15.0});  // outside a 20 x 20 sandbox, inside the pitch
+  editor.choose(0);
+  exitPlace(editor);
+  const std::string path = tmpPath("grass_world.kimia");
+  std::string error;
+  KIMIA_REQUIRE(editor.saveWorld(path, error));
+
+  // A fresh editor with NO grass profile available still plays this world
+  // as grass football: the file is self-contained.
+  WorldEditor reloaded;
+  reloaded.setProfileDirectory(tmpPath("no_profiles_here"));
+  KIMIA_REQUIRE(reloaded.loadWorld(path, error));
+  KIMIA_REQUIRE(reloaded.profile().name == "grass");
+  KIMIA_REQUIRE(reloaded.profile().title == "زمین چمن: کوی ابوذر");
+  KIMIA_REQUIRE(near(reloaded.world().halfLength(), 20.0));
+  KIMIA_REQUIRE(near(reloaded.world().halfWidth(), 12.5));
+  KIMIA_REQUIRE(!reloaded.profile().ballChoice);
+  KIMIA_REQUIRE(near(reloaded.profile().kickBase, 4.0));
+  const EntityData* block = reloaded.world().scene.get(reloaded.world().scene.find("Block_1"));
+  KIMIA_REQUIRE(block != nullptr);
+  KIMIA_REQUIRE(near3(block->transform.position, Vec3{10.0, 1.0, -15.0}));
+
+  // Byte-stable: save -> load -> save is identical.
+  std::string first;
+  std::string second;
+  KIMIA_REQUIRE(WorldIO::save(editor.world(), first));
+  KIMIA_REQUIRE(WorldIO::save(reloaded.world(), second));
+  KIMIA_REQUIRE(first == second);
+  KIMIA_REQUIRE(first.find("# profile name grass\n") != std::string::npos);
+  KIMIA_REQUIRE(first.find("# profile field 40.000000 25.000000\n") != std::string::npos);
+}
+
+KIMIA_TEST(world_file_carries_the_motor) {
+  WorldEditor editor;
+  createWorldFor(editor, "grass");
+  editor.choose(0);
+  editor.choose(0);  // player
+  editor.choose(1);  // normal
+  editor.setGhostPosition(Vec3{0.0, 0.0, -5.0});
+  editor.choose(0);  // place
+  exitPlace(editor);
+
+  kimia::CharacterMotorComponent motor;
+  motor.maxSpeed = 3.5;
+  motor.acceleration = 12.0;
+  motor.airControl = 0.4;
+  motor.jumpSpeed = 5.5;
+  motor.turnRate = 7.0;
+  KIMIA_REQUIRE(editor.setEntityMotor("Player", motor));
+
+  const std::string path = tmpPath("motor_world.kimia");
+  std::string error;
+  KIMIA_REQUIRE(editor.saveWorld(path, error));
+
+  // The world file carries the scene, and the scene needs v3 because of the
+  // motor: a world saved today says what engine can open it.
+  std::ifstream file(path, std::ios::binary);
+  std::stringstream buffer;
+  buffer << file.rdbuf();
+  const std::string text = buffer.str();
+  KIMIA_REQUIRE(text.find("motor 3.5 12 0.4 5.5 7") != std::string::npos);
+
+  WorldEditor reloaded;
+  KIMIA_REQUIRE(reloaded.loadWorld(path, error));
+  const kimia::CharacterMotorComponent* back = reloaded.characterMotor("Player");
+  KIMIA_REQUIRE(back != nullptr);
+  KIMIA_REQUIRE(back->maxSpeed == 3.5);
+  KIMIA_REQUIRE(back->acceleration == 12.0);
+  KIMIA_REQUIRE(back->airControl == 0.4);
+  KIMIA_REQUIRE(back->jumpSpeed == 5.5);
+  KIMIA_REQUIRE(back->turnRate == 7.0);
+  // The world's own pace line and the motor still agree after a round trip.
+  KIMIA_REQUIRE(reloaded.playerPace() == 3.5);
+  KIMIA_REQUIRE(reloaded.world().player.speed == 3.5);
+}
+
+KIMIA_TEST(world_old_file_takes_field_from_its_ground) {
+  // A stage-17 file: no profile lines, a 20 x 20 ground -> sandbox 20 x 20.
+  const std::string text =
+      "# KIMIA scene v1\n"
+      "# world name Old\n"
+      "e \"Ground\" mesh plane pos 0 0 0 scale 12 1 30 color 0.22 0.45 0.24 rough 0.95\n";
+  WorldData loaded;
+  std::string error;
+  KIMIA_REQUIRE(WorldIO::load(text, loaded, error));
+  KIMIA_REQUIRE(loaded.profile.name == "sandbox");
+  KIMIA_REQUIRE(near(loaded.profile.fieldWidth, 12.0));
+  KIMIA_REQUIRE(near(loaded.profile.fieldLength, 30.0));
+  // The ball type / env lines of old files still win over the profile defaults.
+  const std::string fantasy = text + "# ball type fantasy\n# env night\n";
+  KIMIA_REQUIRE(WorldIO::load(fantasy, loaded, error));
+  KIMIA_REQUIRE(loaded.ball.type == BallType::Fantasy);
+  KIMIA_REQUIRE(loaded.environment == EnvironmentKind::Night);
+}
+
+KIMIA_TEST(world_profile_menu_pages_and_user_profiles) {
+  // Seven user profiles + 5 built-ins = 12 games -> 3 pages of 5.
+  const std::string dir = tmpPath("many_profiles");
+  const int created = ::mkdir(dir.c_str(), 0755);
+  static_cast<void>(created == 0 || errno == EEXIST);
+  if (DIR* handle = ::opendir(dir.c_str())) {  // start empty even after a previous run
+    while (dirent* entry = ::readdir(handle)) {
+      const std::string file = entry->d_name;
+      if (file != "." && file != "..") std::remove((dir + "/" + file).c_str());
+    }
+    ::closedir(handle);
+  }
+  for (int i = 0; i < 7; ++i) {
+    kimia::GameProfile custom;
+    custom.name = "custom" + std::to_string(i);
+    custom.title = "بازی سفارشی " + std::to_string(i);
+    custom.fieldLength = 10.0 + static_cast<f64>(i);
+    std::string error;
+    KIMIA_REQUIRE(kimia::ProfileIO::saveToFile(custom, dir + "/custom" + std::to_string(i) + ".kimiaprofile", error));
+  }
+  // A user file that RETUNES a built-in (same name) replaces it in place.
+  {
+    kimia::GameProfile street;
+    street.name = "street";
+    street.title = "خیابونی من";
+    street.fieldLength = 12.0;
+    street.fieldWidth = 6.0;
+    std::string error;
+    KIMIA_REQUIRE(kimia::ProfileIO::saveToFile(street, dir + "/my_street.kimiaprofile", error));
+  }
+  WorldEditor editor;
+  editor.setProfileDirectory(dir);
+  KIMIA_REQUIRE(editor.profileCount() == 12U);
+  KIMIA_REQUIRE(editor.profileAt(0).name == "golf");    // build order: golf first
+  KIMIA_REQUIRE(editor.profileAt(1).name == "street");  // still second, retuned in place
+  KIMIA_REQUIRE(editor.profileAt(1).title == "خیابونی من");
+  KIMIA_REQUIRE(near(editor.profileAt(1).fieldWidth, 6.0));
+  editor.choose(0);  // دنیای جدید
+  KIMIA_REQUIRE(editor.choosingProfile());
+  // The menu hides the four reference games (golf/street/grass/battleground
+  // — including the user's retuned «street»), so the visible list is the
+  // empty project + the 7 custom files = 8 entries across two pages.
+  KIMIA_REQUIRE(editor.optionLabels().size() == 6U);  // 5 + بیشتر…
+  KIMIA_REQUIRE(editor.optionLabels()[0] == "زمین آزاد");
+  KIMIA_REQUIRE(editor.optionLabels()[1] == "بازی سفارشی 0");
+  KIMIA_REQUIRE(editor.optionLabels()[5] == "بیشتر…");
+  editor.choose(5);  // page 2: custom4..custom6 + بازگشت
+  KIMIA_REQUIRE(editor.optionLabels().size() == 4U);
+  KIMIA_REQUIRE(editor.optionLabels()[0] == "بازی سفارشی 4");
+  KIMIA_REQUIRE(editor.optionLabels()[3] == "بازگشت");
+  editor.choose(2);  // custom6
+  KIMIA_REQUIRE(editor.hasWorld());
+  KIMIA_REQUIRE(editor.profile().name == "custom6");
+  KIMIA_REQUIRE(near(editor.world().halfLength(), 8.0));  // (10 + 6) / 2
+  // «بازگشت» from the game list returns to the main menu without a world.
+  WorldEditor again;
+  again.setProfileDirectory(dir);
+  again.choose(0);
+  again.choose(5);
+  again.choose(3);  // بازگشت
+  KIMIA_REQUIRE(!again.hasWorld());
+  KIMIA_REQUIRE(again.optionLabels().size() == 3U);  // main menu
+}
+
+// --- Stage 23: ball control (dribble, curl, pass) ---
+
+KIMIA_TEST(world_dribble_carries_the_ball_instead_of_blasting_it) {
+  WorldEditor editor;
+  createWorldFor(editor, "street");
+  addGolfBall(editor, Vec3{0.0, 0.0, 0.0});
+  exitPlace(editor);
+  editor.choose(3);  // PLAY
+  // Off by default: this is exactly the old kick, unchanged.
+  KIMIA_REQUIRE(!editor.dribbleHeld());
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 0.0});
+  editor.setBallPosition(Vec3{0.6, kWorldFantasyRadius, 0.0});
+  editor.setMoveInput(1.0, 0.0);
+  editor.update(0.0);
+  KIMIA_REQUIRE(!editor.dribbling());
+  KIMIA_REQUIRE(near(editor.ballVelocity().x, 3.0 + 5.0 * 0.6));  // the full kick
+  KIMIA_REQUIRE(near(editor.ballVelocity().y, 2.0));
+
+  // Now hold the dribble: the same touch carries the ball at walking pace
+  // and never pops it into the air.
+  WorldEditor carry;
+  createWorldFor(carry, "street");
+  addGolfBall(carry, Vec3{0.0, 0.0, 0.0});
+  exitPlace(carry);
+  carry.choose(3);
+  carry.setDribbleHeld(true);
+  carry.setPlayerPosition(Vec3{0.0, 0.5, 0.0});
+  carry.setBallPosition(Vec3{0.6, kWorldFantasyRadius, 0.0});
+  carry.setMoveInput(1.0, 0.0);
+  carry.update(1.0 / 60.0);
+  KIMIA_REQUIRE(carry.dribbling());
+  KIMIA_REQUIRE(carry.ballVelocity().y == 0.0);  // never popped up
+  // Carried at no more than the player's pace, not the 6 m/s kick.
+  const f64 pace = 5.0 * kimia::kWorldDribbleSpeed;
+  KIMIA_REQUIRE(carry.ballVelocity().length() <= pace + 1e-9);
+  KIMIA_REQUIRE(carry.ballVelocity().length() < 3.0 + 5.0 * 0.6);
+  // Walk on: the ball stays with the player instead of running away.
+  for (i32 i = 0; i < 45; ++i) carry.update(1.0 / 60.0);
+  const f64 gap = std::sqrt(std::pow(carry.ballPosition().x - carry.playerPosition().x, 2.0) +
+                            std::pow(carry.ballPosition().z - carry.playerPosition().z, 2.0));
+  KIMIA_REQUIRE(gap < 1.2);
+  KIMIA_REQUIRE(carry.ballPosition().x > 0.6);  // and it did travel forward
+}
+
+KIMIA_TEST(world_curl_puts_spin_on_the_shot_and_is_spent_by_it) {
+  WorldEditor editor;
+  createWorldFor(editor, "golf");
+  addGolfBall(editor, Vec3{0.0, 0.0, 6.0});
+  exitPlace(editor);
+  editor.choose(3);  // PLAY
+  KIMIA_REQUIRE(editor.curl() == 0.0);
+  KIMIA_REQUIRE(near3(editor.ballSpin(), Vec3{0.0, 0.0, 0.0}));
+  // The stick clamps to -1..1 however hard it is pushed.
+  editor.setCurl(5.0);
+  KIMIA_REQUIRE(near(editor.curl(), 1.0));
+  editor.setCurl(-5.0);
+  KIMIA_REQUIRE(near(editor.curl(), -1.0));
+  editor.setCurl(0.5);
+  KIMIA_REQUIRE(near(editor.curl(), 0.5));
+  // Taking the shot turns the stick into spin and empties it. Charge and
+  // release exactly like a player does.
+  editor.setShootHeld(true);
+  editor.update(0.5);
+  editor.setShootHeld(false);
+  editor.update(0.0);
+  KIMIA_REQUIRE(near(editor.ballSpin().y, -0.5 * kimia::kWorldMaxCurl));
+  KIMIA_REQUIRE(near(editor.ballSpin().y, -7.0));
+  KIMIA_REQUIRE(editor.ballSpin().x == 0.0);
+  KIMIA_REQUIRE(editor.curl() == 0.0);  // spent
+}
+
+KIMIA_TEST(world_a_curled_kick_lands_wide_of_a_straight_one) {
+  // The whole point of stage 23: the same strike, curled, must finish
+  // somewhere else — measured on the real world simulation. It has to be a
+  // FLIGHTED ball: a putt rolling on the turf has its spin scrubbed off by
+  // the ground, which is exactly what the physics layer promises.
+  const auto kickLanding = [](f64 curl) {
+    WorldEditor editor;
+    createWorldFor(editor, "street");  // kick pops the ball up 2.0 m/s
+    editor.setAiSkill(0.0);  // measure the curl, not a defender's boot
+    addGolfBall(editor, Vec3{0.0, 0.0, 0.0});
+    exitPlace(editor);
+    editor.choose(3);
+    editor.setCurl(curl);
+    editor.setPlayerPosition(Vec3{0.0, 0.5, 1.0});
+    editor.setBallPosition(Vec3{0.0, kWorldFantasyRadius, 0.4});
+    editor.setMoveInput(0.0, -1.0);  // strike it down the pitch, toward -Z
+    editor.update(0.0);
+    editor.setMoveInput(0.0, 0.0);
+    for (i32 i = 0; i < 120; ++i) editor.update(1.0 / 60.0);
+    return editor.ballPosition();
+  };
+  const Vec3 straight = kickLanding(0.0);
+  const Vec3 right = kickLanding(1.0);
+  const Vec3 left = kickLanding(-1.0);
+  // Straight really is straight.
+  KIMIA_REQUIRE(near(straight.x, 0.0, 1e-9));
+  // And the curled ones bend to opposite sides by a visible amount.
+  KIMIA_REQUIRE(right.x > 0.02);
+  KIMIA_REQUIRE(left.x < -0.02);
+  KIMIA_REQUIRE(near(right.x, -left.x, 1e-9));
+  // A bend, never a boomerang: it stays small next to the distance travelled.
+  KIMIA_REQUIRE(std::abs(right.x) < std::abs(right.z - 0.4) * 0.5);
+}
+
+KIMIA_TEST(world_pass_finds_a_team_mate_ahead_and_reaches_their_feet) {
+  WorldEditor editor;
+  createWorldFor(editor, "street");
+  addGolfBall(editor, Vec3{0.0, 0.0, 0.0});
+  exitPlace(editor);
+  editor.choose(3);  // PLAY: the squads come out, team 1 on +Z
+  KIMIA_REQUIRE(editor.squadCount() == 10U);
+  // This measures the WEIGHT of the pass: how far the ball runs. With the
+  // computer players live the receiver would jog off to a new position and
+  // the arrival point would be measuring their run, not the pass.
+  editor.setAiSkill(0.0);
+  // The player stands at the centre; team 1 mates are on the +Z half, so
+  // aim back up the pitch (yaw pi = toward +Z) to find them.
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 0.0});
+  editor.setBallPosition(Vec3{0.0, kWorldFantasyRadius, 0.0});
+  editor.setAimYaw(3.14159265358979323846);
+  const u32 target = editor.passTarget();
+  KIMIA_REQUIRE(target != 0U);
+  KIMIA_REQUIRE(target != kimia::kPrimaryCharacter);
+  KIMIA_REQUIRE(editor.squadTeam(target) == 1U);  // never to the opposition
+  const Vec3 mate = editor.squadPosition(target);
+  KIMIA_REQUIRE(mate.z > 0.0);
+  KIMIA_REQUIRE(editor.pass());
+  // A ground pass: along the floor, no lofting.
+  KIMIA_REQUIRE(editor.ballVelocity().y == 0.0);
+  KIMIA_REQUIRE(editor.ballVelocity().length() > 0.0);
+  // Let it run and check it actually arrives near the receiver's feet.
+  for (i32 i = 0; i < 300; ++i) editor.update(1.0 / 60.0);
+  const f64 miss = std::sqrt(std::pow(editor.ballPosition().x - mate.x, 2.0) +
+                             std::pow(editor.ballPosition().z - mate.z, 2.0));
+  KIMIA_REQUIRE(miss < 1.0);
+}
+
+KIMIA_TEST(world_pass_refuses_when_there_is_nobody_to_pass_to) {
+  // Golf is one player: there is no team-mate, so a pass must fail rather
+  // than fling the ball at nothing.
+  WorldEditor editor;
+  createWorldFor(editor, "golf");
+  addGolfBall(editor, Vec3{0.0, 0.0, 6.0});
+  exitPlace(editor);
+  editor.choose(3);
+  KIMIA_REQUIRE(editor.squadCount() == 1U);
+  KIMIA_REQUIRE(editor.passTarget() == 0U);
+  KIMIA_REQUIRE(!editor.pass());
+  KIMIA_REQUIRE(near3(editor.ballVelocity(), Vec3{0.0, 0.0, 0.0}));
+
+  // In a match, a team-mate strictly BEHIND the aim is not a pass target.
+  WorldEditor street;
+  createWorldFor(street, "street");
+  addGolfBall(street, Vec3{0.0, 0.0, 0.0});
+  exitPlace(street);
+  street.choose(3);
+  street.setPlayerPosition(Vec3{0.0, 0.5, 0.0});
+  street.setAimYaw(0.0);  // toward -Z, where only the opposition stands
+  KIMIA_REQUIRE(street.passTarget() == 0U);
+  KIMIA_REQUIRE(!street.pass());
+}
+
+KIMIA_TEST(world_ball_control_pads_appear_only_where_they_make_sense) {
+  // A match: dribble, both curl sticks and a pass button.
+  WorldEditor street;
+  createWorldFor(street, "street");
+  addGolfBall(street, Vec3{0.0, 0.0, 0.0});
+  exitPlace(street);
+  street.choose(3);  // PLAY
+  KIMIA_REQUIRE(street.holdPad().size() == 7U);
+  KIMIA_REQUIRE(street.holdPad()[4].second == "c");
+  KIMIA_REQUIRE(street.holdPad()[5].second == "q");
+  KIMIA_REQUIRE(street.holdPad()[6].second == "e");
+  bool hasPass = false;
+  for (const auto& pad : street.tapPad()) {
+    if (pad.second == "p") hasPass = true;
+  }
+  KIMIA_REQUIRE(hasPass);
+
+  // Golf is one player aiming a shot: curl sticks, but never a pass.
+  WorldEditor golf;
+  createWorldFor(golf, "golf");
+  addGolfBall(golf, Vec3{0.0, 0.0, 6.0});
+  exitPlace(golf);
+  golf.choose(3);
+  KIMIA_REQUIRE(golf.holdPad().size() == 5U);
+  KIMIA_REQUIRE(golf.holdPad()[2].second == "space");
+  KIMIA_REQUIRE(golf.holdPad()[3].second == "q");
+  KIMIA_REQUIRE(golf.holdPad()[4].second == "e");
+  for (const auto& pad : golf.tapPad()) KIMIA_REQUIRE(pad.second != "p");
+}
+
+// --- Stage 26: skill moves ---
+
+KIMIA_TEST(world_tricks_are_a_street_thing_and_grass_says_no) {
+  // The alley allows showboating.
+  WorldEditor street;
+  streetAtTheFeet(street);
+  KIMIA_REQUIRE(street.tricksEnabled());
+  KIMIA_REQUIRE(street.profile().tricks);
+
+  // A serious fixture does not, and refuses to start one at all.
+  WorldEditor grass;
+  createWorldFor(grass, "grass");
+  KIMIA_REQUIRE(!grass.tricksEnabled());
+  KIMIA_REQUIRE(!grass.profile().tricks);
+  KIMIA_REQUIRE(!grass.startTrick(WorldEditor::Trick::Juggle));
+  KIMIA_REQUIRE(!grass.trickActive());
+  KIMIA_REQUIRE(grass.styleScore() == 0U);
+  // Golf, with no opponents at all, is off too.
+  WorldEditor golf;
+  createWorldFor(golf, "golf");
+  KIMIA_REQUIRE(!golf.tricksEnabled());
+}
+
+KIMIA_TEST(world_trick_needs_the_ball_and_cannot_be_double_started) {
+  WorldEditor editor;
+  streetAtTheFeet(editor);
+
+  // The ball is far away: there is nothing to flick.
+  editor.setBallPosition(Vec3{6.0, editor.world().ball.radius, 0.0});
+  KIMIA_REQUIRE(!editor.startTrick(WorldEditor::Trick::Juggle));
+
+  // Back at the feet it works.
+  editor.setBallPosition(Vec3{0.3, editor.world().ball.radius, 0.0});
+  KIMIA_REQUIRE(editor.startTrick(WorldEditor::Trick::Juggle));
+  KIMIA_REQUIRE(editor.trickActive());
+  KIMIA_REQUIRE(editor.currentTrick() == WorldEditor::Trick::Juggle);
+  // You are committed: no starting a second one to wriggle out of it.
+  KIMIA_REQUIRE(!editor.startTrick(WorldEditor::Trick::Roulette));
+  KIMIA_REQUIRE(editor.currentTrick() == WorldEditor::Trick::Juggle);
+  // And Trick::None is never a move.
+  KIMIA_REQUIRE(!editor.startTrick(WorldEditor::Trick::None));
+}
+
+KIMIA_TEST(world_juggle_flicks_the_ball_up_and_scores_only_at_the_end) {
+  WorldEditor editor;
+  streetAtTheFeet(editor);
+  KIMIA_REQUIRE(editor.startTrick(WorldEditor::Trick::Juggle));
+  KIMIA_REQUIRE(editor.styleScore() == 0U);
+
+  // Half way through: still running, still nothing banked.
+  editor.update(kimia::kTrickJuggleTime * 0.5);
+  KIMIA_REQUIRE(editor.trickActive());
+  KIMIA_REQUIRE(editor.styleScore() == 0U);
+  const f64 progress = editor.trickProgress();
+  KIMIA_REQUIRE(progress > 0.3 && progress < 0.7);
+
+  // Finish it: the ball goes UP and the points land.
+  editor.update(kimia::kTrickJuggleTime * 0.6);
+  KIMIA_REQUIRE(!editor.trickActive());
+  KIMIA_REQUIRE(editor.styleScore() == kimia::kTrickJugglePoints);
+  KIMIA_REQUIRE(editor.lastTrick() == WorldEditor::Trick::Juggle);
+  KIMIA_REQUIRE(editor.trickProgress() == 0.0);
+  // The flick really lifted it off the deck.
+  KIMIA_REQUIRE(editor.ballVelocity().y > 1.0);
+}
+
+KIMIA_TEST(world_nutmeg_needs_an_opponent_in_front_of_you) {
+  WorldEditor editor;
+  streetAtTheFeet(editor);
+  // Street fields squads on the far (-Z) half. Stand at the near end and
+  // face AWAY from all of them: there are no legs to put the ball through,
+  // so the move must be refused outright.
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 7.0});
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 7.0});
+  editor.setAimYaw(3.14159265358979323846);  // look up-field, away from them
+  KIMIA_REQUIRE(!editor.startTrick(WorldEditor::Trick::Nutmeg));
+  KIMIA_REQUIRE(!editor.trickActive());
+  KIMIA_REQUIRE(editor.styleScore() == 0U);
+
+  // Put an opponent right in front and try again.
+  WorldEditor second;
+  streetAtTheFeet(second);
+  u32 opponent = 0U;
+  for (const u32 id : second.squadIds()) {
+    if (second.squadTeam(id) == 2U) {
+      opponent = id;
+      break;
+    }
+  }
+  KIMIA_REQUIRE(opponent != 0U);  // street really does field an opposition
+  // Stand right behind them, facing their way (-Z is aim yaw 0).
+  const Vec3 them = second.squadPosition(opponent);
+  second.setPlayerPosition(Vec3{them.x, 0.5, them.z + 1.5});
+  second.setBallPosition(Vec3{them.x, second.world().ball.radius, them.z + 1.5});
+  second.setAimYaw(0.0);
+  KIMIA_REQUIRE(second.startTrick(WorldEditor::Trick::Nutmeg));
+
+  // Complete it: the ball is knocked forward, along the ground.
+  second.update(kimia::kTrickNutmegTime + 0.01);
+  KIMIA_REQUIRE(!second.trickActive());
+  KIMIA_REQUIRE(second.styleScore() == kimia::kTrickNutmegPoints);
+  // A nutmeg is worth more than the flashy-but-safe juggle.
+  KIMIA_REQUIRE(kimia::kTrickNutmegPoints > kimia::kTrickJugglePoints);
+}
+
+KIMIA_TEST(world_roulette_turns_the_player_around) {
+  WorldEditor editor;
+  streetAtTheFeet(editor);
+  const f64 before = editor.aimYaw();
+  KIMIA_REQUIRE(editor.startTrick(WorldEditor::Trick::Roulette));
+  editor.update(kimia::kTrickRouletteTime + 0.01);
+  KIMIA_REQUIRE(!editor.trickActive());
+  KIMIA_REQUIRE(editor.styleScore() == kimia::kTrickRoulettePoints);
+  // A roulette is a half turn away from where you were facing.
+  KIMIA_REQUIRE(near(editor.aimYaw() - before, kimia::kTrickRouletteTurn, 1e-9));
+}
+
+KIMIA_TEST(world_trick_is_cancelled_when_the_ball_is_lost) {
+  WorldEditor editor;
+  streetAtTheFeet(editor);
+  KIMIA_REQUIRE(editor.startTrick(WorldEditor::Trick::Roulette));
+  KIMIA_REQUIRE(editor.trickActive());
+  // Someone takes it off you mid-trick. (Down the length of the pitch: a
+  // street court is only a few meters wide, so sideways would be clamped.)
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 6.0});
+  editor.update(0.05);
+  // The move dies and pays nothing: that is the risk of showing off.
+  KIMIA_REQUIRE(!editor.trickActive());
+  KIMIA_REQUIRE(editor.styleScore() == 0U);
+  KIMIA_REQUIRE(editor.lastTrick() == WorldEditor::Trick::None);
+}
+
+KIMIA_TEST(world_trick_hud_shows_the_move_then_the_running_total) {
+  WorldEditor editor;
+  streetAtTheFeet(editor);
+  // Nothing to say before anything has happened.
+  KIMIA_REQUIRE(editor.trickHudText().empty());
+
+  KIMIA_REQUIRE(editor.startTrick(WorldEditor::Trick::Juggle));
+  KIMIA_REQUIRE(editor.trickHudText() == "JUGGLE!");
+  editor.update(kimia::kTrickJuggleTime + 0.01);
+  KIMIA_REQUIRE(editor.trickHudText() == "STYLE 10");
+
+  // Style accumulates across moves.
+  editor.setBallPosition(Vec3{0.3, editor.world().ball.radius, 0.0});
+  editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+  KIMIA_REQUIRE(editor.startTrick(WorldEditor::Trick::Roulette));
+  editor.update(kimia::kTrickRouletteTime + 0.01);
+  KIMIA_REQUIRE(editor.styleScore() == kimia::kTrickJugglePoints + kimia::kTrickRoulettePoints);
+  KIMIA_REQUIRE(editor.trickHudText() == "STYLE 40");
+  // And it reaches the actual HUD the app draws.
+  const std::vector<std::string> lines = editor.hudLines();
+  bool found = false;
+  for (const std::string& line : lines) {
+    if (line == "STYLE 40") found = true;
+  }
+  KIMIA_REQUIRE(found);
+
+  // The names are the ones the HUD and the tests agree on.
+  KIMIA_REQUIRE(std::string(WorldEditor::trickName(WorldEditor::Trick::Nutmeg)) == "NUTMEG");
+  KIMIA_REQUIRE(std::string(WorldEditor::trickName(WorldEditor::Trick::Roulette)) == "ROULETTE");
+  KIMIA_REQUIRE(std::string(WorldEditor::trickName(WorldEditor::Trick::Juggle)) == "JUGGLE");
+  KIMIA_REQUIRE(std::string(WorldEditor::trickName(WorldEditor::Trick::None)).empty());
+}
+
+KIMIA_TEST(world_trick_pads_appear_only_for_the_games_that_allow_them) {
+  WorldEditor street;
+  streetAtTheFeet(street);
+  const auto streetPads = street.tapPad();
+  bool hasNutmeg = false;
+  for (const auto& pad : streetPads) {
+    if (pad.second == "n") hasNutmeg = true;
+  }
+  KIMIA_REQUIRE(hasNutmeg);
+
+  // Grass plays the same sport with the same engine and gets no trick pads.
+  WorldEditor grass;
+  createWorldFor(grass, "grass");
+  grass.choose(0);
+  grass.choose(1);
+  grass.setGhostPosition(Vec3{0.0, 0.0, 0.0});
+  grass.choose(0);
+  exitPlace(grass);
+  grass.choose(3);
+  for (const auto& pad : grass.tapPad()) {
+    KIMIA_REQUIRE(pad.second != "n");
+    KIMIA_REQUIRE(pad.second != "o");
+    KIMIA_REQUIRE(pad.second != "u");
+  }
+}

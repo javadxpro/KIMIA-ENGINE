@@ -168,7 +168,7 @@ ip addr show | grep -w inet
 | علامت | علت | راه‌حل |
 | --- | --- | --- |
 | `cmake: command not found` یا خطای `CMAKE_ROOT` | نصب نیست یا نیمه‌کاره آپدیت شده | `pkg install -y cmake`؛ برای `CMAKE_ROOT`: `pkg uninstall -y cmake && pkg install -y cmake` (اسکریپت خودش این را انجام می‌دهد) |
-| بیلد وسط `World.cpp`/`WorldTests.cpp`/`ufbx.c` با `Killed` یا `signal 9` قطع می‌شود | RAM تمام شده (اندروید کامپایلر را می‌کشد) | `bash Tools/termux_build.sh --jobs=2` (یا `--jobs=1`)؛ از همان‌جا ادامه می‌دهد |
+| بیلد وسط `World.cpp`/`WorldAiTests.cpp`/`ufbx.c` با `Killed` یا `signal 9` قطع می‌شود | RAM تمام شده (اندروید کامپایلر را می‌کشد) | `bash Tools/termux_build.sh --jobs=2` (یا `--jobs=1`)؛ از همان‌جا ادامه می‌دهد |
 | `No space left on device` | فضای Termux پر است | `pkg clean`؛ فضا آزاد کن؛ `--clean` فقط اگر لازم شد |
 | `this checkout has no KIMIA World` | روی `main` هستی | اسکریپت خودش سوئیچ می‌کند؛ دستی: `git checkout arena/76a3226d-kimia-engine` |
 | تست‌ها قرمز شدند | از پوشهٔ دیگری اجرا شده یا سورس ناقص است | `cd ~/KIMIA-ENGINE && git pull && bash Tools/termux_build.sh`؛ اگر باز هم: `--clean` |

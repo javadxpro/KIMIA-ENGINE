@@ -18,8 +18,8 @@
 #endif
 
 #include <algorithm>
-#include <cstdio>
 #include <cmath>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -33,10 +33,8 @@ using kimia::CameraController;
 using kimia::CameraInput;
 using kimia::EntityData;
 using kimia::GamepadAxis;
-using kimia::GamepadButton;
 using kimia::InputState;
 using kimia::Key;
-using kimia::MouseButton;
 using kimia::RenderScene;
 using kimia::RenderSceneBuilder;
 using kimia::RoutedInput;
@@ -45,7 +43,7 @@ using kimia::WorldEditor;
 using kimia::f64;
 
 // The editor walked into the builder with the empty sandbox world, the same
-// way Tests/src/WorldTests.cpp does it.
+// way Tests/include/world_test_helpers.h does it.
 WorldEditor editorWithWorld() {
   WorldEditor editor;
   editor.choose(0);  // Main -> «کدام بازی؟»
@@ -635,7 +633,7 @@ KIMIA_TEST(view_scene_builder_reports_a_model_it_cannot_read) {
   kimia::Scene worldScene;
   const kimia::EntityHandle ground = worldScene.create("Ground");
   kimia::EntityData* groundData = worldScene.get(ground);
-  groundData->mesh = kimia::MeshKind::plane;
+  groundData->mesh = kimia::MeshKind::Plane;
   groundData->texture = "textures/ghost.png";
   const kimia::EntityHandle ghost = worldScene.create("Model_Ghost");
   kimia::EntityData* ghostData = worldScene.get(ghost);

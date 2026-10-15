@@ -1,5 +1,7 @@
 #pragma once
 
+#include <kimia/Types.h>
+
 #include <string>
 
 // Reusable entry point for the KIMIA World game/editor behind the WebViewer
@@ -10,7 +12,7 @@
 // `using kimia::X;` declarations, so a namespace would force hundreds of
 // qualifications for no benefit here.
 struct WorldServerOptions {
-  int port = 8080;
+  kimia::i32 port = 8080;
   std::string bindAddress = "127.0.0.1";
   std::string authToken;      // empty = loopback only
   std::string worldPath = "my_world.kimia";
@@ -20,10 +22,10 @@ struct WorldServerOptions {
   std::string playWorld;      // non-empty = a published game, not the editor
   std::string unpackDir;      // embedded-asset unpack root (empty = system temp)
   bool desktopMode = false;   // native window + D3D11 (PC only)
-  int frameWidth = 640;       // software-capture size (lower = cooler phone)
-  int frameHeight = 480;
-  int maxFps = 30;            // web frame cap (lower = cooler phone)
-  int jpegQuality = 80;       // stream JPEG quality 10..100
+  kimia::i32 frameWidth = 640;       // software-capture size (lower = cooler phone)
+  kimia::i32 frameHeight = 480;
+  kimia::i32 maxFps = 30;            // web frame cap (lower = cooler phone)
+  kimia::i32 jpegQuality = 80;       // stream JPEG quality 10..100
 };
 
 // Runs the engine + WebViewer server and blocks until the app quits
