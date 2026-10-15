@@ -498,7 +498,7 @@ int runWorldServer(const WorldServerOptions& opts) {
   }
   std::printf("KIMIA World %s serving on port %d | GL: %s | D3D11: %s | games: %d\n", kimia::kEngineVersion,
               static_cast<i32>(engine.server()->port()), glStatus.c_str(), d3dStatus.c_str(),
-              static_cast<i32>(editor.menuProfileCount()));
+              static_cast<i32>(editor.profileCount()));
   std::printf("intro: %s\n", intro ? "yes" : "no (no Branding/kimia-intro.mp4)");
 
   Renderer renderer;

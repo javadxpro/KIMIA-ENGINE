@@ -33,8 +33,8 @@ bool has(const std::string& haystack, const std::string& needle) {
 }
 
 void streetWorld(WorldEditor& editor) {
-  // The reference games are hidden from the menu now, so reach «street»
-  // directly instead of walking the «which game?» screen.
+  // Reach «street» by name rather than through the «which game?» screen,
+  // so this suite does not depend on the menu's order.
   for (usize i = 0; i < editor.profileCount(); ++i) {
     if (editor.profileAt(i).name == "street") {
       editor.createWorld(editor.profileAt(i));

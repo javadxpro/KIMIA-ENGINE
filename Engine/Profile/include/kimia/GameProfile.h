@@ -122,6 +122,10 @@ inline constexpr f64 kProfileMatchMax = 3600.0;
 inline constexpr f64 kProfileFieldMin = 4.0;
 inline constexpr f64 kProfileFieldMax = 80.0;
 
+// The id of the empty project («زمین آزاد»): the profile a new scene starts
+// from when no game is chosen, and the first entry of the «new world» menu.
+inline constexpr const char* kSandboxProfileName = "sandbox";
+
 // A game profile: the data that turns the KIMIA engine into one particular
 // game (street football, grass football, battleground, ...). Every feature
 // lives in the engine; a profile only selects and tunes it. A new world
@@ -129,7 +133,7 @@ inline constexpr f64 kProfileFieldMax = 80.0;
 // self-contained. Every key here is consumed by the engine today — nothing
 // is decorative.
 struct GameProfile {
-  std::string name = "sandbox";                          // stable id: one ASCII token
+  std::string name = kSandboxProfileName;                // stable id: one ASCII token
   std::string title = "زمین آزاد";                       // menu label (any text)
   f64 fieldLength = kWorldFloorHalf * 2.0;               // Z extent (goals face Z)
   f64 fieldWidth = kWorldFloorHalf * 2.0;                // X extent

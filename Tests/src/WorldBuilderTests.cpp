@@ -9,9 +9,11 @@
 #include <kimia/Physics.h>
 #include <kimia/WorldIO.h>
 
+#include <dirent.h>
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -62,15 +64,18 @@ KIMIA_TEST(world_create_project_gives_empty_ground) {
   KIMIA_REQUIRE(!editor.hasWorld());
   KIMIA_REQUIRE(editor.optionLabels().size() == 3U);  // main menu
   editor.choose(0);
-  // «دنیای جدید» asks which game first. The reference games are hidden
-  // from the menu, so the only built-in offered is the empty project
-  // («زمین آزاد») + «بازگشت» — exactly one page.
+  // «دنیای جدید» asks which game first: the empty project («زمین آزاد»)
+  // leads, the four built-in games follow, then «بازگشت» — exactly one page.
   KIMIA_REQUIRE(!editor.hasWorld());
   KIMIA_REQUIRE(editor.choosingProfile());
   KIMIA_REQUIRE(editor.menuTitle() == "دنیای جدید: کدام بازی؟");
-  KIMIA_REQUIRE(editor.optionLabels().size() == 2U);
+  KIMIA_REQUIRE(editor.optionLabels().size() == 6U);
   KIMIA_REQUIRE(editor.optionLabels()[0] == "زمین آزاد");
-  KIMIA_REQUIRE(editor.optionLabels()[1] == "بازگشت");
+  KIMIA_REQUIRE(editor.optionLabels()[1] == "گلف کیمیا");
+  KIMIA_REQUIRE(editor.optionLabels()[2] == "فوتبال خیابونی ایران: کوی ابوذر");
+  KIMIA_REQUIRE(editor.optionLabels()[3] == "زمین چمن: کوی ابوذر");
+  KIMIA_REQUIRE(editor.optionLabels()[4] == "مسابقه واقعی: بتل گراند");
+  KIMIA_REQUIRE(editor.optionLabels()[5] == "بازگشت");
   editor.choose(0);  // زمین آزاد
   KIMIA_REQUIRE(editor.hasWorld());
   KIMIA_REQUIRE(editor.world().name == "MyWorld");
@@ -980,6 +985,119 @@ KIMIA_TEST(world_model_placement_fits_mesh_to_chosen_size) {
 }
 
 // --- Game profiles: the same engine, a different game per profile ---
+
+KIMIA_TEST(world_new_world_menu_offers_the_built_in_games) {
+  // The engine's own games are one tap away in «دنیای جدید», right after the
+  // empty project: what the menu creates is the same profile the tests
+  // reach by name, with its mode and its squad.
+  WorldEditor golf;
+  golf.choose(0);  // دنیای جدید
+  golf.choose(1);  // گلف کیمیا
+  KIMIA_REQUIRE(golf.hasWorld());
+  KIMIA_REQUIRE(golf.profile().name == "golf");
+  KIMIA_REQUIRE(golf.shotMode());
+  KIMIA_REQUIRE(golf.menuTitle().find("گلف کیمیا") != std::string::npos);  // the builder shows the game
+
+  WorldEditor street;
+  street.choose(0);
+  street.choose(2);  // فوتبال خیابونی
+  KIMIA_REQUIRE(street.profile().name == "street");
+  KIMIA_REQUIRE(street.teamSize() == 5U);
+  KIMIA_REQUIRE(street.matchMode());
+
+  WorldEditor grass;
+  grass.choose(0);
+  grass.choose(3);  // زمین چمن
+  KIMIA_REQUIRE(grass.profile().name == "grass");
+  KIMIA_REQUIRE(grass.teamSize() == 11U);
+
+  WorldEditor arena;
+  arena.choose(0);
+  arena.choose(4);  // بتل گراند
+  KIMIA_REQUIRE(arena.profile().name == "battleground");
+  KIMIA_REQUIRE(arena.arenaMode());
+}
+
+KIMIA_TEST(world_profile_menu_pages_and_user_profiles) {
+  // Seven user profiles + 5 built-ins = 12 games -> pages of 5 / 5 / 2.
+  const std::string dir = tmpPath("many_profiles");
+  const int created = ::mkdir(dir.c_str(), 0755);
+  static_cast<void>(created == 0 || errno == EEXIST);
+  if (DIR* handle = ::opendir(dir.c_str())) {  // start empty even after a previous run
+    while (dirent* entry = ::readdir(handle)) {
+      const std::string file = entry->d_name;
+      if (file != "." && file != "..") std::remove((dir + "/" + file).c_str());
+    }
+    ::closedir(handle);
+  }
+  for (int i = 0; i < 7; ++i) {
+    kimia::GameProfile custom;
+    custom.name = "custom" + std::to_string(i);
+    custom.title = "بازی سفارشی " + std::to_string(i);
+    custom.fieldLength = 10.0 + static_cast<f64>(i);
+    std::string error;
+    KIMIA_REQUIRE(
+        kimia::ProfileIO::saveToFile(custom, dir + "/custom" + std::to_string(i) + ".kimiaprofile", error));
+  }
+  // A user file that RETUNES a built-in (same name) replaces it in place.
+  {
+    kimia::GameProfile street;
+    street.name = "street";
+    street.title = "خیابونی من";
+    street.fieldLength = 12.0;
+    street.fieldWidth = 6.0;
+    std::string error;
+    KIMIA_REQUIRE(kimia::ProfileIO::saveToFile(street, dir + "/my_street.kimiaprofile", error));
+  }
+  WorldEditor editor;
+  editor.setProfileDirectory(dir);
+  KIMIA_REQUIRE(editor.profileCount() == 12U);
+  KIMIA_REQUIRE(editor.profileAt(0).name == "golf");    // build order: golf first
+  KIMIA_REQUIRE(editor.profileAt(1).name == "street");  // still second, retuned in place
+  KIMIA_REQUIRE(editor.profileAt(1).title == "خیابونی من");
+  KIMIA_REQUIRE(near(editor.profileAt(1).fieldWidth, 6.0));
+  editor.choose(0);  // دنیای جدید
+  KIMIA_REQUIRE(editor.choosingProfile());
+  // The menu shows all 12: the empty project first, then the four built-in
+  // games in build order (the user's retuned «street» in its slot), then
+  // the 7 custom files — three pages of 5 / 5 / 2.
+  KIMIA_REQUIRE(editor.optionLabels().size() == 6U);  // 5 + بیشتر…
+  KIMIA_REQUIRE(editor.optionLabels()[0] == "زمین آزاد");
+  KIMIA_REQUIRE(editor.optionLabels()[1] == "گلف کیمیا");
+  KIMIA_REQUIRE(editor.optionLabels()[2] == "خیابونی من");
+  KIMIA_REQUIRE(editor.optionLabels()[4] == "مسابقه واقعی: بتل گراند");
+  KIMIA_REQUIRE(editor.optionLabels()[5] == "بیشتر…");
+  editor.choose(5);  // page 2: custom0..custom4 + بیشتر…
+  KIMIA_REQUIRE(editor.optionLabels().size() == 6U);
+  KIMIA_REQUIRE(editor.optionLabels()[0] == "بازی سفارشی 0");
+  KIMIA_REQUIRE(editor.optionLabels()[4] == "بازی سفارشی 4");
+  KIMIA_REQUIRE(editor.optionLabels()[5] == "بیشتر…");
+  editor.choose(5);  // page 3: custom5, custom6 + بازگشت
+  KIMIA_REQUIRE(editor.optionLabels().size() == 3U);
+  KIMIA_REQUIRE(editor.optionLabels()[0] == "بازی سفارشی 5");
+  KIMIA_REQUIRE(editor.optionLabels()[2] == "بازگشت");
+  editor.choose(1);  // custom6
+  KIMIA_REQUIRE(editor.hasWorld());
+  KIMIA_REQUIRE(editor.profile().name == "custom6");
+  KIMIA_REQUIRE(near(editor.world().halfLength(), 8.0));  // (10 + 6) / 2
+  // The retuned «street» is what the menu creates, not the built-in.
+  WorldEditor retuned;
+  retuned.setProfileDirectory(dir);
+  retuned.choose(0);
+  retuned.choose(2);  // خیابونی من
+  KIMIA_REQUIRE(retuned.hasWorld());
+  KIMIA_REQUIRE(retuned.profile().name == "street");
+  KIMIA_REQUIRE(near(retuned.world().halfWidth(), 3.0));
+  // «بازگشت» from the last page returns to the main menu without a world.
+  WorldEditor again;
+  again.setProfileDirectory(dir);
+  again.choose(0);
+  again.choose(5);
+  again.choose(5);
+  again.choose(2);  // بازگشت
+  KIMIA_REQUIRE(!again.hasWorld());
+  KIMIA_REQUIRE(again.optionLabels().size() == 3U);  // main menu
+}
 
 KIMIA_TEST(world_street_profile_builds_its_court) {
   WorldEditor editor;

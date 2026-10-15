@@ -23,8 +23,8 @@ inline bool fileExists(const std::string& path) {
 
 // Walks the editor into the builder with a fresh empty SANDBOX world (the
 // 20 x 20 floor and the golf-tuned ball every test below was written for).
-// The reference games are hidden from the menu now, so the empty project is
-// the only built-in offered — its menu index is 0.
+// The empty project is the first entry of the «new world» menu — index 0 —
+// ahead of the built-in games.
 inline WorldEditor editorWithWorld() {
   WorldEditor editor;
   editor.choose(0);  // Main -> «کدام بازی؟»
@@ -32,9 +32,9 @@ inline WorldEditor editorWithWorld() {
   return editor;
 }
 
-// Creates a world straight from the profile of that name. The reference
-// games stay in the engine (profileAt sees them) but are hidden from the
-// menu, so tests reach them directly instead of walking the menu.
+// Creates a world straight from the profile of that name — the same
+// profile the «new world» menu offers, reached by name so a test does not
+// depend on the menu's paging.
 inline void createWorldFor(WorldEditor& editor, const char* profileName) {
   for (kimia::usize i = 0; i < editor.profileCount(); ++i) {
     if (editor.profileAt(i).name == profileName) {

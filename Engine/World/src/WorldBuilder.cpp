@@ -47,15 +47,6 @@ bool hasExtension(const std::string& name, const char* ext) {
   return true;
 }
 
-// The four reference games (golf / street / grass / battleground) stay in
-// the engine — they are the capability the engine provides and they drive
-// most of the test suite — but they are NOT shown in the «new world» menu.
-// A user starts from the empty project (sandbox) or a *.kimiaprofile file
-// of their own, like opening an empty scene in a general-purpose editor.
-bool isReferenceGame(const std::string& name) {
-  return name == "golf" || name == "street" || name == "grass" || name == "battleground";
-}
-
 }  // namespace
 
 void WorldEditor::setProfileDirectory(const std::string& dir) {
@@ -63,11 +54,19 @@ void WorldEditor::setProfileDirectory(const std::string& dir) {
   refreshProfiles();
 }
 
+// The «new world» menu offers every game the engine knows: the empty project
+// («زمین آزاد») first, because a new scene starts empty, then the engine's
+// own games in build order (golf, street, grass, battleground) and every
+// *.kimiaprofile file after them. `profiles_` itself keeps the build order,
+// which `profileAt()` callers rely on; only the menu puts the sandbox first.
 void WorldEditor::refreshProfiles() {
   profiles_ = loadProfiles(profileDir_);
   menuProfileIndex_.clear();
   for (usize i = 0; i < profiles_.size(); ++i) {
-    if (!isReferenceGame(profiles_[i].name)) menuProfileIndex_.push_back(i);
+    if (profiles_[i].name == kSandboxProfileName) menuProfileIndex_.push_back(i);
+  }
+  for (usize i = 0; i < profiles_.size(); ++i) {
+    if (profiles_[i].name != kSandboxProfileName) menuProfileIndex_.push_back(i);
   }
   if (profilePage_ * 5U >= menuProfileIndex_.size()) profilePage_ = 0U;
 }
@@ -540,9 +539,8 @@ std::vector<std::string> WorldEditor::optionLabels() const {
     case Screen::Catalog:
       return {"بازیکن", "توپ", "بلوک", "دیوار", "دروازه", "جعبه", "مدل از فایل", "سوراخ", "بازگشت"};
     case Screen::AskProfile: {
-      // The games this engine can make: 5 per screen + more/back. The
-      // reference games are hidden; only the empty project and the user's
-      // own *.kimiaprofile files are offered.
+      // The games this engine can make, 5 per screen + more/back: the empty
+      // project, the four built-in games, then the user's *.kimiaprofile files.
       std::vector<std::string> labels;
       const usize begin = profilePage_ * 5U;
       const usize end = begin + 5U < menuProfileIndex_.size() ? begin + 5U : menuProfileIndex_.size();
