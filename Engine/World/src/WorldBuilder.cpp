@@ -481,6 +481,39 @@ std::string WorldEditor::scorecardText() const {
   return text;
 }
 
+bool WorldEditor::lobbyMineReady() const {
+  const usize mine = lobbyRoster_.seatOf(lobbyClientId_);
+  return mine < lobbyRoster_.seats.size() && lobbyRoster_.seats[mine].ready;
+}
+
+// The lobby's one line: the room code first (it is what a friend needs), then
+// the two curbs by name, ready kids marked, with what to do next on the end.
+std::string WorldEditor::lobbyTitle() const {
+  const auto curb = [this](u8 team) {
+    std::string names;
+    for (const net::Seat& seat : lobbyRoster_.seats) {
+      if (seat.team != team || seat.kind == net::SeatKind::Empty) continue;
+      if (!names.empty()) names += "، ";
+      names += seat.name;
+      if (seat.kind == net::SeatKind::Bot) names += " (ربات)";
+      if (seat.kind == net::SeatKind::Human && seat.ready) names += " ✓";
+    }
+    return names.empty() ? std::string("—") : names;
+  };
+  std::string line =
+      "کوچه · کد اتاق " + lobbyRoster_.room + " · " + std::to_string(lobbyRoster_.humans()) + " نفر";
+  line += " | تیم ۱: " + curb(1U) + " | تیم ۲: " + curb(2U);
+  if (lobbyRoster_.started) {
+    line += " | شروع شد!";
+  } else if (lobbyHost_) {
+    line += lobbyRoster_.everyHumanReady() ? " | همه آماده‌اند — «شروع» را بزن"
+                                           : " | منتظر بقیه…";
+  } else {
+    line += lobbyMineReady() ? " | منتظر میزبان…" : " | «آماده‌ام» را بزن";
+  }
+  return line;
+}
+
 std::string WorldEditor::menuTitle() const {
   switch (screen_) {
     case Screen::Main: return "KIMIA World — منوی اصلی";
@@ -521,6 +554,7 @@ std::string WorldEditor::menuTitle() const {
     case Screen::AskModelFile: return "مدل از فایل: کدام فایل؟";
     case Screen::AskModelSize: return "مدل: چه اندازه‌ای؟";
     case Screen::RoundEnd: return "پایان دور! " + scorecardText();
+    case Screen::Lobby: return lobbyTitle();
     default:
       if (holeScoring()) {
         if (currentHole_ + 1U >= holeCount())
@@ -601,6 +635,13 @@ std::vector<std::string> WorldEditor::optionLabels() const {
     }
     case Screen::Move: return {"پایان"};
     case Screen::RoundEnd: return {"دور جدید", "منو"};
+    case Screen::Lobby: {
+      // The same four buttons for everyone, so a seat never surprises: a
+      // guest's third button is the team swap, the host's is the kick-off.
+      const bool ready = lobbyMineReady();
+      if (lobbyHost_) return {ready ? "صبر کن" : "آماده‌ام", "ربات بیار", "شروع", "خروج"};
+      return {ready ? "صبر کن" : "آماده‌ام", "عوض کردن تیم", "", "خروج"};
+    }
     case Screen::ConfirmDelete: return {"بله", "نه"};
     case Screen::AskColor: return {"قرمز", "سبز", "آبی", "زرد", "سفید", "بازگشت"};
     case Screen::AskEnvironment: return {"چمنزار", "شنی (کویر)", "شب", "آسفالت (خیابان)", "بازگشت"};
@@ -995,6 +1036,22 @@ void WorldEditor::choose(i32 optionIndex) {
         resetBall();  // a new round: tee, cup 1, clean scorecard
       } else if (optionIndex == 1) {
         backToMenu();
+      }
+      break;
+    }
+    case Screen::Lobby: {
+      // Taps become wishes; the transport carries them to the host and the
+      // next roster shows the result. Nothing here changes a seat directly,
+      // so what everyone sees is always what the host decided.
+      if (optionIndex == 0) {
+        lobbyWishes_.push_back(lobbyMineReady() ? LobbyWish::Unready : LobbyWish::Ready);
+      } else if (optionIndex == 1) {
+        lobbyWishes_.push_back(lobbyHost_ ? LobbyWish::AddBots : LobbyWish::SwitchTeam);
+      } else if (optionIndex == 2 && lobbyHost_) {
+        lobbyWishes_.push_back(LobbyWish::Start);
+      } else if (optionIndex == 3) {
+        lobbyWishes_.push_back(LobbyWish::Leave);
+        leaveLobby();
       }
       break;
     }

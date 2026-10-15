@@ -7,6 +7,7 @@
 #include <kimia/Hud.h>
 #include <kimia/Input.h>
 #include <kimia/Library.h>
+#include <kimia/Lobby.h>
 #include <kimia/Particles.h>
 #include <kimia/Logic.h>
 #include <kimia/Picking.h>
@@ -263,6 +264,30 @@ class WorldEditor {
   // A clock that only advances while the world is being played, so the
   // walk cycle freezes with the game instead of running in the menus.
   f64 figureClock() const { return figureClock_; }
+
+  // --- The alley lobby (Street Iran, phase 0) ---
+  // An online room is not a list of names. The kids who have arrived sit on
+  // the curbs of THIS world — one seated figure per taken seat, team 1 on the
+  // left curb and team 2 on the right, humans and bots alike — and whoever is
+  // ready stands up. The match starts in the same alley. The world draws the
+  // room and takes the player's taps; the transport (Engine/Net LobbyHost /
+  // LobbyClient) is the caller's, which hands each new roster in with
+  // showLobby and carries the wishes out with drainLobbyWishes.
+  void showLobby(const net::Roster& roster, const std::string& myClientId, bool host);
+  bool inLobby() const { return screen_ == Screen::Lobby; }
+  const net::Roster& lobbyRoster() const { return lobbyRoster_; }
+  bool lobbyHost() const { return lobbyHost_; }
+  void leaveLobby();  // back to the builder; the curbs empty
+  // The host said go: everyone gets up and the match kicks off in this
+  // same street (the profile's squads, the usual kick-off). Lobby only.
+  bool startLobbyMatch();
+  // Where seat `index` of the roster sits: on the curb just outside the
+  // touchline, the row centred on the halfway line.
+  Vec3 lobbySeatPosition(usize index) const;
+  bool squadSeated(u32 id) const;            // sitting on a curb (not ready yet)
+  const net::Seat* squadSeat(u32 id) const;  // who this figure is; nullptr outside the lobby
+  enum class LobbyWish { Ready, Unready, SwitchTeam, AddBots, Start, Leave };
+  std::vector<LobbyWish> drainLobbyWishes();
 
   // --- Match (stage 22; duels since 0.29) ---
   // A profile is a match when it fields squads AND runs a clock. A lone
@@ -943,10 +968,12 @@ class WorldEditor {
   enum class Screen {
     Main, Builder, Catalog, AskPlayer, AskBall, AskBlock, AskWallLen, AskWallAxis, AskGoal, Place,
     Manage, Move, ConfirmDelete, AskColor, AskEnvironment, Play, Goal, AskModelFile, AskModelSize,
-    Inspector, AskProfile, RoundEnd,
+    Inspector, AskProfile, RoundEnd, Lobby,
   };
   // clang-format on
   static const char* screenName(Screen screen);  // the stats line's "PLAY" / "PLACE" / ...
+  std::string lobbyTitle() const;                // the alley lobby's caption
+  bool lobbyMineReady() const;                   // my own seat, standing?
 
   Vec3 ballRest() const;
   Vec3 playerRest() const;
@@ -1031,7 +1058,14 @@ class WorldEditor {
   u32 restartTeam_ = 0U;
   Vec3 restartSpot_{0.0, 0.0, 0.0};
   f64 stamina_ = 1.0;
-  f64 figureClock_ = 0.0;         // drives the walk cycle (stage 33)
+  f64 figureClock_ = 0.0;  // drives the walk cycle (stage 33)
+  // The alley lobby: the roster being shown, which physics body sits in
+  // which seat, and the taps not yet carried to the transport.
+  net::Roster lobbyRoster_;
+  std::string lobbyClientId_;
+  bool lobbyHost_ = false;
+  std::map<u32, usize> seatOf_;
+  std::vector<LobbyWish> lobbyWishes_;
   bool humanPassedBall_ = false;  // set by pass(), read once by the offside check
 
   // Trigger state (stage 31): the Animator owns the actual time, retarget

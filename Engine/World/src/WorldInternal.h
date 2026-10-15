@@ -44,7 +44,11 @@ inline f64 attackDirectionZ(u32 team) { return team == 1U ? -1.0 : 1.0; }
 inline constexpr f64 kKickMaxSpeed = 8.0;  // a ball rolling faster is not re-kicked
 inline constexpr f64 kMoveEpsilon = 1e-6;
 inline constexpr f64 kPlayerMargin = 0.6;  // keep the player inside the floor
-inline constexpr f64 kEditMargin = 0.5;    // ghost / moved objects stay this far from the edge
+// The alley lobby: the curb is this far outside the touchline, and the kids
+// sit this far apart along it.
+inline constexpr f64 kLobbyCurbInset = 0.7;
+inline constexpr f64 kLobbySeatSpacing = 0.9;
+inline constexpr f64 kEditMargin = 0.5;  // ghost / moved objects stay this far from the edge
 
 // Turn `from` toward `to` by at most `maxStep` radians, the short way round.
 // Used by the character motor: a body that turned the long way (or spun past

@@ -242,7 +242,8 @@ const std::vector<CustomBone>* RenderSceneBuilder::customRigFor(const WorldEdito
 // running about, an invisible opposition makes a match unplayable. Each
 // character is a jointed figure: our side in blue, theirs in red.
 void RenderSceneBuilder::addSquads(RenderScene& scene, WorldEditor& editor) {
-  if (!editor.playing() || editor.squadCount() <= 1U) return;
+  // In play, and in the alley lobby, where the squads are the kids on the curb.
+  if (!(editor.playing() || editor.inLobby()) || editor.squadCount() <= 1U) return;
   const Vec3 ourColor{0.25, 0.45, 0.95};
   const Vec3 theirColor{0.90, 0.25, 0.25};
   const Vec3 keeperColor{0.95, 0.85, 0.20};  // the keeper stands out
@@ -255,8 +256,8 @@ void RenderSceneBuilder::addSquads(RenderScene& scene, WorldEditor& editor) {
     const bool down = editor.arenaMode() && editor.downed(id);
     if (down) {
       color = Vec3{0.45, 0.45, 0.45};
-    } else if (!editor.arenaMode() && id == editor.aiKeeper(team)) {
-      color = keeperColor;
+    } else if (!editor.arenaMode() && !editor.inLobby() && id == editor.aiKeeper(team)) {
+      color = keeperColor;  // nobody is in goal while the kids sit on the curb
     }
     // A jointed figure, not a sliding box (stage 33).
     FigureMotion motion;
@@ -264,6 +265,7 @@ void RenderSceneBuilder::addSquads(RenderScene& scene, WorldEditor& editor) {
     motion.time = editor.figureClock();
     motion.airborne = editor.squadAirborne(id);
     motion.downed = down;
+    motion.seated = editor.squadSeated(id);  // the alley lobby: on the curb
     // The feet belong on the floor: the body position is its centre.
     const Vec3 feet{at.x, at.y - kWorldPlayerRadius - 0.15, at.z};
     // A skinned model with gait clips draws its REAL pose — the same animator
@@ -364,7 +366,7 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
   // every match that had one — so it is skipped exactly while it is serving
   // as a template. In the builder it stays visible and selectable, which is
   // how the author gives it a model and its clips in the first place.
-  const bool hideRoleTemplates = editor.playing() && editor.squadCount() > 1U;
+  const bool hideRoleTemplates = (editor.playing() || editor.inLobby()) && editor.squadCount() > 1U;
   editor.world().scene.forEach([&](EntityHandle, const EntityData& entity) {
     const ObjectKind kind = objectKindForName(entity.name);
     if (kind == ObjectKind::Goal && !isLegacyGoalPart(entity.name)) {
@@ -372,6 +374,10 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
       return;
     }
     if (hideRoleTemplates && isRoleTemplateName(entity.name)) return;
+    // In the alley lobby the human is one of the kids on the curb (drawn
+    // with the squads below), so the controllable character stays out of
+    // the picture until the match starts.
+    if (kind == ObjectKind::Player && editor.inLobby()) return;
     const MeshData* mesh = &cubeMesh_;
     if (entity.mesh == MeshKind::Plane) mesh = &planeMesh_;
     if (entity.mesh == MeshKind::Sphere) mesh = &sphereMesh_;

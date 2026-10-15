@@ -26,6 +26,12 @@ struct WorldServerOptions {
   kimia::i32 frameHeight = 480;
   kimia::i32 maxFps = 30;       // web frame cap (lower = cooler phone)
   kimia::i32 jpegQuality = 80;  // stream JPEG quality 10..100
+  // An online room (Street Iran phase 0): with a broker the app sits in the
+  // alley lobby instead of the builder — hosting a new room when `room` is
+  // empty, joining that code otherwise. HOST[:PORT]; 1883 by default.
+  std::string broker;
+  std::string room;
+  std::string playerName;
 };
 
 // Runs the engine + WebViewer server and blocks until the app quits

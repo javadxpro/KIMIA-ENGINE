@@ -22,6 +22,7 @@
 | `Engine/Golf` | بازی مرجع گلف (`GolfGame` + سازندهٔ زمین) |
 | `Engine/World` | `WorldEditor` — شبیه‌سازی بازی و پرسش/پاسخ سازنده (چند فایل، بخش پایین) |
 | `Engine/Profile` | `GameProfile` + فرمت `*.kimiaprofile` |
+| `Engine/Net` | شبکه، بدون نخ و بدون وابستگی: کدک MQTT 3.1.1، `MqttClient`، `MqttBroker` درون‌پردازه‌ای، `TcpStream`/`TcpListener`، لابی اتاق (`LobbyHost`/`LobbyClient`) — [StreetIran.md §۳](StreetIran.md) |
 | `Engine/Raytracer` | ردیاب پرتو آفلاین (PBR + GI + BVH) |
 
 ## وابستگی‌ها
@@ -30,6 +31,7 @@
 
 ```
 Core → Math → Graphics/Assets/Scene → Physics/Renderer → World/Profile → App
+Core → Net (→ World: فهرست اتاق، همان‌که لابی کوچه می‌کشد)
 ```
 
 دو نقطهٔ عمدیِ جداسازی:

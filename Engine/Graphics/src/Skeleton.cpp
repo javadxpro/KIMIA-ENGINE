@@ -2,6 +2,7 @@
 
 #include <kimia/Mesh.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace kimia {
@@ -402,6 +403,36 @@ void poseFigure(const Skeleton& rig, const FigureMotion& motion, std::vector<Tra
   if (motion.downed) {
     out[index(FigureBone::Hips)].rotation = Quat::fromAxisAngle(Vec3{1.0, 0.0, 0.0}, -1.4);
     out[index(FigureBone::Hips)].position.y *= 0.25;
+    return;
+  }
+
+  // Sitting on a curb, the way kids wait for a game: low, knees up, feet on
+  // the street, forearms on the knees, a little hunched forward. The bones
+  // here are joints with the segment drawn to the parent, so the thighs are
+  // posed by MOVING the knees rather than rotating them, and the shins swing
+  // from the knee back down to the ground. Lengths come from the rig itself,
+  // so a taller figure sits in proportion.
+  if (motion.seated) {
+    const f64 thigh = -rig.bones[index(FigureBone::LeftLeg)].restPose.position.y;
+    const f64 shin = -rig.bones[index(FigureBone::LeftFoot)].restPose.position.y;
+    const f64 curb = thigh * 0.42;  // hips this far above the street
+    const f64 kneeRise = thigh * 0.42;
+    const f64 kneeReach = std::sqrt(std::max(0.0, thigh * thigh - kneeRise * kneeRise));
+    out[index(FigureBone::Hips)].position.y = curb;
+    out[index(FigureBone::LeftLeg)].position.y = kneeRise;
+    out[index(FigureBone::LeftLeg)].position.z = kneeReach;
+    out[index(FigureBone::RightLeg)].position.y = kneeRise;
+    out[index(FigureBone::RightLeg)].position.z = kneeReach;
+    // The shin reaches from the knee down to the street: cos(angle) is the
+    // knee's height over the shin's length, and the foot lands behind the
+    // knee, tucked in.
+    const f64 kneeHeight = curb + kneeRise;
+    const f64 shinSwing = std::acos(std::clamp(shin > 0.0 ? kneeHeight / shin : 1.0, -1.0, 1.0));
+    out[index(FigureBone::LeftLeg)].rotation = swing(shinSwing);
+    out[index(FigureBone::RightLeg)].rotation = swing(shinSwing);
+    out[index(FigureBone::Chest)].rotation = swing(0.22);     // hunched a little
+    out[index(FigureBone::LeftArm)].rotation = swing(-1.25);  // forearms on the knees
+    out[index(FigureBone::RightArm)].rotation = swing(-1.25);
     return;
   }
 

@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 # literal lives in Engine/Core/include/kimia/Version.h; the configure step
 # below and a unit test keep the two identical. Bump both + add the entry at
 # the top of CHANGELOG.md per release.
-project(KIMIA VERSION 0.31.7 LANGUAGES C CXX)
+project(KIMIA VERSION 0.32.0 LANGUAGES C CXX)
 file(STRINGS Engine/Core/include/kimia/Version.h KIMIA_VERSION_LINE REGEX "#define KIMIA_ENGINE_VERSION \"")
 string(REGEX REPLACE ".*\"([0-9.]+)\".*" "\\1" KIMIA_HEADER_VERSION "${KIMIA_VERSION_LINE}")
 if(NOT KIMIA_HEADER_VERSION STREQUAL PROJECT_VERSION)
@@ -216,6 +216,33 @@ target_include_directories(kimia_profile PUBLIC Engine/Profile/include)
 target_link_libraries(kimia_profile PUBLIC kimia_core)
 kimia_strict_warnings(kimia_profile)
 
+# --- Net (MQTT codec + client + broker, TCP, the match-room protocol) ---
+# Headless and clock-driven so a whole room can be tested in-process; the
+# only platform code is the socket shim in Tcp.cpp.
+add_library(kimia_net STATIC
+    Engine/Net/src/Mqtt.cpp
+    Engine/Net/src/Tcp.cpp
+    Engine/Net/src/Lobby.cpp
+)
+target_include_directories(kimia_net PUBLIC Engine/Net/include)
+target_link_libraries(kimia_net PUBLIC kimia_core)
+if(WIN32)
+  target_link_libraries(kimia_net PUBLIC ws2_32)
+endif()
+kimia_strict_warnings(kimia_net)
+
+# The broker as a program: the hotspot host's room server and the
+# developer's traffic monitor (Tools/src/kimia_broker.cpp).
+add_executable(kimia_broker Tools/src/kimia_broker.cpp)
+target_link_libraries(kimia_broker PRIVATE kimia_net Threads::Threads)
+kimia_strict_warnings(kimia_broker)
+
+# A room from the command line, to check a broker before friends sit down
+# (Tools/src/kimia_lobby.cpp).
+add_executable(kimia_lobby Tools/src/kimia_lobby.cpp)
+target_link_libraries(kimia_lobby PRIVATE kimia_net Threads::Threads)
+kimia_strict_warnings(kimia_lobby)
+
 # Vendored FBX loader (single-file library, upstream code).
 add_library(kimia_ufbx STATIC ThirdParty/ufbx/ufbx.c)
 target_include_directories(kimia_ufbx SYSTEM PUBLIC ThirdParty/ufbx)
@@ -322,9 +349,12 @@ add_executable(kimia_tests
     Tests/src/ProfileTests.cpp
     Tests/src/RuntimeTests.cpp
     Tests/src/AndroidConfigTests.cpp
+    Tests/src/MqttTests.cpp
+    Tests/src/LobbyTests.cpp
+    Tests/src/WorldLobbyTests.cpp
 )
 target_include_directories(kimia_tests PRIVATE Tests/include Engine/Core/include)
-target_link_libraries(kimia_tests PRIVATE kimia_core kimia_math kimia_assets kimia_scene kimia_physics kimia_profile kimia_app kimia_golf kimia_world kimia_raytracer kimia_view)
+target_link_libraries(kimia_tests PRIVATE kimia_core kimia_math kimia_assets kimia_scene kimia_physics kimia_profile kimia_app kimia_golf kimia_world kimia_raytracer kimia_view kimia_net)
 kimia_strict_warnings(kimia_tests)
 target_compile_definitions(kimia_tests PRIVATE
     KIMIA_CMAKE_VERSION="${PROJECT_VERSION}"
@@ -490,7 +520,7 @@ add_library(kimia_world STATIC
     Engine/World/src/WorldIO.cpp
 )
 target_include_directories(kimia_world PUBLIC Engine/World/include)
-target_link_libraries(kimia_world PUBLIC kimia_profile kimia_scene kimia_physics kimia_assets)
+target_link_libraries(kimia_world PUBLIC kimia_profile kimia_scene kimia_physics kimia_assets kimia_net)
 kimia_strict_warnings(kimia_world)
 
 # --- View (frame assembly: scene building, camera, input routing, events) ---

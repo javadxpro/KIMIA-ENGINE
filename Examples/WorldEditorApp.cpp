@@ -24,10 +24,12 @@
 #include <kimia/RenderSceneBuilder.h>
 #include <kimia/Hud.h>
 #include <kimia/Input.h>
+#include <kimia/Lobby.h>
 #include <kimia/Particles.h>
 #include <kimia/Picking.h>
 #include <kimia/Skeleton.h>
 #include <kimia/Studio.h>
+#include <kimia/Tcp.h>
 #include <kimia/Version.h>
 #include <kimia/World.h>
 #include <kimia/WorldServer.h>
@@ -45,7 +47,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <mutex>
+#include <random>
 #include <string>
 #include <thread>
 #include <vector>
@@ -185,6 +189,125 @@ void registerSounds(kimia::web::Server& server) {
 
 namespace {
 
+// An online room (Street Iran phase 0): the alley lobby over MQTT. The world
+// draws the kids on the curb and hands back what the player tapped; this is
+// the thin part that owns the socket and carries both ways. One object, one
+// socket, polled once per frame under the world lock — no threads.
+struct OnlineRoom {
+  kimia::net::MqttClient mqtt;
+  kimia::net::LobbyConfig config;
+  std::unique_ptr<kimia::net::LobbyHost> host;
+  std::unique_ptr<kimia::net::LobbyClient> guest;
+  kimia::u64 shownRevision = 0;
+  bool started = false;
+  bool over = false;  // closed, rejected, or the host walked away
+
+  bool open(const std::string& broker, const std::string& room, const std::string& name, kimia::u32 teamSize,
+            std::string& error) {
+    std::string address = broker;
+    kimia::u16 port = 1883;
+    const kimia::usize colon = broker.rfind(':');
+    if (colon != std::string::npos && broker.find(']') == std::string::npos) {
+      address = broker.substr(0, colon);
+      port = static_cast<kimia::u16>(std::atoi(broker.c_str() + colon + 1U));
+    }
+    std::unique_ptr<kimia::net::TcpStream> socket = kimia::net::TcpStream::connect(address, port, error);
+    if (!socket) return false;
+    const kimia::u64 seed =
+        static_cast<kimia::u64>(std::chrono::steady_clock::now().time_since_epoch().count()) ^
+        static_cast<kimia::u64>(std::random_device{}());
+    config.clientId = kimia::net::makeClientId(seed);
+    config.name = name.empty() ? std::string("بازیکن") : name;
+    config.teamSize = teamSize == 0U ? 5U : teamSize;
+    config.room = room.empty() ? kimia::net::makeRoomCode(seed * 7919ULL + 17ULL) : room;
+    kimia::net::ConnectOptions options;
+    options.clientId = config.clientId;
+    options.keepAliveSeconds = 15;
+    options.hasWill = true;
+    options.will = kimia::net::presenceWill(config);
+    mqtt.connect(std::move(socket), options, 0.0);
+    if (room.empty()) {
+      host = std::make_unique<kimia::net::LobbyHost>(mqtt, config);
+    } else {
+      guest = std::make_unique<kimia::net::LobbyClient>(mqtt, config);
+    }
+    return true;
+  }
+
+  const kimia::net::Roster& roster() const { return host ? host->roster() : guest->roster(); }
+
+  // One frame: pump the socket, show a changed roster, carry the taps.
+  void pump(kimia::WorldEditor& editor, kimia::f64 now) {
+    if (over) return;
+    mqtt.poll(now);
+    if (host) host->poll(now);
+    if (guest) guest->poll(now);
+    mqtt.poll(now);
+    if (mqtt.state() == kimia::net::ClientState::Closed) {
+      std::printf("online: the broker connection closed%s\n",
+                  mqtt.closeReason() == kimia::net::CloseReason::Refused ? " (refused)" : "");
+      finish(editor);
+      return;
+    }
+    if (guest && guest->phase() == kimia::net::LobbyClient::Phase::Rejected) {
+      std::printf("online: no seat (%s)\n", guest->rejection().c_str());
+      finish(editor);
+      return;
+    }
+    if (guest && guest->phase() == kimia::net::LobbyClient::Phase::HostGone) {
+      std::printf("online: the host left\n");
+      finish(editor);
+      return;
+    }
+    const kimia::net::Roster& current = roster();
+    if (!started && !current.seats.empty() && current.revision != shownRevision) {
+      shownRevision = current.revision;
+      editor.showLobby(current, config.clientId, host != nullptr);
+    }
+    for (const kimia::WorldEditor::LobbyWish wish : editor.drainLobbyWishes()) {
+      using Wish = kimia::WorldEditor::LobbyWish;
+      switch (wish) {
+        case Wish::Ready:
+          if (host) host->setReady(true);
+          if (guest) guest->setReady(true);
+          break;
+        case Wish::Unready:
+          if (host) host->setReady(false);
+          if (guest) guest->setReady(false);
+          break;
+        case Wish::SwitchTeam:
+          if (guest) {
+            const kimia::usize mine = current.seatOf(config.clientId);
+            const kimia::u8 team = mine < current.seats.size() ? current.seats[mine].team : 1U;
+            guest->switchTeam(team == 1U ? 2U : 1U);
+          }
+          break;
+        case Wish::AddBots:
+          if (host) host->fillWithBots();
+          break;
+        case Wish::Start:
+          if (host && !host->start()) std::printf("online: not everyone is ready yet\n");
+          break;
+        case Wish::Leave:
+          if (host) host->close();
+          if (guest) guest->leave();
+          over = true;  // the world already went back to the builder
+          break;
+      }
+    }
+    if (!started && !over && current.started) {
+      started = true;
+      std::printf("online: the match starts (room %s)\n", config.room.c_str());
+      editor.startLobbyMatch();
+    }
+  }
+
+  void finish(kimia::WorldEditor& editor) {
+    over = true;
+    if (editor.inLobby()) editor.leaveLobby();
+  }
+};
+
 void printUsage() {
   std::printf(
       "%s — the option-driven game maker (everything is menus)\n"
@@ -208,6 +331,11 @@ void printUsage() {
       "  --branding DIR    folder with kimia-intro.mp4 / kimia-logo.png\n"
       "                    (default: Branding next to the app or the build)\n"
       "  --no-intro        do not play the intro film\n"
+      "  --broker HOST[:PORT]  an MQTT broker: sit in an online room instead of\n"
+      "                    the builder (hotspot: the host phone's kimia_broker)\n"
+      "  --room CODE       the room to join; without it you host a new room and\n"
+      "                    the code is printed for your friends\n"
+      "  --name NAME       your name on the curb (default: the room sees «بازیکن»)\n"
       "  --gpuinfo         probe the GPU (libGL + headless EGL) and report which\n"
       "                    renderer the engine will use, then exit\n"
       "  --version         print the engine version and exit\n"
@@ -233,6 +361,9 @@ int main(int argc, char** argv) {
   i32 frameHeight = 480;
   i32 maxFps = 30;       // web frame cap; lower = less CPU, cooler device
   i32 jpegQuality = 80;  // JPEG encode quality; lower = faster + cooler
+  std::string broker;    // non-empty = sit in an online room over MQTT
+  std::string roomCode;  // join this room; empty with --broker = host one
+  std::string playerName;
   for (i32 i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--port" && i + 1 < argc) {
@@ -263,6 +394,12 @@ int main(int argc, char** argv) {
       // A published game: open this world and go straight into play, with
       // no builder anywhere on screen.
       playWorld = argv[++i];
+    } else if (arg == "--broker" && i + 1 < argc) {
+      broker = argv[++i];
+    } else if (arg == "--room" && i + 1 < argc) {
+      roomCode = argv[++i];
+    } else if (arg == "--name" && i + 1 < argc) {
+      playerName = argv[++i];
     } else if (arg == "--no-intro") {
       brandingDir = "-";  // a folder that cannot exist: skips the film
     } else if (arg == "--version") {
@@ -303,6 +440,9 @@ int main(int argc, char** argv) {
   opts.frameHeight = frameHeight;
   opts.maxFps = maxFps;
   opts.jpegQuality = jpegQuality;
+  opts.broker = broker;
+  opts.room = roomCode;
+  opts.playerName = playerName;
   return runWorldServer(opts);
 }
 
@@ -430,6 +570,25 @@ int runWorldServer(const WorldServerOptions& opts) {
         editor.createObject("hole", Vec3{0.0, 0.0, -2.0});
       }
     }
+  }
+
+  // The online room, when one was asked for: the socket opens now so a bad
+  // broker address fails here, in words, rather than as an empty street.
+  std::unique_ptr<OnlineRoom> online;
+  if (!opts.broker.empty()) {
+    online = std::make_unique<OnlineRoom>();
+    std::string netError;
+    if (!online->open(opts.broker, opts.room, opts.playerName, editor.teamSize(), netError)) {
+      std::printf("cannot reach the broker %s: %s\n", opts.broker.c_str(), netError.c_str());
+      return 2;
+    }
+    if (opts.room.empty()) {
+      std::printf("hosting room %s on %s — friends join with --room %s\n", online->config.room.c_str(),
+                  opts.broker.c_str(), online->config.room.c_str());
+    } else {
+      std::printf("joining room %s on %s\n", online->config.room.c_str(), opts.broker.c_str());
+    }
+    std::fflush(stdout);  // the code is for copying out of a terminal, now
   }
 
   EngineOptions options;
@@ -597,6 +756,9 @@ int runWorldServer(const WorldServerOptions& opts) {
 
     runtimeLoop.pause(editor.playing() && editor.paused());
     runtimeLoop.tick(dt, [&editor](f64 fixedStep) { editor.update(fixedStep); });
+    if (online) {
+      online->pump(editor, std::chrono::duration<f64>(now.time_since_epoch()).count());
+    }
     runtimeLoop.beginRenderFrame();
     // Drains the world's events: a component bound to "goal" or "kick" fires
     // (with no game code knowing it exists, stage 31) and the sound cue for

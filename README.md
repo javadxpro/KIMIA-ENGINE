@@ -2,7 +2,7 @@
 
 موتور بازی C++17 و ویرایشگر گزینه‌محور **KIMIA World** — از صفر، بدون وابستگی اجباری و بدون کتابخانهٔ غیرآزاد.
 
-نسخهٔ فعلی موتور: **`0.31.7`** (در `Engine/Core/include/kimia/Version.h`؛ تاریخچهٔ کامل در [CHANGELOG.md](CHANGELOG.md)).
+نسخهٔ فعلی موتور: **`0.32.0`** (در `Engine/Core/include/kimia/Version.h`؛ تاریخچهٔ کامل در [CHANGELOG.md](CHANGELOG.md)).
 
 > انشعاب کاری موتور: یک شاخهٔ `arena/*` (شاخهٔ کنونی `arena/76a3226d-kimia-engine`)؛ `main` فقط اسکلت ابتدایی دارد.
 
@@ -93,6 +93,7 @@ Engine/View       نیمهٔ موتوریِ فریم: سازندهٔ صحنه، 
 Engine/Golf       بازی مرجع گلف
 Engine/World      ویرایشگر گزینه‌محور و شبیه‌سازی بازی
 Engine/Profile    پروفایل بازی (*.kimiaprofile)
+Engine/Net        شبکه: MQTT 3.1.1 (کلاینت + بروکر)، TCP، لابی اتاق بازی
 Engine/Raytracer  ردیاب پرتو آفلاین (PBR + GI + BVH)
 Profiles/         فایل‌های بازی‌ها (قابل ویرایش)
 Worlds/           صحنه‌های نمونه

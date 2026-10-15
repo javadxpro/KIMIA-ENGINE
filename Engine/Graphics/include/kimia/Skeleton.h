@@ -218,6 +218,7 @@ struct FigureMotion {
   f64 time = 0.0;   // seconds, for the swing cycle
   bool airborne = false;
   bool downed = false;  // arena: knocked out
+  bool seated = false;  // on a curb, knees up (the lobby); wins over speed
 };
 
 // Poses `rig` for that motion: legs and arms swing when walking, the

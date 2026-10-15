@@ -394,6 +394,8 @@ f64 WorldEditor::squadFacing(u32 id) const {
   }
   if (speed > 0.15) return std::atan2(body->velocity.x, -body->velocity.z);
   if (id == kPrimaryCharacter) return aimYaw_;
+  // On the curb, everyone faces the street (team 1 sits on the -x side).
+  if (seatOf_.count(id) > 0U) return body->position.x < 0.0 ? 1.5707963267948966 : -1.5707963267948966;
   return body->team == 1U ? 3.14159265358979323846 : 0.0;
 }
 
@@ -749,6 +751,7 @@ void WorldEditor::kickOff() {
 }
 
 void WorldEditor::enterPlay() {
+  seatOf_.clear();  // the alley lobby, when play starts from one, stands up
   arenaKills1_ = 0U;
   arenaKills2_ = 0U;
   fireHeld_ = false;
@@ -2691,8 +2694,92 @@ const char* WorldEditor::screenName(Screen screen) {
     case Screen::Inspector: return "INSPECTOR";
     case Screen::AskProfile: return "PROFILE";
     case Screen::RoundEnd: return "ROUNDEND";
+    case Screen::Lobby: return "LOBBY";
   }
   return "ROUNDEND";
+}
+
+// --- The alley lobby ---------------------------------------------------------
+
+Vec3 WorldEditor::lobbySeatPosition(usize index) const {
+  const usize size =
+      std::max<usize>(1U, lobbyRoster_.teamSize == 0U ? world_.profile.teamSize : lobbyRoster_.teamSize);
+  const bool left = index < size;
+  const usize slot = left ? index : index - size;
+  // The curb: just outside the touchline, where a street's walls leave a
+  // strip to sit on. The row is centred on the halfway line.
+  const f64 x = (world_.halfWidth() + kLobbyCurbInset) * (left ? -1.0 : 1.0);
+  const f64 z =
+      -0.5 * kLobbySeatSpacing * static_cast<f64>(size - 1U) + kLobbySeatSpacing * static_cast<f64>(slot);
+  return Vec3{x, playerRest().y, z};
+}
+
+void WorldEditor::showLobby(const net::Roster& roster, const std::string& myClientId, bool host) {
+  if (screen_ != Screen::Lobby) {
+    // Walking in: a clean street, the ball on the spot, nobody on it yet.
+    rebuildPhysics();
+    resetBallToCenter();
+    lobbyWishes_.clear();
+  }
+  lobbyRoster_ = roster;
+  lobbyClientId_ = myClientId;
+  lobbyHost_ = host;
+  // Everyone sits down again from the new roster. The bodies are cheap and
+  // the roster is small, so re-seating is simpler than diffing, and a body
+  // that moved seats (a team change) is placed right by construction.
+  for (const auto& seated : seatOf_) physics_.removeCharacter(seated.first);
+  seatOf_.clear();
+  for (usize index = 0; index < roster.seats.size(); ++index) {
+    const net::Seat& seat = roster.seats[index];
+    if (seat.kind == net::SeatKind::Empty) continue;
+    CharacterBody body;  // default half extents, like a squad member
+    body.team = seat.team;
+    body.position = lobbySeatPosition(index);
+    body.onGround = true;  // nothing drops them: physics is idle in the lobby
+    seatOf_[physics_.addCharacter(body)] = index;
+  }
+  // My own figure is one of them; the controllable character waits at its
+  // rest spot, out of the picture, until the match starts.
+  playerPos_ = playerRest();
+  physics_.resetCharacter(playerPos_);
+  screen_ = Screen::Lobby;
+}
+
+void WorldEditor::leaveLobby() {
+  if (screen_ != Screen::Lobby) return;
+  for (const auto& seated : seatOf_) physics_.removeCharacter(seated.first);
+  seatOf_.clear();
+  lobbyRoster_ = net::Roster{};
+  // The wishes stay: «خروج» is itself one, and the transport has not read
+  // it yet.
+  rebuildPhysics();
+  resetBallToCenter();
+  screen_ = hasWorld_ ? Screen::Builder : Screen::Main;
+}
+
+bool WorldEditor::startLobbyMatch() {
+  if (screen_ != Screen::Lobby) return false;
+  lobbyWishes_.clear();
+  enterPlay();  // clears the seats itself
+  return true;
+}
+
+const net::Seat* WorldEditor::squadSeat(u32 id) const {
+  const auto at = seatOf_.find(id);
+  if (at == seatOf_.end() || at->second >= lobbyRoster_.seats.size()) return nullptr;
+  return &lobbyRoster_.seats[at->second];
+}
+
+bool WorldEditor::squadSeated(u32 id) const {
+  // Ready means standing: the seat is the same, the figure is on its feet.
+  const net::Seat* seat = squadSeat(id);
+  return seat != nullptr && !(seat->kind == net::SeatKind::Human && seat->ready);
+}
+
+std::vector<WorldEditor::LobbyWish> WorldEditor::drainLobbyWishes() {
+  std::vector<LobbyWish> wishes;
+  wishes.swap(lobbyWishes_);
+  return wishes;
 }
 
 std::string WorldEditor::statsLine() const {

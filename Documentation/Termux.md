@@ -161,6 +161,27 @@ ip addr show | grep -w inet
 
 و روی دستگاه دیگر: `http://<IP گوشی>:8080/?token=yektoken-tasadofi` (توکن در یک کوکی HttpOnly می‌نشیند و از URL بعدی حذف می‌شود).
 
+### اتاق آنلاین روی هات‌اسپات (فوتبال خیابونی ایران)
+
+گوشی میزبان هات‌اسپات را روشن می‌کند و بروکر و بازی را بالا می‌آورد؛ مهمان‌ها با
+IP میزبان (روی هات‌اسپات اندروید معمولاً `192.168.43.1`) و کد اتاق می‌نشینند:
+
+```bash
+# میزبان
+./build/bin/kimia_broker &                                     # پورت ۱۸۸۳
+./build/bin/kimia_world --world Worlds/street_iran.kimia --broker 127.0.0.1 --name رضا
+#   → hosting room K7H3PX ... — این کد را به دوستان بده
+
+# مهمان
+./build/bin/kimia_world --world Worlds/street_iran.kimia --broker 192.168.43.1 --room K7H3PX --name سارا
+```
+
+هر دو مرورگر خودشان را روی `http://127.0.0.1:8080` باز می‌کنند و کوچه را با
+بچه‌های نشسته روی جدول می‌بینند. `kimia_broker --verbose` همهٔ پیام‌ها را نشان
+می‌دهد و `kimia_lobby --broker <IP> --host علی --bots --start 1` بی‌بازی یک اتاق
+می‌سازد تا بروکر را پیش از دورهمی بیازمایی. جزئیات در
+[StreetIran.md](StreetIran.md) بخش ۳.
+
 ---
 
 ## Troubleshooting

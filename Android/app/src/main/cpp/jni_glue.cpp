@@ -252,7 +252,8 @@ void addFigure(RenderScene& scene, const MeshData& cube, const Skeleton& rig, co
 }
 
 void addSquads(RenderScene& scene, const WorldEditor& editor, const MeshData& cube, const Skeleton& rig) {
-  if (!editor.playing() || editor.squadCount() <= 1U) return;
+  // In play, and in the alley lobby, where the squads are the kids on the curb.
+  if (!(editor.playing() || editor.inLobby()) || editor.squadCount() <= 1U) return;
   const Vec3 ourColor{0.25, 0.45, 0.95};
   const Vec3 theirColor{0.90, 0.25, 0.25};
   const Vec3 keeperColor{0.95, 0.85, 0.20};
@@ -264,14 +265,15 @@ void addSquads(RenderScene& scene, const WorldEditor& editor, const MeshData& cu
     const bool down = editor.arenaMode() && editor.downed(id);
     if (down) {
       color = Vec3{0.45, 0.45, 0.45};
-    } else if (!editor.arenaMode() && id == editor.aiKeeper(team)) {
-      color = keeperColor;
+    } else if (!editor.arenaMode() && !editor.inLobby() && id == editor.aiKeeper(team)) {
+      color = keeperColor;  // nobody is in goal while the kids sit on the curb
     }
     FigureMotion motion;
     motion.speed = editor.squadSpeed(id);
     motion.time = editor.figureClock();
     motion.airborne = editor.squadAirborne(id);
     motion.downed = down;
+    motion.seated = editor.squadSeated(id);  // the alley lobby: on the curb
     const Vec3 feet{at.x, at.y - kimia::kWorldPlayerRadius - 0.15, at.z};
     addFigure(scene, cube, rig, motion, feet, editor.squadFacing(id), color);
   }
@@ -330,6 +332,9 @@ void buildScene(const WorldEditor& editor, const OrbitCamera& orbit, i32 width, 
     if (entity.mesh == kimia::MeshKind::Sphere) mesh = &sphereMesh;
     // Built-in games are primitive-only, so no OBJ/FBX loading is needed
     // here (the desktop loop's model path is for user-authored worlds).
+    // In the alley lobby the human is one of the kids on the curb (drawn by
+    // addSquads), so the controllable character stays out of the picture.
+    if (kind == ObjectKind::Player && editor.inLobby()) return;
     const bool playCharacter = kind == ObjectKind::Player && editor.playing();
     const Vec3 position = playCharacter ? editor.playerPosition() : entity.transform.position;
     const Vec3 scale =
