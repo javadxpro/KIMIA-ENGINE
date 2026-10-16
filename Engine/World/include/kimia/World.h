@@ -257,6 +257,10 @@ class WorldEditor {
   // hashes mean one match; a mismatch is the desync alarm the network layer
   // raises before falling back to a snapshot.
   u64 stateHash() const;
+  // گلِ طلایی: full time arrived with the scores level and the profile's
+  // street rule on — the clock is dead, the game is not, and the next goal
+  // wins it (the HUD clock reads GOLDEN while it lasts).
+  bool goldenGoalActive() const { return goldenGoalActive_; }
 
   // --- Squads (stage 21) ---
   // A profile with «team N» greater than 1 fills the pitch on entering PLAY:
@@ -1105,6 +1109,7 @@ class WorldEditor {
   f64 goalTimer_ = 0.0;
   f64 matchClock_ = 0.0;
   bool matchOver_ = false;
+  bool goldenGoalActive_ = false;  // sudden death: the next goal wins
 
   // Shot mode state.
   f64 aimYaw_ = 0.0;
@@ -1131,6 +1136,7 @@ class WorldEditor {
   net::TickFrame netFrame_;
   bool netFrameFresh_ = false;
   bool netPlay_ = false;
+  bool netSprint_ = false;                     // the tick's held sprint intent (shared, not local)
   std::map<u32, net::PlayerInput> netDriven_;  // character id -> input, this tick
   bool humanPassedBall_ = false;               // set by pass(), read once by the offside check
 

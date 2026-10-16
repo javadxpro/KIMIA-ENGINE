@@ -767,6 +767,7 @@ u64 WorldEditor::stateHash() const {
   mixU64(hash, world_.score);
   mixU64(hash, world_.scoreTeam1);
   mixU64(hash, world_.scoreTeam2);
+  mixU64(hash, goldenGoalActive_ ? 1U : 0U);
   return hash;
 }
 
@@ -777,6 +778,8 @@ u32 WorldEditor::matchWinner() const {
 }
 
 std::string WorldEditor::matchClockText() const {
+  // Sudden death wears its name where the minutes were.
+  if (goldenGoalActive_) return "GOLDEN";
   // Always mm:ss, rounded UP so the clock only shows 0:00 when time is gone.
   const f64 left = matchClock_ > 0.0 ? matchClock_ : 0.0;
   const i64 total = static_cast<i64>(std::ceil(left - 1e-9));
@@ -798,6 +801,10 @@ void WorldEditor::creditGoal(u32 team) {
   if (!matchMode()) return;
   if (team == 1U) ++world_.scoreTeam1;
   if (team == 2U) ++world_.scoreTeam2;
+  // The goal that ends sudden death. The celebration still plays — the
+  // Goal screen's timer ends the match afterwards (it already checks
+  // matchOver_), so the winner is announced over the cheering.
+  if (goldenGoalActive_) matchOver_ = true;
 }
 
 // Kick-off: the ball on the center spot, both squads back in formation and
@@ -844,6 +851,7 @@ void WorldEditor::enterPlay() {
   arenaReset();
   // A match starts 0-0 with a full clock; an endless kickabout has neither.
   matchOver_ = false;
+  goldenGoalActive_ = false;
   matchClock_ = world_.profile.matchSeconds;
   if (matchMode()) {
     world_.scoreTeam1 = 0U;
@@ -966,10 +974,18 @@ void WorldEditor::update(f64 hostSeconds) {
   if (screen_ == Screen::Play) {
     // The match clock. It only runs while the ball is in play, never during
     // the goal celebration, and full time waits for the ball to be dead.
-    if (matchMode() && !matchOver_) {
+    if (matchMode() && !matchOver_ && !goldenGoalActive_) {
       matchClock_ -= hostSeconds;
       if (matchClock_ <= 0.0) {
         matchClock_ = 0.0;
+        // گلِ طلایی: a draw at full time is sudden death in the alley — the
+        // clock dies, the game does not. A decisive scoreline ends here, as
+        // it always has; the golden goal ends in creditGoal.
+        if (world_.profile.goldenGoal && world_.scoreTeam1 == world_.scoreTeam2) {
+          goldenGoalActive_ = true;
+          events_.push_back(GameEvent::Whistle);
+          return;
+        }
         matchOver_ = true;
         screen_ = Screen::RoundEnd;
         // The final whistle, then the end-of-round cue.
@@ -994,6 +1010,7 @@ void WorldEditor::update(f64 hostSeconds) {
       netDriven_.clear();
       moveInput_ = Vec3{0.0, 0.0, 0.0};
       curl_ = 0.0;
+      netSprint_ = false;
       for (usize seat = 0; seat < netFrame_.players.size(); ++seat) {
         const net::PlayerTick& tick = netFrame_.players[seat];
         if (tick.bot) continue;  // the AI plays this seat this tick
@@ -1001,8 +1018,9 @@ void WorldEditor::update(f64 hostSeconds) {
         if (id == 0U) continue;
         if (id == kPrimaryCharacter) {
           moveInput_ = Vec3{static_cast<f64>(tick.input.moveX), 0.0, static_cast<f64>(tick.input.moveY)};
-          dribbleHeld_ = (tick.input.buttons & net::kButtonPass) != 0U;
-          jumpQueued_ = (tick.input.buttons & net::kButtonKick) != 0U;
+          dribbleHeld_ = (tick.input.buttons & net::kButtonDribble) != 0U;
+          jumpQueued_ = (tick.input.buttons & net::kButtonJump) != 0U;
+          netSprint_ = (tick.input.buttons & net::kButtonSprint) != 0U;
         } else {
           netDriven_[id] = tick.input;
         }
@@ -1030,7 +1048,8 @@ void WorldEditor::update(f64 hostSeconds) {
     // Tiredness (stage 29) slows the legs; without a stamina profile this
     // is exactly the top speed, so nothing else changes.
     updateStamina(hostSeconds, moving);
-    const Vec3 wanted = direction * currentPlayerSpeed();
+    const f64 netPace = currentPlayerSpeed() * (netPlay_ && netSprint_ ? 1.25 : 1.0);
+    const Vec3 wanted = direction * netPace;
     if (motor == nullptr || motor->acceleration <= 0.0) {
       moveVelocity_ = wanted;
     } else {
@@ -2942,14 +2961,29 @@ void WorldEditor::driveNetSeats(f64 seconds) {
       direction.z /= length;
     }
     const bool moving = length > kMoveEpsilon;
-    physics_.moveCharacter(driven.first, seconds, direction * currentPlayerSpeed());
+    const bool sprint = (driven.second.buttons & net::kButtonSprint) != 0U;
+    physics_.moveCharacter(driven.first, seconds, direction * currentPlayerSpeed() * (sprint ? 1.25 : 1.0));
+    if ((driven.second.buttons & net::kButtonJump) != 0U) {
+      physics_.characterJump(driven.first, world_.profile.jumpHeight);
+    }
     if (ball == nullptr || trickActive()) continue;
     const f64 dx = ball->position.x - body->position.x;
     const f64 dz = ball->position.z - body->position.z;
     const f64 distance = std::sqrt(dx * dx + dz * dz);
     const f64 kickDistance = world_.ball.radius + kWorldKickReach;
     const bool slowEnough = ball->velocity.length() < kKickMaxSpeed;
-    if (moving && distance < kickDistance && slowEnough) {
+    const bool dribble = (driven.second.buttons & net::kButtonDribble) != 0U;
+    if (moving && distance < kickDistance && slowEnough && dribble) {
+      const Vec3 ahead{body->position.x + direction.x * (kickDistance + 0.18), ball->position.y,
+                       body->position.z + direction.z * (kickDistance + 0.18)};
+      const f64 dxAhead = ahead.x - ball->position.x;
+      const f64 dzAhead = ahead.z - ball->position.z;
+      const f64 aheadLength = std::sqrt(dxAhead * dxAhead + dzAhead * dzAhead);
+      if (aheadLength > kMoveEpsilon) {
+        ball->velocity.x = dxAhead / aheadLength * currentPlayerSpeed();
+        ball->velocity.z = dzAhead / aheadLength * currentPlayerSpeed();
+      }
+    } else if (moving && distance < kickDistance && slowEnough) {
       ball->velocity = direction * kickSpeed() + Vec3{0.0, world_.profile.kickUp, 0.0};
       events_.push_back(GameEvent::Kick);
       queueCharacterAction(driven.first, "shoot");

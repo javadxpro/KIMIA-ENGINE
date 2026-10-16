@@ -181,6 +181,11 @@ struct GameProfile {
   // How quickly a sprinting player tires, 0 = never (the endless runner
   // every game had until now).
   f64 stamina = 0.0;
+  // گلِ طلایی (golden goal): a draw at full time is sudden death — the clock
+  // dies, the game does not, and the next goal wins. A street rule: nobody
+  // leaves the alley with the score level. Off by default; the alley turns
+  // it on, a serious fixture plays extra time some other day.
+  bool goldenGoal = false;
   // What the pitch is made of (stage 35). Grass = the neutral material, so a
   // profile that never sets this plays exactly as it did before surfaces
   // existed. `surface asphalt` in a profile file, or the editor's environment

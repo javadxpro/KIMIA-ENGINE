@@ -2,7 +2,7 @@
 
 موتور بازی C++17 و ویرایشگر گزینه‌محور **KIMIA World** — از صفر، بدون وابستگی اجباری و بدون کتابخانهٔ غیرآزاد.
 
-نسخهٔ فعلی موتور: **`0.34.0`** (در `Engine/Core/include/kimia/Version.h`؛ تاریخچهٔ کامل در [CHANGELOG.md](CHANGELOG.md)).
+نسخهٔ فعلی موتور: **`0.35.0`** (در `Engine/Core/include/kimia/Version.h`؛ تاریخچهٔ کامل در [CHANGELOG.md](CHANGELOG.md)).
 
 > انشعاب کاری موتور: یک شاخهٔ `arena/*` (شاخهٔ کنونی `arena/76a3226d-kimia-engine`)؛ `main` فقط اسکلت ابتدایی دارد.
 
@@ -31,6 +31,8 @@
 
 جزئیات نصب و اجرا: [GettingStarted](Documentation/GettingStarted.md).
 
+نقشهٔ قابل‌بازیِ مستقل از پکِ دارایی: [«کوی ابوذر»](Documentation/KoocheAbuzar.md) — اجرا با `kimia_world --world Worlds/kooche_abuzar.kimia`؛ ۶۶۶ قطعهٔ درونی، ۵v۵، لابی روی جدول و قانونِ گلِ طلایی.
+
 ---
 
 ## ساخت و تست
@@ -38,7 +40,7 @@
 ```bash
 cmake -B build -DKIMIA_WERROR=ON      # بدون build type = Release
 cmake --build build -j4
-./build/bin/kimia_tests               # 590/590 tests passed
+./build/bin/kimia_tests               # 641/641 tests passed
 ctest --test-dir build --output-on-failure
 ```
 

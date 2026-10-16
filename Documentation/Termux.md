@@ -58,7 +58,7 @@ bash Tools/termux_build.sh
 2. هر ابزاری که نصب نبود را با `pkg install` نصب می‌کند (و cmake خراب را تعمیر می‌کند).
 3. `cmake -B build -DKIMIA_WERROR=ON -DCMAKE_BUILD_TYPE=Release` با Ninja.
 4. `cmake --build build -jN` — روی Termux حداکثر ۴ کامپایل هم‌زمان، تا گوشی از RAM خالی نشود.
-5. `build/bin/kimia_tests` را اجرا می‌کند؛ باید سبز بگوید (الان **590/590**).
+5. `build/bin/kimia_tests` را اجرا می‌کند؛ باید سبز بگوید (نسخهٔ 0.35.0: **641/641**).
 
 زمان: روی یک گوشی میان‌رده حدود ۱۰ تا ۳۰ دقیقه. اگر وسط کار قطع شد، همان دستور را دوباره بزن — `build/` می‌ماند و از همان‌جا ادامه می‌دهد.
 
@@ -104,16 +104,21 @@ http://127.0.0.1:8080
 http://127.0.0.1:8080/bench
 ```
 
-### دنیاهای آماده در `Worlds/`
+### دنیای آمادهٔ بی‌نیاز از منابع: کوی ابوذر
+
+برای بازی‌ای که هیچ مدل/تکسچر/صدای اضافه نمی‌خواهد، نقشهٔ ۶۶۶-قطعه‌ایِ کوی
+ابوذر را باز کن. لابی و مسابقه در همان کوچه‌اند:
 
 ```bash
-./build/bin/kimia_world --play Worlds/street_iran.kimia --port 8080     # فوتبال خیابونی ایران: کوچهٔ آجری، کاراکترهای اسکلتی
-./build/bin/kimia_world --world Worlds/street_match.kimia --port 8080   # همان دنیا، ولی داخل ویرایشگر
+./build/bin/kimia_world --world Worlds/kooche_abuzar.kimia --port 8080 --width 480 --height 360 --fps 20
 ```
+
+مرورگر گوشی را به `http://127.0.0.1:8080` ببر؛ در بازیِ بازشده «بازی» را انتخاب
+کن. راهنمای کامل نقشه/مکانیک: [KoocheAbuzar.md](KoocheAbuzar.md).
 
 - `--play FILE` = «بازی منتشرشده»: مستقیم وارد بازی می‌شود و `/bench` و API ویرایش را اصلاً سرو نمی‌کند.
 - `--world FILE` = همان فایل داخل ویرایشگر باز می‌شود (و «ذخیره» روی همان فایل می‌نویسد). اگر فایل وجود نداشته باشد، اولین ذخیره آن را می‌سازد.
-- فایل‌های موجود: `street_iran` و `street_kids` و `street_match` (فوتبال خیابانی)، `anim_demo` (نمایش انیمیشن اسکلتی)، `kimia_poster` (صحنهٔ پوستر). انیمیشن‌ها و مدل‌ها داخل ریپو commit شده‌اند؛ clone کافی است.
+- فایل‌های دیگر: `street_iran`, `street_kids`, `street_match`, `anim_demo`, `kimia_poster`. برخی صحنه‌های قدیمی به پکِ Mixamo اشاره می‌کنند؛ کوی ابوذر مستقل است و با clone معمولی کامل کار می‌کند.
 
 ## ۶. تنظیم برای گوشی (داغی و باتری)
 
@@ -167,13 +172,15 @@ ip addr show | grep -w inet
 IP میزبان (روی هات‌اسپات اندروید معمولاً `192.168.43.1`) و کد اتاق می‌نشینند:
 
 ```bash
-# میزبان
-./build/bin/kimia_broker &                                     # پورت ۱۸۸۳
-./build/bin/kimia_world --world Worlds/street_iran.kimia --broker 127.0.0.1 --name رضا
-#   → hosting room K7H3PX ... — این کد را به دوستان بده
+# میزبان: اول هات‌اسپات اندروید را روشن کن؛ بروکر روی گوشیِ میزبان است
+./build/bin/kimia_broker --port 1883 > broker.log 2>&1 &
+./build/bin/kimia_world --world Worlds/kooche_abuzar.kimia --broker 127.0.0.1 --name رضا --port 8080 --width 480 --height 360 --fps 20
+#   → hosting room XXXXXX ... — کدِ واقعی را به دوستان بده
+# روی گوشی میزبان مرورگر را باز کن: http://127.0.0.1:8080
 
-# مهمان
-./build/bin/kimia_world --world Worlds/street_iran.kimia --broker 192.168.43.1 --room K7H3PX --name سارا
+# مهمان: به همان هات‌اسپات وصل شود؛ IP میزبان را بررسی کن (معمولاً 192.168.43.1)
+./build/bin/kimia_world --world Worlds/kooche_abuzar.kimia --broker 192.168.43.1 --room XXXXXX --name سارا --port 8080 --width 480 --height 360 --fps 20
+# روی گوشی مهمان هم مرورگر خودش: http://127.0.0.1:8080
 ```
 
 هر دو مرورگر خودشان را روی `http://127.0.0.1:8080` باز می‌کنند و کوچه را با

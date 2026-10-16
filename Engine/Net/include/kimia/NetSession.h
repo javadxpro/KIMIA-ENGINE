@@ -57,12 +57,19 @@ namespace kimia::net {
 struct PlayerInput {
   f32 moveX = 0.0F;
   f32 moveY = 0.0F;
-  u8 buttons = 0U;  // bit0 kick, bit1 pass, bit2 sprint; the rest reserved
+  u8 buttons = 0U;  // jump, dribble, sprint; higher bits reserved
 };
 
-inline constexpr u8 kButtonKick = 1U << 0U;
-inline constexpr u8 kButtonPass = 1U << 1U;
+// Tick buttons: one-shots (jump) and held intents (dribble, sprint) are all
+// explicit data, never a local key state. The legacy `Kick`/`Pass` names stay
+// as aliases for old harnesses; on the street's kick-by-contact controller,
+// the ball is kicked by walking into it, while bit 0 is the hop and bit 1 is
+// the dribble hold.
+inline constexpr u8 kButtonJump = 1U << 0U;
+inline constexpr u8 kButtonDribble = 1U << 1U;
 inline constexpr u8 kButtonSprint = 1U << 2U;
+inline constexpr u8 kButtonKick = kButtonJump;
+inline constexpr u8 kButtonPass = kButtonDribble;
 
 // 3 bytes: [x, y, buttons], axes as i8.
 std::vector<u8> encodeInput(const PlayerInput& input);

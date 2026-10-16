@@ -21,6 +21,7 @@ struct RoutedInput {
   f64 moveX = 0.0;
   f64 moveZ = 0.0;
   bool fine = false;
+  bool sprint = false;  // held Shift / pad sprint, shared as a tick intent
   // Named keys held/pressed this frame: what the visual logic listens for.
   std::vector<std::string> pressedKeys;
   std::vector<std::string> heldKeys;

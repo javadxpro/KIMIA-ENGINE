@@ -351,7 +351,7 @@ struct OnlineRoom {
   // One frame of the shared match: local intent in, one tick of the world
   // out. update() runs ONLY on ticks that arrived — that pairing IS the
   // lockstep; a phone waiting for the host holds the ball, not the table.
-  void netStep(kimia::WorldEditor& editor, kimia::f64 dt, kimia::f64 moveX, kimia::f64 moveZ) {
+  void netStep(kimia::WorldEditor& editor, kimia::f64 dt, kimia::f64 moveX, kimia::f64 moveZ, bool sprint) {
     if (!session || over) return;
     const kimia::f64 fixed = 1.0 / 60.0;
     netAccumulator = std::min(netAccumulator + dt, fixed * 8.0);
@@ -359,8 +359,9 @@ struct OnlineRoom {
       kimia::net::PlayerInput local;
       local.moveX = static_cast<kimia::f32>(moveX);
       local.moveY = static_cast<kimia::f32>(moveZ);
-      local.buttons = (editor.dribbleHeld() ? kimia::net::kButtonPass : 0U) |
-                      (editor.consumeJumpTap() ? kimia::net::kButtonKick : 0U);
+      local.buttons = (editor.dribbleHeld() ? kimia::net::kButtonDribble : 0U) |
+                      (editor.consumeJumpTap() ? kimia::net::kButtonJump : 0U) |
+                      (sprint ? kimia::net::kButtonSprint : 0U);
       kimia::net::TickFrame frame;
       const bool playing = session->step(local, frame);
       for (std::vector<kimia::u8>& packet : session->drainPackets()) {
@@ -848,7 +849,7 @@ int runWorldServer(const WorldServerOptions& opts) {
     if (online && online->session && !online->over) {
       // A networked match runs on the ledger's clock: one update per tick
       // the room agreed on, never one per wall-clock frame.
-      online->netStep(editor, dt, routed.moveX, routed.moveZ);
+      online->netStep(editor, dt, routed.moveX, routed.moveZ, routed.sprint);
     } else {
       runtimeLoop.tick(dt, [&editor](f64 fixedStep) { editor.update(fixedStep); });
     }

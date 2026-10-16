@@ -393,6 +393,9 @@ std::vector<std::string> ProfileIO::lines(const GameProfile& profile) {
   out.push_back(std::string("camera ") + cameraStyleName(profile.camera));
   out.push_back(std::string("rules ") + (profile.rules ? "on" : "off"));
   out.push_back("stamina " + formatFixed6(profile.stamina));
+  // Only when it is ON, like `surface`: a world that never asked for golden
+  // goal keeps exactly the bytes it had.
+  if (profile.goldenGoal) out.push_back("golden on");
   out.push_back(std::string("arena ") + (profile.arena ? "on" : "off"));
   out.push_back("weapon " + std::to_string(profile.health) + ' ' + std::to_string(profile.magazine) + ' ' +
                 formatFixed6(profile.fireRate) + ' ' + std::to_string(profile.damage) + ' ' +
@@ -595,6 +598,13 @@ bool ProfileIO::parseLine(const std::string& rawLine, GameProfile& out) {
     f64 stamina = 0.0;
     if (!(tokens >> value) || !parseF64Token(value, stamina)) return false;
     out.stamina = clampF64(stamina, 0.0, kProfileStaminaMax);
+    return true;
+  }
+  if (key == "golden") {
+    std::string value;
+    if (!(tokens >> value)) return false;
+    if (value != "on" && value != "off") return false;
+    out.goldenGoal = value == "on";
     return true;
   }
   if (key == "camera") {

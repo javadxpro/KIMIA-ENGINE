@@ -109,12 +109,15 @@ void NetSession::assemble(u32 tick, TickFrame& out, std::vector<u8>& body) const
     } else if (row != nullptr && seat < row->size() && (*row)[seat].has) {
       // The input this seat aimed at this tick, in time.
       player.input = (*row)[seat].input;
-    } else if (hasInput_[seat] && static_cast<i64>(tick) - static_cast<i64>(lastInputTick_[seat]) <
-                                      static_cast<i64>(config_.botTakeoverTicks)) {
+    } else if (hasInput_[seat] && lastInputTick_[seat] <= tick &&
+               tick - lastInputTick_[seat] < config_.botTakeoverTicks) {
       // Around, but this tick's input missed the window: hold the newest.
       player.input = lastInput_[seat];
-    } else if (!hasInput_[seat] && tick - config_.firstTick < config_.botTakeoverTicks) {
-      // Nobody has heard from this seat yet — the match has only just begun.
+    } else if (tick >= config_.firstTick && tick - config_.firstTick < config_.botTakeoverTicks) {
+      // Opening grace: no input for this tick yet, but the match has only
+      // just begun. Crucially, a FUTURE input (aimed at tick+delay) does not
+      // count as present here and is never applied early.
+      if (hasInput_[seat] && lastInputTick_[seat] <= tick) player.input = lastInput_[seat];
       player.bot = false;
     } else {
       // Silent for too long: the AI plays this kid, and the whole table with it.

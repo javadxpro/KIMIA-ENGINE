@@ -133,6 +133,7 @@ RoutedInput routeEditorInput(WorldEditor& editor, const InputState& input, f64 d
   if (std::abs(stickY) > std::abs(routed.moveZ)) routed.moveZ = stickY;
   editor.setMoveInput(routed.moveX, routed.moveZ);
   routed.fine = input.down(Key::Shift);
+  routed.sprint = routed.fine && editor.playing();  // Shift is precise placement in edit, sprint in play
   editor.setFineMove(routed.fine);
 
   // --- Camera --------------------------------------------------------------

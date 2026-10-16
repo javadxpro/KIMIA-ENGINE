@@ -423,6 +423,9 @@ KIMIA_TEST(net_the_host_holds_the_first_tick_until_everyone_speaks) {
   for (const std::vector<u8>& packet : delayed) host.session.receive(packet);
   KIMIA_REQUIRE(host.session.step(hostInput(2U), frame));  // the room is here
   KIMIA_REQUIRE(frame.tick == 0U);
+  // That first input is aimed two ticks ahead; the host may know it exists,
+  // but must not play it early on tick 0.
+  KIMIA_REQUIRE(frame.players[1].input.moveX == 0.0F);
   for (std::vector<u8> packet : host.session.drainPackets()) guest.session.receive(packet);
   KIMIA_REQUIRE(guest.session.step(guestInput(1U, 1U), guestFrame));
   KIMIA_REQUIRE(guestFrame.tick == 0U);
