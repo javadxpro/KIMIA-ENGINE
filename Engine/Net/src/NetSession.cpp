@@ -252,6 +252,19 @@ bool NetSession::step(const PlayerInput& local, TickFrame& out) {
       lastInputTick_[config_.seat] = target;
       hasInput_[config_.seat] = true;
     }
+    // The start barrier: nobody left behind at kick-off. A guest's first
+    // INPUT proves its subscription is live (same connection, in order), so
+    // holding the first tick until every human has spoken means tick 0
+    // reaches everyone who will ever play. The bound keeps one silent phone
+    // from freezing the room; after it, the takeover rule owns that seat.
+    if (barrierWaits_ < config_.startBarrierTicks) {
+      for (u8 seat = 0U; seat < config_.seatCount; ++seat) {
+        if (!isBotSeat(seat) && !hasInput_[seat]) {
+          ++barrierWaits_;
+          return false;
+        }
+      }
+    }
     std::vector<u8> body;
     assemble(execTick_, out, body);
     outbox_.push_back(body);  // the TICK packet IS the canonical body

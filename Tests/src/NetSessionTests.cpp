@@ -96,11 +96,12 @@ struct Room {
     down.resize(guests.size());
   }
 
-  // One tick of the table: everyone steps, then the wires move.
-  void step(const PlayerInput& hostInput, const std::vector<PlayerInput>& guestInputs) {
+  // One tick of the table: everyone steps, then the wires move. Returns
+  // whether the host released a tick (the start barrier may hold the first).
+  bool step(const PlayerInput& hostInput, const std::vector<PlayerInput>& guestInputs) {
     TickFrame frame;
-    host.session.step(hostInput, frame);
-    host.played.push_back(frame);
+    const bool released = host.session.step(hostInput, frame);
+    if (released) host.played.push_back(frame);
     for (usize i = 0; i < guests.size(); ++i) {
       TickFrame guestFrame;
       if (guests[i]->session.step(guestInputs[i], guestFrame)) {
@@ -109,6 +110,7 @@ struct Room {
     }
     movePackets();
     ++now;
+    return released;
   }
 
   void movePackets() {
@@ -222,8 +224,10 @@ KIMIA_TEST(net_quantize_is_idempotent) {
 
 KIMIA_TEST(net_host_and_guests_play_identical_frames) {
   Room room(twoSeatConfig(SessionRole::Host, 0), {twoSeatConfig(SessionRole::Client, 1)});
-  for (u32 tick = 0; tick < 300U; ++tick) {
+  u32 tick = 0U;
+  while (room.host.played.size() < 300U && tick < 600U) {
     room.step(hostInput(tick), {guestInput(tick, 1U)});
+    ++tick;
   }
   room.catchUp();
   KIMIA_REQUIRE(room.host.played.size() == 300U);
@@ -259,14 +263,14 @@ KIMIA_TEST(net_late_inputs_hand_the_kid_to_the_ai_and_back) {
   // Healthy, then the guest's inputs are lost for a while, then they return.
   u32 botTicks = 0U;
   u32 humanTicks = 0U;
-  for (u32 tick = 0; tick < 120U; ++tick) {
+  for (u32 tick = 0; tick < 160U; ++tick) {
     const bool silent = tick >= 30U && tick < 80U;
     room.inputLossPercent = silent ? 100U : 0U;
-    room.step(hostInput(tick), {guestInput(tick, 2U)});
+    if (!room.step(hostInput(tick), {guestInput(tick, 2U)})) continue;
     const TickFrame& frame = room.host.played.back();
     if (frame.players[1].bot) {
       ++botTicks;
-      KIMIA_REQUIRE(tick >= 30U);  // never the AI while inputs are landing
+      KIMIA_REQUIRE(frame.tick >= 30U);  // never the AI while inputs are landing
     } else {
       ++humanTicks;
     }
@@ -288,8 +292,10 @@ KIMIA_TEST(net_twenty_percent_loss_with_jitter_stays_in_sync) {
             {twoSeatConfig(SessionRole::Client, 1), twoSeatConfig(SessionRole::Client, 2)});
   room.inputLossPercent = 20U;
   room.inputJitterSteps = 3U;
-  for (u32 tick = 0; tick < 2000U; ++tick) {
+  u32 tick = 0U;
+  while (room.host.played.size() < 2000U && tick < 4000U) {
     room.step(hostInput(tick), {guestInput(tick, 1U), guestInput(tick, 2U)});
+    ++tick;
   }
   room.catchUp();
   KIMIA_REQUIRE(room.guests[0]->played.size() == 2000U);
@@ -397,6 +403,44 @@ KIMIA_TEST(net_bot_seats_are_the_ai_from_the_first_tick) {
   }
 }
 
+KIMIA_TEST(net_the_host_holds_the_first_tick_until_everyone_speaks) {
+  // The smoke-test failure this guards: a guest's SUBSCRIBE and the host's
+  // tick 0 race on the wire, and a guest that first sees tick 500 waits for
+  // a tick that never comes. So the host waits for each human's first INPUT
+  // — which the broker processes after that client's SUBSCRIBE, same
+  // connection, in order — before the first tick leaves.
+  NetSessionConfig hostConfig = twoSeatConfig(SessionRole::Host, 0);
+  NetSessionConfig guestConfig = twoSeatConfig(SessionRole::Client, 1);
+  Phone host(hostConfig);
+  Phone guest(guestConfig);
+  TickFrame frame;
+  KIMIA_REQUIRE(!host.session.step(hostInput(0U), frame));  // alone: no tick
+  std::vector<std::vector<u8>> delayed;                     // the guest speaks; the packets are slow
+  TickFrame guestFrame;
+  guest.session.step(guestInput(0U, 1U), guestFrame);
+  for (std::vector<u8>& packet : guest.session.drainPackets()) delayed.push_back(std::move(packet));
+  KIMIA_REQUIRE(!host.session.step(hostInput(1U), frame));  // still waiting
+  for (const std::vector<u8>& packet : delayed) host.session.receive(packet);
+  KIMIA_REQUIRE(host.session.step(hostInput(2U), frame));  // the room is here
+  KIMIA_REQUIRE(frame.tick == 0U);
+  for (std::vector<u8> packet : host.session.drainPackets()) guest.session.receive(packet);
+  KIMIA_REQUIRE(guest.session.step(guestInput(1U, 1U), guestFrame));
+  KIMIA_REQUIRE(guestFrame.tick == 0U);
+  KIMIA_REQUIRE(host.session.ledgerHash() == guest.session.ledgerHash());
+}
+
+KIMIA_TEST(net_the_start_barrier_gives_up_on_a_silent_phone) {
+  // The bound: one phone that never speaks must not freeze the room — after
+  // the barrier the takeover rule owns its seat, as everywhere else.
+  NetSessionConfig hostConfig = twoSeatConfig(SessionRole::Host, 0);
+  hostConfig.startBarrierTicks = 5U;
+  Phone host(hostConfig);
+  TickFrame frame;
+  for (u32 i = 0U; i < 5U; ++i) KIMIA_REQUIRE(!host.session.step(hostInput(i), frame));
+  KIMIA_REQUIRE(host.session.step(hostInput(5U), frame));
+  KIMIA_REQUIRE(frame.tick == 0U);
+}
+
 KIMIA_TEST(net_hash_detection_can_be_turned_off) {
   NetSessionConfig hostConfig = twoSeatConfig(SessionRole::Host, 0);
   hostConfig.hashEveryTicks = 0U;
@@ -429,8 +473,10 @@ KIMIA_TEST(net_worlds_driven_by_identical_frames_stay_bit_identical) {
   // the same updates — must never drift apart, and one different input must
   // show up in the state hash. That hash is what the phones will compare.
   Room room(twoSeatConfig(SessionRole::Host, 0), {twoSeatConfig(SessionRole::Client, 1)});
-  for (u32 tick = 0; tick < 300U; ++tick) {
-    room.step(hostInput(tick), {guestInput(tick, 5U)});
+  u32 run = 0U;
+  while (room.host.played.size() < 300U && run < 600U) {
+    room.step(hostInput(run), {guestInput(run, 5U)});
+    ++run;
   }
   room.catchUp();
   KIMIA_REQUIRE(room.host.played.size() == 300U);

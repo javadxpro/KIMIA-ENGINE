@@ -8,6 +8,7 @@
 #include <kimia/Input.h>
 #include <kimia/Library.h>
 #include <kimia/Lobby.h>
+#include <kimia/NetSession.h>
 #include <kimia/Particles.h>
 #include <kimia/Logic.h>
 #include <kimia/Picking.h>
@@ -241,7 +242,12 @@ class WorldEditor {
     return screen_ == Screen::Play || screen_ == Screen::Goal || screen_ == Screen::RoundEnd;
   }
   bool celebrating() const { return screen_ == Screen::Goal; }
-  Vec3 playerPosition() const { return playerPos_; }
+  // Where the person this phone plays stands. Outside the net match that is
+  // the primary character, exactly as always; in one it is this phone's
+  // seat. A VIEW question (camera, Player figure, HUD) — the simulation
+  // reads playerPos_ internally and never this, which is what keeps phones
+  // with different seats bit-identical.
+  Vec3 playerPosition() const;
   bool physicsCharacterOnGround() const { return physics_.character()->onGround; }
   // A digest of every piece of state two phones executing the same input
   // frames must agree on: all scene transforms, the ball and character
@@ -296,6 +302,38 @@ class WorldEditor {
   const net::Seat* squadSeat(u32 id) const;  // who this figure is; nullptr outside the lobby
   enum class LobbyWish { Ready, Unready, SwitchTeam, AddBots, Start, Leave };
   std::vector<LobbyWish> drainLobbyWishes();
+
+  // --- Networked match (Street Iran, phase 0) ---
+  // The lobby's last act hands the match to a lockstep ledger (Engine/Net
+  // NetSession): every phone executes the same TickFrame at the same tick,
+  // so one ball, one clock and one score exist across the room. The seat ->
+  // character map is positional and identical everywhere: seat 0 is the
+  // primary character (team 1's first slot), team 1's other seats follow in
+  // creation order, then team 2's. A seat the ledger marks `bot` stays with
+  // the AI — including a human's seat the network handed over mid-match.
+  //
+  // `netSeat_` is only about the VIEW: which character is "mine" for the
+  // camera, the Player figure and the HUD. It never enters the simulation,
+  // so two phones with different seats stay bit-identical (stateHash).
+  void setNetSeat(i32 seat) {
+    netSeat_ = seat;
+    if (seat < 0) {  // back to the local game: no frame, no driven seats
+      netPlay_ = false;
+      netFrameFresh_ = false;
+      netDriven_.clear();
+    }
+  }
+  i32 netSeat() const { return netSeat_; }
+  bool netMode() const { return netSeat_ >= 0; }
+  // The character this phone looks through: kPrimaryCharacter outside the
+  // net match (exactly as before).
+  u32 localCharacter() const;
+  // Seat -> character, or 0 when the world has no such player.
+  u32 netCharacterOf(usize seat) const;
+  // Play exactly this tick: the same frame on every phone. Call it before
+  // update() and call update() only for ticks that arrived — that pairing IS
+  // the lockstep. Outside net mode this is ignored.
+  void applyNetTick(const net::TickFrame& frame);
 
   // --- Match (stage 22; duels since 0.29) ---
   // A profile is a match when it fields squads AND runs a clock. A lone
@@ -378,7 +416,10 @@ class WorldEditor {
   std::string skyHudText() const;  // "19:30 NIGHT RAIN WET", empty when plain
 
   // Debug/test hooks.
-  void setAimYaw(f64 yaw) { aimYaw_ = yaw; }
+  void setAimYaw(f64 yaw) {
+    if (netPlay_) return;  // aim is local flavour the ledger does not carry yet
+    aimYaw_ = yaw;
+  }
   // Overrides the profile's computer skill for this world. Setting 0 puts
   // the squads back to statues, which is how tests isolate everything that
   // is not the AI.
@@ -501,6 +542,14 @@ class WorldEditor {
     moveVelocity_ = Vec3{0.0, 0.0, 0.0};  // a teleport is not momentum
   }
   void jumpPressed() { jumpQueued_ = true; }  // consumed in the next PLAY update
+  // The net wiring's one-shot grab: a queued jump moves into the ledger's
+  // buttons (it comes back in the frame like every other intent), leaving
+  // none behind to leak into the primary character's drive.
+  bool consumeJumpTap() {
+    const bool queued = jumpQueued_;
+    jumpQueued_ = false;
+    return queued;
+  }
   void setBallPosition(const Vec3& position);
   void setBallVelocity(const Vec3& velocity);
   Vec3 crateVelocity(const std::string& name) const;
@@ -1001,6 +1050,7 @@ class WorldEditor {
   Vec3 takeCurlSpin();               // the curl stick as spin, and reset the stick
   void updateTrick(f64 seconds);     // advance and finish the running trick
   void updateAi(f64 seconds);        // drive every computer player one step
+  void driveNetSeats(f64 seconds);   // the ledger's humans, one shared tick
   void updateArena(f64 seconds);     // weapons, reloads, respawns
   void updateTriggers(f64 seconds);  // advance and retire playing clips
   // The skeleton + clips of a model file, parsed once and kept: parsing
@@ -1074,7 +1124,15 @@ class WorldEditor {
   bool lobbyHost_ = false;
   std::map<u32, usize> seatOf_;
   std::vector<LobbyWish> lobbyWishes_;
-  bool humanPassedBall_ = false;  // set by pass(), read once by the offside check
+  // The networked match: which seat is mine (view only), the ledger's last
+  // word on every seat, and the seats a human drove into this tick. The
+  // frame is consumed once, at the top of the PLAY update.
+  i32 netSeat_ = -1;
+  net::TickFrame netFrame_;
+  bool netFrameFresh_ = false;
+  bool netPlay_ = false;
+  std::map<u32, net::PlayerInput> netDriven_;  // character id -> input, this tick
+  bool humanPassedBall_ = false;               // set by pass(), read once by the offside check
 
   // Trigger state (stage 31): the Animator owns the actual time, retarget
   // map and cross-fade. This small wrapper keeps the editor's diagnostic

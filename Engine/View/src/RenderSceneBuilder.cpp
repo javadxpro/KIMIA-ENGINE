@@ -248,8 +248,9 @@ void RenderSceneBuilder::addSquads(RenderScene& scene, WorldEditor& editor) {
   const Vec3 theirColor{0.90, 0.25, 0.25};
   const Vec3 keeperColor{0.95, 0.85, 0.20};  // the keeper stands out
   for (const u32 id : editor.squadIds()) {
-    // The human is already drawn as the Player entity in the scene.
-    if (id == kPrimaryCharacter) continue;
+    // The human this phone plays is already drawn as the Player entity in
+    // the scene (in a networked match, whoever this phone's seat is).
+    if (id == editor.localCharacter()) continue;
     const Vec3 at = editor.squadPosition(id);
     const u32 team = editor.squadTeam(id);
     Vec3 color = team == 1U ? ourColor : theirColor;
@@ -460,10 +461,11 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
     // from the body's heading (the motor turns it), not the entity's rest
     // rotation, and everything else about the draw is unchanged.
     MeshData characterPose;
-    const bool posedCharacter = playCharacter && editor.posedCharacterMesh(kPrimaryCharacter, characterPose);
-    const Quat facing = posedCharacter
-                            ? Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, editor.squadFacing(kPrimaryCharacter))
-                            : entity.transform.rotation;
+    const bool posedCharacter =
+        playCharacter && editor.posedCharacterMesh(editor.localCharacter(), characterPose);
+    const Quat facing =
+        posedCharacter ? Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, editor.squadFacing(editor.localCharacter()))
+                       : entity.transform.rotation;
     if (posedCharacter) {
       mesh = &posedMeshes_.insert_or_assign("@player", std::move(characterPose)).first->second;
       isPosed = true;

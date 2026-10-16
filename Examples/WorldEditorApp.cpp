@@ -25,6 +25,7 @@
 #include <kimia/Hud.h>
 #include <kimia/Input.h>
 #include <kimia/Lobby.h>
+#include <kimia/NetSession.h>
 #include <kimia/Particles.h>
 #include <kimia/Picking.h>
 #include <kimia/Skeleton.h>
@@ -198,6 +199,11 @@ struct OnlineRoom {
   kimia::net::LobbyConfig config;
   std::unique_ptr<kimia::net::LobbyHost> host;
   std::unique_ptr<kimia::net::LobbyClient> guest;
+  // The match itself: a lockstep ledger once the lobby says go. Null before
+  // kick-off and again once the room is over (the world falls back to its
+  // local game and the AI keeps the abandoned seat).
+  std::unique_ptr<kimia::net::NetSession> session;
+  kimia::f64 netAccumulator = 0.0;
   kimia::u64 shownRevision = 0;
   bool started = false;
   bool over = false;  // closed, rejected, or the host walked away
@@ -240,9 +246,13 @@ struct OnlineRoom {
   void pump(kimia::WorldEditor& editor, kimia::f64 now) {
     if (over) return;
     mqtt.poll(now);
-    if (host) host->poll(now);
-    if (guest) guest->poll(now);
+    std::vector<kimia::net::Message> extra;
+    if (host) host->poll(now, &extra);
+    if (guest) guest->poll(now, &extra);
     mqtt.poll(now);
+    if (session) {
+      for (const kimia::net::Message& message : extra) session->receive(message.payload);
+    }
     if (mqtt.state() == kimia::net::ClientState::Closed) {
       std::printf("online: the broker connection closed%s\n",
                   mqtt.closeReason() == kimia::net::CloseReason::Refused ? " (refused)" : "");
@@ -298,12 +308,89 @@ struct OnlineRoom {
     if (!started && !over && current.started) {
       started = true;
       std::printf("online: the match starts (room %s)\n", config.room.c_str());
+      std::fflush(stdout);
       editor.startLobbyMatch();
+      openLedger(editor);
+    }
+  }
+
+  // The kick-off: one ledger shared by every phone, built from the roster
+  // everyone already agrees on. Host or guest, seat and bots and all.
+  void openLedger(kimia::WorldEditor& editor) {
+    const kimia::net::Roster& room = roster();
+    const kimia::usize mine = room.seatOf(config.clientId);
+    if (mine >= room.seats.size()) {
+      std::printf("online: no seat at kick-off — watching this one\n");
+      std::fflush(stdout);
+      return;
+    }
+    kimia::net::NetSessionConfig ledger;
+    ledger.role = host ? kimia::net::SessionRole::Host : kimia::net::SessionRole::Client;
+    ledger.seat = static_cast<kimia::u8>(mine);
+    ledger.seatCount = static_cast<kimia::u8>(room.seats.size());
+    for (kimia::usize i = 0; i < room.seats.size(); ++i) {
+      if (room.seats[i].kind == kimia::net::SeatKind::Bot) {
+        ledger.botSeats.push_back(static_cast<kimia::u8>(i));
+      }
+    }
+    // Three ticks of head start (50 ms at 60 Hz) covers a hotspot round trip
+    // with room to spare; six ticks of silence and the AI plays the seat.
+    ledger.inputDelayTicks = 3U;
+    ledger.botTakeoverTicks = 6U;
+    ledger.hashEveryTicks = 30U;
+    session = std::make_unique<kimia::net::NetSession>(ledger);
+    editor.setNetSeat(static_cast<kimia::i32>(mine));
+    const std::string prefix = kimia::net::roomTopic(config.game, config.room, "net/");
+    mqtt.subscribe(prefix + "out", 1);   // the host's TICK/HASH, to everyone
+    mqtt.subscribe(prefix + "in/+", 1);  // every player's INPUT/HASH, to the host
+    std::printf("online: match ledger on (seat %zu of %zu, %s)\n", mine, room.seats.size(),
+                host ? "host" : "guest");
+    std::fflush(stdout);
+  }
+
+  // One frame of the shared match: local intent in, one tick of the world
+  // out. update() runs ONLY on ticks that arrived — that pairing IS the
+  // lockstep; a phone waiting for the host holds the ball, not the table.
+  void netStep(kimia::WorldEditor& editor, kimia::f64 dt, kimia::f64 moveX, kimia::f64 moveZ) {
+    if (!session || over) return;
+    const kimia::f64 fixed = 1.0 / 60.0;
+    netAccumulator = std::min(netAccumulator + dt, fixed * 8.0);
+    for (kimia::u32 step = 0; step < 8U && netAccumulator >= fixed; ++step) {
+      kimia::net::PlayerInput local;
+      local.moveX = static_cast<kimia::f32>(moveX);
+      local.moveY = static_cast<kimia::f32>(moveZ);
+      local.buttons = (editor.dribbleHeld() ? kimia::net::kButtonPass : 0U) |
+                      (editor.consumeJumpTap() ? kimia::net::kButtonKick : 0U);
+      kimia::net::TickFrame frame;
+      const bool playing = session->step(local, frame);
+      for (std::vector<kimia::u8>& packet : session->drainPackets()) {
+        const std::string prefix = kimia::net::roomTopic(config.game, config.room, "net/");
+        // A guest's INPUT (and HASH) go up on its own topic — the host hears
+        // them on net/in/+, and so do the other guests. The host's TICK and
+        // HASH go down the shared net/out. QoS 1: a tick that does not arrive
+        // is a tick nobody plays — the ledger assumes it eventually does.
+        const std::string topic = host != nullptr ? prefix + "out" : prefix + "in/" + config.clientId;
+        mqtt.publish(topic, packet, 1, false);
+      }
+      if (!playing) {
+        netAccumulator = 0.0;  // waiting for the host — no sim time passes
+        break;
+      }
+      netAccumulator -= fixed;
+      editor.applyNetTick(frame);
+      editor.update(fixed);
+      if (frame.tick % 300U == 0U) {
+        std::printf("online: tick %u hash %016llx\n", frame.tick,
+                    static_cast<unsigned long long>(session->ledgerHash()));
+        std::fflush(stdout);
+      }
     }
   }
 
   void finish(kimia::WorldEditor& editor) {
     over = true;
+    session.reset();
+    editor.setNetSeat(-1);  // the local game takes the world back
     if (editor.inLobby()) editor.leaveLobby();
   }
 };
@@ -755,9 +842,15 @@ int runWorldServer(const WorldServerOptions& opts) {
     editor.setViewport(cameraController.viewport(width, height));
 
     runtimeLoop.pause(editor.playing() && editor.paused());
-    runtimeLoop.tick(dt, [&editor](f64 fixedStep) { editor.update(fixedStep); });
     if (online) {
       online->pump(editor, std::chrono::duration<f64>(now.time_since_epoch()).count());
+    }
+    if (online && online->session && !online->over) {
+      // A networked match runs on the ledger's clock: one update per tick
+      // the room agreed on, never one per wall-clock frame.
+      online->netStep(editor, dt, routed.moveX, routed.moveZ);
+    } else {
+      runtimeLoop.tick(dt, [&editor](f64 fixedStep) { editor.update(fixedStep); });
     }
     runtimeLoop.beginRenderFrame();
     // Drains the world's events: a component bound to "goal" or "kick" fires

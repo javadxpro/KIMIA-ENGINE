@@ -45,6 +45,9 @@ const CharacterMotorComponent* WorldEditor::playerMotor() const {
 }
 
 void WorldEditor::setPlayerPace(f64 speed) {
+  // Pace is the whole match's simulation speed — a local tweak in a shared
+  // match would drift the phones apart. The room decides it together.
+  if (netPlay_) return;
   world_.player.speed = speed;
   // One number for the menu and the feet: if the driven entity has a motor,
   // the menu writes the motor's top speed, because that is what moves it.

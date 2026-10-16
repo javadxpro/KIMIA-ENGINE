@@ -106,7 +106,9 @@ class LobbyHost {
  public:
   LobbyHost(MqttClient& client, LobbyConfig config);
 
-  void poll(f64 now);
+  // Anything under the room prefix that is not lobby business (the match's
+  // net packets, say) lands in `extra` instead of being dropped.
+  void poll(f64 now, std::vector<Message>* extra = nullptr);
   const Roster& roster() const { return roster_; }
   const LobbyConfig& config() const { return config_; }
   // Subscribed and the roster is on the broker.
@@ -152,7 +154,9 @@ class LobbyClient {
 
   LobbyClient(MqttClient& client, LobbyConfig config);
 
-  void poll(f64 now);
+  // Anything under the room prefix that is not lobby business (the match's
+  // net packets, say) lands in `extra` instead of being dropped.
+  void poll(f64 now, std::vector<Message>* extra = nullptr);
   Phase phase() const { return phase_; }
   const Roster& roster() const { return roster_; }
   bool seated() const { return phase_ == Phase::Seated; }

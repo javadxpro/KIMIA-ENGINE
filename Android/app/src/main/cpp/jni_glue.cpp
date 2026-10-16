@@ -258,7 +258,7 @@ void addSquads(RenderScene& scene, const WorldEditor& editor, const MeshData& cu
   const Vec3 theirColor{0.90, 0.25, 0.25};
   const Vec3 keeperColor{0.95, 0.85, 0.20};
   for (const u32 id : editor.squadIds()) {
-    if (id == kimia::kPrimaryCharacter) continue;
+    if (id == editor.localCharacter()) continue;
     const Vec3 at = editor.squadPosition(id);
     const u32 team = editor.squadTeam(id);
     Vec3 color = team == 1U ? ourColor : theirColor;

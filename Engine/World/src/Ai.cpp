@@ -560,6 +560,10 @@ void WorldEditor::updateAi(f64 seconds) {
 
   for (const u32 id : physics_.characterIds()) {
     if (id == kPrimaryCharacter) continue;  // the human drives themself
+    // ...and so do the networked match's other humans, this tick. A seat the
+    // ledger handed to the AI is NOT in netDriven_ and keeps its computer
+    // brain — that is the takeover, happening right here.
+    if (netDriven_.count(id) > 0U) continue;
     CharacterBody* body = physics_.characterById(id);
     if (body == nullptr) continue;
     // A keeper reading a shot on target dives: a shot crosses the line in a

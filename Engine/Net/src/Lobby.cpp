@@ -227,7 +227,7 @@ void LobbyHost::close() {
   subscribed_ = false;
 }
 
-void LobbyHost::poll(f64 now) {
+void LobbyHost::poll(f64 now, std::vector<Message>* extra) {
   static_cast<void>(now);
   if (client_.state() == ClientState::Closed) {
     subscribed_ = false;  // the app reconnects; we re-subscribe on the new session
@@ -254,6 +254,8 @@ void LobbyHost::poll(f64 now) {
       handleCommand(id, payloadText(message));
     else if (kind == "presence")
       handlePresence(id, payloadText(message));
+    else if (extra != nullptr)
+      extra->push_back(message);
   }
   if (dirty_) publishRoster();
 }
@@ -489,7 +491,7 @@ void LobbyClient::noteRosterChange(const Roster& before, const Roster& after) {
   }
 }
 
-void LobbyClient::poll(f64 now) {
+void LobbyClient::poll(f64 now, std::vector<Message>* extra) {
   if (client_.state() == ClientState::Closed) {
     subscribed_ = false;
     return;
@@ -549,6 +551,8 @@ void LobbyClient::poll(f64 now) {
         phase_ = Phase::HostGone;
         events_.push_back(LobbyEvent{LobbyEventKind::HostGone, std::string(), 0U});
       }
+    } else if (extra != nullptr) {
+      extra->push_back(message);
     }
   }
 }

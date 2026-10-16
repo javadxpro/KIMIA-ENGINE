@@ -980,6 +980,37 @@ void WorldEditor::update(f64 hostSeconds) {
         return;
       }
     }
+    // One shared tick (Street Iran phase 0): the ledger has decided what
+    // every human does this frame — seat 0 included, whose drive below is
+    // the primary character's exactly as in single player. A seat the frame
+    // hands to the AI (a bot, or a human the network took over) simply stays
+    // out of netDriven_, and updateAi drives it as it always drove the
+    // computer players. Local one-shots that must not leak into the shared
+    // sim are sealed here: the jump comes back in the frame's buttons, the
+    // curl stick is emptied, and the trick/pass/aim setters refuse work
+    // while a networked match is running.
+    if (netFrameFresh_) {
+      netFrameFresh_ = false;
+      netDriven_.clear();
+      moveInput_ = Vec3{0.0, 0.0, 0.0};
+      curl_ = 0.0;
+      for (usize seat = 0; seat < netFrame_.players.size(); ++seat) {
+        const net::PlayerTick& tick = netFrame_.players[seat];
+        if (tick.bot) continue;  // the AI plays this seat this tick
+        const u32 id = netCharacterOf(seat);
+        if (id == 0U) continue;
+        if (id == kPrimaryCharacter) {
+          moveInput_ = Vec3{static_cast<f64>(tick.input.moveX), 0.0, static_cast<f64>(tick.input.moveY)};
+          dribbleHeld_ = (tick.input.buttons & net::kButtonPass) != 0U;
+          jumpQueued_ = (tick.input.buttons & net::kButtonKick) != 0U;
+        } else {
+          netDriven_[id] = tick.input;
+        }
+      }
+    } else if (netPlay_) {
+      moveInput_ = Vec3{0.0, 0.0, 0.0};
+      netDriven_.clear();
+    }
     Vec3 direction = moveInput_;
     const f64 length = std::sqrt(direction.x * direction.x + direction.z * direction.z);
     if (length > 1.0) {
@@ -1059,6 +1090,14 @@ void WorldEditor::update(f64 hostSeconds) {
     if (CharacterBody* human = physics_.characterById(kPrimaryCharacter)) {
       human->position.x = std::min(boundX, std::max(-boundX, human->position.x));
       human->position.z = std::min(boundZ, std::max(-boundZ, human->position.z));
+    }
+    // The networked match's other humans are held inside the boards the same
+    // way — they are squad bodies updateAi skips, exactly like the human.
+    for (const auto& driven : netDriven_) {
+      if (CharacterBody* body = physics_.characterById(driven.first)) {
+        body->position.x = std::min(boundX, std::max(-boundX, body->position.x));
+        body->position.z = std::min(boundZ, std::max(-boundZ, body->position.z));
+      }
     }
 
     // The ball stays on the floor: clamp it inside the play area, and let the
@@ -1141,6 +1180,11 @@ void WorldEditor::update(f64 hostSeconds) {
         }
       }
     }
+
+    // The other humans on the pitch walk with the same tick: their seats'
+    // inputs from the shared frame, one simple controller, the same kick on
+    // contact. Everyone else on the pitch is the AI's business below.
+    driveNetSeats(hostSeconds);
 
     // The walk cycle only runs while the game does.
     figureClock_ += hostSeconds;
@@ -1384,7 +1428,12 @@ f64 WorldEditor::shotSpeed(f64 power) const {
   return world_.profile.kickBase + std::min(1.0, std::max(0.0, power)) * world_.profile.kickSpeedScale;
 }
 
-void WorldEditor::setCurl(f64 curl) { curl_ = std::min(1.0, std::max(-1.0, curl)); }
+void WorldEditor::setCurl(f64 curl) {
+  // The curl stick is a single-player toy: it would bend one phone's kick and
+  // not the other's. It travels in the ledger's buttons later.
+  if (netPlay_) return;
+  curl_ = std::min(1.0, std::max(-1.0, curl));
+}
 
 Vec3 WorldEditor::ballSpin() const {
   const SphereBody* ball = physics_.sphere(ballId_);
@@ -1436,6 +1485,9 @@ u32 WorldEditor::passTarget() const {
 }
 
 bool WorldEditor::pass() {
+  // A pass is a sim action with no ticket in the ledger yet; in a networked
+  // match the boots on the ball do the passing.
+  if (netPlay_) return false;
   SphereBody* ball = physics_.sphere(ballId_);
   if (ball == nullptr) return false;
   const u32 target = passTarget();
@@ -1514,6 +1566,9 @@ bool WorldEditor::opponentInFront(f64 range) const {
 }
 
 bool WorldEditor::startTrick(Trick trick) {
+  // Skill moves rewrite the ball mid-flight — single-player flair until the
+  // ledger carries them.
+  if (netPlay_) return false;
   if (trick == Trick::None) return false;
   // A serious fixture has no time for showboating.
   if (!world_.profile.tricks) return false;
@@ -2842,6 +2897,64 @@ bool WorldEditor::squadSeated(u32 id) const {
   // Ready means standing: the seat is the same, the figure is on its feet.
   const net::Seat* seat = squadSeat(id);
   return seat != nullptr && !(seat->kind == net::SeatKind::Human && seat->ready);
+}
+
+Vec3 WorldEditor::playerPosition() const {
+  if (!netMode()) return playerPos_;
+  const CharacterBody* body = physics_.characterById(localCharacter());
+  return body == nullptr ? playerPos_ : body->position;
+}
+
+u32 WorldEditor::netCharacterOf(usize seat) const {
+  // Positional and identical on every phone: the characters in creation
+  // order (primary first, then the squads spawnSquads added team by team) BE
+  // the roster's seats in order. A seat beyond the world's players has no
+  // character — the ledger still carries it, nobody moves.
+  const std::vector<u32> ids = physics_.characterIds();
+  return seat < ids.size() ? ids[seat] : 0U;
+}
+
+u32 WorldEditor::localCharacter() const {
+  return netMode() ? netCharacterOf(static_cast<usize>(netSeat_)) : kPrimaryCharacter;
+}
+
+void WorldEditor::applyNetTick(const net::TickFrame& frame) {
+  netFrame_ = frame;
+  netFrameFresh_ = true;
+  netPlay_ = true;
+}
+
+// The other humans' controller: the wanted velocity is the velocity (no
+// motor — the same treatment everywhere is the point), and walking into the
+// ball kicks it exactly like the primary player's touch above. Dribble and
+// jump for these seats come with the input polish later; a street kickabout
+// is playable with the boot alone.
+void WorldEditor::driveNetSeats(f64 seconds) {
+  if (netDriven_.empty() || seconds <= 0.0) return;
+  SphereBody* ball = physics_.sphere(ballId_);
+  for (const auto& driven : netDriven_) {
+    CharacterBody* body = physics_.characterById(driven.first);
+    if (body == nullptr) continue;
+    Vec3 direction{static_cast<f64>(driven.second.moveX), 0.0, static_cast<f64>(driven.second.moveY)};
+    const f64 length = std::sqrt(direction.x * direction.x + direction.z * direction.z);
+    if (length > 1.0) {
+      direction.x /= length;
+      direction.z /= length;
+    }
+    const bool moving = length > kMoveEpsilon;
+    physics_.moveCharacter(driven.first, seconds, direction * currentPlayerSpeed());
+    if (ball == nullptr || trickActive()) continue;
+    const f64 dx = ball->position.x - body->position.x;
+    const f64 dz = ball->position.z - body->position.z;
+    const f64 distance = std::sqrt(dx * dx + dz * dz);
+    const f64 kickDistance = world_.ball.radius + kWorldKickReach;
+    const bool slowEnough = ball->velocity.length() < kKickMaxSpeed;
+    if (moving && distance < kickDistance && slowEnough) {
+      ball->velocity = direction * kickSpeed() + Vec3{0.0, world_.profile.kickUp, 0.0};
+      events_.push_back(GameEvent::Kick);
+      queueCharacterAction(driven.first, "shoot");
+    }
+  }
 }
 
 std::vector<WorldEditor::LobbyWish> WorldEditor::drainLobbyWishes() {

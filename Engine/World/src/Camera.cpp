@@ -45,8 +45,8 @@ Vec3 WorldEditor::cameraTarget() const {
   if (world_.profile.camera != CameraStyle::Broadcast) return ball;
   // Broadcast: frame the play between the ball and the player, weighted
   // toward the ball because that is what the viewer is actually watching.
-  return Vec3{ball.x * kCameraBallBias + playerPos_.x * (1.0 - kCameraBallBias), ball.y,
-              ball.z * kCameraBallBias + playerPos_.z * (1.0 - kCameraBallBias)};
+  return Vec3{ball.x * kCameraBallBias + playerPosition().x * (1.0 - kCameraBallBias), ball.y,
+              ball.z * kCameraBallBias + playerPosition().z * (1.0 - kCameraBallBias)};
 }
 
 EntityHandle WorldEditor::cameraTargetEntity() const {

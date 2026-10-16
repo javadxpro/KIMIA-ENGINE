@@ -86,6 +86,13 @@ struct NetSessionConfig {
   u32 botTakeoverTicks = 6U;
   // Hash handshake every N ticks; 0 turns detection off.
   u32 hashEveryTicks = 30U;
+  // The host holds the FIRST tick until every human seat has sent an input.
+  // A player's first INPUT travels the same connection after its SUBSCRIBE,
+  // so the broker has provably registered the subscription before tick 0
+  // goes out — nobody joins the stream a tick too late and waits for a tick
+  // that never comes. Step() calls, bounded: after this many the room plays
+  // without the missing one (the takeover rule takes that seat).
+  u32 startBarrierTicks = 600U;
   u32 firstTick = 0U;
 };
 
@@ -152,6 +159,7 @@ class NetSession {
   std::vector<bool> hasInput_;
 
   u32 execTick_ = 0;
+  u32 barrierWaits_ = 0;                 // step()s spent holding the first tick for stragglers
   u64 ledger_ = 1469598103934665603ULL;  // FNV-1a offset basis
   bool desynced_ = false;
 
