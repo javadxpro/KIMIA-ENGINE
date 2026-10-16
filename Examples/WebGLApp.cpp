@@ -1,89 +1,120 @@
-// KIMIA in the browser: real WebGL2 + WebAssembly via Emscripten.
-//
-// This is the Emscripten entry point. It boots the engine's GL renderer on a
-// WebGL2 context (the same Cook-Torrance PBR + point lights + fog + filmic
-// tone-map pipeline the desktop and software backends use) and draws a small
-// showcase straight onto the page's canvas every frame.
-//
-// Built only by the Emscripten toolchain (the CMake target kimia_webgl is
-// added under `if(EMSCRIPTEN)`), so the emscripten headers are safe here.
-
+// KIMIA's browser build runs the actual World simulation and renderer in WASM.
+// The WebGL entry point deliberately loads the same self-contained Kooche
+// Abuzar world used by the native apps; it is not a separate showcase scene.
 #include <emscripten.h>
 #include <emscripten/html5.h>
 
+#include <kimia/CameraController.h>
 #include <kimia/EGL.h>
 #include <kimia/GLFunctions.h>
-#include <kimia/Mesh.h>
+#include <kimia/InputRouter.h>
+#include <kimia/InputState.h>
+#include <kimia/RenderSceneBuilder.h>
 #include <kimia/Renderer.h>
+#include <kimia/RuntimeLoop.h>
+#include <kimia/World.h>
 
-#include <cmath>
+#include <algorithm>
 #include <cstdio>
+#include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace {
 
 kimia::EGLContext gContext;
 kimia::Renderer gRenderer;
-kimia::RenderScene gScene;
-kimia::MeshData gPlane;
-kimia::MeshData gBall;
-kimia::MeshData gCube;
-double gAngle = 0.0;
+kimia::InputState gInput;
+kimia::RuntimeLoop gRuntime;
+kimia::CameraController gCamera;
+std::unique_ptr<kimia::WorldEditor> gEditor;
+std::unique_ptr<kimia::RenderSceneBuilder> gSceneBuilder;
+double gLastFrame = 0.0;
+double gStatusTime = 0.0;
+
+EM_JS(void, setStatusText, (const char* text), {
+  const status = document.getElementById("game-status");
+  if (status) status.textContent = UTF8ToString(text);
+});
+
+std::optional<kimia::Key> browserKey(const char* key) {
+  if (key == nullptr) return std::nullopt;
+  std::string name(key);
+  if (name == "ArrowUp")
+    name = "up";
+  else if (name == "ArrowDown")
+    name = "down";
+  else if (name == "ArrowLeft")
+    name = "left";
+  else if (name == "ArrowRight")
+    name = "right";
+  else if (name == "Enter")
+    name = "return";
+  else if (name == " ")
+    name = "space";
+  else if (name == "Escape")
+    name = "escape";
+  else if (name == "Shift")
+    name = "shift";
+  return kimia::keyFromName(name);
+}
+
+EM_BOOL onKeyboard(int eventType, const EmscriptenKeyboardEvent* event, void*) {
+  const std::optional<kimia::Key> key = browserKey(event->key);
+  if (!key.has_value()) return EM_FALSE;
+  gInput.setKeyDown(*key, eventType == EMSCRIPTEN_EVENT_KEYDOWN);
+  // Prevent page scrolling for the movement pad and space-bar jump.
+  return EM_TRUE;
+}
+
+void setVirtualKey(int id, bool down) {
+  static constexpr kimia::Key keys[] = {
+      kimia::Key::Up,    kimia::Key::Left,  kimia::Key::Down, kimia::Key::Right,
+      kimia::Key::Space, kimia::Key::Shift, kimia::Key::C,    kimia::Key::P,
+      kimia::Key::N,     kimia::Key::O,     kimia::Key::U,
+  };
+  if (id < 0 || static_cast<kimia::usize>(id) >= (sizeof(keys) / sizeof(keys[0]))) return;
+  gInput.setKeyDown(keys[static_cast<kimia::usize>(id)], down);
+}
+
+EM_BOOL onWindowBlur(int, const EmscriptenFocusEvent*, void*) {
+  gInput.clearHeld();
+  return EM_FALSE;
+}
 
 bool boot() {
-  // A WebGL2 context on the page's <canvas id="canvas">, then the GL entry
-  // points (wired directly to GLES3 under Emscripten) and the renderer.
+  gEditor = std::make_unique<kimia::WorldEditor>();
+  std::string error;
+  if (!gEditor->startPublished("/worlds/kooche_abuzar.kimia", error)) {
+    const std::string message = "KIMIA could not load Kooche Abuzar: " + error;
+    setStatusText(message.c_str());
+    std::printf("[kimia] %s\n", message.c_str());
+    return false;
+  }
+
   if (!gContext.create(960, 600)) {
+    setStatusText("WebGL2 is unavailable in this browser.");
     std::printf("[kimia] WebGL2 context creation failed\n");
     return false;
   }
   if (!kimia::GLFunctions::instance().loaded()) kimia::GLFunctions::instance().load();
 
-  std::string error;
   if (!gRenderer.initialize(error)) {
-    std::printf("[kimia] renderer init failed: %s\n", error.c_str());
+    const std::string message = "KIMIA renderer initialization failed: " + error;
+    setStatusText(message.c_str());
+    std::printf("[kimia] %s\n", message.c_str());
     return false;
   }
 
-  // --- A small showcase scene -------------------------------------------
-  gPlane = kimia::makePlane(12.0, 12.0);
-  gBall = kimia::makeSphere(24, 12);
-  gCube = kimia::makeCube(1.4);
-
-  gScene.view =
-      kimia::Mat4::lookAt(kimia::Vec3{0.0, 3.2, 6.5}, kimia::Vec3{0.0, 1.0, 0.0}, kimia::Vec3{0.0, 1.0, 0.0});
-  gScene.projection = kimia::Mat4::perspective(1.05, 16.0 / 10.0, 0.1, 100.0);
-  gScene.cameraPosition = kimia::Vec3{0.0, 3.2, 6.5};
-  gScene.lightDirection = kimia::Vec3{-0.4, -0.8, -0.5};
-  gScene.ambient = 0.18;
-  gScene.fogColor = kimia::Vec3{0.09, 0.11, 0.14};  // the charcoal brand backdrop
-  gScene.fogDensity = 0.035;
-
-  // Ground: rough dark slate.
-  gScene.objects.push_back({&gPlane, kimia::Mat4{}, kimia::Vec3{0.32, 0.36, 0.40}, 0.95, 0.0});
-
-  // A spinning polished chrome ball (metal, low roughness).
-  gScene.objects.push_back({&gBall, kimia::Mat4::translation(kimia::Vec3{-1.4, 1.1, 0.0}),
-                            kimia::Vec3{0.9, 0.9, 0.95}, 0.15, 1.0});
-
-  // A gold dielectric cube for contrast.
-  gScene.objects.push_back({&gCube, kimia::Mat4::translation(kimia::Vec3{1.6, 0.7, 0.4}),
-                            kimia::Vec3{0.85, 0.62, 0.22}, 0.4, 0.0});
-
-  // A warm emissive lamp above the ball so the metal has something to mirror.
-  gScene.objects.push_back({&gCube,
-                            kimia::Mat4::translation(kimia::Vec3{-1.4, 3.0, 0.0}) *
-                                kimia::Mat4::scaling(kimia::Vec3{0.25, 0.08, 0.25}),
-                            kimia::Vec3{0.0, 0.0, 0.0}, 1.0, 0.0, nullptr, kimia::Vec3{6.0, 4.5, 3.0}, 1.0});
-
-  // A coloured point light sweeping the floor.
-  kimia::PointLight lamp;
-  lamp.position = kimia::Vec3{0.0, 2.6, 0.0};
-  lamp.color = kimia::Vec3{0.4, 0.7, 1.6};
-  lamp.radius = 9.0;
-  gScene.pointLights.push_back(lamp);
-
-  std::printf("[kimia] WebGL2 renderer ready\n");
+  gSceneBuilder = std::make_unique<kimia::RenderSceneBuilder>(gEditor->assetManager());
+  emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, nullptr, true, onKeyboard);
+  emscripten_set_keyup_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, nullptr, true, onKeyboard);
+  emscripten_set_blur_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, true, onWindowBlur);
+  gLastFrame = emscripten_get_now();
+  setStatusText(
+      "کوی ابوذر آمادهٔ بازی است — حرکت: جهت‌ها، پرش: Space/J");
+  std::printf("[kimia] Kooche Abuzar world loaded; WebGL2 renderer ready\n");
   return true;
 }
 
@@ -91,20 +122,38 @@ void frame() {
   int width = 0;
   int height = 0;
   emscripten_get_canvas_element_size("canvas", &width, &height);
-  if (width <= 0 || height <= 0 || !gRenderer.ready()) return;
+  if (width <= 0 || height <= 0 || !gRenderer.ready() || gEditor == nullptr || gSceneBuilder == nullptr)
+    return;
 
-  gAngle += 0.012;
-  const double bob = std::sin(gAngle * 1.7) * 0.25;
-  // Spin the chrome ball and swing the point light gently.
-  gScene.objects[1].model =
-      kimia::Mat4::translation(kimia::Vec3{-1.4, 1.1 + bob, 0.0}) * kimia::Mat4::rotationY(gAngle);
-  gScene.pointLights[0].position =
-      kimia::Vec3{std::sin(gAngle * 0.7) * 2.5, 2.6, std::cos(gAngle * 0.7) * 2.5};
+  const double now = emscripten_get_now();
+  const double dt = std::clamp((now - gLastFrame) / 1000.0, 0.0, 0.1);
+  gLastFrame = now;
 
-  gRenderer.render(gScene, width, height);
+  const kimia::RoutedInput routed = kimia::routeEditorInput(*gEditor, gInput, dt);
+  gCamera.applyInput(routed.camera);
+  gCamera.update(*gEditor, dt);
+  gEditor->setViewport(gCamera.viewport(width, height));
+
+  gRuntime.pause(gEditor->playing() && gEditor->paused());
+  gRuntime.tick(dt, [](kimia::f64 fixedStep) { gEditor->update(fixedStep); });
+  gRuntime.beginRenderFrame();
+
+  kimia::RenderScene scene;
+  gSceneBuilder->build(*gEditor, scene);
+  gCamera.applyTo(scene, width, height);
+  gRenderer.render(scene, width, height);
+
+  if (now >= gStatusTime) {
+    const std::vector<std::string> lines = gEditor->hudLines();
+    if (!lines.empty()) setStatusText(lines.front().c_str());
+    gStatusTime = now + 500.0;
+  }
+  gInput.endFrame();
 }
 
 }  // namespace
+
+extern "C" EMSCRIPTEN_KEEPALIVE void kimiaWebKey(int id, int down) { setVirtualKey(id, down != 0); }
 
 int main() {
   if (!boot()) return 1;

@@ -116,7 +116,8 @@
     {
       "name": "webgl-release",
       "configurePreset": "webgl-release",
-      "configuration": "Release"
+      "configuration": "Release",
+      "targets": ["kimia_webgl"]
     }
   ],
   "testPresets": [

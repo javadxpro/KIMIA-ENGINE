@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 # literal lives in Engine/Core/include/kimia/Version.h; the configure step
 # below and a unit test keep the two identical. Bump both + add the entry at
 # the top of CHANGELOG.md per release.
-project(KIMIA VERSION 0.35.1 LANGUAGES C CXX)
+project(KIMIA VERSION 0.36.0 LANGUAGES C CXX)
 file(STRINGS Engine/Core/include/kimia/Version.h KIMIA_VERSION_LINE REGEX "#define KIMIA_ENGINE_VERSION \"")
 string(REGEX REPLACE ".*\"([0-9.]+)\".*" "\\1" KIMIA_HEADER_VERSION "${KIMIA_VERSION_LINE}")
 if(NOT KIMIA_HEADER_VERSION STREQUAL PROJECT_VERSION)
@@ -219,12 +219,18 @@ kimia_strict_warnings(kimia_profile)
 # --- Net (MQTT codec + client + broker, TCP, the match-room protocol) ---
 # Headless and clock-driven so a whole room can be tested in-process; the
 # only platform code is the socket shim in Tcp.cpp.
-add_library(kimia_net STATIC
+set(KIMIA_NET_SOURCES
     Engine/Net/src/Mqtt.cpp
-    Engine/Net/src/Tcp.cpp
     Engine/Net/src/Lobby.cpp
     Engine/Net/src/NetSession.cpp
 )
+# Browser WASM cannot open native TCP sockets. The WebGL runtime uses browser
+# transports (WebRTC/WebSocket) through its JavaScript bridge; keep the
+# portable room/session protocol but leave the POSIX/Winsock adapter out.
+if(NOT EMSCRIPTEN)
+    list(APPEND KIMIA_NET_SOURCES Engine/Net/src/Tcp.cpp)
+endif()
+add_library(kimia_net STATIC ${KIMIA_NET_SOURCES})
 target_include_directories(kimia_net PUBLIC Engine/Net/include)
 target_link_libraries(kimia_net PUBLIC kimia_core)
 if(WIN32)
@@ -232,17 +238,21 @@ if(WIN32)
 endif()
 kimia_strict_warnings(kimia_net)
 
-# The broker as a program: the hotspot host's room server and the
-# developer's traffic monitor (Tools/src/kimia_broker.cpp).
-add_executable(kimia_broker Tools/src/kimia_broker.cpp)
-target_link_libraries(kimia_broker PRIVATE kimia_net Threads::Threads)
-kimia_strict_warnings(kimia_broker)
+# Native TCP utilities are not browser programs. WebGL builds use the
+# browser transport bridge rather than compiling these socket-based tools.
+if(NOT EMSCRIPTEN)
+  # The broker as a program: the hotspot host's room server and the
+  # developer's traffic monitor (Tools/src/kimia_broker.cpp).
+  add_executable(kimia_broker Tools/src/kimia_broker.cpp)
+  target_link_libraries(kimia_broker PRIVATE kimia_net Threads::Threads)
+  kimia_strict_warnings(kimia_broker)
 
-# A room from the command line, to check a broker before friends sit down
-# (Tools/src/kimia_lobby.cpp).
-add_executable(kimia_lobby Tools/src/kimia_lobby.cpp)
-target_link_libraries(kimia_lobby PRIVATE kimia_net Threads::Threads)
-kimia_strict_warnings(kimia_lobby)
+  # A room from the command line, to check a broker before friends sit down
+  # (Tools/src/kimia_lobby.cpp).
+  add_executable(kimia_lobby Tools/src/kimia_lobby.cpp)
+  target_link_libraries(kimia_lobby PRIVATE kimia_net Threads::Threads)
+  kimia_strict_warnings(kimia_lobby)
+endif()
 
 # Vendored FBX loader (single-file library, upstream code).
 add_library(kimia_ufbx STATIC ThirdParty/ufbx/ufbx.c)
@@ -628,15 +638,19 @@ kimia_strict_warnings(kimia_golf_app)
 # Real client-side graphics/physics: the engine compiles to WASM and draws
 # with the GL renderer onto a WebGL2 canvas. Built with
 #   cmake --preset webgl-release && cmake --build --preset webgl-release
-# (requires an activated Emscripten SDK; see Documentation/WEBGL.md).
+# (requires an activated Emscripten SDK; see Documentation/WebGL.md).
 if(EMSCRIPTEN)
   add_executable(kimia_webgl Examples/WebGLApp.cpp)
   set_target_properties(kimia_webgl PROPERTIES OUTPUT_NAME kimia_webgl SUFFIX ".html")
-  target_link_libraries(kimia_webgl PRIVATE kimia_renderer kimia_math)
+  target_link_libraries(kimia_webgl PRIVATE kimia_world kimia_view kimia_runtime kimia_renderer kimia_math)
   kimia_strict_warnings(kimia_webgl)
-  # WebGL2 + full GLES3 (the GL renderer's feature set), a persistent runtime
-  # for the main loop, and a custom shell with the brand theme.
+  # The world is a regular Emscripten virtual-filesystem asset. It contains
+  # only built-in geometry, so no external character or environment pack is
+  # needed to boot the actual game in the browser.
   target_link_options(kimia_webgl PRIVATE
+    --preload-file
+    ${CMAKE_CURRENT_SOURCE_DIR}/Worlds/kooche_abuzar.kimia@/worlds/kooche_abuzar.kimia
+    -sFORCE_FILESYSTEM=1
     -sUSE_WEBGL2=1
     -sFULL_ES3=1
     -sMAX_WEBGL_VERSION=2

@@ -1,36 +1,79 @@
 <!doctype html>
-<html lang="en">
+<html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>KIMIA &mdash; WebGL</title>
+  <title>KIMIA — فوتبال خیابونی ایران</title>
   <style>
-    /* The engine's charcoal metallic brand palette (see kimia-logo.png). */
-    :root { --bg: #0a0e11; --ink: #d7dade; --dim: #8a9299; --accent: #c9d2d8; }
-    html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+    :root { --bg: #0a0e11; --ink: #edf0f2; --dim: #aab2b9; --accent: #d6a84f; }
+    html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; touch-action: none; }
     body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-    canvas#canvas { display: block; width: 100vw; height: 100vh; }
+    canvas#canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
     #overlay {
-      position: fixed; inset: 0; display: flex; flex-direction: column;
+      position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 18px;
       color: var(--ink); background: var(--bg); transition: opacity 0.4s ease;
     }
     #overlay.hidden { opacity: 0; pointer-events: none; }
     .ring {
       width: 44px; height: 44px; border-radius: 50%;
-      border: 3px solid rgba(201, 210, 216, 0.15); border-top-color: var(--accent);
+      border: 3px solid rgba(214, 168, 79, 0.18); border-top-color: var(--accent);
       animation: spin 0.9s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
-    #status { color: var(--dim); font-size: 13px; letter-spacing: 0.04em; }
-    #error { color: #d08a80; font-size: 13px; display: none; max-width: 80vw; text-align: center; }
+    #status { color: var(--dim); font-size: 14px; letter-spacing: 0.02em; }
+    #error { color: #e28c83; font-size: 13px; display: none; max-width: 80vw; text-align: center; }
+    #game-status {
+      position: fixed; z-index: 2; top: max(12px, env(safe-area-inset-top)); left: 50%;
+      transform: translateX(-50%); max-width: 80vw; padding: 8px 14px;
+      border: 1px solid #ffffff24; border-radius: 999px; color: var(--ink);
+      background: #080b0dcc; font-size: 13px; text-align: center; pointer-events: none;
+    }
+    #touch-controls {
+      position: fixed; z-index: 3; inset-inline: 14px; bottom: max(14px, env(safe-area-inset-bottom));
+      display: flex; align-items: end; justify-content: space-between; direction: ltr;
+      pointer-events: none; user-select: none; -webkit-user-select: none;
+    }
+    .pad { display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px); gap: 5px; }
+    .pad [data-key="0"] { grid-column: 2; grid-row: 1; }
+    .pad [data-key="1"] { grid-column: 1; grid-row: 2; }
+    .pad [data-key="2"] { grid-column: 2; grid-row: 2; }
+    .pad [data-key="3"] { grid-column: 3; grid-row: 2; }
+    .actions { display: grid; grid-template-columns: repeat(2, 62px); gap: 6px; }
+    .control {
+      display: grid; place-items: center; min-width: 48px; min-height: 48px;
+      border: 1px solid #ffffff3b; border-radius: 16px; color: white;
+      background: #12191dcc; font-size: 13px; font-weight: 650;
+      touch-action: none; pointer-events: auto; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .control.active, .control:active { border-color: var(--accent); background: #8c642dcc; }
+    .actions .control { min-width: 62px; min-height: 50px; }
+    @media (hover: hover) and (pointer: fine) { #touch-controls { opacity: 0.45; } }
   </style>
 </head>
 <body>
   <canvas id="canvas"></canvas>
+  <div id="game-status">بارگذاری کوی ابوذر…</div>
+  <div id="touch-controls" aria-label="کنترل‌های لمسی">
+    <div class="pad">
+      <button class="control" data-key="0" aria-label="بالا">▲</button>
+      <button class="control" data-key="1" aria-label="چپ">◀</button>
+      <button class="control" data-key="2" aria-label="پایین">▼</button>
+      <button class="control" data-key="3" aria-label="راست">▶</button>
+    </div>
+    <div class="actions">
+      <button class="control" data-key="4">پرش</button>
+      <button class="control" data-key="5">دویدن</button>
+      <button class="control" data-key="6">دریبل</button>
+      <button class="control" data-key="7">پاس</button>
+      <button class="control" data-key="8">فریب</button>
+      <button class="control" data-key="9">چرخش</button>
+    </div>
+  </div>
   <div id="overlay">
     <div class="ring"></div>
-    <div id="status">Loading KIMIA&hellip;</div>
+    <div id="status">در حال آماده‌سازی بازی…</div>
     <div id="error"></div>
   </div>
 
@@ -39,8 +82,6 @@
     var statusEl = document.getElementById("status");
     var overlay = document.getElementById("overlay");
 
-    // Match the canvas backing store to the window (device-pixel aware) so
-    // the WebGL frame is crisp on every screen.
     function resizeCanvas() {
       var dpr = window.devicePixelRatio || 1;
       canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
@@ -60,12 +101,30 @@
         }
         statusEl.textContent = text;
       },
-      onRuntimeInitialized: function () {
-        overlay.classList.add("hidden");
-      }
+      onRuntimeInitialized: function () { overlay.classList.add("hidden"); }
     };
-  </script>
 
+    function setVirtualKey(button, down) {
+      if (!Module._kimiaWebKey) return;
+      var key = Number(button.dataset.key);
+      Module._kimiaWebKey(key, down ? 1 : 0);
+      button.classList.toggle("active", down);
+    }
+    document.querySelectorAll("#touch-controls .control").forEach(function (button) {
+      button.addEventListener("pointerdown", function (event) {
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        setVirtualKey(button, true);
+      });
+      ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (name) {
+        button.addEventListener(name, function (event) {
+          event.preventDefault();
+          setVirtualKey(button, false);
+        });
+      });
+      button.addEventListener("contextmenu", function (event) { event.preventDefault(); });
+    });
+  </script>
   {{{ SCRIPT }}}
 </body>
 </html>
