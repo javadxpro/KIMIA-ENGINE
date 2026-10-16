@@ -75,8 +75,10 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
   private boolean shadows = true;
   private boolean msaa = false;
 
-  private static final String[] GAME_LABELS = {"Golf", "Street", "Grass", "Battleground"};
-  private static final String[] GAME_VALUES = {"golf", "street", "grass", "battleground"};
+  private static final String[] GAME_LABELS = {
+      "Golf", "Street", "Kooche Abuzar", "Grass", "Battleground"};
+  private static final String[] GAME_VALUES = {
+      "golf", "street", "kooche_abuzar", "grass", "battleground"};
 
   private static final String[] RESOLUTION_LABELS = {
       "Screen (native)", "1280 x 720", "960 x 540", "640 x 360"};

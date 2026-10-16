@@ -602,6 +602,16 @@ std::string unpackAssets(const std::string& filesDir) {
 
 // Creates the playable world for the chosen built-in game.
 bool setupGame(WorldEditor& editor, const std::string& game, const std::string& root) {
+  if (game == "kooche_abuzar") {
+    std::string error;
+    const std::string path = root.empty() ? std::string("worlds/kooche_abuzar.kimia")
+                                          : root + "/worlds/kooche_abuzar.kimia";
+    if (!editor.startPublished(path, error)) {
+      LOGE("Kooche Abuzar world failed to open: %s", error.c_str());
+      return false;
+    }
+    return true;
+  }
   if (game == "street") {
     // The shipped street duel (walls, goals, pitch) plays straight away.
     std::string error;
