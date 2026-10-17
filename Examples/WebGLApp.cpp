@@ -206,8 +206,11 @@ extern "C" EMSCRIPTEN_KEEPALIVE void kimiaStartPeer(int host) {
   if (gEditor == nullptr) return;
   kimia::net::NetSessionConfig config;
   config.role = host != 0 ? kimia::net::SessionRole::Host : kimia::net::SessionRole::Client;
-  config.seat = host != 0 ? 0U : 1U;
-  config.seatCount = 2U;
+  config.seat = host != 0 ? 0U : 5U;
+  config.seatCount = 10U;
+  for (kimia::u8 seat = 0U; seat < config.seatCount; ++seat) {
+    if (seat != 0U && seat != 5U) config.botSeats.push_back(seat);
+  }
   config.inputDelayTicks = 2U;
   config.botTakeoverTicks = 6U;
   config.hashEveryTicks = 30U;
@@ -215,8 +218,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE void kimiaStartPeer(int host) {
   gNetJumpPending = false;
   gNetSession = std::make_unique<kimia::net::NetSession>(config);
   gEditor->setNetSeat(static_cast<kimia::i32>(config.seat));
-  setStatusText(host != 0 ? "اتصال محلی آماده است؛ میزبان صندلی ۱ است."
-                          : "اتصال محلی آماده است؛ مهمان صندلی ۲ است.");
+  setStatusText(host != 0 ? "مسابقهٔ محلی شروع شد؛ شما در تیم ۱ هستید."
+                          : "مسابقهٔ محلی شروع شد؛ شما در تیم ۲ هستید.");
 }
 
 extern "C" EMSCRIPTEN_KEEPALIVE void kimiaStopPeer() {

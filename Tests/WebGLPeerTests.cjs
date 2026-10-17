@@ -7,41 +7,28 @@ const bridgeSource = fs.readFileSync(path.join(__dirname, "../Web/webrtc-peer.js
 
 function createPage() {
   const ids = [
-    "signal-input",
-    "signal-output",
-    "network-status",
-    "network-panel",
-    "network-open",
-    "network-offer",
-    "network-answer",
-    "network-accept",
-    "network-copy",
-    "network-close",
+    "signal-input", "signal-output", "network-status", "network-panel", "network-open",
+    "network-offer", "network-answer", "network-accept", "network-copy", "network-close",
+    "player-name", "peer-name", "network-ready",
   ];
-  const elements = Object.fromEntries(
-    ids.map((id) => [
-      id,
-      {
-        value: "",
-        textContent: "",
-        listeners: {},
-        classList: { toggle() {} },
-        addEventListener(name, callback) {
-          this.listeners[name] = callback;
-        },
-        focus() {},
-        select() {},
-      },
-    ]),
-  );
+  const elements = Object.fromEntries(ids.map((id) => [id, {
+    value: id === "player-name" ? "بازیکن" : "",
+    textContent: "",
+    disabled: false,
+    listeners: {},
+    classList: { toggle() {} },
+    addEventListener(name, callback) { this.listeners[name] = callback; },
+    focus() {},
+    select() {},
+  }]));
   const peers = [];
   class DataChannel {
     constructor() {
       this.readyState = "open";
       this.sent = [];
     }
-    send(bytes) {
-      this.sent.push(Array.from(bytes));
+    send(value) {
+      this.sent.push(typeof value === "string" ? value : Array.from(value));
     }
     close() {
       this.readyState = "closed";
@@ -64,29 +51,17 @@ function createPage() {
       this.channel = new DataChannel();
       return this.channel;
     }
-    async createOffer() {
-      return { type: "offer", sdp: "host-offer" };
-    }
-    async createAnswer() {
-      return { type: "answer", sdp: "guest-answer" };
-    }
+    async createOffer() { return { type: "offer", sdp: "host-offer" }; }
+    async createAnswer() { return { type: "answer", sdp: "guest-answer" }; }
     async setLocalDescription(description) {
       this.localDescription = {
         ...description,
-        toJSON() {
-          return { type: description.type, sdp: description.sdp };
-        },
+        toJSON() { return { type: description.type, sdp: description.sdp }; },
       };
     }
-    async setRemoteDescription(description) {
-      this.remoteDescription = description;
-    }
-    addEventListener(name, callback) {
-      this.listeners[name] = callback;
-    }
-    removeEventListener(name) {
-      delete this.listeners[name];
-    }
+    async setRemoteDescription(description) { this.remoteDescription = description; }
+    addEventListener(name, callback) { this.listeners[name] = callback; }
+    removeEventListener(name) { delete this.listeners[name]; }
     close() {}
   }
 
@@ -127,11 +102,7 @@ async function run() {
   await host.elements["network-offer"].listeners.click();
   assert.equal(JSON.parse(host.elements["signal-output"].value).type, "offer");
   host.peers[0].channel.open();
-  assert.deepEqual(host.calls.started, [1]);
-  assert.equal(host.window.KimiaPeer.send(new Uint8Array([1, 2, 3])), true);
-  assert.deepEqual(host.peers[0].channel.sent, [[1, 2, 3]]);
-  await host.peers[0].channel.onmessage({ data: new Uint8Array([4, 5]).buffer });
-  assert.deepEqual(host.calls.packets, [[4, 5]]);
+  assert.equal(JSON.parse(host.peers[0].channel.sent[0]).kind, "hello");
 
   const guest = createPage();
   guest.elements["signal-input"].value = JSON.stringify({ type: "offer", sdp: "host-offer" });
@@ -139,22 +110,43 @@ async function run() {
   assert.equal(JSON.parse(guest.elements["signal-output"].value).type, "answer");
   const guestChannel = {
     readyState: "open",
-    send() {},
+    sent: [],
+    send(value) { this.sent.push(typeof value === "string" ? value : Array.from(value)); },
     close() {},
-    open() {
-      if (this.onopen) this.onopen();
-    },
+    open() { if (this.onopen) this.onopen(); },
   };
   guest.peers[0].ondatachannel({ channel: guestChannel });
   guestChannel.open();
+
+  await host.peers[0].channel.onmessage({ data: guestChannel.sent[0] });
+  await guestChannel.onmessage({ data: host.peers[0].channel.sent[0] });
+  await host.peers[0].channel.onmessage({ data: guestChannel.sent[1] });
+  await guestChannel.onmessage({ data: host.peers[0].channel.sent[1] });
+  assert.equal(host.elements["network-ready"].disabled, false);
+  assert.equal(guest.elements["network-ready"].disabled, false);
+
+  host.elements["network-ready"].listeners.click();
+  assert.deepEqual(host.calls.started, []);
+  guest.elements["network-ready"].listeners.click();
+  assert.deepEqual(guest.calls.started, []);
+  const hostReady = host.peers[0].channel.sent.at(-1);
+  const guestReady = guestChannel.sent.at(-1);
+  await host.peers[0].channel.onmessage({ data: guestReady });
+  await guestChannel.onmessage({ data: hostReady });
+  assert.deepEqual(host.calls.started, [1]);
   assert.deepEqual(guest.calls.started, [0]);
+
+  assert.equal(host.window.KimiaPeer.send(new Uint8Array([1, 2, 3])), true);
+  assert.deepEqual(host.peers[0].channel.sent.at(-1), [1, 2, 3]);
+  await host.peers[0].channel.onmessage({ data: new Uint8Array([4, 5]).buffer });
+  assert.deepEqual(host.calls.packets, [[4, 5]]);
 
   const badSignal = createPage();
   badSignal.elements["signal-input"].value = "not-json";
   await badSignal.elements["network-answer"].listeners.click();
   assert.match(badSignal.elements["network-status"].textContent, /ناموفق/);
 
-  console.log("WebRTC peer bridge mock flow passed (offline offer/answer and binary packet bridge).");
+  console.log("WebRTC peer mock flow passed (SDP, hello/ready lobby, seat startup and binary packets).");
 }
 
 run().catch((error) => {

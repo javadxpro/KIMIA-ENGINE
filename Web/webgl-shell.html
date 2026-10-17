@@ -65,6 +65,12 @@
     #network-panel h2 { margin: 0 0 8px; font-size: 17px; }
     #network-panel p { margin: 8px 0; color: var(--dim); font-size: 12px; line-height: 1.6; }
     #network-status { min-height: 20px; color: var(--accent); font-size: 12px; }
+    #network-panel input {
+      box-sizing: border-box; width: 100%; min-height: 38px; margin: 5px 0;
+      padding: 8px; border: 1px solid #ffffff30; border-radius: 9px;
+      color: var(--ink); background: #06090b;
+    }
+    #peer-name { min-height: 20px; color: var(--dim); font-size: 12px; }
     #network-panel textarea {
       display: block; box-sizing: border-box; width: 100%; min-height: 75px; margin: 7px 0;
       padding: 8px; border: 1px solid #ffffff30; border-radius: 9px;
@@ -85,12 +91,16 @@
   <button id="network-open" type="button">بازی محلی</button>
   <section id="network-panel" aria-label="چندنفرهٔ محلی">
     <h2>اتصال محلی، بدون اینترنت</h2>
-    <p>میزبان «ساخت پیشنهاد» را می‌زند و کد را برای مهمان می‌فرستد. مهمان پیشنهاد را وارد می‌کند و پاسخ را برمی‌گرداند؛ میزبان پاسخ را اعمال می‌کند. این اتصال فقط از WebRTC مستقیم استفاده می‌کند؛ سرور signaling یا relay تنظیم نشده است.</p>
+    <p>میزبان «ساخت پیشنهاد» را می‌زند و کد را برای مهمان می‌فرستد. مهمان پیشنهاد را وارد می‌کند و پاسخ را برمی‌گرداند؛ میزبان پاسخ را اعمال می‌کند. بعد از اتصال، نام‌ها و آمادگی ردوبدل می‌شوند و با آماده‌شدن هر دو، بازی آغاز می‌شود. اتصال فقط WebRTC مستقیم است؛ سرور signaling یا relay تنظیم نشده است.</p>
+    <label for="player-name">نام بازیکن</label>
+    <input id="player-name" maxlength="24" autocomplete="nickname" value="بازیکن" />
+    <div id="peer-name">هنوز حریفی وصل نیست.</div>
     <div class="network-actions">
       <button id="network-offer" class="primary" type="button">میزبان: ساخت پیشنهاد</button>
       <button id="network-answer" type="button">مهمان: ساخت پاسخ</button>
       <button id="network-accept" type="button">میزبان: اعمال پاسخ</button>
       <button id="network-copy" type="button">کپی خروجی</button>
+      <button id="network-ready" type="button" disabled>آماده‌ام</button>
       <button id="network-close" type="button">قطع اتصال</button>
     </div>
     <label for="signal-input">کد دریافتی</label>
