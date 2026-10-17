@@ -10,7 +10,7 @@ function createPage() {
   const ids = [
     "signal-input", "signal-output", "network-status", "network-panel", "network-open",
     "network-offer", "network-answer", "network-accept", "network-copy", "network-close", "network-qr",
-    "network-scan", "player-name", "player-team", "peer-name", "network-ready", "signal-qr", "signal-video",
+    "network-scan", "player-name", "player-team", "peer-name", "network-ready", "network-rtt", "signal-qr", "signal-video",
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     value: id === "player-name" ? "بازیکن" : id === "player-team" ? "auto" : "",
@@ -86,6 +86,9 @@ function createPage() {
     Module: module,
     setTimeout,
     clearTimeout,
+    setInterval(callback) { this.pingCallback = callback; return 1; },
+    clearInterval() { this.pingCallback = null; },
+    performance: { now: () => 1000 },
     cancelAnimationFrame() {},
   };
   const context = {
@@ -146,6 +149,15 @@ async function run() {
   await guestChannel.onmessage({ data: hostReady });
   assert.deepEqual(host.calls.started, [[1, 1]]);
   assert.deepEqual(guest.calls.started, [[0, 2]]);
+
+  host.window.pingCallback();
+  const ping = host.peers[0].channel.sent[host.peers[0].channel.sent.length - 1];
+  assert.equal(JSON.parse(ping).kind, "ping");
+  await guestChannel.onmessage({ data: ping });
+  const pong = guestChannel.sent[guestChannel.sent.length - 1];
+  assert.equal(JSON.parse(pong).kind, "pong");
+  await host.peers[0].channel.onmessage({ data: pong });
+  assert.equal(host.elements["network-rtt"].textContent, "RTT: 0 ms");
 
   assert.equal(host.window.KimiaPeer.send(new Uint8Array([1, 2, 3])), true);
   const hostPackets = host.peers[0].channel.sent;

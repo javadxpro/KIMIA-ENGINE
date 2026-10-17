@@ -9,11 +9,15 @@
   var teamInput = document.getElementById("player-team");
   var peerName = document.getElementById("peer-name");
   var readyButton = document.getElementById("network-ready");
+  var rttStatus = document.getElementById("network-rtt");
   var qrContainer = document.getElementById("signal-qr");
   var scanVideo = document.getElementById("signal-video");
   var scanStream = null;
   var scanFrameHandle = 0;
   var scanGeneration = 0;
+  var pingTimer = 0;
+  var pingSequence = 0;
+  var pendingPings = Object.create(null);
   var peer = null;
   var channel = null;
   var role = null;
@@ -111,6 +115,7 @@
   }
 
   function resetLobby() {
+    stopPingProbe();
     connected = false;
     peerHello = false;
     localReady = false;
@@ -167,6 +172,26 @@
     if (window.Module && typeof window.Module._kimiaStopPeer === "function") {
       window.Module._kimiaStopPeer();
     }
+  }
+
+  function stopPingProbe() {
+    if (pingTimer) window.clearInterval(pingTimer);
+    pingTimer = 0;
+    pendingPings = Object.create(null);
+    rttStatus.textContent = "RTT: —";
+  }
+
+  function startPingProbe() {
+    stopPingProbe();
+    pingTimer = window.setInterval(function () {
+      if (!connected || !channel || channel.readyState !== "open") return;
+      var id = ++pingSequence;
+      pendingPings[id] = window.performance.now();
+      sendControl({ kind: "ping", id: id });
+      Object.keys(pendingPings).forEach(function (key) {
+        if (id - Number(key) > 8) delete pendingPings[key];
+      });
+    }, 1000);
   }
 
   function closePeer() {
@@ -232,6 +257,18 @@
       updateReadyButton();
       return;
     }
+    if (message.kind === "ping" && Number.isSafeInteger(message.id)) {
+      sendControl({ kind: "pong", id: message.id });
+      return;
+    }
+    if (message.kind === "pong" && Number.isSafeInteger(message.id) &&
+        Object.prototype.hasOwnProperty.call(pendingPings, message.id)) {
+      var sentAt = pendingPings[message.id];
+      delete pendingPings[message.id];
+      var roundTrip = Math.max(0, window.performance.now() - sentAt);
+      rttStatus.textContent = "RTT: " + Math.round(roundTrip) + " ms";
+      return;
+    }
     throw new Error("نوع پیام کنترلی پشتیبانی نمی‌شود.");
   }
 
@@ -241,6 +278,7 @@
     channel.onopen = function () {
       if (expectedGeneration !== generation) return;
       connected = true;
+      startPingProbe();
       report("کانال مستقیم باز شد؛ در انتظار شناسایی peer و آمادگی هر دو بازیکن.");
       sendHello(false);
     };
