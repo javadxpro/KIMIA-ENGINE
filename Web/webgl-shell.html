@@ -50,11 +50,55 @@
     .control.active, .control:active { border-color: var(--accent); background: #8c642dcc; }
     .actions .control { min-width: 62px; min-height: 50px; }
     @media (hover: hover) and (pointer: fine) { #touch-controls { opacity: 0.45; } }
+    #network-open {
+      position: fixed; z-index: 5; top: max(12px, env(safe-area-inset-top)); right: 12px;
+      padding: 9px 13px; border: 1px solid #ffffff3b; border-radius: 12px;
+      color: var(--ink); background: #12191ddd; font-size: 13px;
+    }
+    #network-panel {
+      display: none; position: fixed; z-index: 6; top: 58px; right: 12px;
+      width: min(420px, calc(100vw - 24px)); max-height: min(78vh, 680px); overflow: auto;
+      box-sizing: border-box; padding: 14px; border: 1px solid #ffffff36; border-radius: 16px;
+      color: var(--ink); background: #0d1317f5; direction: rtl; box-shadow: 0 12px 40px #0009;
+    }
+    #network-panel.open { display: block; }
+    #network-panel h2 { margin: 0 0 8px; font-size: 17px; }
+    #network-panel p { margin: 8px 0; color: var(--dim); font-size: 12px; line-height: 1.6; }
+    #network-status { min-height: 20px; color: var(--accent); font-size: 12px; }
+    #network-panel textarea {
+      display: block; box-sizing: border-box; width: 100%; min-height: 75px; margin: 7px 0;
+      padding: 8px; border: 1px solid #ffffff30; border-radius: 9px;
+      color: #e8edf0; background: #06090b; direction: ltr; text-align: left; resize: vertical;
+      font: 11px/1.4 ui-monospace, monospace;
+    }
+    .network-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+    .network-actions button {
+      min-height: 38px; padding: 7px 10px; border: 1px solid #ffffff30; border-radius: 9px;
+      color: var(--ink); background: #1b292e; font-size: 12px;
+    }
+    .network-actions button.primary { color: #111; border-color: var(--accent); background: var(--accent); }
   </style>
 </head>
 <body>
   <canvas id="canvas"></canvas>
   <div id="game-status">بارگذاری کوی ابوذر…</div>
+  <button id="network-open" type="button">بازی محلی</button>
+  <section id="network-panel" aria-label="چندنفرهٔ محلی">
+    <h2>اتصال محلی، بدون اینترنت</h2>
+    <p>میزبان «ساخت پیشنهاد» را می‌زند و کد را برای مهمان می‌فرستد. مهمان پیشنهاد را وارد می‌کند و پاسخ را برمی‌گرداند؛ میزبان پاسخ را اعمال می‌کند. این اتصال فقط از WebRTC مستقیم استفاده می‌کند؛ سرور signaling یا relay تنظیم نشده است.</p>
+    <div class="network-actions">
+      <button id="network-offer" class="primary" type="button">میزبان: ساخت پیشنهاد</button>
+      <button id="network-answer" type="button">مهمان: ساخت پاسخ</button>
+      <button id="network-accept" type="button">میزبان: اعمال پاسخ</button>
+      <button id="network-copy" type="button">کپی خروجی</button>
+      <button id="network-close" type="button">قطع اتصال</button>
+    </div>
+    <label for="signal-input">کد دریافتی</label>
+    <textarea id="signal-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="پیشنهاد یا پاسخ peer را اینجا بچسبانید"></textarea>
+    <label for="signal-output">کدی که باید برای peer بفرستید</label>
+    <textarea id="signal-output" readonly spellcheck="false"></textarea>
+    <div id="network-status" role="status">آمادهٔ جفت‌سازی دستی.</div>
+  </section>
   <div id="touch-controls" aria-label="کنترل‌های لمسی">
     <div class="pad">
       <button class="control" data-key="0" aria-label="بالا">▲</button>
@@ -125,6 +169,7 @@
       button.addEventListener("contextmenu", function (event) { event.preventDefault(); });
     });
   </script>
+  <script src="webrtc-peer.js"></script>
   {{{ SCRIPT }}}
 </body>
 </html>

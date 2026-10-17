@@ -19,6 +19,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -30,8 +31,15 @@ kimia::RuntimeLoop gRuntime;
 kimia::CameraController gCamera;
 std::unique_ptr<kimia::WorldEditor> gEditor;
 std::unique_ptr<kimia::RenderSceneBuilder> gSceneBuilder;
+std::unique_ptr<kimia::net::NetSession> gNetSession;
+std::vector<std::vector<kimia::u8>> gNetInbox;
+bool gNetJumpPending = false;
 double gLastFrame = 0.0;
 double gStatusTime = 0.0;
+
+EM_JS(void, sendPeerPacket, (const unsigned char* data, int size), {
+  if (window.KimiaPeer) window.KimiaPeer.send(HEAPU8.slice(data, data + size));
+});
 
 EM_JS(void, setStatusText, (const char* text), {
   const status = document.getElementById("game-status");
@@ -134,8 +142,40 @@ void frame() {
   gCamera.update(*gEditor, dt);
   gEditor->setViewport(gCamera.viewport(width, height));
 
+  for (const std::vector<kimia::u8>& packet : gNetInbox) {
+    if (gNetSession != nullptr) gNetSession->receive(packet);
+  }
+  gNetInbox.clear();
+
+  if (gNetSession != nullptr && gEditor->paused()) gEditor->setPaused(false);
   gRuntime.pause(gEditor->playing() && gEditor->paused());
-  gRuntime.tick(dt, [](kimia::f64 fixedStep) { gEditor->update(fixedStep); });
+  if (gNetSession != nullptr && (gInput.pressed(kimia::Key::Space) || gInput.pressed(kimia::Key::J))) {
+    gNetJumpPending = true;
+  }
+  gRuntime.tick(dt, [&](kimia::f64 fixedStep) {
+    if (gNetSession == nullptr) {
+      gEditor->update(fixedStep);
+      return;
+    }
+
+    kimia::net::PlayerInput local;
+    local.moveX = static_cast<kimia::f32>(routed.moveX);
+    local.moveY = static_cast<kimia::f32>(routed.moveZ);
+    if (gNetJumpPending) local.buttons |= kimia::net::kButtonJump;
+    if (gInput.down(kimia::Key::C)) local.buttons |= kimia::net::kButtonDribble;
+    if (routed.sprint) local.buttons |= kimia::net::kButtonSprint;
+
+    kimia::net::TickFrame tick;
+    const bool tickReady = gNetSession->step(local, tick);
+    gNetJumpPending = false;
+    if (tickReady) {
+      gEditor->applyNetTick(tick);
+      gEditor->update(fixedStep);
+    }
+    for (const std::vector<kimia::u8>& packet : gNetSession->drainPackets()) {
+      sendPeerPacket(packet.data(), static_cast<int>(packet.size()));
+    }
+  });
   gRuntime.beginRenderFrame();
 
   kimia::RenderScene scene;
@@ -145,7 +185,14 @@ void frame() {
 
   if (now >= gStatusTime) {
     const std::vector<std::string> lines = gEditor->hudLines();
-    if (!lines.empty()) setStatusText(lines.front().c_str());
+    if (!lines.empty()) {
+      std::string status = lines.front();
+      if (gNetSession != nullptr) {
+        status += " | net tick " + std::to_string(gNetSession->nextTick());
+        if (gNetSession->desynced()) status += " | DESYNC";
+      }
+      setStatusText(status.c_str());
+    }
     gStatusTime = now + 500.0;
   }
   gInput.endFrame();
@@ -154,6 +201,36 @@ void frame() {
 }  // namespace
 
 extern "C" EMSCRIPTEN_KEEPALIVE void kimiaWebKey(int id, int down) { setVirtualKey(id, down != 0); }
+
+extern "C" EMSCRIPTEN_KEEPALIVE void kimiaStartPeer(int host) {
+  if (gEditor == nullptr) return;
+  kimia::net::NetSessionConfig config;
+  config.role = host != 0 ? kimia::net::SessionRole::Host : kimia::net::SessionRole::Client;
+  config.seat = host != 0 ? 0U : 1U;
+  config.seatCount = 2U;
+  config.inputDelayTicks = 2U;
+  config.botTakeoverTicks = 6U;
+  config.hashEveryTicks = 30U;
+  gNetInbox.clear();
+  gNetJumpPending = false;
+  gNetSession = std::make_unique<kimia::net::NetSession>(config);
+  gEditor->setNetSeat(static_cast<kimia::i32>(config.seat));
+  setStatusText(host != 0 ? "اتصال محلی آماده است؛ میزبان صندلی ۱ است."
+                          : "اتصال محلی آماده است؛ مهمان صندلی ۲ است.");
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void kimiaStopPeer() {
+  gNetSession.reset();
+  gNetInbox.clear();
+  gNetJumpPending = false;
+  if (gEditor != nullptr) gEditor->setNetSeat(-1);
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void kimiaReceivePacket(const unsigned char* data, int size) {
+  if (data == nullptr || size <= 0 || size > 1024) return;
+  std::vector<kimia::u8> packet(data, data + size);
+  gNetInbox.push_back(std::move(packet));
+}
 
 int main() {
   if (!boot()) return 1;

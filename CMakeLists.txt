@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 # literal lives in Engine/Core/include/kimia/Version.h; the configure step
 # below and a unit test keep the two identical. Bump both + add the entry at
 # the top of CHANGELOG.md per release.
-project(KIMIA VERSION 0.36.0 LANGUAGES C CXX)
+project(KIMIA VERSION 0.37.0 LANGUAGES C CXX)
 file(STRINGS Engine/Core/include/kimia/Version.h KIMIA_VERSION_LINE REGEX "#define KIMIA_ENGINE_VERSION \"")
 string(REGEX REPLACE ".*\"([0-9.]+)\".*" "\\1" KIMIA_HEADER_VERSION "${KIMIA_VERSION_LINE}")
 if(NOT KIMIA_HEADER_VERSION STREQUAL PROJECT_VERSION)
@@ -655,9 +655,17 @@ if(EMSCRIPTEN)
     -sFULL_ES3=1
     -sMAX_WEBGL_VERSION=2
     -sALLOW_MEMORY_GROWTH=1
+    "-sEXPORTED_FUNCTIONS=[\"_main\",\"_malloc\",\"_free\"]"
     -sEXIT_RUNTIME=0
     -sINITIAL_MEMORY=67108864
     --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/Web/webgl-shell.html)
+  set_property(TARGET kimia_webgl APPEND PROPERTY LINK_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/Web/webrtc-peer.js)
+  add_custom_command(TARGET kimia_webgl POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      ${CMAKE_CURRENT_SOURCE_DIR}/Web/webrtc-peer.js
+      $<TARGET_FILE_DIR:kimia_webgl>/webrtc-peer.js
+    VERBATIM)
 endif()
 
 include(CTest)
@@ -666,6 +674,12 @@ if(KIMIA_BUILD_TESTS)
   # Tests/assets, and ctest would otherwise start them in the build folder
   # where those files do not exist.
   add_test(NAME kimia_tests COMMAND kimia_tests WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  find_program(KIMIA_NODE_EXECUTABLE NAMES node nodejs)
+  if(KIMIA_NODE_EXECUTABLE)
+    add_test(NAME kimia_webrtc_peer_js
+      COMMAND ${KIMIA_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tests/WebGLPeerTests.cjs
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
   # The one command that means "build the engine and prove it works":
   #   cmake --build build --target check
   # It is the same CTest run as `ctest --test-dir build`, so a green CI job and
