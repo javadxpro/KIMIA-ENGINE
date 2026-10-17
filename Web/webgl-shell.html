@@ -77,6 +77,11 @@
       color: #e8edf0; background: #06090b; direction: ltr; text-align: left; resize: vertical;
       font: 11px/1.4 ui-monospace, monospace;
     }
+    #signal-qr { display: none; margin: 12px auto; max-width: min(84vw, 420px); overflow: auto; }
+    #signal-qr.open { display: block; }
+    #signal-qr svg { display: block; width: 100%; height: auto; padding: 8px; box-sizing: border-box; background: white; }
+    #signal-video { display: none; width: 100%; margin-top: 8px; border-radius: 10px; }
+    #signal-video.open { display: block; }
     .network-actions { display: flex; flex-wrap: wrap; gap: 7px; }
     .network-actions button {
       min-height: 38px; padding: 7px 10px; border: 1px solid #ffffff30; border-radius: 9px;
@@ -91,7 +96,7 @@
   <button id="network-open" type="button">بازی محلی</button>
   <section id="network-panel" aria-label="چندنفرهٔ محلی">
     <h2>اتصال محلی، بدون اینترنت</h2>
-    <p>میزبان «ساخت پیشنهاد» را می‌زند و کد را برای مهمان می‌فرستد. مهمان پیشنهاد را وارد می‌کند و پاسخ را برمی‌گرداند؛ میزبان پاسخ را اعمال می‌کند. بعد از اتصال، نام‌ها و آمادگی ردوبدل می‌شوند و با آماده‌شدن هر دو، بازی آغاز می‌شود. اتصال فقط WebRTC مستقیم است؛ سرور signaling یا relay تنظیم نشده است.</p>
+    <p>میزبان پیشنهاد را می‌سازد و QR/کد را به مهمان می‌دهد؛ مهمان پاسخ می‌سازد و QR/کد را برمی‌گرداند. بعد از اتصال، نام‌ها و آمادگی ردوبدل می‌شوند و با آماده‌شدن هر دو، بازی آغاز می‌شود. اتصال فقط WebRTC مستقیم است؛ سرور signaling یا relay تنظیم نشده است.</p>
     <label for="player-name">نام بازیکن</label>
     <input id="player-name" maxlength="24" autocomplete="nickname" value="بازیکن" />
     <div id="peer-name">هنوز حریفی وصل نیست.</div>
@@ -100,6 +105,8 @@
       <button id="network-answer" type="button">مهمان: ساخت پاسخ</button>
       <button id="network-accept" type="button">میزبان: اعمال پاسخ</button>
       <button id="network-copy" type="button">کپی خروجی</button>
+      <button id="network-qr" type="button">نمایش QR</button>
+      <button id="network-scan" type="button">اسکن QR</button>
       <button id="network-ready" type="button" disabled>آماده‌ام</button>
       <button id="network-close" type="button">قطع اتصال</button>
     </div>
@@ -107,7 +114,9 @@
     <textarea id="signal-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="پیشنهاد یا پاسخ peer را اینجا بچسبانید"></textarea>
     <label for="signal-output">کدی که باید برای peer بفرستید</label>
     <textarea id="signal-output" readonly spellcheck="false"></textarea>
-    <div id="network-status" role="status">آمادهٔ جفت‌سازی دستی.</div>
+    <div id="signal-qr" role="img" aria-label="کد QR برای جفت‌سازی"></div>
+    <video id="signal-video" playsinline muted></video>
+    <div id="network-status" role="status">آمادهٔ جفت‌سازی محلی.</div>
   </section>
   <div id="touch-controls" aria-label="کنترل‌های لمسی">
     <div class="pad">
@@ -179,6 +188,7 @@
       button.addEventListener("contextmenu", function (event) { event.preventDefault(); });
     });
   </script>
+  <script src="qrcode-generator.js"></script>
   <script src="webrtc-peer.js"></script>
   {{{ SCRIPT }}}
 </body>

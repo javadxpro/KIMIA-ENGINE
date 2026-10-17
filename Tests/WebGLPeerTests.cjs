@@ -4,22 +4,26 @@ const vm = require("node:vm");
 const path = require("node:path");
 
 const bridgeSource = fs.readFileSync(path.join(__dirname, "../Web/webrtc-peer.js"), "utf8");
+const qrSource = fs.readFileSync(path.join(__dirname, "../Web/vendor/qrcode-generator.js"), "utf8");
 
 function createPage() {
   const ids = [
     "signal-input", "signal-output", "network-status", "network-panel", "network-open",
-    "network-offer", "network-answer", "network-accept", "network-copy", "network-close",
-    "player-name", "peer-name", "network-ready",
+    "network-offer", "network-answer", "network-accept", "network-copy", "network-close", "network-qr",
+    "network-scan", "player-name", "peer-name", "network-ready", "signal-qr", "signal-video",
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     value: id === "player-name" ? "بازیکن" : "",
     textContent: "",
     disabled: false,
+    innerHTML: "",
+    srcObject: null,
     listeners: {},
-    classList: { toggle() {} },
+    classList: { toggle() {}, add() {}, remove() {} },
     addEventListener(name, callback) { this.listeners[name] = callback; },
     focus() {},
     select() {},
+    async play() {},
   }]));
   const peers = [];
   class DataChannel {
@@ -75,17 +79,19 @@ function createPage() {
     _malloc: () => 16,
     _free: () => {},
   };
+  const navigator = { clipboard: { writeText: async () => {} } };
   const window = {
     isSecureContext: true,
     RTCPeerConnection: PeerConnection,
     Module: module,
     setTimeout,
     clearTimeout,
+    cancelAnimationFrame() {},
   };
   const context = {
     window,
     document: { getElementById: (id) => elements[id] },
-    navigator: { clipboard: { writeText: async () => {} } },
+    navigator,
     RTCPeerConnection: PeerConnection,
     ArrayBuffer,
     Uint8Array,
@@ -93,14 +99,17 @@ function createPage() {
     JSON,
     Error,
   };
+  vm.runInNewContext(qrSource, context, { filename: "qrcode-generator.js" });
+  window.qrcode = context.qrcode;
   vm.runInNewContext(bridgeSource, context, { filename: "webrtc-peer.js" });
-  return { elements, peers, calls, window };
+  return { elements, peers, calls, window, navigator };
 }
 
 async function run() {
   const host = createPage();
   await host.elements["network-offer"].listeners.click();
   assert.equal(JSON.parse(host.elements["signal-output"].value).type, "offer");
+  assert.match(host.elements["signal-qr"].innerHTML, /<svg/);
   host.peers[0].channel.open();
   assert.equal(JSON.parse(host.peers[0].channel.sent[0]).kind, "hello");
 
@@ -129,15 +138,18 @@ async function run() {
   assert.deepEqual(host.calls.started, []);
   guest.elements["network-ready"].listeners.click();
   assert.deepEqual(guest.calls.started, []);
-  const hostReady = host.peers[0].channel.sent.at(-1);
-  const guestReady = guestChannel.sent.at(-1);
+  const hostSent = host.peers[0].channel.sent;
+  const guestSent = guestChannel.sent;
+  const hostReady = hostSent[hostSent.length - 1];
+  const guestReady = guestSent[guestSent.length - 1];
   await host.peers[0].channel.onmessage({ data: guestReady });
   await guestChannel.onmessage({ data: hostReady });
   assert.deepEqual(host.calls.started, [1]);
   assert.deepEqual(guest.calls.started, [0]);
 
   assert.equal(host.window.KimiaPeer.send(new Uint8Array([1, 2, 3])), true);
-  assert.deepEqual(host.peers[0].channel.sent.at(-1), [1, 2, 3]);
+  const hostPackets = host.peers[0].channel.sent;
+  assert.deepEqual(hostPackets[hostPackets.length - 1], [1, 2, 3]);
   await host.peers[0].channel.onmessage({ data: new Uint8Array([4, 5]).buffer });
   assert.deepEqual(host.calls.packets, [[4, 5]]);
 
@@ -145,8 +157,31 @@ async function run() {
   badSignal.elements["signal-input"].value = "not-json";
   await badSignal.elements["network-answer"].listeners.click();
   assert.match(badSignal.elements["network-status"].textContent, /ناموفق/);
+  await badSignal.elements["network-scan"].listeners.click();
+  assert.match(badSignal.elements["network-status"].textContent, /اسکن درون‌برنامه‌ای/);
 
-  console.log("WebRTC peer mock flow passed (SDP, hello/ready lobby, seat startup and binary packets).");
+  const scanner = createPage();
+  let cameraStopped = false;
+  scanner.window.BarcodeDetector = class {
+    async detect() { return [{ rawValue: JSON.stringify({ type: "offer", sdp: "scanned-offer" }) }]; }
+  };
+  scanner.navigator.mediaDevices = {
+    async getUserMedia() {
+      return { getTracks: () => [{ stop() { cameraStopped = true; } }] };
+    },
+  };
+  scanner.window.requestAnimationFrame = (callback) => {
+    scanner.window.nextScanFrame = callback;
+    return 7;
+  };
+  await scanner.elements["network-scan"].listeners.click();
+  await scanner.window.nextScanFrame();
+  assert.deepEqual(JSON.parse(scanner.elements["signal-input"].value), {
+    type: "offer", sdp: "scanned-offer",
+  });
+  assert.equal(cameraStopped, true);
+
+  console.log("WebRTC peer mock flow passed (SDP, QR, hello/ready lobby, seat startup and binary packets).");
 }
 
 run().catch((error) => {

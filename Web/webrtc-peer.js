@@ -8,6 +8,11 @@
   var nameInput = document.getElementById("player-name");
   var peerName = document.getElementById("peer-name");
   var readyButton = document.getElementById("network-ready");
+  var qrContainer = document.getElementById("signal-qr");
+  var scanVideo = document.getElementById("signal-video");
+  var scanStream = null;
+  var scanFrameHandle = 0;
+  var scanGeneration = 0;
   var peer = null;
   var channel = null;
   var role = null;
@@ -24,6 +29,78 @@
 
   function localName() {
     return (nameInput.value.trim() || (role === "host" ? "میزبان" : "مهمان")).slice(0, 24);
+  }
+
+  function renderSignalQr() {
+    if (!output.value) return report("ابتدا offer یا answer بسازید.");
+    try {
+      if (typeof window.qrcode !== "function") throw new Error("کتابخانهٔ QR بارگذاری نشد.");
+      var code = window.qrcode(0, "L");
+      code.addData(output.value);
+      code.make();
+      qrContainer.innerHTML = code.createSvgTag(4, 8, "WebRTC signaling code", "WebRTC signaling code");
+      qrContainer.classList.add("open");
+      report("QR آماده است؛ peer مقابل آن را اسکن کند.");
+    } catch (error) {
+      qrContainer.innerHTML = "";
+      qrContainer.classList.remove("open");
+      report("ساخت QR ناموفق بود؛ کد متنی را کپی کنید: " + error.message);
+    }
+  }
+
+  function stopQrScan() {
+    scanGeneration += 1;
+    if (scanFrameHandle) window.cancelAnimationFrame(scanFrameHandle);
+    scanFrameHandle = 0;
+    if (scanStream) {
+      scanStream.getTracks().forEach(function (track) { track.stop(); });
+      scanStream = null;
+    }
+    scanVideo.srcObject = null;
+    scanVideo.classList.remove("open");
+  }
+
+  async function startQrScan() {
+    if (!window.isSecureContext || !window.BarcodeDetector || !navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia) {
+      report("اسکن درون‌برنامه‌ای روی این مرورگر نیست؛ از دوربین/اسکنر QR دستگاه و paste دستی استفاده کنید.");
+      return;
+    }
+    stopQrScan();
+    try {
+      var detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+      scanStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } }, audio: false,
+      });
+      scanVideo.srcObject = scanStream;
+      scanVideo.classList.add("open");
+      await scanVideo.play();
+      var thisScan = scanGeneration;
+      async function inspectFrame() {
+        if (!scanStream || thisScan !== scanGeneration) return;
+        try {
+          var codes = await detector.detect(scanVideo);
+          if (codes.length > 0 && codes[0].rawValue) {
+            input.value = codes[0].rawValue;
+            stopQrScan();
+            report("QR خوانده شد؛ اکنون «ساخت پاسخ» یا «اعمال پاسخ» را بزنید.");
+            return;
+          }
+        } catch (error) {
+          stopQrScan();
+          report("خواندن QR ناموفق بود: " + error.message);
+          return;
+        }
+        if (scanStream && thisScan === scanGeneration) {
+          scanFrameHandle = window.requestAnimationFrame(inspectFrame);
+        }
+      }
+      scanFrameHandle = window.requestAnimationFrame(inspectFrame);
+      report("دوربین را روبه‌روی QR بگیرید.");
+    } catch (error) {
+      stopQrScan();
+      report("دسترسی دوربین داده نشد: " + error.message);
+    }
   }
 
   function resetLobby() {
@@ -80,6 +157,7 @@
 
   function closePeer() {
     generation += 1;
+    stopQrScan();
     stopEnginePeer();
     resetLobby();
     if (channel) {
@@ -207,7 +285,8 @@
       await connection.setLocalDescription(await connection.createOffer());
       await waitForIceGathering(connection);
       output.value = JSON.stringify(connection.localDescription.toJSON());
-      report("پیشنهاد آماده است؛ آن را برای مهمان بفرستید. هنوز به مهمان وصل نشده‌اید.");
+      renderSignalQr();
+      report("پیشنهاد و QR آماده‌اند؛ آن را برای مهمان بفرستید. هنوز به مهمان وصل نشده‌اید.");
     } catch (error) {
       report("ساخت پیشنهاد ناموفق بود: " + error.message);
     }
@@ -223,7 +302,8 @@
       await connection.setLocalDescription(await connection.createAnswer());
       await waitForIceGathering(connection);
       output.value = JSON.stringify(connection.localDescription.toJSON());
-      report("پاسخ آماده است؛ آن را به میزبان برگردانید.");
+      renderSignalQr();
+      report("پاسخ و QR آماده‌اند؛ آن را به میزبان برگردانید.");
     } catch (error) {
       report("ساخت پاسخ ناموفق بود: " + error.message);
     }
@@ -266,8 +346,12 @@
     closePeer();
     input.value = "";
     output.value = "";
+    qrContainer.innerHTML = "";
+    qrContainer.classList.remove("open");
     report("اتصال بسته شد.");
   });
+  document.getElementById("network-qr").addEventListener("click", renderSignalQr);
+  document.getElementById("network-scan").addEventListener("click", startQrScan);
   document.getElementById("network-copy").addEventListener("click", async function () {
     if (!output.value) return report("هنوز کدی برای کپی وجود ندارد.");
     try {

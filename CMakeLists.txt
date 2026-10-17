@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 # literal lives in Engine/Core/include/kimia/Version.h; the configure step
 # below and a unit test keep the two identical. Bump both + add the entry at
 # the top of CHANGELOG.md per release.
-project(KIMIA VERSION 0.38.0 LANGUAGES C CXX)
+project(KIMIA VERSION 0.39.0 LANGUAGES C CXX)
 file(STRINGS Engine/Core/include/kimia/Version.h KIMIA_VERSION_LINE REGEX "#define KIMIA_ENGINE_VERSION \"")
 string(REGEX REPLACE ".*\"([0-9.]+)\".*" "\\1" KIMIA_HEADER_VERSION "${KIMIA_VERSION_LINE}")
 if(NOT KIMIA_HEADER_VERSION STREQUAL PROJECT_VERSION)
@@ -660,11 +660,15 @@ if(EMSCRIPTEN)
     -sINITIAL_MEMORY=67108864
     --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/Web/webgl-shell.html)
   set_property(TARGET kimia_webgl APPEND PROPERTY LINK_DEPENDS
-    ${CMAKE_CURRENT_SOURCE_DIR}/Web/webrtc-peer.js)
+    ${CMAKE_CURRENT_SOURCE_DIR}/Web/webrtc-peer.js
+    ${CMAKE_CURRENT_SOURCE_DIR}/Web/vendor/qrcode-generator.js)
   add_custom_command(TARGET kimia_webgl POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
       ${CMAKE_CURRENT_SOURCE_DIR}/Web/webrtc-peer.js
       $<TARGET_FILE_DIR:kimia_webgl>/webrtc-peer.js
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      ${CMAKE_CURRENT_SOURCE_DIR}/Web/vendor/qrcode-generator.js
+      $<TARGET_FILE_DIR:kimia_webgl>/qrcode-generator.js
     VERBATIM)
 endif()
 
@@ -678,6 +682,13 @@ if(KIMIA_BUILD_TESTS)
   if(KIMIA_NODE_EXECUTABLE)
     add_test(NAME kimia_webrtc_peer_js
       COMMAND ${KIMIA_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tests/WebGLPeerTests.cjs
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  find_program(KIMIA_OPENSSL_EXECUTABLE NAMES openssl)
+  if(Python3_Interpreter_FOUND AND KIMIA_OPENSSL_EXECUTABLE)
+    add_test(NAME kimia_webgl_lan_https
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tests/test_serve_webgl_lan.py
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   endif()
   # The one command that means "build the engine and prove it works":
