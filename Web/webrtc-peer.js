@@ -6,6 +6,7 @@
   var status = document.getElementById("network-status");
   var panel = document.getElementById("network-panel");
   var nameInput = document.getElementById("player-name");
+  var teamInput = document.getElementById("player-team");
   var peerName = document.getElementById("peer-name");
   var readyButton = document.getElementById("network-ready");
   var qrContainer = document.getElementById("signal-qr");
@@ -21,6 +22,7 @@
   var peerHello = false;
   var localReady = false;
   var remoteReady = false;
+  var remoteTeam = null;
   var matchStarted = false;
 
   function report(message) {
@@ -29,6 +31,11 @@
 
   function localName() {
     return (nameInput.value.trim() || (role === "host" ? "میزبان" : "مهمان")).slice(0, 24);
+  }
+
+  function localTeam() {
+    if (teamInput.value === "1" || teamInput.value === "2") return Number(teamInput.value);
+    return role === "host" ? 1 : 2;
   }
 
   function renderSignalQr() {
@@ -108,17 +115,24 @@
     peerHello = false;
     localReady = false;
     remoteReady = false;
+    remoteTeam = null;
     matchStarted = false;
     peerName.textContent = "هنوز حریفی وصل نیست.";
+    teamInput.disabled = false;
     readyButton.disabled = true;
     readyButton.textContent = "آماده‌ام";
   }
 
   function updateReadyButton() {
-    readyButton.disabled = !connected || !peerHello || matchStarted;
+    var teamConflict = peerHello && localTeam() === remoteTeam;
+    readyButton.disabled = !connected || !peerHello || matchStarted || teamConflict;
     readyButton.textContent = localReady ? "لغو آمادگی" : "آماده‌ام";
-    if (localReady && remoteReady) startMatch();
-    else if (peerHello) {
+    teamInput.disabled = localReady || matchStarted;
+    if (teamConflict) {
+      report("هر دو بازیکن تیم " + localTeam() + " را انتخاب کرده‌اند؛ یک نفر تیم مقابل را انتخاب کند.");
+    } else if (localReady && remoteReady) {
+      startMatch();
+    } else if (peerHello) {
       report("حریف: " + peerName.textContent + (remoteReady ? " — آماده" : " — در انتظار آمادگی"));
     }
   }
@@ -182,13 +196,19 @@
     return true;
   }
 
+  function sendHello(ack) {
+    return sendControl({
+      kind: "hello", protocol: 2, name: localName(), team: localTeam(), ack: ack,
+    });
+  }
+
   function startMatch() {
     if (matchStarted || !peerHello || !localReady || !remoteReady) return;
     matchStarted = true;
     readyButton.disabled = true;
     report("هر دو بازیکن آماده‌اند؛ مسابقهٔ همگام شروع شد.");
     if (window.Module && typeof window.Module._kimiaStartPeer === "function") {
-      window.Module._kimiaStartPeer(role === "host" ? 1 : 0);
+      window.Module._kimiaStartPeer(role === "host" ? 1 : 0, localTeam());
     }
   }
 
@@ -196,14 +216,14 @@
     var message = JSON.parse(text);
     if (!message || typeof message.kind !== "string") throw new Error("پیام کنترلی ناشناخته.");
     if (message.kind === "hello") {
-      if (message.protocol !== 1 || typeof message.name !== "string") {
-        throw new Error("نسخهٔ پروتکل این peer پشتیبانی نمی‌شود.");
+      if (message.protocol !== 2 || typeof message.name !== "string" ||
+          (message.team !== 1 && message.team !== 2)) {
+        throw new Error("نسخه یا انتخاب تیم این peer پشتیبانی نمی‌شود.");
       }
       peerHello = true;
-      peerName.textContent = message.name.slice(0, 24);
-      if (message.ack !== true) {
-        sendControl({ kind: "hello", protocol: 1, name: localName(), ack: true });
-      }
+      remoteTeam = message.team;
+      peerName.textContent = message.name.slice(0, 24) + " — تیم " + remoteTeam;
+      if (message.ack !== true) sendHello(true);
       updateReadyButton();
       return;
     }
@@ -222,7 +242,7 @@
       if (expectedGeneration !== generation) return;
       connected = true;
       report("کانال مستقیم باز شد؛ در انتظار شناسایی peer و آمادگی هر دو بازیکن.");
-      sendControl({ kind: "hello", protocol: 1, name: localName(), ack: false });
+      sendHello(false);
     };
     channel.onclose = function () {
       if (expectedGeneration !== generation) return;
@@ -339,9 +359,17 @@
     sendControl({ kind: "ready", ready: localReady });
     updateReadyButton();
   });
-  nameInput.addEventListener("change", function () {
-    if (connected) sendControl({ kind: "hello", protocol: 1, name: localName(), ack: false });
-  });
+  function localIdentityChanged() {
+    if (!connected || matchStarted) return;
+    if (localReady) {
+      localReady = false;
+      sendControl({ kind: "ready", ready: false });
+    }
+    sendHello(false);
+    updateReadyButton();
+  }
+  nameInput.addEventListener("change", localIdentityChanged);
+  teamInput.addEventListener("change", localIdentityChanged);
   document.getElementById("network-close").addEventListener("click", function () {
     closePeer();
     input.value = "";

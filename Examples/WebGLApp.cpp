@@ -202,11 +202,12 @@ void frame() {
 
 extern "C" EMSCRIPTEN_KEEPALIVE void kimiaWebKey(int id, int down) { setVirtualKey(id, down != 0); }
 
-extern "C" EMSCRIPTEN_KEEPALIVE void kimiaStartPeer(int host) {
+extern "C" EMSCRIPTEN_KEEPALIVE void kimiaStartPeer(int host, int team) {
   if (gEditor == nullptr) return;
+  const kimia::u8 localTeam = team == 2 ? 2U : 1U;
   kimia::net::NetSessionConfig config;
   config.role = host != 0 ? kimia::net::SessionRole::Host : kimia::net::SessionRole::Client;
-  config.seat = host != 0 ? 0U : 5U;
+  config.seat = localTeam == 1U ? 0U : 5U;
   config.seatCount = 10U;
   for (kimia::u8 seat = 0U; seat < config.seatCount; ++seat) {
     if (seat != 0U && seat != 5U) config.botSeats.push_back(seat);
@@ -218,8 +219,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE void kimiaStartPeer(int host) {
   gNetJumpPending = false;
   gNetSession = std::make_unique<kimia::net::NetSession>(config);
   gEditor->setNetSeat(static_cast<kimia::i32>(config.seat));
-  setStatusText(host != 0 ? "مسابقهٔ محلی شروع شد؛ شما در تیم ۱ هستید."
-                          : "مسابقهٔ محلی شروع شد؛ شما در تیم ۲ هستید.");
+  setStatusText(localTeam == 1U ? "مسابقهٔ محلی شروع شد؛ شما در تیم ۱ هستید."
+                                : "مسابقهٔ محلی شروع شد؛ شما در تیم ۲ هستید.");
 }
 
 extern "C" EMSCRIPTEN_KEEPALIVE void kimiaStopPeer() {

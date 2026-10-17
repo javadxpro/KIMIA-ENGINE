@@ -65,7 +65,7 @@
     #network-panel h2 { margin: 0 0 8px; font-size: 17px; }
     #network-panel p { margin: 8px 0; color: var(--dim); font-size: 12px; line-height: 1.6; }
     #network-status { min-height: 20px; color: var(--accent); font-size: 12px; }
-    #network-panel input {
+    #network-panel input, #network-panel select {
       box-sizing: border-box; width: 100%; min-height: 38px; margin: 5px 0;
       padding: 8px; border: 1px solid #ffffff30; border-radius: 9px;
       color: var(--ink); background: #06090b;
@@ -96,9 +96,15 @@
   <button id="network-open" type="button">بازی محلی</button>
   <section id="network-panel" aria-label="چندنفرهٔ محلی">
     <h2>اتصال محلی، بدون اینترنت</h2>
-    <p>میزبان پیشنهاد را می‌سازد و QR/کد را به مهمان می‌دهد؛ مهمان پاسخ می‌سازد و QR/کد را برمی‌گرداند. بعد از اتصال، نام‌ها و آمادگی ردوبدل می‌شوند و با آماده‌شدن هر دو، بازی آغاز می‌شود. اتصال فقط WebRTC مستقیم است؛ سرور signaling یا relay تنظیم نشده است.</p>
+    <p>میزبان پیشنهاد را می‌سازد و QR/کد را به مهمان می‌دهد؛ مهمان پاسخ می‌سازد و QR/کد را برمی‌گرداند. بعد از اتصال، نام‌ها و انتخاب تیم ردوبدل می‌شوند؛ تا وقتی دو بازیکن در تیم مخالف نباشند دکمهٔ آمادگی فعال نمی‌شود. با آماده‌شدن هر دو، بازی آغاز می‌شود. اتصال فقط WebRTC مستقیم است؛ سرور signaling یا relay تنظیم نشده است.</p>
     <label for="player-name">نام بازیکن</label>
     <input id="player-name" maxlength="24" autocomplete="nickname" value="بازیکن" />
+    <label for="player-team">تیم شما</label>
+    <select id="player-team">
+      <option value="auto">خودکار بر اساس میزبان/مهمان</option>
+      <option value="1">تیم ۱</option>
+      <option value="2">تیم ۲</option>
+    </select>
     <div id="peer-name">هنوز حریفی وصل نیست.</div>
     <div class="network-actions">
       <button id="network-offer" class="primary" type="button">میزبان: ساخت پیشنهاد</button>

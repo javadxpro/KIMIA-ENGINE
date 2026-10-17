@@ -10,10 +10,10 @@ function createPage() {
   const ids = [
     "signal-input", "signal-output", "network-status", "network-panel", "network-open",
     "network-offer", "network-answer", "network-accept", "network-copy", "network-close", "network-qr",
-    "network-scan", "player-name", "peer-name", "network-ready", "signal-qr", "signal-video",
+    "network-scan", "player-name", "player-team", "peer-name", "network-ready", "signal-qr", "signal-video",
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
-    value: id === "player-name" ? "بازیکن" : "",
+    value: id === "player-name" ? "بازیکن" : id === "player-team" ? "auto" : "",
     textContent: "",
     disabled: false,
     innerHTML: "",
@@ -73,7 +73,7 @@ function createPage() {
   const calls = { started: [], stopped: 0, packets: [] };
   const module = {
     HEAPU8: heap,
-    _kimiaStartPeer: (host) => calls.started.push(host),
+    _kimiaStartPeer: (host, team) => calls.started.push([host, team]),
     _kimiaStopPeer: () => calls.stopped++,
     _kimiaReceivePacket: (pointer, size) => calls.packets.push(Array.from(heap.slice(pointer, pointer + size))),
     _malloc: () => 16,
@@ -144,14 +144,36 @@ async function run() {
   const guestReady = guestSent[guestSent.length - 1];
   await host.peers[0].channel.onmessage({ data: guestReady });
   await guestChannel.onmessage({ data: hostReady });
-  assert.deepEqual(host.calls.started, [1]);
-  assert.deepEqual(guest.calls.started, [0]);
+  assert.deepEqual(host.calls.started, [[1, 1]]);
+  assert.deepEqual(guest.calls.started, [[0, 2]]);
 
   assert.equal(host.window.KimiaPeer.send(new Uint8Array([1, 2, 3])), true);
   const hostPackets = host.peers[0].channel.sent;
   assert.deepEqual(hostPackets[hostPackets.length - 1], [1, 2, 3]);
   await host.peers[0].channel.onmessage({ data: new Uint8Array([4, 5]).buffer });
   assert.deepEqual(host.calls.packets, [[4, 5]]);
+
+  const conflictHost = createPage();
+  await conflictHost.elements["network-offer"].listeners.click();
+  conflictHost.peers[0].channel.open();
+  const conflictGuest = createPage();
+  conflictGuest.elements["player-team"].value = "1";
+  conflictGuest.elements["signal-input"].value = JSON.stringify({ type: "offer", sdp: "host-offer" });
+  await conflictGuest.elements["network-answer"].listeners.click();
+  const conflictChannel = {
+    readyState: "open", sent: [],
+    send(value) { this.sent.push(typeof value === "string" ? value : Array.from(value)); },
+    close() {}, open() { if (this.onopen) this.onopen(); },
+  };
+  conflictGuest.peers[0].ondatachannel({ channel: conflictChannel });
+  conflictChannel.open();
+  await conflictHost.peers[0].channel.onmessage({ data: conflictChannel.sent[0] });
+  await conflictChannel.onmessage({ data: conflictHost.peers[0].channel.sent[0] });
+  await conflictHost.peers[0].channel.onmessage({ data: conflictChannel.sent[1] });
+  await conflictChannel.onmessage({ data: conflictHost.peers[0].channel.sent[1] });
+  assert.equal(conflictHost.elements["network-ready"].disabled, true);
+  assert.equal(conflictGuest.elements["network-ready"].disabled, true);
+  assert.match(conflictHost.elements["network-status"].textContent, /تیم مقابل/);
 
   const badSignal = createPage();
   badSignal.elements["signal-input"].value = "not-json";
