@@ -83,3 +83,41 @@ python3 Tools/serve_webgl_lan.py --build-dir out/build/webgl-release
 ## محدودیت محیط فعلی توسعه
 
 این checkout فعلاً Emscripten SDK (`emcc`) ندارد و دسترسی sandbox به میزبان دانلود SDK محدود است؛ بنابراین build و اجرای WASM از این محیط تا فراهم‌شدن Emscripten/runner مناسب تأیید نشده‌اند. Linux native test suite جداگانه است و WebGL smoke test را جایگزین نمی‌کند.
+
+## بیلد WebGL از Termux (روش پیشنهادی، هنوز روی دستگاه واقعی تأیید نشده)
+
+SDK رسمی Emscripten را داخل Debian در `proot-distro` اجرا کنید؛ در Termux بومی ممکن است ابزارهای host لینوکسی SDK اجرا نشوند. در Termux:
+
+```sh
+pkg update
+pkg install proot-distro git
+proot-distro install debian
+proot-distro login debian
+```
+
+داخل Debian، CMake باید حداقل 3.25 باشد؛ سپس وابستگی‌ها، مخزن و SDK مورد استفاده در CI را آماده کنید:
+
+```sh
+apt update
+apt install -y git python3 cmake ninja-build build-essential
+cmake --version
+
+git clone --branch arena/76a3226d-kimia-engine --single-branch \
+  https://github.com/javadxpro/KIMIA-ENGINE.git ~/KIMIA-ENGINE
+git clone https://github.com/emscripten-core/emsdk.git ~/emsdk
+cd ~/emsdk
+./emsdk install 3.1.61
+./emsdk activate 3.1.61
+source ./emsdk_env.sh
+```
+
+برای هر نشست Debian تازه، محیط SDK را دوباره فعال کنید و بیلد را با یک یا دو job انجام دهید تا فشار حافظهٔ گوشی کمتر شود:
+
+```sh
+source ~/emsdk/emsdk_env.sh
+cd ~/KIMIA-ENGINE
+cmake --preset webgl-release
+cmake --build --preset webgl-release --parallel 2
+```
+
+خروجی مورد انتظار `out/build/webgl-release/kimia_webgl.html` است. این دستورالعمل هنوز روی دستگاه کاربر آزمایش نشده؛ اگر CMake Debian قدیمی‌تر از 3.25 بود یا build با کمبود حافظه شکست خورد، نسخه و متن کامل خطا را ثبت کنید.
