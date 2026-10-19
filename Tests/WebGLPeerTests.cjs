@@ -80,6 +80,7 @@ function createPage() {
     _free: () => {},
   };
   const navigator = { clipboard: { writeText: async () => {} } };
+  let clock = 1000;
   const window = {
     isSecureContext: true,
     RTCPeerConnection: PeerConnection,
@@ -88,7 +89,7 @@ function createPage() {
     clearTimeout,
     setInterval(callback) { this.pingCallback = callback; return 1; },
     clearInterval() { this.pingCallback = null; },
-    performance: { now: () => 1000 },
+    performance: { now: () => clock },
     cancelAnimationFrame() {},
   };
   const context = {
@@ -105,7 +106,7 @@ function createPage() {
   vm.runInNewContext(qrSource, context, { filename: "qrcode-generator.js" });
   window.qrcode = context.qrcode;
   vm.runInNewContext(bridgeSource, context, { filename: "webrtc-peer.js" });
-  return { elements, peers, calls, window, navigator };
+  return { elements, peers, calls, window, navigator, advanceTime: (ms) => { clock += ms; } };
 }
 
 async function run() {
@@ -157,6 +158,15 @@ async function run() {
   const pong = guestChannel.sent[guestChannel.sent.length - 1];
   assert.equal(JSON.parse(pong).kind, "pong");
   await host.peers[0].channel.onmessage({ data: pong });
+  assert.equal(host.elements["network-rtt"].textContent, "RTT: 0 ms");
+
+  host.advanceTime(4000);
+  host.window.pingCallback();
+  assert.equal(host.elements["network-rtt"].textContent, "RTT: بدون پاسخ");
+  const recoveryPing = host.peers[0].channel.sent[host.peers[0].channel.sent.length - 1];
+  await guestChannel.onmessage({ data: recoveryPing });
+  const recoveryPong = guestChannel.sent[guestChannel.sent.length - 1];
+  await host.peers[0].channel.onmessage({ data: recoveryPong });
   assert.equal(host.elements["network-rtt"].textContent, "RTT: 0 ms");
 
   assert.equal(host.window.KimiaPeer.send(new Uint8Array([1, 2, 3])), true);

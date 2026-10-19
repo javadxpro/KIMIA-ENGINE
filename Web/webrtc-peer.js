@@ -17,6 +17,7 @@
   var scanGeneration = 0;
   var pingTimer = 0;
   var pingSequence = 0;
+  var lastPongAt = 0;
   var pendingPings = Object.create(null);
   var peer = null;
   var channel = null;
@@ -177,16 +178,20 @@
   function stopPingProbe() {
     if (pingTimer) window.clearInterval(pingTimer);
     pingTimer = 0;
+    lastPongAt = 0;
     pendingPings = Object.create(null);
     rttStatus.textContent = "RTT: —";
   }
 
   function startPingProbe() {
     stopPingProbe();
+    lastPongAt = window.performance.now();
     pingTimer = window.setInterval(function () {
       if (!connected || !channel || channel.readyState !== "open") return;
+      var now = window.performance.now();
+      if (now - lastPongAt >= 3000) rttStatus.textContent = "RTT: بدون پاسخ";
       var id = ++pingSequence;
-      pendingPings[id] = window.performance.now();
+      pendingPings[id] = now;
       sendControl({ kind: "ping", id: id });
       Object.keys(pendingPings).forEach(function (key) {
         if (id - Number(key) > 8) delete pendingPings[key];
@@ -265,7 +270,9 @@
         Object.prototype.hasOwnProperty.call(pendingPings, message.id)) {
       var sentAt = pendingPings[message.id];
       delete pendingPings[message.id];
-      var roundTrip = Math.max(0, window.performance.now() - sentAt);
+      var receivedAt = window.performance.now();
+      lastPongAt = receivedAt;
+      var roundTrip = Math.max(0, receivedAt - sentAt);
       rttStatus.textContent = "RTT: " + Math.round(roundTrip) + " ms";
       return;
     }
