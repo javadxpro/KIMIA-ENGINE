@@ -8,7 +8,8 @@ curbs where the online lobby seats its kids, framed by apartment blocks with
 lit windows at dusk, lamps, trees, parked cars, a tea house and a bazaar
 arch. Everything is engine primitives with materials — no asset pack needed —
 so the whole game (lobby, match, golden goal, wind, wet asphalt) is playable
-and testable TODAY; the Mixamo characters and prop models slot in later.
+and testable TODAY; selected street and ball textures from the IFS asset pack
+are included locally and loaded by the WebGL build.
 
 Run:  python3 Tools/gen_kooche.py   (writes Worlds/kooche_abuzar.kimia)
 The output is deterministic: the same bytes every run.
@@ -46,6 +47,7 @@ class Entity:
         self.scale = scale
         self.rot = None
         self.color = None
+        self.texture = None
         self.rough = None
         self.metal = None
         self.emissive = None
@@ -63,6 +65,8 @@ class Entity:
         parts += ["scale", f(self.scale[0]), f(self.scale[1]), f(self.scale[2])]
         if self.color is not None:
             parts += ["color", f(self.color[0]), f(self.color[1]), f(self.color[2])]
+        if self.texture is not None:
+            parts += ["texture", self.texture]
         if self.rough is not None:
             parts += ["rough", f(self.rough)]
         if self.metal is not None:
@@ -84,9 +88,10 @@ class Entity:
 
 
 def box(name, pos, scale, color, rough=0.85, metal=0.0, emissive=None, body=None,
-        rot=None, tags=(), alpha=None, says=(), sounds=()):
+        rot=None, tags=(), alpha=None, says=(), sounds=(), texture=None):
     e = Entity(name, "cube", pos, scale)
     e.color = color
+    e.texture = texture
     e.rough = rough
     e.metal = metal
     e.emissive = emissive
@@ -101,9 +106,10 @@ def box(name, pos, scale, color, rough=0.85, metal=0.0, emissive=None, body=None
 
 
 def sphere(name, pos, scale, color, rough=0.85, metal=0.0, emissive=None, body=None,
-           says=(), sounds=()):
+           says=(), sounds=(), texture=None):
     e = Entity(name, "sphere", pos, scale)
     e.color = color
+    e.texture = texture
     e.rough = rough
     e.metal = metal
     e.emissive = emissive
@@ -114,9 +120,10 @@ def sphere(name, pos, scale, color, rough=0.85, metal=0.0, emissive=None, body=N
     return e
 
 
-def plane(name, pos, scale, color, rough=0.95):
+def plane(name, pos, scale, color, rough=0.95, texture=None):
     e = Entity(name, "plane", pos, scale)
     e.color = color
+    e.texture = texture
     e.rough = rough
     e.write()
     return e
@@ -213,7 +220,8 @@ def goal_group(prefix, z, facing):
 
 
 def court_markings():
-    plane("Court", (0, 0.006, 0), (13.4, 1.0, 24.4), COURT)
+    plane("Court", (0, 0.006, 0), (13.4, 1.0, 24.4), COURT,
+          texture="assets/ifs/abuzar_asphalt_albedo.png")
     y = 0.014
     t = 0.09
     box("LineMid", (0, y, 0), (13.0, 0.02, t), LINE, 0.9)
@@ -360,7 +368,7 @@ def main():
             ("SidewalkE", (7.45, 0.055, 0), (1.7, 0.11, 27.5)),
             ("SidewalkS", (0, 0.055, -14.2), (16.5, 0.11, 1.6)),
             ("SidewalkN", (0, 0.055, 14.2), (16.5, 0.11, 1.6))):
-        box(name, pos, scale, STONE, 0.92)
+        box(name, pos, scale, STONE, 0.92, texture="assets/ifs/abuzar_sidewalk_albedo.png")
     box("CurbW", (-6.62, 0.10, 0), (0.16, 0.2, 27.5), CURB, 0.9)
     box("CurbE", (6.62, 0.10, 0), (0.16, 0.2, 27.5), CURB, 0.9)
 
@@ -483,7 +491,8 @@ def main():
         box("Far%d" % i, (x, h * 0.5, z), (w, h, 5.0), (0.42, 0.38, 0.36), 0.92)
 
     # ---- the ball and the player (the engine finds them by name) -----
-    sphere("Ball", (0, 0.15, 0), (0.15, 0.15, 0.15), (0.98, 0.98, 0.98), 0.30)
+    sphere("Ball", (0, 0.15, 0), (0.15, 0.15, 0.15), (0.98, 0.98, 0.98),
+           0.30, texture="assets/ifs/football_ball_albedo_equirectangular.png")
     box("Player", (0, 0.5, 7.2), (0.01, 0.01, 0.01), (0.95, 0.95, 0.95), 0.6)
     box("Squad", (0, 0, 0), (0.01, 0.01, 0.01), (0.25, 0.45, 0.95), 0.6)
 

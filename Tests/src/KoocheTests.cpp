@@ -68,6 +68,16 @@ KIMIA_TEST(kooche_the_big_alley_loads_whole) {
   KIMIA_REQUIRE(editor.entity("Wall_E") != nullptr);
   KIMIA_REQUIRE(editor.entity("BazaarLintel") != nullptr);
   KIMIA_REQUIRE(editor.entity("TeaSamovar") != nullptr);
+  KIMIA_REQUIRE(editor.entity("Court") != nullptr);
+  KIMIA_REQUIRE(editor.entity("Court")->texture ==
+                "assets/ifs/abuzar_asphalt_albedo.png");
+  KIMIA_REQUIRE(editor.entity("Ball")->texture ==
+                "assets/ifs/football_ball_albedo_equirectangular.png");
+  for (const char* sidewalk : {"SidewalkW", "SidewalkE", "SidewalkS", "SidewalkN"}) {
+    KIMIA_REQUIRE(editor.entity(sidewalk) != nullptr);
+    KIMIA_REQUIRE(editor.entity(sidewalk)->texture ==
+                  "assets/ifs/abuzar_sidewalk_albedo.png");
+  }
   // The game's numbers travel with the map: 5v5, five minutes, tricks,
   // broadcast, a light alley wind, damp asphalt — and گلِ طلایی.
   const GameProfile& profile = editor.world().profile;

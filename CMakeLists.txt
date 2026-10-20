@@ -644,12 +644,13 @@ if(EMSCRIPTEN)
   set_target_properties(kimia_webgl PROPERTIES OUTPUT_NAME kimia_webgl SUFFIX ".html")
   target_link_libraries(kimia_webgl PRIVATE kimia_world kimia_view kimia_runtime kimia_renderer kimia_math)
   kimia_strict_warnings(kimia_webgl)
-  # The world is a regular Emscripten virtual-filesystem asset. It contains
-  # only built-in geometry, so no external character or environment pack is
-  # needed to boot the actual game in the browser.
+  # The world and its selected textures are regular Emscripten virtual-filesystem
+  # assets so the browser build paints the court, sidewalks, and match ball.
   target_link_options(kimia_webgl PRIVATE
     --preload-file
     ${CMAKE_CURRENT_SOURCE_DIR}/Worlds/kooche_abuzar.kimia@/worlds/kooche_abuzar.kimia
+    --preload-file
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/ifs@/assets/ifs
     -sFORCE_FILESYSTEM=1
     -sUSE_WEBGL2=1
     -sFULL_ES3=1
