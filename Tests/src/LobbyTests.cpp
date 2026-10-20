@@ -131,6 +131,10 @@ KIMIA_TEST(lobby_roster_round_trips_through_its_text_form) {
   KIMIA_REQUIRE(back.seats[3].kind == SeatKind::Empty && back.seats[3].team == 2U);
   KIMIA_REQUIRE(!decodeRoster("not a roster", back));
   KIMIA_REQUIRE(!decodeRoster("kimia-lobby 1\nteam 99\n", back));
+  KIMIA_REQUIRE(!decodeRoster(
+      "kimia-lobby 1\nroom K7H3PX\nhost kimia-AAAAAAAA\nteam 2\n"
+      "seat 18446744073709551615 1 empty - 0\n",
+      back));
 }
 
 KIMIA_TEST(lobby_host_seats_itself_and_the_room_is_on_the_broker) {

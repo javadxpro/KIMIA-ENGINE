@@ -151,7 +151,7 @@ bool decodeRoster(const std::string& text, Roster& out) {
     } else if (key == "seat") {
       if (!sized) return false;
       std::istringstream fields(rest);
-      u64 index = 0;
+      usize index = 0;
       u32 team = 0;
       std::string kindText;
       std::string clientId;
