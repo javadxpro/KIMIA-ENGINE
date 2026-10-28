@@ -21,7 +21,7 @@
 
 ## وضعیت فعلی
 
-بر اساس checkout نسخهٔ `0.41.2` در 2026-10-20؛ تست Release با `-Werror` در همین نوبت اجرا شد و نتیجهٔ واقعی آن در یادداشت کاری ثبت شده است.
+بر اساس checkout نسخهٔ `0.41.2` در 2026-10-28؛ آخرین دروازهٔ Release با `-Werror` و CTest **۸/۸** سبز شد. این دروازه WebGL runtime را ثابت نمی‌کند.
 
 ### زیرساخت‌های موجود
 
@@ -65,12 +65,12 @@ WebGL دوباره مسیر فعال است؛ APK و EXE خارج از deliverab
 - [x] Target سبک `kimia_webgl_light_demo` و checker خروجی `Tools/check_webgl_artifacts.py` در workspace تعریف شده‌اند؛ build واقعی Emscripten هنوز انجام نشده.
 - [ ] با Emscripten target سبک Street Iran را Release بساز؛ checker را روی خروجی واقعی اجرا کن.
 - [x] اسکریپت `Tools/package_street_web_release.sh` برای ساخت پوشهٔ portable و `.tar.gz` با README، manifest و launch scriptهای Windows/Android اضافه شده است؛ هنوز با artifact واقعی Emscripten آزمایش نشده.
-- [x] KGL نسخهٔ ۱ با manifest `Games/street_iran.kgame` و frontend `Tools/kimiac.py` برای validate/build نمونهٔ Street Iran اضافه شده؛ target فعلی فقط `web` و همان world است، نه زبان عمومی gameplay.
-- [ ] گسترش KGL از یک پروژهٔ نمونه به تعریف world/profile و بازی‌های تازه؛ سپس rule/event scripting deterministic و sandboxed.
+- [x] KGL طراحی کامل نسخهٔ آینده در `Documentation/GameLanguage.md` ثبت شد؛ پیاده‌سازی عمدی در حد manifest نمونه باقی می‌ماند تا موتور و بازی جلو بروند. گسترش زبان پیش‌نیاز توسعهٔ موتور نیست.
+- [x] کنترل حرکت لمسی WebGL از d-pad به joystick آنالوگ radial با dead zone/clamp تغییر کرد؛ ورودی به محورهای gamepad/InputRouter موتور می‌رود. Node unit test دارد؛ تأیید گوشی واقعی هنوز باز است.
 - [ ] اجرای بسته روی مرورگر WebGL2 در Windows و Android؛ تأیید load، کنترل‌ها، frame و نبود خطای console/network.
 - [x] اجرای native Release/asset validation و دروازهٔ تست `-Werror` برای پیشرفت مستقل از نبود SDK.
 
-**شواهد Native 2026-10-28:** `/stats` گزارش `PLAY`, world `StreetIran`, `env asphalt`, clock `2:56`, score `0-0`, 33 objects؛ `/frame.jpg` با HTTP 200 و JPEG معتبر 9,419 بایتی برگشت. اجرای کوتاه دوم AI scoring را از 1-0 به 2-0 برد (clock 2:45). checker تعداد ۳۰ ارجاع asset را با صفر مفقودی تأیید کرد. Release `-Werror`, صفر warning و CTest **۵/۵** سبز. این شواهد build/runtime مرورگر یا ورودی انسانی را ثابت نمی‌کنند.
+**شواهد Native 2026-10-28:** `/stats` گزارش `PLAY`, world `StreetIran`, `env asphalt`, clock `2:56`, score `0-0`, 33 objects؛ `/frame.jpg` با HTTP 200 و JPEG معتبر 9,419 بایتی برگشت. اجرای کوتاه دوم AI scoring را از 1-0 به 2-0 برد (clock 2:45). checker تعداد ۳۰ ارجاع asset را با صفر مفقودی تأیید کرد. Release `-Werror`, صفر warning و CTest **۸/۸** سبز (آخرین دروازهٔ کامل). این شواهد build/runtime مرورگر یا ورودی انسانی را ثابت نمی‌کنند.
 
 **معیار تحویل:** یک `.tar.gz` بدون APK/EXE، قابل extract و اجرا از browser روی Windows و Android؛ smoke test خروجی واقعی و دو مرورگر واقعی ثبت شده باشند.
 

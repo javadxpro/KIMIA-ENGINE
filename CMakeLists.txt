@@ -661,12 +661,17 @@ if(EMSCRIPTEN)
     -sINITIAL_MEMORY=67108864
     --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/Web/webgl-shell.html)
   set_property(TARGET kimia_webgl APPEND PROPERTY LINK_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/Web/webgl-shell.html
     ${CMAKE_CURRENT_SOURCE_DIR}/Web/webrtc-peer.js
+    ${CMAKE_CURRENT_SOURCE_DIR}/Web/touch-stick.js
     ${CMAKE_CURRENT_SOURCE_DIR}/Web/vendor/qrcode-generator.js)
   add_custom_command(TARGET kimia_webgl POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
       ${CMAKE_CURRENT_SOURCE_DIR}/Web/webrtc-peer.js
       $<TARGET_FILE_DIR:kimia_webgl>/webrtc-peer.js
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      ${CMAKE_CURRENT_SOURCE_DIR}/Web/touch-stick.js
+      $<TARGET_FILE_DIR:kimia_webgl>/touch-stick.js
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
       ${CMAKE_CURRENT_SOURCE_DIR}/Web/vendor/qrcode-generator.js
       $<TARGET_FILE_DIR:kimia_webgl>/qrcode-generator.js
@@ -701,11 +706,15 @@ if(EMSCRIPTEN)
   set_property(TARGET kimia_webgl_light_demo APPEND PROPERTY LINK_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/Web/webgl-shell.html
     ${CMAKE_CURRENT_SOURCE_DIR}/Web/webrtc-peer.js
+    ${CMAKE_CURRENT_SOURCE_DIR}/Web/touch-stick.js
     ${CMAKE_CURRENT_SOURCE_DIR}/Web/vendor/qrcode-generator.js)
   add_custom_command(TARGET kimia_webgl_light_demo POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
       ${CMAKE_CURRENT_SOURCE_DIR}/Web/webrtc-peer.js
       $<TARGET_FILE_DIR:kimia_webgl_light_demo>/webrtc-peer.js
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      ${CMAKE_CURRENT_SOURCE_DIR}/Web/touch-stick.js
+      $<TARGET_FILE_DIR:kimia_webgl_light_demo>/touch-stick.js
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
       ${CMAKE_CURRENT_SOURCE_DIR}/Web/vendor/qrcode-generator.js
       $<TARGET_FILE_DIR:kimia_webgl_light_demo>/qrcode-generator.js
@@ -722,6 +731,9 @@ if(KIMIA_BUILD_TESTS)
   if(KIMIA_NODE_EXECUTABLE)
     add_test(NAME kimia_webrtc_peer_js
       COMMAND ${KIMIA_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tests/WebGLPeerTests.cjs
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME kimia_webgl_touch_stick_js
+      COMMAND ${KIMIA_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tests/WebGLTouchStickTests.cjs
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   endif()
   find_package(Python3 COMPONENTS Interpreter QUIET)

@@ -27,6 +27,7 @@ for suffix in html js wasm data; do
 done
 cp "$BUILD_DIR/webrtc-peer.js" "$STAGE/"
 cp "$BUILD_DIR/qrcode-generator.js" "$STAGE/"
+cp "$BUILD_DIR/touch-stick.js" "$STAGE/"
 
 cat > "$STAGE/serve.sh" <<'RUN'
 #!/usr/bin/env sh

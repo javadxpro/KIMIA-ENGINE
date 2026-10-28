@@ -14,7 +14,7 @@ TARGETS = {
     "webgl": "kimia_webgl",
     "street": "kimia_street_demo",
 }
-COMMON_FILES = ("webrtc-peer.js", "qrcode-generator.js")
+COMMON_FILES = ("webrtc-peer.js", "qrcode-generator.js", "touch-stick.js")
 
 
 def check_target(build_dir: Path, target: str) -> list[str]:

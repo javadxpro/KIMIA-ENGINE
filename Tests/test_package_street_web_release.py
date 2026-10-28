@@ -18,6 +18,7 @@ REQUIRED = {
     "kimia_street_demo.data",
     "webrtc-peer.js",
     "qrcode-generator.js",
+    "touch-stick.js",
     "serve.sh",
     "serve.cmd",
     "README.txt",
@@ -35,7 +36,8 @@ class StreetWebReleasePackageTests(unittest.TestCase):
             (build_dir / "kimia_street_demo.html").write_text(
                 '<script src="kimia_street_demo.js"></script>'
                 '<script src="qrcode-generator.js"></script>'
-                '<script src="webrtc-peer.js"></script>',
+                '<script src="webrtc-peer.js"></script>'
+                '<script src="touch-stick.js"></script>',
                 encoding="utf-8",
             )
             (build_dir / "kimia_street_demo.js").write_text(
@@ -47,6 +49,7 @@ class StreetWebReleasePackageTests(unittest.TestCase):
                 "kimia_street_demo.data",
                 "webrtc-peer.js",
                 "qrcode-generator.js",
+                "touch-stick.js",
             ):
                 (build_dir / name).write_bytes(b"fixture")
 

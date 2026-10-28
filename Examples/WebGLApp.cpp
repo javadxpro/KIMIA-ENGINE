@@ -26,7 +26,7 @@ namespace {
 
 #ifdef KIMIA_STREET_LIGHT_DEMO
 constexpr const char* kPublishedWorld = "/worlds/street_iran.kimia";
-constexpr const char* kWorldReadyText = "فوتبال خیابونی ایران آمادهٔ بازی است — حرکت: جهت‌ها، پرش: Space/J";
+constexpr const char* kWorldReadyText = "فوتبال خیابونی ایران آمادهٔ بازی است — حرکت: دستهٔ لمسی/جهت‌ها، پرش: Space/J";
 constexpr const char* kWorldLoadedLog = "[kimia] Street Iran light demo loaded; WebGL2 renderer ready\n";
 #else
 constexpr const char* kPublishedWorld = "/worlds/kooche_abuzar.kimia";
@@ -210,6 +210,11 @@ void frame() {
 }  // namespace
 
 extern "C" EMSCRIPTEN_KEEPALIVE void kimiaWebKey(int id, int down) { setVirtualKey(id, down != 0); }
+
+extern "C" EMSCRIPTEN_KEEPALIVE void kimiaWebMove(float x, float y) {
+  gInput.setGamepadAxis(kimia::GamepadAxis::LeftX, static_cast<kimia::f64>(std::clamp(x, -1.0F, 1.0F)));
+  gInput.setGamepadAxis(kimia::GamepadAxis::LeftY, static_cast<kimia::f64>(std::clamp(y, -1.0F, 1.0F)));
+}
 
 extern "C" EMSCRIPTEN_KEEPALIVE void kimiaStartPeer(int host, int team) {
   if (gEditor == nullptr) return;

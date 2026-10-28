@@ -130,6 +130,14 @@
 - دروازهٔ کامل پس از KGL: Release، `-Werror`, صفر warning و CTest **۷/۷** سبز. دستور `validate Games/street_iran.kgame` نیز ۳۰ asset reference را با صفر missing تأیید کرد.
 - Build واقعی KGL به WASM هنوز اجرا نشده (sandbox emcc ندارد); testها language/asset/package fixture را می‌سنجند، نه WebGL runtime.
 
+## تصمیم دامنه و توسعهٔ موتور — 2026-10-28
+
+- به خواست کاربر، به‌جای ساخت زبان عمومی از صفر، مشخصات کامل آیندهٔ KGL در `Documentation/GameLanguage.md` نوشته شد؛ پیاده‌سازی زبان پس از manifest محدود فعلی تعلیق است تا پیشرفت موتور/بازی متوقف نماند.
+- به‌عنوان یک گام واقعی موتور برای بازی مرورگری روی گوشی، d-pad صفحه با joystick آنالوگ radial جایگزین شد. `Web/touch-stick.js` deadzone، clamp، مالکیت pointer، cancel و neutralization هنگام blur را دارد؛ bridge به محورهای gamepad/InputRouter در WebGLApp وصل است.
+- shell، CMake dependency/copy، checker، packager و package fixture برای helper جدید به‌روز شدند. Node unit tests برای مقدارهای joystick و چرخهٔ pointer اضافه شدند.
+- Release `-Werror`, صفر warning و CTest **۸/۸** سبز؛ Node syntax/unit tests و fixture package/checker پاس شدند.
+- Emscripten SDK/مرورگر واقعی در sandbox موجود نیست؛ C++ entrypoint WebGL، build WASM و کنترل لمسی روی گوشی هنوز تأیید نشده‌اند. این آیتم نباید به‌عنوان WebGL release pass گزارش شود.
+
 ## یادداشت روزانه
 
 ### 2026-10-20

@@ -19,9 +19,10 @@
 
 - خط پایه و سپس دروازهٔ کامل پس از اصلاح AssetManager اجرا شد:
   `PATH=/tmp/kimia-toolchain-venv/bin:$PATH bash Tools/run_tests.sh -j 2`
-- آخرین نتیجهٔ کامل ثبت‌شده: Release، `-Werror`، صفر warning و CTest **۳/۳** (تست C++، WebRTC peer JS و LAN HTTPS).
-- در 2026-10-27 یک smoke-check بسته‌بندی `Tools/check_webgl_artifacts.py` اضافه شد؛ fixture آن در CTest است.
-- در 2026-10-28 native asset-path checker و web package script با fixture tests اضافه شدند. آخرین دروازهٔ کامل: Release، `-Werror`، صفر warning و CTest **۶/۶** (C++، WebRTC peer JS، world asset refs، artifact checker fixture، web package fixture، LAN HTTPS). این تست‌ها WebGL runtime را ثابت نمی‌کنند.
+- آخرین نتیجهٔ کامل پس از joystick لمسی: Release، `-Werror`، صفر warning و CTest **۸/۸** (C++، WebRTC peer JS، touch-stick JS، KGL manifest، asset refs، artifact checker، package fixture، LAN HTTPS).
+- تست‌های Node برای محاسبه/چرخهٔ pointer joystick، checker و package fixture سبزند؛ artifact checker و package حالا `touch-stick.js` را هم لازم دارند.
+- تغییرات joystick این نشست هنوز commit/push نشده‌اند؛ remote فعلی `e99f3a0` است و آن را با commit ویژگی جدید اشتباه نگیرید.
+- Native CMake، `Examples/WebGLApp.cpp` را به‌دلیل نبود Emscripten کامپایل نمی‌کند. تغییر entrypoint WASM تا em++ واقعی و smoke مرورگر/دستگاه تأییدنشده است.
 - configure آزمایشی native با `-DEMSCRIPTEN=ON` link lines هر دو target WebGL را بررسی کرد تا جفت‌های `--preload-file` حفظ شده باشند؛ این **build/link واقعی با em++ نیست**.
 - `Worlds/street_iran.kimia` شامل `# env asphalt` است. Native smoke در 2026-10-28 نشان داد `/stats`: PLAY, StreetIran, asphalt, 33 objects؛ `/frame.jpg` HTTP 200 و JPEG معتبر 9,419 B. اجرای اول clock 2:56 و 0-0 بود؛ اجرای دوم AI از 1-0 در 2:53 به 2-0 در 2:45 رسید. این runtime Native است، نه WebGL؛ کنترل انسانی تا گل/پایان هنوز تأیید نشده.
 - پیش‌نمایش قبلی روی پورت 18083 به‌صورت Native streaming اجرا شده بود؛ فریم آن را با اجرای واقعی مرورگر اشتباه نگیرید.
@@ -53,13 +54,19 @@
 - تست متمرکز setup بعد از اصلاح پاس شد و در اجرای کامل بعدی CTest ۳/۳ سبز شد. UI را در مرورگر مستقل، Emscripten، یا pipelineهای ثالث هنوز ادعا/تأیید نکنید.
 - شرح الگوریتم و محدودیت‌ها در [Assets.md](Assets.md) است.
 
-## KGL — زبان تعریف پروژهٔ بازی (MVP 2026-10-28)
+## KGL — تصمیم طراحی 2026-10-28
 
-- KGL v1 یک DSL اعلانی با فایل `.kgame` است، نه زبان عمومی gameplay. نمونه: `Games/street_iran.kgame`.
-- `Tools/kimiac.py validate <file>` grammar و مسیرهای asset را بررسی می‌کند؛ `build` همان web target/package واقعی را از طریق CMake/Emscripten اجرا می‌کند. فعلاً target فقط `web` و world فقط `Worlds/street_iran.kimia` است.
-- مستند grammar و محدودیت‌ها: `Documentation/GameLanguage.md`.
-- Parser tests در `Tests/test_kimiac.py` به CTest وصل‌اند. بعد از اضافه‌شدن KGL، دروازهٔ Release `-Werror` صفر warning و CTest **۷/۷** سبز شد.
-- `kimiac build` عمداً به‌عنوان WebAssembly build/runtime پاس‌نشده اعلام نشود؛ sandbox هنوز `emcc` ندارد.
+- طبق تصمیم کاربر، full implementation زبان فعلاً کنار گذاشته شد؛ مرجع طراحی کامل در `Documentation/GameLanguage.md` است. موتور و خود بازی اولویت دارند، KGL گسترش‌یافته پیش‌نیاز موتور نیست.
+- نمونهٔ محدود و اجرایی همچنان `Games/street_iran.kgame` و `Tools/kimiac.py` است: manifest-only، فقط `web` و `Worlds/street_iran.kimia`. آن را زبان عمومی gameplay معرفی نکنید.
+- Spec شامل grammar پیشنهادی، type system، event/tick order، deterministic runtime، API سطح موتور، sandbox, compiler pipeline، diagnostic, migration, test gates و مراحل KGL-0..7 است. Syntax نهایی پیشنهادی با parser فعلی یکی نیست.
+- Build واقعی از مسیر KGL و هر ادعای browser/device همچنان Emscripten و smoke-test واقعی می‌خواهد؛ این محیط emcc ندارد.
+
+## توسعهٔ موتور — joystick لمسی WebGL (2026-10-28)
+
+- `Web/webgl-shell.html` اکنون d-pad را با radial analog stick جایگزین می‌کند؛ deadzone، radial clamp، pointer capture، pointer cancel و window blur neutralization در `Web/touch-stick.js` هستند.
+- Bridge `kimiaWebMove(float x,float y)` در `Examples/WebGLApp.cpp` axes سمت `InputState::GamepadAxis::{LeftX,LeftY}` را set می‌کند؛ همان `InputRouter` و مسیر native gamepad مصرف می‌شوند. action buttons فعلی (پرش، دویدن، دریبل، پاس و دو حرکت نمایشی) حفظ شده‌اند.
+- `Tests/WebGLTouchStickTests.cjs` ریاضی و pointer ownership/release/blur را می‌آزماید. CMake copy/link deps، artifact checker و package script هم `touch-stick.js` را در خروجی لازم دارند.
+- تست‌های Node پاس شده و CTest کامل **۸/۸** است؛ build واقعی em++ و Android browser هنوز اجرا نشده.
 
 ## نقشهٔ فایل‌ها و مرجع حقیقت
 

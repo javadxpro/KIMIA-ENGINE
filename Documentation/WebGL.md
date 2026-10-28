@@ -41,7 +41,7 @@ cmake --preset webgl-release
 cmake --build --preset webgl-release --parallel
 ```
 
-Preset target اصلی مرورگر `kimia_webgl` و وابستگی‌هایش را می‌سازد. خروجی در `out/build/webgl-release/` شامل `kimia_webgl.html`, فایل‌های `.js` و `.wasm`، `webrtc-peer.js`, `qrcode-generator.js` و فایل دادهٔ preload است. فایل داده نقشه را در مسیر مجازی `/worlds/kooche_abuzar.kimia` قرار می‌دهد؛ این مسیر آزمون نقشهٔ کامل کوی ابوذر است.
+Preset target اصلی مرورگر `kimia_webgl` و وابستگی‌هایش را می‌سازد. خروجی در `out/build/webgl-release/` شامل `kimia_webgl.html`, فایل‌های `.js` و `.wasm`، `webrtc-peer.js`, `qrcode-generator.js`, `touch-stick.js` و فایل دادهٔ preload است. فایل داده نقشه را در مسیر مجازی `/worlds/kooche_abuzar.kimia` قرار می‌دهد؛ این مسیر آزمون نقشهٔ کامل کوی ابوذر است.
 
 ### نسخهٔ سبک دمو
 
@@ -62,7 +62,7 @@ python3 Tools/check_webgl_artifacts.py --build-dir out/build/webgl-release/bin -
 bash Tools/package_street_web_release.sh
 ```
 
-نتیجه یک پوشه و فایل `.tar.gz` در `release/` است؛ ZIP تولید نمی‌شود. بسته شامل HTML/JS/WASM/data، `serve.cmd` برای Windows، `serve.sh` برای Android/Termux، README و SHA-256 manifest است. کاربر به compiler احتیاج ندارد، ولی برای اجرای محلی باید Python 3 داشته باشد و صفحه را از localhost باز کند؛ یا پوشه را روی HTTPS static hosting بگذارید. `file://` پشتیبانی نمی‌شود.
+نتیجه یک پوشه و فایل `.tar.gz` در `release/` است؛ ZIP تولید نمی‌شود. بسته شامل HTML/JS/WASM/data و helperهای `webrtc-peer.js`, `qrcode-generator.js`, `touch-stick.js`، `serve.cmd` برای Windows، `serve.sh` برای Android/Termux، README و SHA-256 manifest است. کاربر به compiler احتیاج ندارد، ولی برای اجرای محلی باید Python 3 داشته باشد و صفحه را از localhost باز کند؛ یا پوشه را روی HTTPS static hosting بگذارید. `file://` پشتیبانی نمی‌شود.
 
 ## اجرا
 
@@ -84,7 +84,7 @@ python3 Tools/serve_webgl_lan.py --build-dir out/build/webgl-release
 ## کنترل‌های نسخهٔ فعلی
 
 - صفحه‌کلید: کلیدهای جهت برای حرکت، `Space` یا `J` برای پرش؛ `Shift` برای دویدن؛ `C` دریبل؛ `P` پاس؛ `N`/`O` حرکات نمایشی.
-- موبایل: کنترل‌های لمسی روی صفحه، بدون نیاز به APK.
+- موبایل: joystick آنالوگ دایره‌ای با dead zone و clamp شعاعی برای حرکت، به‌علاوهٔ دکمه‌های لمسی پرش/دویدن/دریبل/پاس/حرکت نمایشی؛ ورودی joystick از همان محورهای gamepad موتور عبور می‌کند. در صفحه‌های کوتاه، اندازهٔ کنترل‌ها کاهش می‌یابد. هنوز روی گوشی واقعی smoke-test نشده است.
 - شبیه‌سازی با گام ثابت موتور اجرا می‌شود؛ render loop مرورگر به‌تنهایی زمان فیزیک را تعیین نمی‌کند.
 
 ## چندنفرهٔ محلی آزمایشی
@@ -109,7 +109,7 @@ python3 Tools/check_webgl_artifacts.py --build-dir out/build/webgl-release/bin -
 bash Tools/package_street_web_release.sh
 ```
 
-Checker وجود و پیوند HTML/JS/WASM/data و دو فایل جانبی را می‌سنجد؛ اجرای آن روی fixture در CTest فقط منطق checker را آزمایش می‌کند. هیچ‌یک جای اجرای واقعی مرورگر را نمی‌گیرد.
+Checker وجود و پیوند HTML/JS/WASM/data و سه helper جانبی را می‌سنجد؛ اجرای آن روی fixture در CTest فقط منطق checker را آزمایش می‌کند. هیچ‌یک جای اجرای واقعی مرورگر را نمی‌گیرد.
 
 روی هر مرورگر/دستگاه آزموده‌شده ثبت کنید:
 

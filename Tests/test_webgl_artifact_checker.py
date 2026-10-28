@@ -17,7 +17,8 @@ class WebGLArtifactCheckerTests(unittest.TestCase):
         (directory / f"{target}.html").write_text(
             f'<script src="{target}.js"></script>'
             '<script src="qrcode-generator.js"></script>'
-            '<script src="webrtc-peer.js"></script>',
+            '<script src="webrtc-peer.js"></script>'
+            '<script src="touch-stick.js"></script>',
             encoding="utf-8",
         )
         (directory / f"{target}.js").write_text(
@@ -26,7 +27,7 @@ class WebGLArtifactCheckerTests(unittest.TestCase):
         )
         for suffix in (".wasm", ".data"):
             (directory / f"{target}{suffix}").write_bytes(b"fixture")
-        for name in ("qrcode-generator.js", "webrtc-peer.js"):
+        for name in ("qrcode-generator.js", "webrtc-peer.js", "touch-stick.js"):
             (directory / name).write_text("// fixture", encoding="utf-8")
 
     def run_checker(self, directory: Path, target: str = "all") -> subprocess.CompletedProcess[str]:
