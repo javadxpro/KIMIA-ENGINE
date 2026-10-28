@@ -1,7 +1,7 @@
 KIMIA_TESTS 1
 
-# KGL is the canonical runner for project tests; the suite contains engine and
-# tooling checks, never tests of KGL's own parser or runner.
+# KTests runs this KGL suite; it contains engine and tooling checks,
+# never tests of KGL's own parser or the KTests runner.
 test "KIMIA C++ engine unit suite" {
   exec "{build}/bin/kimia_tests"
   expect-exit 0
@@ -28,6 +28,31 @@ test "world asset references" {
 test "mobile asset texture budget" {
   requires python
   exec "{python}" Tests/test_asset_intake.py
+  expect-exit 0
+}
+
+test "asset image optimizer" {
+  requires python
+  exec "{python}" Tests/test_asset_optimizer.py
+  expect-exit 0
+}
+
+test "asset audio optimizer" {
+  requires python
+  requires ffmpeg
+  exec "{python}" Tests/test_audio_optimizer.py
+  expect-exit 0
+}
+
+test "verified IFS asset fetch" {
+  requires python
+  exec "{python}" Tests/test_ifs_fetch.py
+  expect-exit 0
+}
+
+test "WebGL mobile texture preload mapping" {
+  requires python
+  exec "{python}" Tests/test_webgl_mobile_preload.py
   expect-exit 0
 }
 

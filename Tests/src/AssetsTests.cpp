@@ -566,6 +566,21 @@ KIMIA_TEST(pipeline_loads_each_format) {
   KIMIA_REQUIRE(kimia::assets::loadAudio(kAssets + "tone.flac", error).has_value());
 }
 
+KIMIA_TEST(ifs_mobile_texture_variants_load_within_the_phone_dimension_budget) {
+  const std::vector<std::string> paths = {
+      "assets/ifs/mobile/abuzar_asphalt_albedo.png",
+      "assets/ifs/mobile/abuzar_sidewalk_albedo.png",
+      "assets/ifs/mobile/football_ball_albedo_equirectangular.png",
+  };
+  std::string error;
+  for (const std::string& path : paths) {
+    const auto image = kimia::assets::loadImage(path, error);
+    KIMIA_REQUIRE(image.has_value());
+    KIMIA_REQUIRE(image->width > 0 && image->height > 0);
+    KIMIA_REQUIRE(image->width <= 1024 && image->height <= 1024);
+  }
+}
+
 KIMIA_TEST(obj_with_missing_mtl_still_loads_the_mesh) {
   // A model dropped without its .mtl must load: the mesh survives with
   // default-white placeholder materials (Unity-style tolerance).

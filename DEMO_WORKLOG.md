@@ -171,3 +171,11 @@
 - `Documentation/WebGL.md`, `Documentation/Assets.md` و `ROADMAP.md` به‌روز شدند؛ در roadmap فاز ۰ صریحاً باز باقی می‌ماند.
 - آزمون نهایی این نوبت: `PATH=/tmp/kimia-toolchain-venv/bin:$PATH bash Tools/run_tests.sh -j 2` — Release، `-Werror`، **۰ warning**، CTest **۳/۳ سبز** (kimia_tests، webrtc peer JS، LAN HTTPS).
 - **گام بعد:** برای بستن مرحلهٔ اول باید SDK قابل‌اجرا/دسترسی‌شدهٔ Emscripten فراهم شود؛ سپس `cmake --preset webgl-release`, build هر دو target، اجرای `kimia_street_demo.html` در مرورگر واقعی، بررسی `# env asphalt`, کنترل‌ها، console و اندازه/حافظه ثبت شود. تا آن زمان ادعای تأیید WebGL ممنوع است.
+
+## دریافت و بهینه‌سازی اولیهٔ IFS — 2026-10-28
+
+- به خواست کاربر ابزار دریافت `Tools/fetch_ifs_assets.py` و فهرست blobهای commit ثابت IFS افزوده شد. دریافت واقعی به `/tmp/kimia-ifs-verified`، تأیید اندازه و hash هر ۴۳۸ فایل؛ مسیر `/tmp` پایدار نیست. پک خام حدود ۹۳۴ MiB است و داخل Git موتور نگهداری نمی‌شود.
+- `Tools/optimize_assets.py` نسخهٔ کپی‌محور PNG/JPEG و `Tools/optimize_audio.py` نسخهٔ OGG Vorbis با FFmpeg/libvorbis تولید می‌کنند؛ هر دو اصل‌ها را تغییر نمی‌دهند و از overwrite ناخواسته جلوگیری می‌کنند. خروجی تمام ۱۹ تصویر: ۶۸٬۳۲۳٬۲۴۰ → ۳۵٬۴۲۹٬۱۲۳ بایت؛ خروجی ۴۲ فایل صوتی: ۲۱۸٬۷۰۹٬۰۵۴ → ۴۴٬۹۴۰٬۹۹۱ بایت. دو OGG با loader موتور decode شدند، نه آزمون شنیداری همهٔ فایل‌ها. FFmpeg موقت 7.0.2 از wheel `imageio-ffmpeg` استفاده شد.
+- سه texture منتخب به `assets/ifs/mobile/` اضافه و در CMake کوی ابوذر به مسیرهای اصلی نگاشت شدند؛ صحت نگاشت با تست ایستا و configure بومی `EMSCRIPTEN=ON` بررسی شد، نه build یا اجرا با Emscripten.
+- Release، `-Werror`، صفر warning؛ `Tools/run_tests.sh` و `cmake --build build --target check` هر دو موفق: شمارندهٔ C++ **645/645** و KTests **12/12**، با FFmpeg موقت در PATH. داخل C++ دو بررسی EGL/OpenGL به‌دلیل نبود driver اجرا نشدند.
+- بهینه‌سازی مش و انیمیشن، سرهم‌کردن کل پک در بازی، کیفیت دیداری/شنیداری، ساخت KIMIA: Game Space مستقل از Play ویرایشگر و تأیید موبایل/WebGL همچنان باز هستند. توضیحات و ارقام در `Documentation/IFS.md`.

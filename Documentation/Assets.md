@@ -108,6 +108,26 @@ metadata از هر ۱۱ فایل FBX با گزینهٔ `--skeleton` استخرا
 نه ظاهر نهایی یا کیفیت retarget در مرورگر/دستگاه. ابزار intake یک *گزارش* است،
 نه gate: هیچ بیلدی را رد نمی‌کند.
 
+### بهینه‌ساز کپی‌محور تکسچر
+
+`Tools/optimize_assets.py` با ImageMagick، PNG/JPEG را به پوشهٔ خروجی جداگانه
+کپی و حداکثر ابعاد را محدود می‌کند؛ اصل فایل دست‌نخورده می‌ماند و overwrite
+بدون `--force` رد می‌شود. ابزار تصویر، FBX/OBJ/audio را بهینه نمی‌کند؛
+`Tools/optimize_audio.py` جداگانه با FFmpeg دارای `libvorbis` نسخهٔ OGG
+می‌سازد. تبدیل صوتی lossy است و مرجع‌های world خودکار تغییر نمی‌کنند.
+
+```sh
+python3 Tools/optimize_assets.py assets/ifs --output assets/ifs/mobile \
+  --max-dimension 1024 --force
+```
+
+تولید variantهای IFS فعلی: ۳ تصویر از **۱۱٬۱۷۵٬۴۳۱** به **۵٬۷۲۸٬۲۶۴** بایت
+(۴۸٫۷٪ کمتر روی دیسک)؛ ابعاد decoded RGBA از حدود ۱۸ به ۱۰ MiB کاهش می‌یابد.
+در CMake نسخهٔ Kooche WebGL، variantها به مسیرهای اصلی world در فایل‌سیستم
+مجازی نگاشت شده‌اند تا هر دو نسخه preload نشوند. این نگاشت با تست ایستا
+بررسی شده، اما build واقعی WebGL، کیفیت رندر و حافظهٔ GPU هنوز تأیید نشده‌اند.
+راهنمای دریافت و ممیزی کل پک در [IFS.md](IFS.md) است.
+
 ### تشخیص و تنظیم پیشنهادی مدل در Workbench
 
 دکمهٔ **Scan** در Project → Files، علاوه بر فهرست سریع، با deep scan برای FBX/OBJ

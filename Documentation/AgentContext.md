@@ -10,16 +10,24 @@
 - milestone فقط پس از رسیدن به معیار پذیرش و اعتبارسنجی واقعی commit/push می‌شود. در حال حاضر فاز WebGL بسته نشده و build/run واقعی WASM ثابت نشده است.
 - تستی که اجرا نشده را موفق گزارش نکنید. «سورس وجود دارد»، «تست بومی سبز است» و «روی WebGL/دستگاه هدف اجرا شد» ادعاهای جدا هستند.
 - خروجی موردنظر کاربر: بستهٔ وب static (HTML/JS/WASM/data) برای مرورگر WebGL2 تا روی Android و Windows بدون APK/EXE اجرا شود. build بسته یک‌باره با Emscripten است؛ بازیکن مرورگر + HTTP(S)/localhost نیاز دارد. ZIP ساخته نشود؛ پوشه و tar.gz قابل تحویل است.
-- ZIP خروجی نهایی نسازید. آرشیو کامل IFS در workspace حاضر نیست؛ دارایی‌های منتخب موجود در repo را حفظ کنید.
+- ZIP خروجی نهایی نسازید. پک کامل IFS را با `Tools/fetch_ifs_assets.py` در پوشه‌ای جدا و خارج از مخزن موتور دریافت کنید؛ نسخهٔ `/tmp/kimia-ifs-verified` موقتی است و پایداری ندارد. دارایی‌های منتخب موجود در repo را حفظ کنید.
+- طبق تصمیم کاربر، KIMIA: Game Space در همین پروژه به‌عنوان فضای اجرای مجزا ساخته شود؛ جوی‌استیک/دکمه‌ها متعلق به فضای بازی هستند، نه Play ویرایشگر. ساخت آن و مونتاژ نسخهٔ کامل IFS هنوز باز است.
 - کاربر می‌گوید دارایی‌ها را خودش ساخته یا از منابع رایگان گرفته و FBXها Mixamo هستند. این گفته را لحاظ کنید، اما هنگام بازتوزیع، فایل‌ها/مجوزهای هر منبع را با دقت ثبت کنید؛ ادعای کلی مجوز رسمی هر فایل را ثابت نمی‌کند.
 
 ## وضعیت فنی ثبت‌شده — 2026-10-28
+
+### IFS و بهینه‌سازی — آخرین گام
+
+- دریافت کامل IFS با `Tools/fetch_ifs_assets.py` در `/tmp/kimia-ifs-verified` موفق بود؛ هر ۴۳۸ blob با manifest تأیید شد. مسیر موقتی است و فایل خام در Git نیست؛ برای دریافت پایدار مسیر دیگری خارج از مخزن انتخاب شود.
+- بهینه‌ساز PNG/JPEG و OGG Vorbis ساخته شد؛ بهینه‌سازی مش/انیمیشن هنوز وجود ندارد. ۱۹ تصویر و ۴۲ صدا به‌ترتیب ۴۸٫۱٪ و ۷۹٫۵٪ کوچک‌تر شدند؛ خروجی‌ها و کیفیت شنیداری/دیداری هنوز به بازی کامل متصل و روی دستگاه تأیید نشده‌اند. `Documentation/IFS.md` جزئیات را ثبت می‌کند.
+- آخرین gate با FFmpeg موقتی در PATH: Release `-Werror`، صفر warning، شمارندهٔ C++ **645/645** و KTests **12/12**؛ دو تست EGL/OpenGL درون C++ به‌علت driver غایب skip شدند. ابزار `emcc` و مرورگر واقعی موجود نیستند.
+- preload موبایل Kooche در CMake به variantهای تکسچر نگاشت شده؛ فقط بررسی ایستا/configure بومی انجام شده، نه build/run واقعی WebGL.
 
 ### اعتبارسنجی
 
 - خط پایه و سپس دروازهٔ کامل پس از اصلاح AssetManager اجرا شد:
   `PATH=/tmp/kimia-toolchain-venv/bin:$PATH bash Tools/run_tests.sh -j 2`
-- پس از جداسازی ابزار KTests: Release، `-Werror`, صفر warning، C++ suite **644/644** و KTests suite **8/8**. CTest registration حذف شده است. ممیزی `asset_intake.py --mobile` نیز سه تکسچر IFS بالاتر از 1024px را نشان داد؛ نسخهٔ mobile هنوز ساخته نشده.
+- پس از جداسازی ابزار KTests: Release، `-Werror`, صفر warning، C++ suite **644/644** و KTests suite **8/8**. CTest registration حذف شده است. سه variant موبایل تکسچر IFS اکنون ساخته شده و به preload کوی ابوذر نگاشت شده‌اند؛ build واقعی WebGL هنوز تأیید نشده است.
 - KGL زبان manifest/suite است؛ ابزار جداگانهٔ `KTests` فایل `.kgltest` را اجرا می‌کند. Suite پروژه شامل آزمون‌های engine و ابزارهای مرتبط است و KGL/KTests را subject تحت آزمون خود قرار نمی‌دهد.
 - Touch joystick Node tests، package fixture و artifact checker هم از طریق KTests اجرا می‌شوند.
 - Native CMake، `Examples/WebGLApp.cpp` را به‌دلیل نبود Emscripten کامپایل نمی‌کند. Build em++ واقعی و smoke مرورگر/دستگاه تأییدنشده است.

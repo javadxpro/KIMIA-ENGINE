@@ -672,7 +672,11 @@ if(EMSCRIPTEN)
   # plain duplicate link options unless they are grouped with SHELL:.
   target_link_options(kimia_webgl PRIVATE
     "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/Worlds/kooche_abuzar.kimia@/worlds/kooche_abuzar.kimia"
-    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets/ifs@/assets/ifs"
+    # Map the phone-sized variants to the original paths expected by the world.
+    # Never package both full-resolution originals and mobile copies.
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets/ifs/mobile/abuzar_asphalt_albedo.png@/assets/ifs/abuzar_asphalt_albedo.png"
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets/ifs/mobile/abuzar_sidewalk_albedo.png@/assets/ifs/abuzar_sidewalk_albedo.png"
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets/ifs/mobile/football_ball_albedo_equirectangular.png@/assets/ifs/football_ball_albedo_equirectangular.png"
     -sFORCE_FILESYSTEM=1
     -sUSE_WEBGL2=1
     -sFULL_ES3=1
@@ -683,6 +687,9 @@ if(EMSCRIPTEN)
     -sINITIAL_MEMORY=67108864
     --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/Web/webgl-shell.html)
   set_property(TARGET kimia_webgl APPEND PROPERTY LINK_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/ifs/mobile/abuzar_asphalt_albedo.png
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/ifs/mobile/abuzar_sidewalk_albedo.png
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/ifs/mobile/football_ball_albedo_equirectangular.png
     ${CMAKE_CURRENT_SOURCE_DIR}/Web/webgl-shell.html
     ${CMAKE_CURRENT_SOURCE_DIR}/Web/webrtc-peer.js
     ${CMAKE_CURRENT_SOURCE_DIR}/Web/touch-stick.js
