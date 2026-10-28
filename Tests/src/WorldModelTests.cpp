@@ -2,6 +2,7 @@
 // triggered and looping clips, bare rigs, material tints, bone queries and
 // retargeting a separate animation file onto an entity rig.
 #include <world_test_helpers.h>
+#include <kimia/Animator.h>
 #include <kimia/AssetPipeline.h>
 
 #include <cmath>
@@ -259,6 +260,34 @@ KIMIA_TEST(world_entity_rig_is_a_bone_query_fallback_for_non_skinned_models) {
   // The explicit rig is a fallback for queries, but the OBJ still does not
   // claim to contain a real FBX skeleton in the Inspector compatibility API.
   KIMIA_REQUIRE(editor.animationClips(name).empty());
+}
+
+KIMIA_TEST(street_iran_animation_pack_retargets_to_the_shipped_character_rig) {
+  std::string error;
+  const auto body = kimia::assets::loadFBXSkinned("assets/characters/kid_simple.fbx", error);
+  KIMIA_REQUIRE(body.has_value());
+  KIMIA_REQUIRE(body->hasSkeleton());
+
+  const std::vector<std::string> clips = {
+      "assets/animations/goalkeeper/Goalkeeper Idle.fbx",
+      "assets/animations/pleyer move/walk.fbx",
+      "assets/animations/pleyer move/Jog Forward.fbx",
+      "assets/animations/actions/Soccer Penalty Kick.fbx",
+      "assets/animations/actions/Soccer Pass.fbx",
+      "assets/animations/actions/Soccer Tackle.fbx",
+      "assets/animations/goalkeeper/Goalkeeper Diving Save.fbx",
+      "assets/animations/reactions/Victory.fbx",
+      "assets/animations/reactions/Defeated.fbx",
+      "assets/animations/actions/Dribble.fbx",
+  };
+  for (const std::string& path : clips) {
+    error.clear();
+    const auto animation = kimia::assets::loadFBXSkinned(path, error);
+    KIMIA_REQUIRE(animation.has_value());
+    KIMIA_REQUIRE(animation->hasSkeleton());
+    KIMIA_REQUIRE(animation->hasAnimation());
+    KIMIA_REQUIRE(kimia::Animator::retargetable(animation->skinned.skeleton, body->skinned.skeleton));
+  }
 }
 
 KIMIA_TEST(world_separate_animation_fbx_retargets_onto_an_entity_rig_with_spaces) {
