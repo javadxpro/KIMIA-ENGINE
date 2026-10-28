@@ -40,14 +40,14 @@
 ```bash
 cmake -B build -DKIMIA_WERROR=ON      # بدون build type = Release
 cmake --build build -j4
-./build/bin/kimia_tests               # 641/641 tests passed
-ctest --test-dir build --output-on-failure
+build/bin/kimia_kgl test Tests/engine.kgltest --root . --build-dir build
+# KGL is the only registered test-suite runner.
 ```
 
 یک دستور برای همهٔ چرخه (همان چیزی که CI اجرا می‌کند):
 
 ```bash
-bash Tools/run_tests.sh              # Release + -Werror + ctest
+bash Tools/run_tests.sh              # Release + -Werror + native KGL suite
 bash Tools/run_tests.sh --sanitize   # همان تست‌ها زیر ASan + UBSan
 bash Tools/run_tests.sh --tsan       # همان تست‌ها زیر ThreadSanitizer
 cmake --build build --target check   # بیلد + اجرای کل تست‌ها از داخل بیلد

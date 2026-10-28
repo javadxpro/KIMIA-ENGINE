@@ -1,0 +1,61 @@
+KIMIA_TESTS 1
+
+# KGL is the canonical suite runner. Each exec statement is an argv list;
+# quoted values may contain spaces. Optional tool requirements skip cleanly.
+test "KIMIA C++ engine unit suite" {
+  exec "{build}/bin/kimia_tests"
+  expect-exit 0
+}
+
+test "KGL project and world validation" {
+  exec "{build}/bin/kimia_kgl" validate Games/street_iran.kgame --root "{root}"
+  expect-exit 0
+}
+
+test "KGL rejects unsupported target with failure status" {
+  exec "{build}/bin/kimia_kgl" validate Tests/Fixtures/kgl_unsupported_target.kgame --root "{root}"
+  expect-exit 1
+}
+
+test "KGL native test suite parser" {
+  exec "{build}/bin/kimia_kgl" test Tests/kgl_parser_smoke.kgltest --root "{root}" --build-dir "{build}"
+  expect-exit 0
+}
+
+test "WebRTC browser bridge" {
+  requires node
+  exec "{node}" Tests/WebGLPeerTests.cjs
+  expect-exit 0
+}
+
+test "WebGL touch joystick" {
+  requires node
+  exec "{node}" Tests/WebGLTouchStickTests.cjs
+  expect-exit 0
+}
+
+test "world asset references" {
+  requires python
+  exec "{python}" Tools/check_world_assets.py --root "{root}"
+  expect-exit 0
+}
+
+test "WebGL artifact checker fixtures" {
+  requires python
+  exec "{python}" Tests/test_webgl_artifact_checker.py
+  expect-exit 0
+}
+
+test "static web package fixture" {
+  requires unix
+  requires python
+  exec "{python}" Tests/test_package_street_web_release.py
+  expect-exit 0
+}
+
+test "local HTTPS hosting helper" {
+  requires python
+  requires openssl
+  exec "{python}" Tests/test_serve_webgl_lan.py
+  expect-exit 0
+}

@@ -37,8 +37,9 @@ KGL (**KIMIA Game Language**) قرار است راهی برای تعریف، ب�
 | `.kscene` | تعریف صحنه/چیدمان متنی، در صورت جداشدن از world فعلی |
 | `.kui` | تعریف رابط کاربری، در فاز بعدی |
 | `.kasset` | فهرست/import profile دارایی، اختیاری |
+| `.kgltest` | suite اجرای آزمون با runner بومی KGL (نسخهٔ جاری) |
 
-پروژه یک پوشه با manifest یکتا است:
+پروژه یک پوشه با manifest یکتا است؛ ابزار KGL برای آزمون موتور نیز suiteهای `.kgltest` را می‌خواند:
 
 ```text
 MyGame/
@@ -46,7 +47,7 @@ MyGame/
   Worlds/main.kimia
   Scripts/main.kg
   Assets/...
-  Tests/...
+  Tests/engine.kgltest
   Build/                 # خروجی محلی، خارج از کنترل نسخه
 ```
 
@@ -54,7 +55,7 @@ MyGame/
 
 ## 4. قابلیت پیاده‌سازی‌شده و محدودیت فعلی
 
-`Games/street_iran.kgame` و `Tools/kimiac.py` نمونهٔ اجرایی KGL v1 هستند. grammar فعلی:
+`Games/street_iran.kgame`، `Engine/KGL/` و `Tools/src/kimia_kgl.cpp` نمونهٔ اجرایی بومی KGL v1 هستند؛ frontend پایتونی حذف شده است. grammar manifest فعلی:
 
 ```text
 KIMIA_GAME 1
@@ -65,15 +66,47 @@ world "Worlds/street_iran.kimia"
 target web
 ```
 
-CLI فعلی:
+اعتبارسنجی با ابزار C++ موتور:
 
 ```sh
-python3 Tools/kimiac.py validate Games/street_iran.kgame
-source /path/to/emsdk/emsdk_env.sh
-python3 Tools/kimiac.py build Games/street_iran.kgame --jobs 2
+cmake --build build --target kimia_kgl_tool
+build/bin/kimia_kgl validate Games/street_iran.kgame --root .
 ```
 
-Validator فیلدها و asset referenceهای world را بررسی می‌کند. `build` به preset وب، target سبک Street Iran، checker و package script موجود متصل است. در نسخهٔ فعلی فقط `target web` و `Worlds/street_iran.kimia` پذیرفته می‌شوند. هیچ‌کدام از grammar اسکریپت، scene compiler، type-checker gameplay یا ساخت بازی عمومی هنوز پیاده‌سازی نشده‌اند. تست parser، تست build واقعی WASM نیست.
+KGL همچنین runner آزمون بومی دارد و CTest از build/test registrationها حذف شده است. اجرای کل suite:
+
+```sh
+build/bin/kimia_kgl test Tests/engine.kgltest --root . --build-dir build
+# یا ورودی روزمرهٔ build + suite:
+bash Tools/run_tests.sh -j 2
+```
+
+`cmake --build build --target check` نیز KGL runner را اجرا می‌کند. `include(CTest)`, test registrationهای CTest و `testPresets` حذف شده‌اند؛ KGL تنها مسیر رسمی اجرای test suite است.
+
+Manifest validator خود world را با `WorldIO` موتور load می‌کند و فایل‌های mesh/texture/animation را زیر project root بررسی می‌کند. KGL test runner، suite فایل متنی را parse می‌کند و commandهای test را به‌ترتیب اجرا می‌کند؛ `requires` برای ابزار اختیاری مثل `python`, `node`, `openssl` یا platform marker `unix`، و `expect-exit` برای exit status وجود دارد. Placeholderهای `{root}`, `{build}`, `{python}`, `{node}` هم پشتیبانی می‌شوند. خروجی child process مستقیم نمایش داده می‌شود. `.kgltest` کد مورداعتماد توسعه‌دهنده است و می‌تواند command اجرا کند؛ این sandbox اسکریپت gameplay نیست.
+
+قابلیت فعلی عمداً محدود است: فقط `target web` و `Worlds/street_iran.kimia` در manifest، و اجرای ترتیبی process test در runner. فیلتر، timeout سخت‌گیرانه، parallel execution، report JSON/JUnit، environment isolation، assertions داخل خود زبان، grammar gameplay، scene compiler و build orchestration عمومی هنوز پیاده‌سازی نشده‌اند. suite فعلی آزمون‌های engine/JS/Python را از یک زبان/native runner واحد هماهنگ می‌کند. تست‌های KGL parser و runner درون C++ aggregate suite هستند.
+
+### 4.1. زبان suite آزمون `.kgltest`
+
+```text
+KIMIA_TESTS 1
+
+test "KGL manifest and world validation" {
+  exec "{build}/bin/kimia_kgl" validate Games/street_iran.kgame --root "{root}"
+  expect-exit 0
+}
+
+test "touch input behavior" {
+  requires node
+  exec "{node}" Tests/WebGLTouchStickTests.cjs
+  expect-exit 0
+}
+```
+
+Grammar جاری از `KIMIA_TESTS 1`, بلاک‌های `test "name" { ... }`, `exec <executable> [args...]`, `requires <tool>` و `expect-exit <0..255>` تشکیل می‌شود. هر case یک فرمان دارد؛ quote و comment `#` پشتیبانی می‌شوند. `requires` ابزار غایب را به‌صورت SKIP نشان می‌دهد؛ `unix` marker پلتفرم است. هر case در ریشهٔ project و به‌ترتیب اجرا می‌شود. Placeholderهای `{root}`, `{build}`, `{python}`, `{node}` هنگام اجرا expand می‌شوند.
+
+اجرای فرمان از shell سیستم استفاده می‌کند؛ بنابراین `.kgltest` فقط باید از منبع مورداعتماد پروژه بیاید و **sandbox اجرای بازی نیست**. timeout، cancel کردن process hung و ایزوله‌سازی environment در نسخهٔ فعلی موجود نیست؛ از testهای hangشونده خودداری شود.
 
 ## 5. شکل نهایی پیشنهادی manifest
 
@@ -265,11 +298,18 @@ scene "Street" {
 
 ## 12. Compiler و pipeline ساخت
 
-پیشنهاد compiler frontend: `kgl` (wrapper فعلی `kimiac.py` نام موقت است):
+فرمان‌های بومی موجود frontend: `kimia_kgl` (نام کوتاه `kgl` می‌تواند بعداً alias شود):
 
 ```sh
+build/bin/kimia_kgl validate Games/street_iran.kgame --root .
+build/bin/kimia_kgl test Tests/engine.kgltest --root . --build-dir build
+```
+
+فرمان‌های برنامه‌ریزی‌شده برای نسخه‌های بعدی:
+
+```sh
+kgl fmt MyGame/game.kgame
 kgl check MyGame/game.kgame
-kgl test MyGame/game.kgame
 kgl build MyGame/game.kgame --target webgl2 --profile release
 kgl package MyGame/game.kgame --out release/MyGame.tar.gz
 ```
@@ -338,7 +378,7 @@ help: check target for `none` before passing it to `ball.pass`
 9. migration و compatibility test برای حداقل یک version قبلی داشته باشد.
 10. Tutorial پروژهٔ خالی تا اولین بازی قابل‌کنترل را بدون تغییر C++ پوشش دهد.
 
-تست parser یا native CTest به‌تنهایی این معیارها را پاس نمی‌کند.
+parser test یا اجرای suite به‌تنهایی این معیارها را پاس نمی‌کند.
 
 ## 16. نسخه‌بندی و سازگاری
 
@@ -352,16 +392,17 @@ help: check target for `none` before passing it to `ball.pass`
 
 | گام | خروجی | معیار عبور |
 |---|---|---|
-| KGL-0 | Manifest v1 موجود | parser، asset validation و نمونهٔ فعلی؛ انجام‌شده، محدود به Street/Web |
-| KGL-1 | چند world/profile و project root عمومی | دو world جدا build/check شوند و reference path ثابت حذف شود |
-| KGL-2 | Scene declarations/type schema | scene نو از متن ساخته و با world loader اجرا شود |
-| KGL-3 | Script parser + type checker | script سادهٔ game event اجرا و diagnostics source-span داشته باشد |
-| KGL-4 | sandboxed deterministic runtime | fixed tick، fuel limit، seed/replay hash test |
-| KGL-5 | APIهای input/entity/physics/UI/audio | نمونهٔ بازی کامل بدون تغییر C++ logic ساخته شود |
-| KGL-6 | tests/editor/hot reload/tutorial | سازنده بتواند بازی را از UI بسازد، اجرا و debug کند |
-| KGL-7 | چند target و package | فقط پس از build و smoke هر target روی دستگاه واقعی |
+| KGL-0 | native manifest parser/validator | C++ frontend، WorldIO integration، diagnostics و نمونهٔ Street/Web؛ انجام‌شده، محدود به یک world |
+| KGL-1 | KGL test runner بومی | suiteهای `.kgltest` فرمان‌های engine/JS/Python را اجرا کنند؛ اجرای سریال موجود، timeout/isolation/report formats باز |
+| KGL-2 | چند world/profile و project root عمومی | دو world جدا build/check شوند و reference path ثابت حذف شود |
+| KGL-3 | Scene declarations/type schema | scene نو از متن ساخته و با world loader اجرا شود |
+| KGL-4 | Script parser + type checker | script سادهٔ game event اجرا و diagnostics source-span داشته باشد |
+| KGL-5 | sandboxed deterministic runtime | fixed tick، fuel limit، seed/replay hash test |
+| KGL-6 | APIهای input/entity/physics/UI/audio | نمونهٔ بازی کامل بدون تغییر C++ logic ساخته شود |
+| KGL-7 | tests/editor/hot reload/tutorial | سازنده بتواند بازی را از UI بسازد، اجرا و debug کند |
+| KGL-8 | چند target و package | فقط پس از build و smoke هر target روی دستگاه واقعی |
 
-**اولویت اکنون:** KGL را در حد سند معماری نگه می‌داریم و موتور/بازی را توسعه می‌دهیم. پیاده‌سازی KGL-1 به بعد نباید پیش‌نیاز پیشرفت موتور یا Street Iran باشد.
+**اولویت اکنون:** KGL بومی برای manifest validation و اجرای suite آزمون داخل موتور مستقر شده است. Gameplay scripting و compiler عمومی بعداً توسعه می‌یابند؛ هیچ‌کدام پیش‌نیاز پیشرفت موتور یا Street Iran نیستند.
 
 ## 18. تصمیم‌های باز
 
@@ -374,7 +415,7 @@ help: check target for `none` before passing it to `ball.pass`
 ## پیوندها
 
 - نمونهٔ اجرایی فعلی: `Games/street_iran.kgame`
-- frontend فعلی: `Tools/kimiac.py`
+- frontend/runner فعلی: `Engine/KGL/`, `Tools/src/kimia_kgl.cpp` و `Tests/engine.kgltest`
 - ساخت WebGL: `Documentation/WebGL.md`
 - دارایی‌ها: `Documentation/Assets.md`
 - roadmap موتور: `ROADMAP.md`

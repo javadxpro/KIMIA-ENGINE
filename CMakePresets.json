@@ -8,7 +8,7 @@
   "configurePresets": [
     {
       "name": "linux-release",
-      "displayName": "KIMIA Linux headless Release (-Werror, ctest)",
+      "displayName": "KIMIA Linux headless Release (-Werror, KGL tests)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build",
       "condition": {
@@ -117,29 +117,6 @@
       "configurePreset": "webgl-release",
       "configuration": "Release",
       "targets": ["kimia_webgl"]
-    }
-  ],
-  "testPresets": [
-    {
-      "name": "linux-release",
-      "configurePreset": "linux-release",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "linux-sanitizers",
-      "configurePreset": "linux-sanitizers",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "linux-tsan",
-      "configurePreset": "linux-tsan",
-      "output": {
-        "outputOnFailure": true
-      }
     }
   ]
 }

@@ -123,7 +123,7 @@ if(NOT KIMIA_SANITIZE_NORMALIZED STREQUAL "OFF")
   endif()
   if(KIMIA_SANITIZE_NORMALIZED STREQUAL "ADDRESS_UNDEFINED")
     # -fno-sanitize-recover=all: a finding stops the run instead of printing a
-    # line nobody reads, so a green CTest really means "nothing found".
+    # line nobody reads, so a green KGL run really means "nothing found".
     set(KIMIA_SANITIZER_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer
                               -fno-sanitize-recover=all)
     set(KIMIA_SANITIZER_LINK_FLAGS -fsanitize=address,undefined)
@@ -366,9 +366,10 @@ add_executable(kimia_tests
     Tests/src/NetSessionTests.cpp
     Tests/src/NetMatchTests.cpp
     Tests/src/KoocheTests.cpp
+    Tests/src/KGLTests.cpp
 )
 target_include_directories(kimia_tests PRIVATE Tests/include Engine/Core/include)
-target_link_libraries(kimia_tests PRIVATE kimia_core kimia_math kimia_assets kimia_scene kimia_physics kimia_profile kimia_app kimia_golf kimia_world kimia_raytracer kimia_view kimia_net)
+target_link_libraries(kimia_tests PRIVATE kimia_core kimia_math kimia_assets kimia_scene kimia_physics kimia_profile kimia_app kimia_golf kimia_world kimia_raytracer kimia_view kimia_net kimia_kgl)
 kimia_strict_warnings(kimia_tests)
 target_compile_definitions(kimia_tests PRIVATE
     KIMIA_CMAKE_VERSION="${PROJECT_VERSION}"
@@ -536,6 +537,26 @@ add_library(kimia_world STATIC
 target_include_directories(kimia_world PUBLIC Engine/World/include)
 target_link_libraries(kimia_world PUBLIC kimia_profile kimia_scene kimia_physics kimia_assets kimia_net)
 kimia_strict_warnings(kimia_world)
+
+# --- KGL (native KIMIA project/test language frontend) --------------------
+# KGL is a C++ engine tool. Its manifest and test-suite parsers reuse the
+# engine's own WorldIO model; Python is not part of the language frontend.
+if(KIMIA_BUILD_TOOLS OR KIMIA_BUILD_TESTS)
+  add_library(kimia_kgl STATIC
+      Engine/KGL/src/KGL.cpp
+      Engine/KGL/src/KGLTest.cpp)
+  target_include_directories(kimia_kgl PUBLIC Engine/KGL/include)
+  target_link_libraries(kimia_kgl PUBLIC kimia_world)
+  kimia_strict_warnings(kimia_kgl)
+
+  add_executable(kimia_kgl_tool Tools/src/kimia_kgl.cpp)
+  set_target_properties(kimia_kgl_tool PROPERTIES OUTPUT_NAME kimia_kgl)
+  target_link_libraries(kimia_kgl_tool PRIVATE kimia_kgl)
+  kimia_strict_warnings(kimia_kgl_tool)
+  if(KIMIA_BUILD_TESTS)
+    add_dependencies(kimia_tests kimia_kgl_tool)
+  endif()
+endif()
 
 # --- View (frame assembly: scene building, camera, input routing, events) ---
 # The pieces the frame loop used to do inline. Keeping them in the engine
@@ -721,54 +742,28 @@ if(EMSCRIPTEN)
     VERBATIM)
 endif()
 
-include(CTest)
 if(KIMIA_BUILD_TESTS)
-  # Run from the source tree: several tests read real files out of
-  # Tests/assets, and ctest would otherwise start them in the build folder
-  # where those files do not exist.
-  add_test(NAME kimia_tests COMMAND kimia_tests WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-  find_program(KIMIA_NODE_EXECUTABLE NAMES node nodejs)
-  if(KIMIA_NODE_EXECUTABLE)
-    add_test(NAME kimia_webrtc_peer_js
-      COMMAND ${KIMIA_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tests/WebGLPeerTests.cjs
-      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-    add_test(NAME kimia_webgl_touch_stick_js
-      COMMAND ${KIMIA_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tests/WebGLTouchStickTests.cjs
-      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-  endif()
   find_package(Python3 COMPONENTS Interpreter QUIET)
+  find_program(KIMIA_NODE_EXECUTABLE NAMES node nodejs)
+  set(KIMIA_KGL_SUITE_ARGS
+      test ${CMAKE_CURRENT_SOURCE_DIR}/Tests/engine.kgltest
+      --root ${CMAKE_CURRENT_SOURCE_DIR}
+      --build-dir ${CMAKE_BINARY_DIR})
   if(Python3_Interpreter_FOUND)
-    add_test(NAME kimia_game_language
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tests/test_kimiac.py
-      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-    add_test(NAME kimia_street_world_asset_refs
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tools/check_world_assets.py
-      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-    add_test(NAME kimia_webgl_artifact_checker
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tests/test_webgl_artifact_checker.py
-      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-    if(UNIX)
-      add_test(NAME kimia_street_web_package
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tests/test_package_street_web_release.py
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
-    endif()
+    list(APPEND KIMIA_KGL_SUITE_ARGS --python ${Python3_EXECUTABLE})
   endif()
-  find_program(KIMIA_OPENSSL_EXECUTABLE NAMES openssl)
-  if(Python3_Interpreter_FOUND AND KIMIA_OPENSSL_EXECUTABLE)
-    add_test(NAME kimia_webgl_lan_https
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tests/test_serve_webgl_lan.py
-      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  if(KIMIA_NODE_EXECUTABLE)
+    list(APPEND KIMIA_KGL_SUITE_ARGS --node ${KIMIA_NODE_EXECUTABLE})
   endif()
-  # The one command that means "build the engine and prove it works":
-  #   cmake --build build --target check
-  # It is the same CTest run as `ctest --test-dir build`, so a green CI job and
-  # a green local check are literally the same tests.
+
+  # Canonical entry point: build the engine, then let native KGL run the suite.
+  # KGL replaces CTest for this project; no CTest registration is maintained.
   add_custom_target(check
-      COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
-      DEPENDS kimia_tests
-      WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+      COMMAND $<TARGET_FILE:kimia_kgl_tool> ${KIMIA_KGL_SUITE_ARGS}
+      DEPENDS kimia_tests kimia_kgl_tool
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
       USES_TERMINAL
-      COMMENT "KIMIA: running the full test suite")
+      COMMENT "KIMIA: running the KGL test suite")
 endif()
 
 # Release staging. The PowerShell PC packager uses this install graph so the

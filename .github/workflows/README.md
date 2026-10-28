@@ -5,7 +5,7 @@ them build from a clean checkout — nothing is generated in the repository.
 
 | File | Workflow | What it proves |
 | --- | --- | --- |
-| `ci.yml` → `linux-gcc` | Linux GCC | Release build with `-Werror` + the whole CTest suite |
+| `ci.yml` → `linux-gcc` | Linux GCC | Release build with `-Werror` + the whole native KGL suite |
 | `ci.yml` → `sanitizers` | ASan+UBSan and TSan | the same suite finds no memory error, no undefined behaviour and no data race |
 | `ci.yml` → `windows-msvc-smoke` | Windows MSVC | the engine and editor compile with `/W4` and the binary runs (`--version`) |
 | `ci.yml` → `wasm-smoke` | Emscripten | the engine compiles to WebGL2/WebAssembly and emits a page |
@@ -17,9 +17,10 @@ them build from a clean checkout — nothing is generated in the repository.
 Every workflow runs on `workflow_dispatch`, on pushes to `main`, `arena/**`
 and `feature/**`, and on pull requests.
 
-The Linux and sanitizer jobs issue the same `cmake` and `ctest` commands that
-`Tools/run_tests.sh` issues locally, so a green CI run and a green local run
-mean the same thing. See `Documentation/CI.md`.
+The Linux and sanitizer jobs should invoke the same `Tools/run_tests.sh` / KGL
+suite as local development, so a green CI run and a green local run mean the
+same thing. CTest is no longer part of the project test configuration. See
+`Documentation/CI.md`.
 
 ## Running the same checks locally
 

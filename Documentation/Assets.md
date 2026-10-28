@@ -145,4 +145,4 @@ Squad یا Goalie انتخاب‌شده می‌گذارد. اعمال تراکن
 python3 Tools/check_world_assets.py Worlds/street_iran.kimia
 ```
 
-ابزار pathهای `assets/` و `Worlds/` را از فایل world می‌خواند و وجود فایل‌ها را می‌سنجد؛ این بررسی مسیر/وجود فایل است، نه اثبات موفقیت importer یا رندر runtime. تست `kimia_street_world_asset_refs` همین gate را برای دنیای Street Iran در CTest اجرا می‌کند.
+ابزار pathهای `assets/` و `Worlds/` را از فایل world می‌خواند و وجود فایل‌ها را می‌سنجد؛ این بررسی مسیر/وجود فایل است، نه اثبات موفقیت importer یا رندر runtime. case `world asset references` در `Tests/engine.kgltest` همین gate را از طریق runner بومی KGL اجرا می‌کند؛ CTest در این پروژه استفاده نمی‌شود.

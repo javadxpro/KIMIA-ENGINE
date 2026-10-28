@@ -21,7 +21,7 @@
 
 ## وضعیت فعلی
 
-بر اساس checkout نسخهٔ `0.41.2` در 2026-10-28؛ آخرین دروازهٔ Release با `-Werror` و CTest **۸/۸** سبز شد. این دروازه WebGL runtime را ثابت نمی‌کند.
+بر اساس checkout نسخهٔ `0.41.2` در 2026-10-28؛ آخرین Release با `-Werror` و صفر warning، C++ suite **652/652** و KGL suite **9/9** سبز شد. CTest از entry pointهای پروژه حذف شده است. هیچ‌کدام WebGL runtime را ثابت نمی‌کنند.
 
 ### زیرساخت‌های موجود
 
@@ -65,12 +65,12 @@ WebGL دوباره مسیر فعال است؛ APK و EXE خارج از deliverab
 - [x] Target سبک `kimia_webgl_light_demo` و checker خروجی `Tools/check_webgl_artifacts.py` در workspace تعریف شده‌اند؛ build واقعی Emscripten هنوز انجام نشده.
 - [ ] با Emscripten target سبک Street Iran را Release بساز؛ checker را روی خروجی واقعی اجرا کن.
 - [x] اسکریپت `Tools/package_street_web_release.sh` برای ساخت پوشهٔ portable و `.tar.gz` با README، manifest و launch scriptهای Windows/Android اضافه شده است؛ هنوز با artifact واقعی Emscripten آزمایش نشده.
-- [x] KGL طراحی کامل نسخهٔ آینده در `Documentation/GameLanguage.md` ثبت شد؛ پیاده‌سازی عمدی در حد manifest نمونه باقی می‌ماند تا موتور و بازی جلو بروند. گسترش زبان پیش‌نیاز توسعهٔ موتور نیست.
+- [x] KGL frontend و test runner بومی C++ به موتور اضافه شد؛ `.kgltest` suite آزمون‌های موتور/ابزار را اجرا می‌کند و مسیر اصلی `Tools/run_tests.sh`/target `check` است. CTest و test presets آن حذف شدند. مشخصات کامل gameplay language آینده در `Documentation/GameLanguage.md` ثبت شده؛ parser manifest فعلاً فقط Street Iran/Web را می‌پذیرد.
 - [x] کنترل حرکت لمسی WebGL از d-pad به joystick آنالوگ radial با dead zone/clamp تغییر کرد؛ ورودی به محورهای gamepad/InputRouter موتور می‌رود. Node unit test دارد؛ تأیید گوشی واقعی هنوز باز است.
 - [ ] اجرای بسته روی مرورگر WebGL2 در Windows و Android؛ تأیید load، کنترل‌ها، frame و نبود خطای console/network.
 - [x] اجرای native Release/asset validation و دروازهٔ تست `-Werror` برای پیشرفت مستقل از نبود SDK.
 
-**شواهد Native 2026-10-28:** `/stats` گزارش `PLAY`, world `StreetIran`, `env asphalt`, clock `2:56`, score `0-0`, 33 objects؛ `/frame.jpg` با HTTP 200 و JPEG معتبر 9,419 بایتی برگشت. اجرای کوتاه دوم AI scoring را از 1-0 به 2-0 برد (clock 2:45). checker تعداد ۳۰ ارجاع asset را با صفر مفقودی تأیید کرد. Release `-Werror`, صفر warning و CTest **۸/۸** سبز (آخرین دروازهٔ کامل). این شواهد build/runtime مرورگر یا ورودی انسانی را ثابت نمی‌کنند.
+**شواهد Native 2026-10-28:** `/stats` گزارش `PLAY`, world `StreetIran`, `env asphalt`, clock `2:56`, score `0-0`, 33 objects؛ `/frame.jpg` با HTTP 200 و JPEG معتبر 9,419 بایتی برگشت. اجرای کوتاه دوم AI scoring را از 1-0 به 2-0 برد (clock 2:45). checker تعداد ۳۰ ارجاع asset را با صفر مفقودی تأیید کرد. Release `-Werror`, صفر warning، C++ suite **652/652** و KGL suite **9/9** سبز (آخرین دروازهٔ کامل). CTest دیگر entry point نیست. این شواهد build/runtime مرورگر یا ورودی انسانی را ثابت نمی‌کنند.
 
 **معیار تحویل:** یک `.tar.gz` بدون APK/EXE، قابل extract و اجرا از browser روی Windows و Android؛ smoke test خروجی واقعی و دو مرورگر واقعی ثبت شده باشند.
 
@@ -89,7 +89,7 @@ WebGL دوباره مسیر فعال است؛ APK و EXE خارج از deliverab
 - [ ] تصمیم مالک دربارهٔ CI برای `wasm-smoke`: workflowها در حال حاضر `.disabled` هستند؛ در صورت فعال‌سازی، آن را فقط پس از build/device smoke محلی اضافه و برای هر دو target + artifact checker fail-closed پیکربندی کنید.
 - [ ] مستندسازی ابزار و دستورهای تکرارپذیر build/test/run و نگهداری گزارش شواهد. ساخت APK معیار پذیرش نیست.
 
-**تفکیک تست‌ها:** CTest `kimia_webgl_artifact_checker` فقط خودِ checker را با fixture آزمایش می‌کند. اجرای checker روی خروجی واقعی فقط موجودبودن/پیوند فایل‌ها را ثابت می‌کند. فقط مرورگر واقعی، load و rendering WebGL را می‌آزماید؛ آزمون گوشی و شبکه نیز گیت جداگانه است.
+**تفکیک تست‌ها:** case «WebGL artifact checker fixtures» در `Tests/engine.kgltest` خود checker را فقط با fixture آزمایش می‌کند. اجرای checker روی خروجی واقعی فقط موجودبودن/پیوند فایل‌ها را ثابت می‌کند. فقط مرورگر واقعی، load و rendering WebGL را می‌آزماید؛ آزمون گوشی و شبکه نیز گیت جداگانه است.
 
 **وضعیت فنی WebGL — 2026-10-28:** preset و wiring در workspace حاضرند؛ SDK در Debian کاربر configure را موفق کرده، اما checkout او با workspace کامل همگام نیست (missing `cmake/EmbedFile.cmake`, Street target و ابزار package). در sandbox خودمان Emscripten موجود نیست؛ هنوز build/link/run واقعی نداریم.
 

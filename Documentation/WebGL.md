@@ -109,7 +109,7 @@ python3 Tools/check_webgl_artifacts.py --build-dir out/build/webgl-release/bin -
 bash Tools/package_street_web_release.sh
 ```
 
-Checker وجود و پیوند HTML/JS/WASM/data و سه helper جانبی را می‌سنجد؛ اجرای آن روی fixture در CTest فقط منطق checker را آزمایش می‌کند. هیچ‌یک جای اجرای واقعی مرورگر را نمی‌گیرد.
+Checker وجود و پیوند HTML/JS/WASM/data و سه helper جانبی را می‌سنجد؛ case fixture آن در `Tests/engine.kgltest` فقط منطق checker را آزمایش می‌کند. هیچ‌کدام جای اجرای واقعی مرورگر را نمی‌گیرند.
 
 روی هر مرورگر/دستگاه آزموده‌شده ثبت کنید:
 

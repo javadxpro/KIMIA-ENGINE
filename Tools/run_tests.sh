@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
 # KIMIA — build and run the whole test suite, from a clean tree if asked.
 #
-#   bash Tools/run_tests.sh                    # Release, -Werror, headless, ctest
+#   bash Tools/run_tests.sh                    # Release, -Werror, native KGL suite
 #   bash Tools/run_tests.sh --sanitize         # the same under ASan + UBSan
 #   bash Tools/run_tests.sh --tsan             # under ThreadSanitizer
 #   bash Tools/run_tests.sh --debug            # Debug build
 #   bash Tools/run_tests.sh --clean            # wipe the build dir first
 #   bash Tools/run_tests.sh -j 8 --build-dir out/gcc
 #
-# This is the single entry point the brief asked for ("one target or script
-# that runs the full test suite") and exactly what the CI linux/sanitizer jobs
-# call, so a local run and a CI run cannot drift apart.
+# Native KGL is the sole project test-suite runner; the suite is declared in
+# Tests/engine.kgltest. This script builds the engine and invokes that suite.
 #
 # Exit code is 0 only when configure, build AND tests all passed.
 set -u
@@ -110,9 +109,21 @@ else
   ok "0 warnings"
 fi
 [ -x "$BUILD_DIR/bin/kimia_tests" ] || die "$BUILD_DIR/bin/kimia_tests was not produced"
+[ -x "$BUILD_DIR/bin/kimia_kgl" ] || die "$BUILD_DIR/bin/kimia_kgl was not produced"
 
-say "ctest"
-ctest --test-dir "$BUILD_DIR" --output-on-failure || die "tests failed"
+KGL_ARGS=(test "$ROOT/Tests/engine.kgltest" --root "$ROOT" --build-dir "$BUILD_DIR")
+if command -v python3 >/dev/null 2>&1; then
+  KGL_ARGS+=(--python "$(command -v python3)")
+elif command -v python >/dev/null 2>&1; then
+  KGL_ARGS+=(--python "$(command -v python)")
+fi
+if command -v node >/dev/null 2>&1; then
+  KGL_ARGS+=(--node "$(command -v node)")
+elif command -v nodejs >/dev/null 2>&1; then
+  KGL_ARGS+=(--node "$(command -v nodejs)")
+fi
+say "native KGL test suite"
+"$BUILD_DIR/bin/kimia_kgl" "${KGL_ARGS[@]}" || die "KGL tests failed"
 if [ "$SANITIZE" != "OFF" ]; then
   ok "sanitizer run (${SANITIZE}) found nothing"
 fi

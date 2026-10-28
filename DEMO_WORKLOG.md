@@ -138,6 +138,14 @@
 - Release `-Werror`, صفر warning و CTest **۸/۸** سبز؛ Node syntax/unit tests و fixture package/checker پاس شدند.
 - Emscripten SDK/مرورگر واقعی در sandbox موجود نیست؛ C++ entrypoint WebGL، build WASM و کنترل لمسی روی گوشی هنوز تأیید نشده‌اند. این آیتم نباید به‌عنوان WebGL release pass گزارش شود.
 
+## KGL native test runner — 2026-10-28
+
+- به درخواست کاربر، KGL از wrapper پایتونی به پیاده‌سازی native C++ در `Engine/KGL/` ارتقا یافت؛ `Tools/kimiac.py` و تست پایتونی parser حذف شدند.
+- Manifest parser با `WorldIO` موتور world را load می‌کند، asset pathهای mesh/texture/animation را زیر root بررسی می‌کند و diagnosticهای source line/column می‌دهد. CLI: `build/bin/kimia_kgl validate ...`.
+- یک زبان suite آزمون `.kgltest` و runner C++ به `kimia_kgl test` افزوده شد؛ `Tests/engine.kgltest` اکنون C++ suite، KGL validation و تست‌های JS/Python را serial هماهنگ می‌کند. `Tools/run_tests.sh` و target `check` مستقیماً KGL را اجرا می‌کنند.
+- تمام registrationهای CTest و CMake test presets حذف شدند؛ KGL تنها test runner پروژه است.
+- دروازهٔ Release `-Werror`, صفر warning؛ C++ tests **652/652**؛ KGL cases **9/9**. در این مرحله runner process-based است؛ timeout، parallelization، JSON/JUnit و sandbox برای test commands هنوز وجود ندارد.
+
 ## یادداشت روزانه
 
 ### 2026-10-20

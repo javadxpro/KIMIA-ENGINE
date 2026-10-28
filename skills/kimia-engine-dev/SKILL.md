@@ -9,18 +9,21 @@ description: Maintain and extend KIMIA-ENGINE safely, with verified native/WebGL
 
 این مهارت روال سریع و امن برای توسعهٔ موتور و دمو «فوتبال خیابونی ایران» است. برای زمینهٔ پروژه و snapshotهای تأییدشده ابتدا `Documentation/AgentContext.md` را بخوانید؛ جزئیات قابلیت‌ها را از اسناد و کد لینک‌شده در آن بگیرید.
 
-## KGL: تعریف و ساخت پروژهٔ بازی
+## KGL: native manifest + test runner
 
-- زبان `.kgame` فعلی یک DSL اعلانی نسخهٔ ۱ است؛ آن را زبان عمومی برای منطق gameplay معرفی نکنید. قابلیت فعلی فقط export وب برای `Worlds/street_iran.kimia` دارد.
-- پیش از build فایل را بررسی کنید:
+- KGL frontend/runner بومی C++ در `Engine/KGL/` است؛ Python frontend حذف شده. Manifest `.kgame` فعلاً محدود به target `web` و Street Iran است، نه gameplay language کامل.
+- اعتبارسنجی پروژه:
   ```sh
-  python3 Tools/kimiac.py validate Games/street_iran.kgame
+  build/bin/kimia_kgl validate Games/street_iran.kgame --root .
   ```
-- با Emscripten فعال، build و package را از طریق frontend زبان اجرا کنید:
+- suite آزمون موتور با KGL، نه اجرای مستقیم CTest:
   ```sh
-  python3 Tools/kimiac.py build Games/street_iran.kgame --jobs 2
+  build/bin/kimia_kgl test Tests/engine.kgltest --root . --build-dir build
+  bash Tools/run_tests.sh -j 2
   ```
-- Spec و grammar: `Documentation/GameLanguage.md`. target/world تازه را تا اضافه‌شدن compiler support، test و build واقعی اعلام نکنید.
+- CMake target `check` هم KGL runner را صدا می‌زند؛ CTest از پیکربندی تست پروژه حذف شده است. `.kgltest` فرمان‌های trusted developer را اجرا می‌کند و sandbox بازی نیست.
+- Build WebGL خود بازی با Emscripten از CMake/preset انجام می‌شود؛ KGL فعلاً build orchestration عمومی ندارد.
+- مشخصات کامل زبان gameplay آینده و syntax test DSL در `Documentation/GameLanguage.md` است؛ target/world جدید را بدون engine support/test واقعی اعلام نکنید.
 
 ## شروع هر نشست
 
@@ -52,7 +55,7 @@ description: Maintain and extend KIMIA-ENGINE safely, with verified native/WebGL
   bash Tools/package_street_web_release.sh
   ```
   خروجی یک پوشه و `.tar.gz` شامل HTML/JS/WASM/data، README، `serve.sh`/`serve.cmd` و SHA-256 manifest است. `file://` معتبر نیست؛ localhost یا HTTPS می‌خواهند.
-- تست CTest `kimia_webgl_artifact_checker` و `kimia_street_web_package` fixtureها را آزمایش می‌کنند؛ این‌ها Emscripten compile یا اجرای واقعی مرورگر را ثابت نمی‌کنند.
+- caseهای fixture «WebGL artifact checker» و «static web package» در `Tests/engine.kgltest` منطق ابزارها را می‌آزمایند؛ این‌ها Emscripten compile یا اجرای واقعی مرورگر را ثابت نمی‌کنند.
 - پس از تغییر رفتار/API، سند تخصصی و `DEMO_WORKLOG.md` را با دستور و نتیجهٔ واقعی به‌روز کنید؛ `ROADMAP.md` را فقط با تحقق معیار پذیرش علامت بزنید.
 
 ## WebGL و Termux

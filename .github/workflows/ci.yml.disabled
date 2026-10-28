@@ -25,7 +25,7 @@ concurrency:
 jobs:
   # --- Linux GCC: the primary build, warnings are errors, full test suite -----
   linux-gcc:
-    name: Linux GCC (Release, -Werror, ctest)
+    name: Linux GCC (Release, -Werror, KGL tests)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -39,8 +39,8 @@ jobs:
             -DKIMIA_ENABLE_SDL2=OFF
       - name: Build
         run: cmake --build build -j"$(nproc)"
-      - name: Test (CTest)
-        run: ctest --test-dir build --output-on-failure
+      - name: Test (native KGL suite)
+        run: ./build/bin/kimia_kgl test Tests/engine.kgltest --root . --build-dir build --python "$(command -v python3)"
       - name: Version banner
         run: ./build/bin/kimia_world --version
       # kimia_tests links the engine, not the example: it never starts the
@@ -95,13 +95,13 @@ jobs:
             -DKIMIA_SANITIZE=${{ matrix.sanitize }}
       - name: Build
         run: cmake --build build-san -j"$(nproc)"
-      - name: Test (CTest, sanitizer output is fatal)
+      - name: Test (KGL suite, sanitizer output is fatal)
         env:
           # Print where a finding came from instead of a bare address.
           ASAN_OPTIONS: detect_leaks=1:abort_on_error=0:print_stacktrace=1
           UBSAN_OPTIONS: print_stacktrace=1
           TSAN_OPTIONS: second_deadlock_stack=1
-        run: ctest --test-dir build-san --output-on-failure
+        run: ./build-san/bin/kimia_kgl test Tests/engine.kgltest --root . --build-dir build-san --python "$(command -v python3)"
 
   # --- Windows / MSVC: a real compile of the whole tree, then run the binary --
   # The aggregate test executable is POSIX-only today (its web client uses

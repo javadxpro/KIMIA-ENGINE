@@ -19,26 +19,28 @@
 ## ۱. یک دستور برای همهٔ تست‌ها
 
 ```bash
-bash Tools/run_tests.sh                 # Release، بدون SDL، -Werror، ctest
+bash Tools/run_tests.sh                 # Release، بدون SDL، -Werror، native KGL suite
 bash Tools/run_tests.sh --sanitize      # ASan + UBSan
 bash Tools/run_tests.sh --clean         # از صفر (مثل clean checkout)
 bash Tools/run_tests.sh --build-dir out/release -j 8
 ```
 
-اسکریپت در یک پوشهٔ بیلد مستقل کانفیگ می‌کند، می‌سازد، و `ctest` را اجرا
-می‌کند؛ با `--clean` اول پوشه را پاک می‌کند تا همان مسیر یک checkout تازه
-آزمایش شود. کد خروج ۰ یعنی همه‌چیز سبز.
+اسکریپت در یک پوشهٔ بیلد مستقل کانفیگ می‌کند، می‌سازد و
+`kimia_kgl test Tests/engine.kgltest` را اجرا می‌کند؛ با `--clean` اول پوشه
+را پاک می‌کند تا همان مسیر یک checkout تازه آزمایش شود. KGL runner تنها
+منبع تعریف و اجرای suite است؛ CTest و registrationهای آن از پروژه حذف شده‌اند.
+کد خروج ۰ یعنی همه‌چیز سبز.
 
 همان کار با CMake:
 
 ```bash
 cmake --preset linux-release            # -Werror، SDL2=OFF، Release
 cmake --build --preset linux-release -j4
-ctest --preset linux-release --output-on-failure
+build/bin/kimia_kgl test Tests/engine.kgltest --root . --build-dir build
 
 cmake --preset linux-sanitizers         # ASan + UBSan
 cmake --build --preset linux-sanitizers -j4
-ctest --preset linux-sanitizers --output-on-failure
+build-san/bin/kimia_kgl test Tests/engine.kgltest --root . --build-dir build-san
 ```
 
 و داخل خود بیلد، target آمادهٔ `check`:
@@ -55,7 +57,7 @@ cmake --build build --target check      # بیلد + اجرای کامل تست�
 | --- | --- | --- |
 | `KIMIA_WERROR` | `ON` | `-Werror` (GCC/Clang) یا `/WX` (MSVC) |
 | `KIMIA_SANITIZE` | `OFF` | `OFF` / `ADDRESS_UNDEFINED` / `THREAD` |
-| `KIMIA_BUILD_TESTS` | `ON` (روی ویندوز `OFF`) | ساخت `kimia_tests` و target `check` |
+| `KIMIA_BUILD_TESTS` | `ON` (روی ویندوز `OFF`) | ساخت `kimia_tests`، KGL runner و target `check` |
 | `KIMIA_ENABLE_SDL2` | `ON` | پنجرهٔ بومی؛ `OFF` = مسیر headless/WebViewer |
 | `KIMIA_RENDER_BACKEND` | `AUTO` | `AUTO` / `D3D11` / `OPENGL` / `SOFTWARE` |
 
@@ -73,7 +75,7 @@ cmake --build build --target check      # بیلد + اجرای کامل تست�
 
 | job | پایه | چه چیزی را ثابت می‌کند |
 | --- | --- | --- |
-| `linux-gcc` | ubuntu-24.04، CMake+Ninja | بیلد Release با `-Werror` + کل CTest + smoke اجرای واقعی اپ (زیر) |
+| `linux-gcc` | ubuntu-24.04، CMake+Ninja | بیلد Release با `-Werror` + KGL suite کامل + smoke اجرای واقعی اپ (زیر) |
 | `sanitizers` (ASan+UBSan) | همان + `-DKIMIA_SANITIZE=ADDRESS_UNDEFINED` | نبود خطای حافظه/UB در کل تست‌ها |
 | `sanitizers` (TSan) | همان + `-DKIMIA_SANITIZE=THREAD` | نبود data race در نخ‌های سرور/لوپ |
 | `windows-msvc-smoke` | windows-2022، MSVC | کامپایل کل درخت با MSVC/W4 + `--version` اجرا می‌شود |

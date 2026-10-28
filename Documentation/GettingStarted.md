@@ -32,7 +32,7 @@ cmake --build build -j4
 یک دستور برای کل چرخهٔ بیلد + تست (همان کاری که CI می‌کند):
 
 ```bash
-bash Tools/run_tests.sh              # Release + -Werror + ctest
+bash Tools/run_tests.sh              # Release + -Werror + native KGL suite
 bash Tools/run_tests.sh --sanitize   # همان تست‌ها زیر ASan + UBSan
 bash Tools/run_tests.sh --tsan       # همان تست‌ها زیر ThreadSanitizer
 ```
