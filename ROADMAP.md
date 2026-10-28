@@ -21,7 +21,7 @@
 
 ## وضعیت فعلی
 
-بر اساس checkout نسخهٔ `0.41.2` در 2026-10-28؛ آخرین Release با `-Werror` و صفر warning، C++ suite **652/652** و KGL suite **9/9** سبز شد. CTest از entry pointهای پروژه حذف شده است. هیچ‌کدام WebGL runtime را ثابت نمی‌کنند.
+بر اساس checkout نسخهٔ `0.41.2` در 2026-10-28؛ آخرین Release با `-Werror` و صفر warning، C++ suite **652/652** و KGL suite **10/10** سبز شد. CTest از entry pointهای پروژه حذف شده است. هیچ‌کدام WebGL runtime را ثابت نمی‌کنند.
 
 ### زیرساخت‌های موجود
 
@@ -70,7 +70,7 @@ WebGL دوباره مسیر فعال است؛ APK و EXE خارج از deliverab
 - [ ] اجرای بسته روی مرورگر WebGL2 در Windows و Android؛ تأیید load، کنترل‌ها، frame و نبود خطای console/network.
 - [x] اجرای native Release/asset validation و دروازهٔ تست `-Werror` برای پیشرفت مستقل از نبود SDK.
 
-**شواهد Native 2026-10-28:** `/stats` گزارش `PLAY`, world `StreetIran`, `env asphalt`, clock `2:56`, score `0-0`, 33 objects؛ `/frame.jpg` با HTTP 200 و JPEG معتبر 9,419 بایتی برگشت. اجرای کوتاه دوم AI scoring را از 1-0 به 2-0 برد (clock 2:45). checker تعداد ۳۰ ارجاع asset را با صفر مفقودی تأیید کرد. Release `-Werror`, صفر warning، C++ suite **652/652** و KGL suite **9/9** سبز (آخرین دروازهٔ کامل). CTest دیگر entry point نیست. این شواهد build/runtime مرورگر یا ورودی انسانی را ثابت نمی‌کنند.
+**شواهد Native 2026-10-28:** `/stats` گزارش `PLAY`, world `StreetIran`, `env asphalt`, clock `2:56`, score `0-0`, 33 objects؛ `/frame.jpg` با HTTP 200 و JPEG معتبر 9,419 بایتی برگشت. اجرای کوتاه دوم AI scoring را از 1-0 به 2-0 برد (clock 2:45). checker تعداد ۳۰ ارجاع asset را با صفر مفقودی تأیید کرد. Release `-Werror`, صفر warning، C++ suite **652/652** و KGL suite **10/10** سبز (دروازهٔ کامل مجدداً در 2026-10-28 اجرا شد). CTest دیگر entry point نیست. این شواهد build/runtime مرورگر یا ورودی انسانی را ثابت نمی‌کنند.
 
 **معیار تحویل:** یک `.tar.gz` بدون APK/EXE، قابل extract و اجرا از browser روی Windows و Android؛ smoke test خروجی واقعی و دو مرورگر واقعی ثبت شده باشند.
 
@@ -91,7 +91,7 @@ WebGL دوباره مسیر فعال است؛ APK و EXE خارج از deliverab
 
 **تفکیک تست‌ها:** case «WebGL artifact checker fixtures» در `Tests/engine.kgltest` خود checker را فقط با fixture آزمایش می‌کند. اجرای checker روی خروجی واقعی فقط موجودبودن/پیوند فایل‌ها را ثابت می‌کند. فقط مرورگر واقعی، load و rendering WebGL را می‌آزماید؛ آزمون گوشی و شبکه نیز گیت جداگانه است.
 
-**وضعیت فنی WebGL — 2026-10-28:** preset و wiring در workspace حاضرند؛ SDK در Debian کاربر configure را موفق کرده، اما checkout او با workspace کامل همگام نیست (missing `cmake/EmbedFile.cmake`, Street target و ابزار package). در sandbox خودمان Emscripten موجود نیست؛ هنوز build/link/run واقعی نداریم.
+**وضعیت فنی WebGL — 2026-10-28:** preset و wiring در workspace حاضرند، اما در این sandbox متغیر `EMSDK` تنظیم نیست و `emcc`/`emcmake` و مرورگر Chromium/Chrome نصب نیستند. تلاش با `cmake --preset webgl-release` به‌دلیل toolchain غایب (`/upstream/emscripten/.../Emscripten.cmake`) متوقف شد؛ بنابراین build/link، checker روی artifacts واقعی، بسته‌بندی واقعی و اجرای مرورگر هنوز انجام‌پذیر نیستند. دروازهٔ native مجدد سبز است؛ برای ادامهٔ فاز ۰ لازم است SDK Emscripten در دسترس قرار گیرد و بعد مرورگرهای Windows و Android واقعی برای آزمون.
 
 **معیار پذیرش:** `Worlds/street_iran.kimia` با موتور واقعی در WebGL2/WASM اجرا شود؛ کنترل کاربر به بازی برسد؛ بستهٔ HTML/JS/WASM/data بدون APK/EXE روی مرورگرهای Windows و Android اجرا شود؛ tests/build/runtime با شواهد ثبت شوند.
 
