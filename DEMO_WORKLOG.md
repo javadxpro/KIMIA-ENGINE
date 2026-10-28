@@ -122,6 +122,14 @@
 - نقشهٔ راه دوباره روی WebGL/Web package متمرکز شد؛ APK و EXE خروجی‌های این دور نیستند. package واقعی هنوز به Emscripten build و مرورگر واقعی Windows و Android نیاز دارد.
 - این packager فقط در checkout workspace حاضر است؛ Termux clone که قبلاً missing-file/target گزارش کرد، باید با source tree کامل همگام شود. کد هنوز منتشر نشده، پس `git pull` آن را نمی‌آورد.
 
+## نمونهٔ زبان بازی KGL — 2026-10-28
+
+- به درخواست کاربر برای ساخت زبان برنامه‌نویسی بازی، MVP اعلانی KGL v1 ساخته شد: `Games/street_iran.kgame` + parser/compiler frontend `Tools/kimiac.py`.
+- Commands: `python3 Tools/kimiac.py validate ...` و `build ...`; build به CMake/Emscripten و package web متصل است. فعلاً فقط target `web` و world Street Iran پشتیبانی می‌شود؛ این هنوز زبان general-purpose یا scripting gameplay نیست.
+- دستور زبان، نمونه، مرزها و roadmap گسترش در `Documentation/GameLanguage.md` ثبت شد. ۳ تست parser در CTest `kimia_game_language` اضافه شدند.
+- دروازهٔ کامل پس از KGL: Release، `-Werror`, صفر warning و CTest **۷/۷** سبز. دستور `validate Games/street_iran.kgame` نیز ۳۰ asset reference را با صفر missing تأیید کرد.
+- Build واقعی KGL به WASM هنوز اجرا نشده (sandbox emcc ندارد); testها language/asset/package fixture را می‌سنجند، نه WebGL runtime.
+
 ## یادداشت روزانه
 
 ### 2026-10-20

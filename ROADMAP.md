@@ -65,6 +65,8 @@ WebGL دوباره مسیر فعال است؛ APK و EXE خارج از deliverab
 - [x] Target سبک `kimia_webgl_light_demo` و checker خروجی `Tools/check_webgl_artifacts.py` در workspace تعریف شده‌اند؛ build واقعی Emscripten هنوز انجام نشده.
 - [ ] با Emscripten target سبک Street Iran را Release بساز؛ checker را روی خروجی واقعی اجرا کن.
 - [x] اسکریپت `Tools/package_street_web_release.sh` برای ساخت پوشهٔ portable و `.tar.gz` با README، manifest و launch scriptهای Windows/Android اضافه شده است؛ هنوز با artifact واقعی Emscripten آزمایش نشده.
+- [x] KGL نسخهٔ ۱ با manifest `Games/street_iran.kgame` و frontend `Tools/kimiac.py` برای validate/build نمونهٔ Street Iran اضافه شده؛ target فعلی فقط `web` و همان world است، نه زبان عمومی gameplay.
+- [ ] گسترش KGL از یک پروژهٔ نمونه به تعریف world/profile و بازی‌های تازه؛ سپس rule/event scripting deterministic و sandboxed.
 - [ ] اجرای بسته روی مرورگر WebGL2 در Windows و Android؛ تأیید load، کنترل‌ها، frame و نبود خطای console/network.
 - [x] اجرای native Release/asset validation و دروازهٔ تست `-Werror` برای پیشرفت مستقل از نبود SDK.
 

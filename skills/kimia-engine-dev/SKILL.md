@@ -9,6 +9,19 @@ description: Maintain and extend KIMIA-ENGINE safely, with verified native/WebGL
 
 این مهارت روال سریع و امن برای توسعهٔ موتور و دمو «فوتبال خیابونی ایران» است. برای زمینهٔ پروژه و snapshotهای تأییدشده ابتدا `Documentation/AgentContext.md` را بخوانید؛ جزئیات قابلیت‌ها را از اسناد و کد لینک‌شده در آن بگیرید.
 
+## KGL: تعریف و ساخت پروژهٔ بازی
+
+- زبان `.kgame` فعلی یک DSL اعلانی نسخهٔ ۱ است؛ آن را زبان عمومی برای منطق gameplay معرفی نکنید. قابلیت فعلی فقط export وب برای `Worlds/street_iran.kimia` دارد.
+- پیش از build فایل را بررسی کنید:
+  ```sh
+  python3 Tools/kimiac.py validate Games/street_iran.kgame
+  ```
+- با Emscripten فعال، build و package را از طریق frontend زبان اجرا کنید:
+  ```sh
+  python3 Tools/kimiac.py build Games/street_iran.kgame --jobs 2
+  ```
+- Spec و grammar: `Documentation/GameLanguage.md`. target/world تازه را تا اضافه‌شدن compiler support، test و build واقعی اعلام نکنید.
+
 ## شروع هر نشست
 
 1. از ریشهٔ مخزن اجرا کنید:

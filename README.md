@@ -132,6 +132,7 @@ Web/              پوستهٔ WebGL (Emscripten)
 | [Assets](Documentation/Assets.md) | خط لولهٔ دارایی |
 | [Android](Documentation/Android.md) | APK بومی (GLES3) |
 | [WebGL](Documentation/WebGL.md) | Emscripten / WebGL2 |
+| [KGL](Documentation/GameLanguage.md) | تعریف و build پروژه‌های بازی با زبان KIMIA |
 | [Windows](Documentation/Windows.md) | بیلد PC (D3D11) |
 | [PS4](Documentation/PS4.md) | لینوکس روی PS4 |
 | [Termux](Documentation/Termux.md) | بیلد و اجرا روی گوشی اندروید (Termux) |

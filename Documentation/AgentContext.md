@@ -53,6 +53,14 @@
 - تست متمرکز setup بعد از اصلاح پاس شد و در اجرای کامل بعدی CTest ۳/۳ سبز شد. UI را در مرورگر مستقل، Emscripten، یا pipelineهای ثالث هنوز ادعا/تأیید نکنید.
 - شرح الگوریتم و محدودیت‌ها در [Assets.md](Assets.md) است.
 
+## KGL — زبان تعریف پروژهٔ بازی (MVP 2026-10-28)
+
+- KGL v1 یک DSL اعلانی با فایل `.kgame` است، نه زبان عمومی gameplay. نمونه: `Games/street_iran.kgame`.
+- `Tools/kimiac.py validate <file>` grammar و مسیرهای asset را بررسی می‌کند؛ `build` همان web target/package واقعی را از طریق CMake/Emscripten اجرا می‌کند. فعلاً target فقط `web` و world فقط `Worlds/street_iran.kimia` است.
+- مستند grammar و محدودیت‌ها: `Documentation/GameLanguage.md`.
+- Parser tests در `Tests/test_kimiac.py` به CTest وصل‌اند. بعد از اضافه‌شدن KGL، دروازهٔ Release `-Werror` صفر warning و CTest **۷/۷** سبز شد.
+- `kimiac build` عمداً به‌عنوان WebAssembly build/runtime پاس‌نشده اعلام نشود؛ sandbox هنوز `emcc` ندارد.
+
 ## نقشهٔ فایل‌ها و مرجع حقیقت
 
 - `ROADMAP.md`: ترتیب فازها و معیارهای پذیرش. خروجی cross-platform وب هدف فعال است؛ فاز تحویل تا build/runtime مرورگر Android و Windows باز می‌ماند.

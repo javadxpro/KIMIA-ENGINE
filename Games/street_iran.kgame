@@ -1,0 +1,7 @@
+KIMIA_GAME 1
+
+# The first KGL project: one source world, delivered as a browser bundle.
+game street-iran
+title "فوتبال خیابونی ایران"
+world "Worlds/street_iran.kimia"
+target web
