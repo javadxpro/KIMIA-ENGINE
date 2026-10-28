@@ -153,6 +153,13 @@
 - caseهای self-test مربوط به KGL و فایل تست‌های C++ آن‌ها حذف شدند؛ suite پروژه فقط C++ engine، JS/Python tooling و asset/package checks را اجرا می‌کند.
 - تأیید: Release، `-Werror`, صفر warning، C++ **644/644** و KTests suite **7/7**؛ `Tools/run_tests.sh` و target `check` هر دو سبز شدند.
 
+## ممیزی بودجهٔ تکسچر موبایل — 2026-10-28
+
+- `Tools/asset_intake.py --mobile` افزوده شد: پروفایل 1024px را برای ابعاد PNG/JPEG بررسی می‌کند و profile/limit را در JSON manifest ثبت می‌کند.
+- ممیزی 33 asset سه تکسچر IFS بیش از حد را مشخص کرد؛ هر دو سطح 1254×1254 و توپ 1774×887 هستند و فقط در world کوی ابوذر استفاده می‌شوند. Street Iran light package آن‌ها را preload نمی‌کند.
+- KTests یک case برای regression رفتار mobile budget دارد؛ Release `-Werror`, صفر warning، C++ **644/644** و KTests **8/8** سبز. هر دو `Tools/run_tests.sh` و CMake target `check` تأیید شدند.
+- نسخهٔ downscaled/variant تولید نشد؛ تصمیم کیفیت و اندازه‌گیری روی گوشی/WebGL به ابزار هدف نیاز دارد و باقی‌مانده است.
+
 ## یادداشت روزانه
 
 ### 2026-10-20

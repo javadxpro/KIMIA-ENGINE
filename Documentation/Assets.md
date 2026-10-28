@@ -85,17 +85,23 @@ Termux، روی ماشین هر همکاری — کل *تاریخ* را می‌�
 وابستگی و بدون حدس: هر فایل را به یکی از سه دستهٔ «لودر می‌خواند»
 (mesh/اسکلت `obj|fbx`، تکسچر `png|jpg`، صدا `wav|mp3|ogg`)، «فقط موجودی»
 (`blend/psd/unity/cs/tga/dds/flac/…`) یا «ناشناخته» می‌گذارد؛ ابعاد PNG/JPEG
-را از هدر خود فایل می‌خواند (بدون PIL)؛ و با `--budget` هر فایل بیرون از جدول
-بالا را نام می‌برد. خروجی JSON همان manifestی است که در بالا توصیف شد.
+را از هدر خود فایل می‌خواند (بدون PIL)؛ با `--budget` بودجهٔ دسکتاپ و با
+`--mobile` حد ۱۰۲۴ پیکسلی موبایل را گزارش می‌کند. خروجی JSON همان manifestی
+است که در بالا توصیف شد.
 
 ```bash
 python3 Tools/asset_intake.py /path/to/pack --budget
+python3 Tools/asset_intake.py assets --mobile --hash --json mobile-manifest.json
 python3 Tools/asset_intake.py /path/to/pack --hash --json pack-manifest.json
 ```
 
 آخرین ممیزی asset در checkout دمو (2026-10-28): **۳۳ فایل، ۱۶٫۱۷ مگابایت**؛
-۱۰٫۶۶ مگابایت تکسچر، ۵٫۳۸ مگابایت FBX و حدود ۰٫۱۲ مگابایت OBJ. هیچ فایلی از
-بودجهٔ ماشینی `asset_intake.py --budget` بیرون نبود. همچنین ۹ مدل OBJ/FBX در
+۱۰٫۶۶ مگابایت تکسچر، ۵٫۳۸ مگابایت FBX و حدود ۰٫۱۲ مگابایت OBJ. در پروفایل
+دسکتاپ (`--budget`, حداکثر ضلع تکسچر ۲۰۴۸) موردی بیرون از بودجه نبود. پروفایل
+موبایل (`--mobile`, حداکثر ضلع ۱۰۲۴) سه تکسچر را گزارش کرد: آسفالت و پیاده‌رو
+هرکدام ۱۲۵۴×۱۲۵۴، توپ ۱۷۷۴×۸۸۷. این سه فایل در `Worlds/kooche_abuzar.kimia`
+مصرف می‌شوند؛ Street Iran Web light target آن‌ها را preload نمی‌کند. هنوز
+نسخه‌های کوچک‌تر تولید یا روی گوشی مقایسه نشده‌اند. همچنین ۹ مدل OBJ/FBX در
 کپی موقت با `kimia_assets_cli` به meshهای KIMIA تبدیل شدند و skeleton/clip
 metadata از هر ۱۱ فایل FBX با گزینهٔ `--skeleton` استخراج شد؛ خروجی‌های ممیزی
 موقت بودند و وارد مخزن نشدند. این بررسی موفقیت بارگذاری/استخراج را ثابت می‌کند،

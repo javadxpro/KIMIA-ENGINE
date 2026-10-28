@@ -19,7 +19,7 @@
 
 - خط پایه و سپس دروازهٔ کامل پس از اصلاح AssetManager اجرا شد:
   `PATH=/tmp/kimia-toolchain-venv/bin:$PATH bash Tools/run_tests.sh -j 2`
-- پس از جداسازی ابزار KTests: Release، `-Werror`, صفر warning، C++ suite **644/644** و KTests suite **7/7**. CTest registration حذف شده است.
+- پس از جداسازی ابزار KTests: Release، `-Werror`, صفر warning، C++ suite **644/644** و KTests suite **8/8**. CTest registration حذف شده است. ممیزی `asset_intake.py --mobile` نیز سه تکسچر IFS بالاتر از 1024px را نشان داد؛ نسخهٔ mobile هنوز ساخته نشده.
 - KGL زبان manifest/suite است؛ ابزار جداگانهٔ `KTests` فایل `.kgltest` را اجرا می‌کند. Suite پروژه شامل آزمون‌های engine و ابزارهای مرتبط است و KGL/KTests را subject تحت آزمون خود قرار نمی‌دهد.
 - Touch joystick Node tests، package fixture و artifact checker هم از طریق KTests اجرا می‌شوند.
 - Native CMake، `Examples/WebGLApp.cpp` را به‌دلیل نبود Emscripten کامپایل نمی‌کند. Build em++ واقعی و smoke مرورگر/دستگاه تأییدنشده است.

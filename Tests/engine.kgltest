@@ -25,6 +25,12 @@ test "world asset references" {
   expect-exit 0
 }
 
+test "mobile asset texture budget" {
+  requires python
+  exec "{python}" Tests/test_asset_intake.py
+  expect-exit 0
+}
+
 test "WebGL artifact checker fixtures" {
   requires python
   exec "{python}" Tests/test_webgl_artifact_checker.py

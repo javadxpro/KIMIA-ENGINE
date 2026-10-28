@@ -140,7 +140,7 @@ def classify(name: str):
     return ("unknown extension", ext, False)
 
 
-def intake(root: str, hash_files: bool, budget: bool):
+def intake(root: str, hash_files: bool, budget: bool, texture_limit_px: int):
     files = []
     errors = []
     for base, dirs, names in os.walk(root):
@@ -167,8 +167,8 @@ def intake(root: str, hash_files: bool, budget: bool):
                     entry["px"] = [dims[0], dims[1]]
             if budget:
                 over = []
-                if entry.get("px") and max(entry["px"]) > BUDGETS["texture_px"]:
-                    over.append(f"texture {entry['px'][0]}x{entry['px'][1]} > {BUDGETS['texture_px']}px")
+                if entry.get("px") and max(entry["px"]) > texture_limit_px:
+                    over.append(f"texture {entry['px'][0]}x{entry['px'][1]} > {texture_limit_px}px")
                 if kind == "audio" and size > BUDGETS["audio_bytes"]:
                     over.append(f"audio {size / 1048576:.1f} MB > 3 MB")
                 if kind in ("mesh", "mesh_or_skinned") and size > BUDGETS["mesh_bytes"]:
@@ -211,24 +211,31 @@ def main(argv=None) -> int:
     ap.add_argument("root", help="folder to scan (e.g. assets/ or the incoming pack)")
     ap.add_argument("--json", metavar="OUT", help="also write the manifest (files + summary) as JSON")
     ap.add_argument("--hash", action="store_true", help="include sha256 for every file (slower)")
-    ap.add_argument("--budget", action="store_true", help="flag files above the Assets.md budgets")
+    ap.add_argument("--budget", action="store_true", help="flag files above the desktop budgets in Assets.md")
+    ap.add_argument("--mobile", action="store_true", help="audit with the stricter 1024px mobile texture limit")
     args = ap.parse_args(argv)
 
     if not os.path.isdir(args.root):
         print(f"asset_intake: not a directory: {args.root}", file=sys.stderr)
         return 2
 
-    files, errors = intake(args.root, args.hash, args.budget)
+    texture_limit_px = 1024 if args.mobile else BUDGETS["texture_px"]
+    use_budget = args.budget or args.mobile
+    files, errors = intake(args.root, args.hash, use_budget, texture_limit_px)
     summary = summarize(args.root, files)
+    summary["budget_profile"] = "mobile" if args.mobile else ("desktop" if args.budget else None)
+    summary["texture_limit_px"] = texture_limit_px if use_budget else None
 
     print(f"KIMIA asset intake -- {summary['root']}")
+    if args.mobile:
+        print("  budget profile: mobile (texture maximum 1024px per side)")
     print(f"  {summary['file_count']} files, {summary['total_mb']} MB")
     print(f"  loadable by the engine : {summary['loadable_bytes'] / 1048576:.2f} MB")
     print(f"  inventory only (not loadable): {summary['foreign_bytes'] / 1048576:.2f} MB")
     print("  by kind:")
     for kind, nbytes in summary["bytes_by_kind"].items():
         print(f"    {kind:<22} {nbytes / 1048576:>9.2f} MB")
-    if args.budget:
+    if use_budget:
         if summary["over_budget_files"]:
             print(f"  over budget ({summary['over_budget_count']}):")
             for f in files:
