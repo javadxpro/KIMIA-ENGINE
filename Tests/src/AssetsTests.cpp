@@ -6,6 +6,7 @@
 #include <kimia_test.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -524,6 +525,41 @@ KIMIA_TEST(fbx_embedded_texture_extracts_next_to_file) {
     KIMIA_REQUIRE(image->width > 0 && image->height > 0);
   }
   KIMIA_REQUIRE(sawTexture);  // the embedded texture was extracted and is loadable
+}
+
+KIMIA_TEST(fbx_embedded_texture_never_overwrites_an_existing_file) {
+  namespace fs = std::filesystem;
+  const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+  const fs::path directory = tmpPath("embedded_preserve_" + std::to_string(stamp));
+  KIMIA_REQUIRE(fs::create_directories(directory));
+  const fs::path fbx = directory / "textured.fbx";
+  KIMIA_REQUIRE(fs::copy_file(kAssets + "textured.fbx", fbx));
+  std::string error;
+  auto first = kimia::assets::loadFBXAsset(fbx.string(), error);
+  KIMIA_REQUIRE(first.has_value());
+  usize materialIndex = 0U;
+  while (materialIndex < first->materials.size() && first->materials[materialIndex].texturePath.empty()) {
+    ++materialIndex;
+  }
+  KIMIA_REQUIRE(materialIndex < first->materials.size());
+  const std::string originalPath = first->materials[materialIndex].texturePath;
+  {
+    std::ofstream sentinel(originalPath, std::ios::binary | std::ios::trunc);
+    KIMIA_REQUIRE(sentinel.good());
+    sentinel << "do not replace";
+  }
+  auto second = kimia::assets::loadFBXAsset(fbx.string(), error);
+  KIMIA_REQUIRE(second.has_value());
+  KIMIA_REQUIRE(second->materials[materialIndex].texturePath != originalPath);
+  auto image = kimia::assets::loadImage(second->materials[materialIndex].texturePath, error);
+  KIMIA_REQUIRE(image.has_value());
+  std::ifstream sentinel(originalPath, std::ios::binary);
+  std::ostringstream content;
+  content << sentinel.rdbuf();
+  KIMIA_REQUIRE(content.str() == "do not replace");
+  auto third = kimia::assets::loadFBXAsset(fbx.string(), error);
+  KIMIA_REQUIRE(third.has_value());
+  KIMIA_REQUIRE(third->materials[materialIndex].texturePath == second->materials[materialIndex].texturePath);
 }
 
 // --- Pipeline dispatch ---

@@ -10,7 +10,10 @@ KIMIA_VENDORED_WARNINGS_PUSH
 #include <ufbx.h>
 KIMIA_VENDORED_WARNINGS_POP
 
+#include <cerrno>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <cstdint>
 #include <fstream>
 #include <functional>
@@ -202,14 +205,50 @@ void writeEmbeddedTexture(const ufbx_texture* texture, const std::string& fbxPat
                                ? fbxPath.substr(0, dot)
                                : fbxPath;
   const std::string name = texture->name.length > 0U ? ufbxString(texture->name) : "texture";
-  outPath = base + "_" + sanitizedName(name) + "_" + std::to_string(index) + (isPng ? ".png" : ".jpg");
-  std::ofstream file(outPath, std::ios::binary);
-  if (!file) {
-    outPath.clear();
+  const std::string prefix = base + "_" + sanitizedName(name) + "_" + std::to_string(index);
+  const std::string suffix = isPng ? ".png" : ".jpg";
+  // Extraction is a side effect of opening an FBX. Never truncate an existing
+  // user file: reuse an identical image, otherwise pick a different filename.
+  // fopen's C11 x mode creates exclusively, also protecting against races.
+  for (usize attempt = 0U; attempt < 1000U; ++attempt) {
+    const std::string candidate = prefix + (attempt == 0U ? "" : "_" + std::to_string(attempt)) + suffix;
+    std::ifstream existing(candidate, std::ios::binary | std::ios::ate);
+    if (existing && existing.tellg() == static_cast<std::streamoff>(texture->content.size)) {
+      existing.seekg(0);
+      char chunk[4096];
+      usize offset = 0U;
+      bool matches = true;
+      while (offset < texture->content.size) {
+        const usize remaining = texture->content.size - offset;
+        const usize length = remaining < sizeof(chunk) ? remaining : sizeof(chunk);
+        existing.read(chunk, static_cast<std::streamsize>(length));
+        if (!existing || std::memcmp(chunk, bytes + offset, length) != 0) {
+          matches = false;
+          break;
+        }
+        offset += length;
+      }
+      if (matches) {
+        outPath = candidate;
+        return;
+      }
+    }
+    existing.close();
+    errno = 0;
+    std::FILE* file = std::fopen(candidate.c_str(), "wbx");
+    if (file == nullptr) {
+      if (errno == EEXIST) continue;
+      return;
+    }
+    const usize written = std::fwrite(bytes, 1U, texture->content.size, file);
+    const int closeResult = std::fclose(file);
+    if (written != texture->content.size || closeResult != 0) {
+      std::remove(candidate.c_str());
+      return;
+    }
+    outPath = candidate;
     return;
   }
-  file.write(reinterpret_cast<const char*>(texture->content.data),
-             static_cast<std::streamsize>(texture->content.size));
 }
 
 std::optional<MeshAsset> loadFBXImpl(const std::string& path, std::string& error) {
