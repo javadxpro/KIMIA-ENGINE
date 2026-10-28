@@ -1,0 +1,135 @@
+# یادداشت موقت کار — دمو «فوتبال خیابونی ایران»
+
+> فایل پیگیری تاریخیِ وظایف و تصمیم‌های دمو؛ این فایل جای مستندات رسمی موتور یا نتیجهٔ آزمون را نمی‌گیرد. وضعیت معتبر و راهنمای شروع نشست بعد در [Documentation/AgentContext.md](Documentation/AgentContext.md) است. چک‌لیست اولیهٔ پایین snapshot آغاز کار است و نباید از آن به‌عنوان وضعیت امروز استفاده کرد؛ پیش از افزودن مورد تازه، زمینهٔ پایدار و ROADMAP را بررسی کن.
+
+## درخواست کاربر
+
+- ساخت یک نسخهٔ demo از «فوتبال خیابونی ایران» با دارایی‌های سبک.
+- نقشهٔ راه را از ابتدای آن دنبال کن؛ پیش از عبور از هر مرحله، کد موتور، رفتار و تست‌های همان بخش را بررسی و رفع اشکال کن.
+- سیستم پیشرفته و هوشمند برای تشخیص، رتبه‌بندی، پیشنهاد و تنظیم مدل‌ها بساز؛ امکان agent/AI/API بررسی شود، اما راهکار بدون اینترنت هم قابل استفاده بماند.
+- اسناد را بر اساس آنچه واقعاً پیاده‌سازی و آزموده شده به‌روز کن.
+- متن‌های بلند و کارهای روزانه را در همین فایل ثبت کن.
+
+## قواعد اجرا
+
+- فقط شاخهٔ `arena/76a3226d-kimia-engine`؛ WebGL/WASM هدف است، اما build و اجرای واقعی WebGL بدون Emscripten/مرورگر واقعی تأییدشده اعلام نمی‌شود.
+- APK خارج از محدودهٔ این فاز است.
+- تغییرات فعلی ورک‌تری را حفظ کن؛ از reset، clean، stash، force-push یا بازنویسی فایل‌های تغییرکرده پرهیز شود.
+- تست‌های مربوطه با `-Werror` اجرا شوند؛ نتیجهٔ اجرا‌نشده موفق اعلام نشود.
+- اصل دارایی‌ها در مخزن عمومی فقط پس از بررسی مجوز/بودجهٔ حجم؛ مالک می‌گوید منابع را خودش ساخته یا از منابع رایگان گرفته است. این ادعا در یادداشت است، نه جایگزین ثبت مجوزهای هر منبع.
+
+## خط پایهٔ این نوبت — 2026-10-20
+
+- HEAD محلی: `366071a` (`anim: event action clips play once over the gait`), شاخهٔ فعال بالا.
+- در آغاز نوبت ورک‌تری **dirty بود (۲۲۸ مسیر وضعیت‌دار)** و حاوی تغییرات گستردهٔ موتور، نقشهٔ راه، تست‌ها و دارایی‌ها بود. پیش از هر ویرایش از آن نسخه پشتیبان ساخته شد:
+  - `/home/user/KIMIA-ENGINE-before-demo.patch` — تغییرات فایل‌های tracked.
+  - `/home/user/KIMIA-ENGINE-before-demo-untracked.tar.gz` — فایل‌های untracked.
+- دارایی‌های سبک حاضر در checkout: چند OBJ/MTL کوچه و props، یک FBX کوچک `assets/characters/kid_simple.fbx`، گزیده‌ای از کلیپ‌های Mixamo و سه بافت کوچه/توپ در `assets/ifs/`.
+- `ROADMAP.md`, `Documentation/StreetIran.md`, `Documentation/KoocheAbuzar.md`, `Documentation/Assets.md` و سیستم تازهٔ `Engine/World/*AssetScan*` در تغییرات موجود ورک‌تری‌اند؛ پیش از دست‌کاری باید با معیارهای این درخواست ممیزی شوند.
+- دروازهٔ baseline اجرا شد: `PATH=/tmp/kimia-toolchain-venv/bin:$PATH bash Tools/run_tests.sh -j 2`؛ Release، `-Werror` بدون warning، CTest **۳/۳ سبز**.
+- اجرای Native واقعیِ `kimia_world --play Worlds/street_iran.kimia` انجام شد؛ `/stats` نشان داد بازی PLAY، world `StreetIran` و ساعت زنده دارد؛ `/frame.jpg` یک فریم 640×480 با دو تیم، توپ، تماشاگرها و props برگرداند. پیش‌نمایش زندهٔ مرورگر با reverse proxy احراز هویت‌شده روی پورت 18083 در حال اجراست؛ این **Native streaming preview است، نه WebGL**.
+- Emscripten SDK در این محیط نصب نیست؛ دریافت باینری از `storage.googleapis.com` با سیاست شبکه مسدود شد. فولدر ناقص bootstrap در `/home/user/emsdk` است؛ build واقعی WebGL فعلاً blocker دارد.
+- مسیر کامل آرشیو IFS در این محیط در دسترس نیست؛ برای مدل‌های بزرگ باید با دارایی‌های حاضر یا منبعی که قابل‌دسترسی است کار کرد.
+
+## کارهای نقشهٔ راه و وضعیت
+
+### 0. ممیزی خط پایه و حفظ تغییرات
+- [x] ثبت وضعیت Git و تهیهٔ پشتیبان از تغییرات حاضر.
+- [ ] خواندن کامل نقشهٔ راه و تعیین اولین gate واقعیِ دمو؛ از هیچ فازی صرفاً با ادعای مستندات عبور نکن.
+- [ ] ساخت تمیز Release با `-Werror` و اجرای همهٔ تست‌ها؛ ثبت خطاها و رفعشان.
+
+### 1. مسیر Vertical Slice دمو
+- [ ] تعریف دقیق یک مسابقهٔ کوتاهِ تک‌نفره با کنترل، توپ، دروازه، HUD، شروع/پایان و دارایی سبک.
+- [ ] اطمینان از بارگیری world و تمام assetها در Native و WebGL packaging؛ ثبت بودجهٔ download و حافظه.
+- [ ] تست‌های خودکار world, asset scan/import, render builder و کنترل/قواعد.
+- [ ] اجرای Native؛ برای WebGL اجرای واقعی فقط پس از در دسترس بودن Emscripten.
+
+### 2. تشخیص/پیشنهاد هوشمند مدل
+- [ ] ممیزی `AssetScan`, FBX importer/skinned loader, skeleton/retargeting و رابط World Editor.
+- [ ] تعریف featureهای قابل‌اعتماد: نوع asset، تعداد رأس/مثلث، تعداد مواد/زیرمش، باندینگ‌باکس/محور/مقیاس، استخوان‌ها و hierarchy، نام/طول کلیپ‌ها، UV/texture، حجم و خطاهای loader.
+- [ ] ساخت رتبه‌بندی deterministic و توضیح‌پذیر برای نقش‌ها (بازیکن، داور، توپ، prop)، پیشنهاد scale/rig/clip mapping، امتیاز اطمینان و گزارش علت؛ هیچ auto-apply مخرب بدون preview/undo.
+- [ ] آزمون با فایل سالم، خراب، بدون اسکلت، اسکلت‌دار، FBX بزرگ، نام/مسیر دارای فاصله، و skeletonهای نامتجانس.
+- [ ] عامل/مدل ابری اختیاری است، نه وابستگی runtime؛ بررسی حریم خصوصی، هزینه و خاموش‌بودن اینترنت.
+
+### 3. انتشار/مستندسازی
+- [ ] تکمیل README و docs فقط بر اساس رفتار مشاهده‌شده و نتایج آزمون واقعی.
+- [ ] ثبت دستورهای build/run، کنترل‌ها، محدودیت‌ها، حجم خروجی و ماتریس پلتفرم.
+- [ ] پیش از commit/push، تفکیک دقیق تغییرات این وظیفه از تغییرات قبلی ورک‌تری و حفظ همهٔ آن‌ها.
+
+## پیگیری خطای WebGL در Termux
+
+- کاربر از Termux خطای `Could not find toolchain file: /upstream/.../Emscripten.cmake` و نبود Ninja گزارش کرد. مسیر خالی `/upstream/...` نشان می‌دهد `EMSDK` در همان shell تنظیم/فعال نبوده؛ Ninja هم به این preset hard-code شده بود، بی‌آنکه در Termux الزامی باشد.
+- اصلاح: generator اجباری Ninja از `webgl-release` برداشته شد تا CMake از generator پیش‌فرض محیط (مثلاً Unix Makefiles در Termux) استفاده کند. راهنمای WebGL اکنون بررسی `EMSDK`, `emcc`, toolchain-file، نصب `make` در صورت نیاز و configure تمیز با `cmake --fresh` را دارد.
+- اعتبارسنجی محلی: JSON معتبر است و `cmake --list-presets` preset را می‌شناسد. این بررسی، SDK واقعی Termux را جایگزین نمی‌کند؛ build واقعی تا اجرای دستورها در shellی که Emscripten فعال است همچنان تأییدنشده است.
+- دستور پیشنهادی برای Termux (پس از مشخص‌کردن مسیر نصب واقعی SDK): `source ~/emsdk/emsdk_env.sh`, سپس بررسی `test -f "$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"`, و در نهایت `cmake --fresh --preset webgl-release && cmake --build --preset webgl-release --parallel 2`.
+
+## پیگیری build واقعی Termux — preload flags
+
+- کاربر پس از فراهم‌کردن Emscripten، لینک `kimia_webgl` را اجرا کرد و em++ فایل `assets/ifs@/assets/ifs` را به‌عنوان ورودی جدا تفسیر کرد. دلیل: CMake گزینه‌های خام تکراری `--preload-file` را در `target_link_options` deduplicate کرده و آرگومان دوم را بدون flag باقی گذاشته بود.
+- اصلاح: هر جفت `--preload-file source@virtual-path` برای هر دو target مرورگر با گروه مستقل `SHELL:` نگه‌داری شد؛ توضیح علت در CMake ثبت شد.
+- بررسی: configure با GNU native و `-DEMSCRIPTEN=ON` انجام شد و link.txt هر دو target را بررسی کرد؛ همهٔ جفت‌های preload درست حفظ شده‌اند. این صرفاً validation نحوهٔ تولید فرمان است و build/link واقعی با em++ هنوز از طرف محیط ما اجرا نشده.
+- دروازهٔ کامل پس از این تغییر CMake نیز سبز شد: Release، `-Werror`، صفر warning، CTest **۳/۳**.
+- کاربر دوباره همان خروجی configure را فرستاد: `EMSDK` همچنان خالی است و preset Termux همچنان `Ninja` اجباری دارد. این یعنی clone جداگانهٔ Termux تغییرات uncommitted این workspace را هنوز نگرفته است؛ ادعای اینکه خطای محیط او با patch محلی رفع شده، نادرست است.
+- برای جلو رفتن در clone فعلی: SDK واقعی را در همان shell source و `EMSDK` را تأیید کند، `ninja` را نصب کند (یا preset به‌روزشده را منتقل و generator اجباری را حذف کند)، سپس cache خراب را با `cmake --fresh --preset webgl-release` بازسازی کند. Patch `SHELL:` preload هم برای خطای قبلی باید به clone برسد.
+
+## افزودن gate صریح تست WebGL — 2026-10-27
+
+- درخواست کاربر: اگر آزمون WebGL در نقشهٔ راه پوشش کافی ندارد، معیارهای آزمون را روشن کن و ادامه بده.
+- `ROADMAP.md` برای Phase 0 اکنون دو target را جداگانه نام می‌برد (`kimia_webgl` و `kimia_webgl_light_demo`) و تست artifact، مرورگر WebGL2، دستگاه واقعی، native suite و سنجش عملکرد را gateهای جدا تعریف می‌کند.
+- ابزار `Tools/check_webgl_artifacts.py` اضافه شد: برای خروجی واقعی، وجود و ارجاع HTML/JS/WASM/data و فایل‌های مشترک را بررسی می‌کند. این artifact smoke فقط بسته‌بندی است و مرورگر اجرا نمی‌کند.
+- `Tests/test_webgl_artifact_checker.py` fixtureهای مثبت/منفی checker را می‌آزماید و در CTest ثبت شد. این fixture تست، mock build/runtime نیست و ادعای اجرای WebGL محسوب نمی‌شود.
+- `Documentation/WebGL.md` با دستورات build هر دو target و اجرای checker به‌روز شد.
+- دروازهٔ کامل پس از تغییرات: `PYTHONPATH=/tmp/kimia-tools/local/lib/python3.11/dist-packages PATH=/tmp/kimia-tools/local/bin:$PATH bash Tools/run_tests.sh -j 2` — Release، `-Werror`، صفر warning و CTest **۴/۴** سبز. CMake از wheel موقت PyPI نصب شد چون venv ابزار قبلی در محیط تازه حاضر نبود.
+- WebGL واقعی هنوز Emscripten/مرورگر/device test ندارد؛ Phase 0 در ROADMAP باز است.
+
+## گزارش Termux — 2026-10-28
+
+- کاربر توانست CMake configure را با `CMAKE_TOOLCHAIN_FILE=/root/emsdk/upstream/emscripten/...` کامل کند؛ مشکل قبلی EMSDK حل شده است.
+- Build اکنون روی ناهماهنگی فایل‌های source می‌ایستد: `/root/KIMIA-ENGINE/cmake/EmbedFile.cmake` ذکرشده در Ninja dependency وجود ندارد، target `kimia_webgl_light_demo` در CMake آن checkout تعریف نشده، و `Tools/check_webgl_artifacts.py` نیز آنجا نیست.
+- بررسی workspace فعال: هر سه مورد حاضرند (`cmake/EmbedFile.cmake`, تعریف target در `CMakeLists.txt`, checker در `Tools/`). پس Termux clone ناقص/قدیمی است یا فقط بخشی از درخت از workspace منتقل شده. چون این تغییرات uncommitted هستند، `git pull` از راه دور آن‌ها را نخواهد آورد.
+- گام بعد: پیش از تکرار build، source tree Termux را با نسخهٔ کامل تغییرات هماهنگ کنید؛ بررسی سریع با `test -f cmake/EmbedFile.cmake`, `grep -n 'add_executable(kimia_webgl_light_demo' CMakeLists.txt`, `test -f Tools/check_webgl_artifacts.py`. سپس CMake reconfigure/build و checker.
+- WebGL همچنان build/runtime تأییدشده ندارد؛ configure موفق به معنی build موفق نیست. Pull Request باز نشده است.
+
+## تغییر مسیر طبق توضیح کاربر — WebGL از مسیر فعال کنار گذاشته شد (2026-10-28)
+
+- کاربر روشن کرد منظور از «ادامه مسیر» نقشهٔ راه است، نه ادامهٔ تلاش برای Actions/WebGL. scope فعلی تا اطلاع ثانوی Native-first است؛ WebGL و فازهای browser multiplayer در roadmap به‌صورت deferred نگه داشته می‌شوند، نه پاس‌شده.
+- به `ROADMAP.md` یک مسیر فعال جایگزین برای vertical slice بومی Street Iran افزوده شد: Native run/سطح asphalt/clock/frame، بازی دستی از شروع تا نتیجه، حضور assetها، Release `-Werror` و سپس ادامهٔ asset/visual phase.
+- برای شروع این مسیر `Tools/check_world_assets.py` افزوده و به CTest وصل شد. بررسی `Worlds/street_iran.kimia` تعداد **۳۰ ارجاع** را پیدا کرد و هیچ asset مفقودی نبود. سند `Documentation/Assets.md` دستور/محدودیت ابزار را توضیح می‌دهد.
+- دروازهٔ کامل بعد از CMake/test جدید: Release، `-Werror`، صفر warning، CTest **۵/۵**. مسیر بازی از شروع تا پایان هنوز به‌صورت manual e2e تأیید نشده و در ROADMAP باز می‌ماند.
+
+### اجرای مسیر Native جایگزین — 2026-10-28
+
+- `Tools/check_world_assets.py Worlds/street_iran.kimia` — **۳۰ asset reference, ۰ مفقود**.
+- Native Release نخست اجرا شد: `./build/bin/kimia_world --play Worlds/street_iran.kimia --bind 127.0.0.1 --port 18082 --no-intro --width 320 --height 240 --fps 10`؛ `/stats` گزارش `PLAY`, `StreetIran`, `asphalt`, clock `2:56`, score `0-0`, 33 objects داد.
+- اجرای دوم روی localhost: `/frame.jpg` HTTP 200, `image/jpeg`, 9,419 bytes با JPEG signature صحیح. در حین اجرای دوم `/stats` از 1-0 در clock 2:53 به 2-0 در clock 2:45 رسید؛ این شواهد گل‌زنی AI در runtime است، نه ورودی انسانی.
+- Native smoke process پس از آزمون متوقف شد. Manual player input→goal→fulltime همچنان انجام نشده است.
+- دروازهٔ تست Release `-Werror`: صفر warning و CTest **۵/۵** سبز، شامل asset-path check.
+- هنوز manual input→ball→goal→HUD→match end آزمایش نشده؛ Native vertical slice کامل اعلام نمی‌شود.
+
+## GitHub Actions و دسترسی به ابزار WebGL — 2026-10-28
+
+- بنا به درخواست کاربر، GitHub Actions بررسی شد. API لیست workflowها آن‌ها را global active نشان می‌دهد، ولی در branch جاری YAMLها `.disabled` هستند و `gh workflow view/run` روی این ref فایل پیدا نمی‌کند.
+- آخرین اجرای CI شامل wasm-smoke موفق در 2026-09-24 مربوط به branch قبلی `arena/01a0c3a7-kimia-engine`, commit `b7f9044` است؛ Emscripten 3.1.61 داخل runner نصب و WebAssembly build شده بود. این execution قدیمی است؛ ابزار/SDK را artifact نکرده و source فعلی را شامل نمی‌شود.
+- نتیجه: Actions فعلی ابزار قابل دریافت برای build جاری نیست. یک dispatch روی branch جاری با `gh workflow run 363311745 --ref arena/76a3226d-kimia-engine` به HTTP 403 `Resource not accessible by integration` خورد؛ run جدیدی شروع نشد. دریافت artifact اجرای قدیمی نیز به storage blob با EOF شکست خورد. Artifact list فقط log حدود 1.5KB داشت، نه emsdk/WASM.
+- برای تست source فعلی باید workflow فعال در branch و source complete committed/pushed شود؛ PR لازم نیست. در این ورک‌تری تغییرات حجیم/dirty هستند، پس commit یا push خودکار انجام نشد. دسترسی Actions نیازمند reconnect GitHub در Arena است.
+
+## تصمیم نهاییِ فرمت تحویل — 2026-10-28
+
+- کاربر تأکید کرد build را خودش در ترمینال می‌گیرد و می‌خواهد محصولی به بازیکن بدهد که روی Android و Windows اجرا شود، بدون APK یا EXE.
+- فرمت مناسب یک web bundle از صفحهٔ Street Iran است: `HTML + JS + WASM + .data`, hosted از HTTPS یا سرویس HTTP محلی؛ HTML مستقیم با `file://` اجرا نمی‌شود. ZIP عمداً تولید نمی‌شود.
+- `Tools/package_street_web_release.sh` اضافه شد: بعد از build target سبک، checker را اجرا می‌کند، پوشهٔ release + `tar.gz`، README، `serve.sh`, `serve.cmd`, SHA-256 manifest می‌سازد و فایل‌های لازم را کپی می‌کند. Packager خودش build نمی‌کند.
+- `Tests/test_package_street_web_release.py` با fixture synthetic بررسی می‌کند package کامل و بدون ZIP ساخته شود؛ این تست، WebAssembly/browser runtime را ثابت نمی‌کند. پس از افزودن تست package به CTest، دروازهٔ Release `-Werror` با صفر warning و **۶/۶** پاس شد.
+- نقشهٔ راه دوباره روی WebGL/Web package متمرکز شد؛ APK و EXE خروجی‌های این دور نیستند. package واقعی هنوز به Emscripten build و مرورگر واقعی Windows و Android نیاز دارد.
+- این packager فقط در checkout workspace حاضر است؛ Termux clone که قبلاً missing-file/target گزارش کرد، باید با source tree کامل همگام شود. کد هنوز منتشر نشده، پس `git pull` آن را نمی‌آورد.
+
+## یادداشت روزانه
+
+### 2026-10-20
+- درخواست دمو و سامانهٔ هوشمند ثبت شد. درخت checkout با HEAD پایهٔ `366071a` بررسی شد؛ تغییرات محلی گسترده‌اند، backup تهیه شد و هیچ تغییر محلی قبلی پاک/بازنویسی نشد.
+- خط پایهٔ تست قبل از کار: Release `-Werror`, 0 warning، CTest **3/3**.
+- Native preview برای `Worlds/street_iran.kimia` پس از افزودن `# env asphalt` restart شد. درخواست `/stats` پس از restart وضعیت `PLAY`, world `StreetIran`, `env asphalt`, score 0-0 و clock زنده را گزارش کرد؛ environment world اکنون در Native runtime تأیید است. Assertion خودکار world نیز افزوده شده و مجموعهٔ تست نهایی سبز است.
+- دارایی‌خوانی و پیشنهاد خودکار توسعه یافت: deep scan محلی، نقش/clipهای پیشنهادی با bone overlap و confidence، API/UI برای preview، تأیید صریح، setup متناسب با ارتفاع ۱٫۶۵m و undo محافظت‌شده. رفع root پیش‌فرض AssetManager انجام شد؛ تست متمرکز setup پاس شد. تست‌های بعدی برای فایل نامعتبر و جلوگیری از undo پس از ویرایش دستی افزوده شدند.
+- CMake target `kimia_webgl_light_demo` و بسته‌بندی انتخابی world/model/props/animation افزوده شدند. configure آزمایشی بومی با `-DEMSCRIPTEN=ON` targetها را فهرست کرد، ولی چون `emcc` و Node حاضر نیستند، این **build وب/wasm نیست**. دریافت SDK/Node از میزبان‌های بیرون از allowlist sandbox ممکن نشد.
+- `Documentation/WebGL.md`, `Documentation/Assets.md` و `ROADMAP.md` به‌روز شدند؛ در roadmap فاز ۰ صریحاً باز باقی می‌ماند.
+- آزمون نهایی این نوبت: `PATH=/tmp/kimia-toolchain-venv/bin:$PATH bash Tools/run_tests.sh -j 2` — Release، `-Werror`، **۰ warning**، CTest **۳/۳ سبز** (kimia_tests، webrtc peer JS، LAN HTTPS).
+- **گام بعد:** برای بستن مرحلهٔ اول باید SDK قابل‌اجرا/دسترسی‌شدهٔ Emscripten فراهم شود؛ سپس `cmake --preset webgl-release`, build هر دو target، اجرای `kimia_street_demo.html` در مرورگر واقعی، بررسی `# env asphalt`, کنترل‌ها، console و اندازه/حافظه ثبت شود. تا آن زمان ادعای تأیید WebGL ممنوع است.

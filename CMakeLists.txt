@@ -646,11 +646,11 @@ if(EMSCRIPTEN)
   kimia_strict_warnings(kimia_webgl)
   # The world and its selected textures are regular Emscripten virtual-filesystem
   # assets so the browser build paints the court, sidewalks, and match ball.
+  # Keep each repeated --preload-file paired with its argument: CMake de-dups
+  # plain duplicate link options unless they are grouped with SHELL:.
   target_link_options(kimia_webgl PRIVATE
-    --preload-file
-    ${CMAKE_CURRENT_SOURCE_DIR}/Worlds/kooche_abuzar.kimia@/worlds/kooche_abuzar.kimia
-    --preload-file
-    ${CMAKE_CURRENT_SOURCE_DIR}/assets/ifs@/assets/ifs
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/Worlds/kooche_abuzar.kimia@/worlds/kooche_abuzar.kimia"
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets/ifs@/assets/ifs"
     -sFORCE_FILESYSTEM=1
     -sUSE_WEBGL2=1
     -sFULL_ES3=1
@@ -671,6 +671,45 @@ if(EMSCRIPTEN)
       ${CMAKE_CURRENT_SOURCE_DIR}/Web/vendor/qrcode-generator.js
       $<TARGET_FILE_DIR:kimia_webgl>/qrcode-generator.js
     VERBATIM)
+
+  # A second, deliberately small vertical slice is useful on phones and for
+  # fast iteration: the Street Iran scene uses low-poly OBJ props, one tiny
+  # skinned character and only the animation clips wired by the world file.
+  # It ships as a separate page so users do not download the 666-entity city
+  # or the 10+ MB Kooche textures just to try the lightweight demo.
+  add_executable(kimia_webgl_light_demo Examples/WebGLApp.cpp)
+  set_target_properties(kimia_webgl_light_demo PROPERTIES
+    OUTPUT_NAME kimia_street_demo SUFFIX ".html")
+  target_compile_definitions(kimia_webgl_light_demo PRIVATE KIMIA_STREET_LIGHT_DEMO=1)
+  target_link_libraries(kimia_webgl_light_demo PRIVATE
+    kimia_world kimia_view kimia_runtime kimia_renderer kimia_math)
+  kimia_strict_warnings(kimia_webgl_light_demo)
+  target_link_options(kimia_webgl_light_demo PRIVATE
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/Worlds/street_iran.kimia@/worlds/street_iran.kimia"
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets/street@/assets/street"
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets/characters/kid_simple.fbx@/assets/characters/kid_simple.fbx"
+    "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets/animations@/assets/animations"
+    -sFORCE_FILESYSTEM=1
+    -sUSE_WEBGL2=1
+    -sFULL_ES3=1
+    -sMAX_WEBGL_VERSION=2
+    -sALLOW_MEMORY_GROWTH=1
+    "-sEXPORTED_FUNCTIONS=[\"_main\",\"_malloc\",\"_free\"]"
+    -sEXIT_RUNTIME=0
+    -sINITIAL_MEMORY=67108864
+    --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/Web/webgl-shell.html)
+  set_property(TARGET kimia_webgl_light_demo APPEND PROPERTY LINK_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/Web/webgl-shell.html
+    ${CMAKE_CURRENT_SOURCE_DIR}/Web/webrtc-peer.js
+    ${CMAKE_CURRENT_SOURCE_DIR}/Web/vendor/qrcode-generator.js)
+  add_custom_command(TARGET kimia_webgl_light_demo POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      ${CMAKE_CURRENT_SOURCE_DIR}/Web/webrtc-peer.js
+      $<TARGET_FILE_DIR:kimia_webgl_light_demo>/webrtc-peer.js
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      ${CMAKE_CURRENT_SOURCE_DIR}/Web/vendor/qrcode-generator.js
+      $<TARGET_FILE_DIR:kimia_webgl_light_demo>/qrcode-generator.js
+    VERBATIM)
 endif()
 
 include(CTest)
@@ -686,6 +725,19 @@ if(KIMIA_BUILD_TESTS)
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   endif()
   find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME kimia_street_world_asset_refs
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tools/check_world_assets.py
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME kimia_webgl_artifact_checker
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tests/test_webgl_artifact_checker.py
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    if(UNIX)
+      add_test(NAME kimia_street_web_package
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/Tests/test_package_street_web_release.py
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    endif()
+  endif()
   find_program(KIMIA_OPENSSL_EXECUTABLE NAMES openssl)
   if(Python3_Interpreter_FOUND AND KIMIA_OPENSSL_EXECUTABLE)
     add_test(NAME kimia_webgl_lan_https

@@ -1,9 +1,9 @@
 # KIMIA scene v1
 # world name StreetIran
-# profile name sandbox
-# profile title فوتبال خیابونی
+# profile name street
+# profile title فوتبال خیابونی ایران: دمو سبک
 # profile field 16.000000 5.000000
-# profile environment grass
+# profile environment asphalt
 # profile player speed 5.000000 jump 1.800000
 # profile ball fantasy choice off
 # profile kick 3.000000 0.600000 2.000000
@@ -23,6 +23,7 @@
 # profile arena off
 # profile weapon 100 30 6.000000 17 60.000000 1.800000
 # profile surface asphalt
+# env asphalt
 e "Ground" mesh plane pos 0.000000 0.000000 0.000000 scale 44.000000 1.000000 44.000000 color 0.150000 0.150000 0.170000 rough 0.950000
 e "Pitch" mesh plane pos 0.000000 0.005000 0.000000 scale 5.000000 1.000000 16.000000 color 0.300000 0.280000 0.260000 rough 0.950000
 e "LineN" mesh cube pos 0.000000 0.012000 7.500000 scale 5.000000 0.020000 0.080000 color 0.750000 0.750000 0.730000 rough 0.900000

@@ -197,6 +197,43 @@ KIMIA_TEST(assets_a_scan_sorts_and_recognises_what_it_finds) {
   KIMIA_REQUIRE(kimia::assetscan::scan("/tmp/kimia-no-such-folder", true).empty());
 }
 
+KIMIA_TEST(asset_advice_recognises_the_light_street_demo_assets) {
+  const std::vector<kimia::assetscan::ScannedAsset> found = kimia::assetscan::scan("assets", true);
+  const kimia::assetscan::ScannedAsset* character = nullptr;
+  const kimia::assetscan::ScannedAsset* walk = nullptr;
+  const kimia::assetscan::ScannedAsset* goal = nullptr;
+  for (const kimia::assetscan::ScannedAsset& asset : found) {
+    if (asset.file == "characters/kid_simple.fbx") character = &asset;
+    if (asset.file == "animations/pleyer move/walk.fbx") walk = &asset;
+    if (asset.file == "street/props/goal_small.obj") goal = &asset;
+  }
+  KIMIA_REQUIRE(character != nullptr);
+  KIMIA_REQUIRE(character->hasSkeleton);
+  KIMIA_REQUIRE(character->hasSkinnedMesh);
+  KIMIA_REQUIRE(character->vertexCount > 0U);
+  KIMIA_REQUIRE(character->triangleCount > 0U);
+  KIMIA_REQUIRE(character->suggestedRole == "character");
+  KIMIA_REQUIRE(character->confidence >= 68U && character->confidence <= 100U);
+  KIMIA_REQUIRE(!character->reasons.empty());
+  bool hasIdle = false;
+  bool hasWalk = false;
+  bool hasRun = false;
+  for (const kimia::assetscan::AnimationSuggestion& suggestion : character->suggestedAnimations) {
+    KIMIA_REQUIRE(suggestion.confidence >= 70U);
+    if (suggestion.trigger == "idle") hasIdle = true;
+    if (suggestion.trigger == "walk") hasWalk = true;
+    if (suggestion.trigger == "run") hasRun = true;
+  }
+  KIMIA_REQUIRE(hasIdle);
+  KIMIA_REQUIRE(hasWalk || hasRun);
+  KIMIA_REQUIRE(walk != nullptr);
+  KIMIA_REQUIRE(walk->suggestedRole == "animation");
+  KIMIA_REQUIRE(walk->suggestedTriggers.size() == 1U);
+  KIMIA_REQUIRE(walk->suggestedTriggers[0] == "walk");
+  KIMIA_REQUIRE(goal != nullptr);
+  KIMIA_REQUIRE(goal->suggestedRole == "goal");
+}
+
 KIMIA_TEST(assets_a_deep_scan_looks_inside_a_model) {
   // This is what lets a person PICK a clip from a list instead of
   // typing its name from memory.

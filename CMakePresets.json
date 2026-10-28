@@ -75,7 +75,6 @@
     {
       "name": "webgl-release",
       "displayName": "KIMIA WebGL/WASM Release (Emscripten)",
-      "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/webgl-release",
       "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
       "cacheVariables": {

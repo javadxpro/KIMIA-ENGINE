@@ -100,6 +100,9 @@ Vec3 WorldEditor::playerRest() const {
 }
 
 WorldEditor::WorldEditor() {
+  // The default import folder and model/image loader must agree even when a
+  // caller constructs the editor directly (the app may later override it).
+  assets_.setProjectRoot(importDir_);
   refreshProfiles();  // built-ins (plus any *.kimiaprofile next to the app)
   rebuildPhysics();
 }
@@ -292,6 +295,7 @@ void WorldEditor::applyEnvironmentToScene() {
 void WorldEditor::createWorld() { createWorld(world_.profile); }
 
 void WorldEditor::createWorld(const GameProfile& profile) {
+  modelSetupUndo_.reset();
   world_ = WorldData{};
   world_.profile = profile;
   applyProfileDefaults(world_);
@@ -334,6 +338,7 @@ bool WorldEditor::loadWorld(const std::string& path, std::string& error) {
     lastError_ = error;
     return false;
   }
+  modelSetupUndo_.reset();
   world_ = std::move(loaded);
   hasWorld_ = true;
   lastError_.clear();
@@ -2434,6 +2439,136 @@ std::string WorldEditor::importModel(const std::string& file, f64 size, std::str
   rebuildPhysics();
   return name;
 }
+
+bool WorldEditor::autoConfigureCharacterModel(const std::string& targetName, const std::string& modelFile,
+                                                    const std::vector<AnimationComponent>& animations,
+                                                    std::string& error) {
+  constexpr f64 kTargetCharacterHeight = 1.65;
+  if (!hasWorld_ || targetName.empty() || modelFile.empty()) {
+    error = "choose a world, target entity, and model file";
+    return false;
+  }
+  if (playing()) {
+    error = "stop the match before configuring a character";
+    return false;
+  }
+  if (animations.empty() || animations.size() > 16U) {
+    error = "no usable animation set was proposed";
+    return false;
+  }
+  EntityData* target = world_.scene.get(world_.scene.find(targetName));
+  if (target == nullptr) {
+    error = "the target entity does not exist";
+    return false;
+  }
+  const assets::SkinnedAsset* model = assets_.skinned(modelFile);
+  if (model == nullptr || !model->hasSkeleton() || !model->skinned.isValid()) {
+    error = "the chosen model is not a valid skinned character";
+    return false;
+  }
+
+  f64 minY = model->skinned.bindMesh.positions.front().y;
+  f64 maxY = minY;
+  for (const Vec3& point : model->skinned.bindMesh.positions) {
+    if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z)) {
+      error = "the model has a non-finite vertex position";
+      return false;
+    }
+    minY = std::min(minY, point.y);
+    maxY = std::max(maxY, point.y);
+  }
+  const f64 sourceHeight = maxY - minY;
+  if (!(sourceHeight > 1e-5) || !std::isfinite(sourceHeight)) {
+    error = "the model has no measurable height";
+    return false;
+  }
+  const f64 fit = kTargetCharacterHeight / sourceHeight;
+  if (!std::isfinite(fit) || fit < 1e-5 || fit > 1e4) {
+    error = "the model scale is outside the safe range";
+    return false;
+  }
+
+  bool hasIdle = false;
+  bool hasLocomotion = false;
+  std::vector<std::string> triggers;
+  for (const AnimationComponent& binding : animations) {
+    if (binding.trigger.empty() || binding.clip.empty() || binding.clipFile.empty() ||
+        !std::isfinite(binding.speed) || binding.speed < 0.01 || binding.speed > 4.0) {
+      error = "an animation suggestion has invalid fields";
+      return false;
+    }
+    if (std::find(triggers.begin(), triggers.end(), binding.trigger) != triggers.end()) {
+      error = "the animation suggestions contain a duplicate trigger";
+      return false;
+    }
+    triggers.push_back(binding.trigger);
+    hasIdle = hasIdle || binding.trigger == "idle";
+    hasLocomotion = hasLocomotion || binding.trigger == "walk" || binding.trigger == "run";
+
+    const assets::SkinnedAsset* source = assets_.skinned(binding.clipFile);
+    if (source == nullptr || !Animator::retargetable(source->skinned.skeleton, model->skinned.skeleton)) {
+      error = "animation '" + binding.clip + "' cannot be retargeted onto this model";
+      return false;
+    }
+    const bool foundClip = std::any_of(source->clips.begin(), source->clips.end(),
+                                       [&binding](const AnimationClip& clip) {
+                                         return clip.name == binding.clip;
+                                       });
+    if (!foundClip) {
+      error = "animation clip '" + binding.clip + "' was not found in " + binding.clipFile;
+      return false;
+    }
+  }
+  if (!hasIdle || !hasLocomotion) {
+    error = "a playable character needs compatible idle and walk/run clips";
+    return false;
+  }
+
+  ModelSetupUndoState undo;
+  undo.target = targetName;
+  undo.previousFile = target->meshFile;
+  undo.configuredFile = modelFile;
+  undo.previousScale = target->transform.scale;
+  undo.configuredScale = Vec3{fit, fit, fit};
+  undo.previousAnimations = target->animations;
+  undo.configuredAnimations = animations;
+  target->meshFile = modelFile;
+  target->transform.scale = undo.configuredScale;
+  target->animations = animations;
+  modelSetupUndo_ = std::move(undo);
+  rebuildPhysics();
+  error.clear();
+  return true;
+}
+
+bool WorldEditor::undoAutoModelSetup() {
+  if (!modelSetupUndo_.has_value()) return false;
+  const ModelSetupUndoState& undo = *modelSetupUndo_;
+  EntityData* target = world_.scene.get(world_.scene.find(undo.target));
+  if (target == nullptr || target->meshFile != undo.configuredFile ||
+      std::abs(target->transform.scale.x - undo.configuredScale.x) > 1e-12 ||
+      std::abs(target->transform.scale.y - undo.configuredScale.y) > 1e-12 ||
+      std::abs(target->transform.scale.z - undo.configuredScale.z) > 1e-12 ||
+      target->animations.size() != undo.configuredAnimations.size()) {
+    return false;  // the user has edited the result; do not stomp their work
+  }
+  for (usize i = 0; i < target->animations.size(); ++i) {
+    const AnimationComponent& current = target->animations[i];
+    const AnimationComponent& configured = undo.configuredAnimations[i];
+    if (current.clip != configured.clip || current.trigger != configured.trigger ||
+        current.loop != configured.loop || current.speed != configured.speed ||
+        current.clipFile != configured.clipFile) {
+      return false;
+    }
+  }
+  target->meshFile = undo.previousFile;
+  target->transform.scale = undo.previousScale;
+  target->animations = undo.previousAnimations;
+  modelSetupUndo_.reset();
+  rebuildPhysics();
+  return true;
+}
+
 
 bool WorldEditor::deleteEntity(const std::string& name) {
   const EntityHandle handle = world_.scene.find(name);

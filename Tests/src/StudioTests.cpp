@@ -6,6 +6,7 @@
 #include <kimia/WorldIO.h>
 #include <kimia_test.h>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -921,6 +922,67 @@ KIMIA_TEST(studio_scans_the_asset_folder_and_finds_clips) {
   KIMIA_REQUIRE(has(deep, "\"deep\":true"));
   KIMIA_REQUIRE(has(deep, "\"clips\":[\"Bend\"]"));
   KIMIA_REQUIRE(has(deep, "\"bones\":2"));
+  KIMIA_REQUIRE(has(deep, "\"skinnedMesh\":true"));
+  KIMIA_REQUIRE(has(deep, "\"vertices\":"));
+  KIMIA_REQUIRE(has(deep, "\"triangles\":"));
+  KIMIA_REQUIRE(has(deep, "\"suggestedRole\":\"character\""));
+  KIMIA_REQUIRE(has(deep, "\"confidence\":"));
+  KIMIA_REQUIRE(has(deep, "\"reasons\":["));
+}
+
+KIMIA_TEST(studio_previews_and_applies_a_safe_mixamo_character_setup_with_undo) {
+  WorldEditor editor;
+  std::string error;
+  KIMIA_REQUIRE(editor.loadWorld("Worlds/street_iran.kimia", error));
+  const kimia::EntityData* before = editor.entity("Player");
+  KIMIA_REQUIRE(before != nullptr);
+  const std::string originalFile = before->meshFile;
+  const kimia::Vec3 originalScale = before->transform.scale;
+  const std::vector<kimia::AnimationComponent> originalAnimations = before->animations;
+
+  const std::string preview = ask(editor, "/api/model/setup",
+                                  {{"file", "characters/kid_simple.fbx"}, {"target", "Player"}});
+  KIMIA_REQUIRE(has(preview, "\"ok\":true"));
+  KIMIA_REQUIRE(has(preview, "\"applied\":false"));
+  KIMIA_REQUIRE(has(preview, "\"fitHeight\":1.650000"));
+  KIMIA_REQUIRE(has(preview, "\"trigger\":\"idle\""));
+  KIMIA_REQUIRE(has(preview, "\"trigger\":\"walk\""));
+  KIMIA_REQUIRE(editor.entity("Player")->meshFile == originalFile);
+  KIMIA_REQUIRE(editor.entity("Player")->animations.size() == originalAnimations.size());
+  const std::string rejected = ask(editor, "/api/model/setup",
+                                   {{"file", "street/props/goal_small.obj"}, {"target", "Player"}, {"apply", "1"}});
+  KIMIA_REQUIRE(has(rejected, "\"ok\":false"));
+  KIMIA_REQUIRE(editor.entity("Player")->meshFile == originalFile);
+
+  const std::string applied = ask(editor, "/api/model/setup",
+                                  {{"file", "characters/kid_simple.fbx"}, {"target", "Player"}, {"apply", "1"}});
+  if (!has(applied, "\"ok\":true")) std::printf("auto setup response: %s\\n", applied.c_str());
+  KIMIA_REQUIRE(has(applied, "\"ok\":true"));
+  KIMIA_REQUIRE(has(applied, "\"applied\":true"));
+  KIMIA_REQUIRE(editor.entity("Player")->meshFile == "characters/kid_simple.fbx");
+  KIMIA_REQUIRE(editor.entity("Player")->animations.size() >= 2U);
+  const kimia::assets::SkinnedAsset* model = editor.assetManager().skinned("characters/kid_simple.fbx");
+  KIMIA_REQUIRE(model != nullptr);
+  const auto bounds = std::minmax_element(
+      model->skinned.bindMesh.positions.begin(), model->skinned.bindMesh.positions.end(),
+      [](const kimia::Vec3& a, const kimia::Vec3& b) { return a.y < b.y; });
+  const double sourceHeight = bounds.second->y - bounds.first->y;
+  KIMIA_REQUIRE(std::abs(editor.entity("Player")->transform.scale.y * sourceHeight - 1.65) < 1e-8);
+
+  KIMIA_REQUIRE(has(ask(editor, "/api/model/setup/undo"), "\"ok\":true"));
+  KIMIA_REQUIRE(editor.entity("Player")->meshFile == originalFile);
+  KIMIA_REQUIRE(editor.entity("Player")->transform.scale.x == originalScale.x);
+  KIMIA_REQUIRE(editor.entity("Player")->animations.size() == originalAnimations.size());
+
+  // A stale undo must not discard a manual edit made after applying.
+  const std::string reapplied = ask(editor, "/api/model/setup",
+                                    {{"file", "characters/kid_simple.fbx"}, {"target", "Player"}, {"apply", "1"}});
+  KIMIA_REQUIRE(has(reapplied, "\"applied\":true"));
+  kimia::Vec3 editedScale = editor.entity("Player")->transform.scale;
+  editedScale.x *= 1.2;
+  KIMIA_REQUIRE(editor.setEntityTransform("Player", editor.entity("Player")->transform.position, editedScale));
+  KIMIA_REQUIRE(has(ask(editor, "/api/model/setup/undo"), "\"ok\":false"));
+  KIMIA_REQUIRE(editor.entity("Player")->meshFile == "characters/kid_simple.fbx");
 }
 
 KIMIA_TEST(studio_paints_an_image_from_the_file_list_onto_an_object) {

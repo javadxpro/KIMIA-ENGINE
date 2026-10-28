@@ -1,0 +1,89 @@
+---
+name: kimia-engine-dev
+description: Maintain and extend KIMIA-ENGINE safely, with verified native/WebGL builds, tests, and the Street Iran demo workflow.
+---
+
+# مهارت توسعهٔ KIMIA-ENGINE
+
+## هدف
+
+این مهارت روال سریع و امن برای توسعهٔ موتور و دمو «فوتبال خیابونی ایران» است. برای زمینهٔ پروژه و snapshotهای تأییدشده ابتدا `Documentation/AgentContext.md` را بخوانید؛ جزئیات قابلیت‌ها را از اسناد و کد لینک‌شده در آن بگیرید.
+
+## شروع هر نشست
+
+1. از ریشهٔ مخزن اجرا کنید:
+   ```sh
+   git branch --show-current
+   git status --short
+   ```
+2. شاخه باید `arena/76a3226d-kimia-engine` باشد. شاخه را عوض یا rename نکنید.
+3. ورک‌تری ممکن است تغییرات قبلی وسیع داشته باشد. فایل‌های staged/unstaged/untracked را حفظ کنید. `git reset`, `git clean`, `git stash`, حذف کلی build/assets، force-push و جابه‌جایی branch انجام ندهید.
+4. ابتدا `Documentation/AgentContext.md`, سپس بخش مرتبط در `ROADMAP.md` و مستند حوزه را بخوانید. `DEMO_WORKLOG.md` را به‌عنوان timeline بخوانید؛ checklist آغازین آن snapshot قدیمی است.
+5. یک gate را کامل کنید، رفتار و تستش را تأیید کنید، سپس به gate بعدی بروید. اگر WebGL مانع محیطی دارد، Native را می‌توان اعتبارسنجی کرد اما WebGL را پاس‌شده جلوه ندهید.
+
+## دروازهٔ کیفیت
+
+- تغییرات C++ با قواعد strict warnings و `-Werror` تمیز باشند.
+- دروازهٔ کامل معمول پروژه:
+  ```sh
+  PATH=/tmp/kimia-toolchain-venv/bin:$PATH bash Tools/run_tests.sh -j 2
+  ```
+  مسیر venv ممکن است در نشست/محیط دیگری متفاوت باشد. پیش از اجرا ابزارهای موجود را بررسی کنید؛ تست را با کد خروجی واقعی گزارش دهید.
+- تغییر CMake/preset را دست‌کم با اعتبارسنجی syntax/configure مرتبط بررسی کنید. `cmake --list-presets` فقط syntax/preset discovery است، نه build.
+- CMake در `target_link_options` ممکن است optionهای تکراری را deduplicate کند؛ برای گزینه‌هایی مانند Emscripten `--preload-file <file>@<virtual-path>` هر جفت را در آرگومان `SHELL:` خودش گروه‌بندی کنید و link line تولیدی را از `CMakeFiles/<target>.dir/link.txt` بررسی کنید.
+- تست متمرکز سریع را می‌توان جدا اجرا کرد (مثلاً `cmake --build build -j2` و `./build/bin/kimia_tests <test-filter>`)، ولی جای دروازهٔ کامل را نمی‌گیرد.
+- نتیجه‌ها را دقیق برچسب بزنید: «سورس افزوده شد»، «تست native پاس شد»، «build WASM پاس شد»، «artifact checker پاس شد»، «در مرورگر/device مشاهده شد». این‌ها معادل هم نیستند.
+- Deliverable فعلی یک web bundle برای Android/Windows است، نه APK/EXE؛ ZIP نسازید. بعد از build target Street:
+  ```sh
+  python3 Tools/check_webgl_artifacts.py --build-dir out/build/webgl-release/bin --target street
+  bash Tools/package_street_web_release.sh
+  ```
+  خروجی یک پوشه و `.tar.gz` شامل HTML/JS/WASM/data، README، `serve.sh`/`serve.cmd` و SHA-256 manifest است. `file://` معتبر نیست؛ localhost یا HTTPS می‌خواهند.
+- تست CTest `kimia_webgl_artifact_checker` و `kimia_street_web_package` fixtureها را آزمایش می‌کنند؛ این‌ها Emscripten compile یا اجرای واقعی مرورگر را ثابت نمی‌کنند.
+- پس از تغییر رفتار/API، سند تخصصی و `DEMO_WORKLOG.md` را با دستور و نتیجهٔ واقعی به‌روز کنید؛ `ROADMAP.md` را فقط با تحقق معیار پذیرش علامت بزنید.
+
+## WebGL و Termux
+
+- WebGL2/WASM هدف است، اما Android APK فعلاً بیرون از scope است.
+- پیش‌نیاز: Emscripten SDK فعال در همان shell، CMake 3.25+، make یا Ninja و مرورگر WebGL2.
+- اگر مسیر خطا به `/upstream/emscripten/...` ختم شد، معمولاً `$EMSDK` خالی است. `source <مسیر واقعی>/emsdk_env.sh` بزنید و بررسی کنید:
+  ```sh
+  printf 'EMSDK=%s\n' "$EMSDK"
+  test -f "$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+  command -v emcc
+  command -v make  # یا ninja
+  ```
+- در Termux در صورت فقدان make از `pkg install make` استفاده کنید. preset WebGL عمداً Ninja را اجباری نمی‌کند.
+- بعد از اصلاح SDK/path یا تغییر toolchain، configure cache قبلی را تازه کنید:
+  ```sh
+  cmake --fresh --preset webgl-release
+  cmake --build --preset webgl-release --parallel 2
+  ```
+- خروجی سبک فوتبال خیابانی target جداگانه است:
+  ```sh
+  cmake --build --preset webgl-release --target kimia_webgl_light_demo --parallel 2
+  ```
+- پس از build، HTTP/HTTPS لازم است؛ `file://` معتبر نیست. برای یک دستگاه از `python3 -m http.server` در پوشهٔ خروجی استفاده کنید. برای چنددستگاهی ابزار `Tools/serve_webgl_lan.py` فقط static serving/HTTPS می‌کند و game server/signaling/relay نیست.
+- Preview استریم Native (`kimia_world`, `/stats`, `/frame.jpg`) شواهد اجرای Native است، نه اجرای WebGL. APK در معیار این فاز نیست.
+- تا زمانی که SDK واقعی، build موفق و اجرای مرورگر واقعی دیده و ثبت نشده، هیچ‌کدام را WebGL-confirmed اعلام نکنید.
+
+## Street Iran و دارایی‌ها
+
+- world اصلی vertical slice: `Worlds/street_iran.kimia`; environment آن `# env asphalt` است. پس از تغییر world، Native را restart و `/stats` را بررسی کنید؛ environment پروفایل با environment خود world یک مفهوم نیست.
+- دارایی‌های سبک موجود شامل `assets/characters/kid_simple.fbx`, `assets/street/` و کلیپ‌های لازم در `assets/animations/` است. WebGL light target باید فقط assetهای لازم را package کند.
+- پیش از تغییر preload یا ادعای حجم، فهرست واقعی target و اندازه‌ها را اندازه بگیرید؛ source bytes با download bytes (پس از فشرده‌سازی) و حافظهٔ runtime متفاوت‌اند.
+- در importer/scanner، رفتار deterministic و محلی را ترجیح دهید. پیشنهاد مدل باید شواهد و confidence نشان دهد؛ هیچ auto-apply مخرب بدون preview و undo محافظت‌شده.
+- کاربر اعلام کرده دارایی‌ها self-made یا از منابع رایگان‌اند و FBXها Mixamo هستند. این گفته را نادیده نگیرید، اما در انتشار عمومی provenance/license موردنیاز repo را هم رعایت کنید.
+- آرشیو کامل IFS در workspace در دسترس نیست؛ از دارایی‌های منتخب repo استفاده کنید و ZIP ایجاد نکنید.
+
+## مستندسازی و حافظهٔ کاری
+
+- اطلاعات پایدار و ارجاعات در `Documentation/AgentContext.md` بماند؛ دستور build در سند فنی مناسب ثبت شود؛ جزئیات روزانه در `DEMO_WORKLOG.md`.
+- قبل از ثبت نکتهٔ تازه، جستجو کنید تا تکراری نباشد. برای نتیجه، تاریخ و وضعیت شواهد بنویسید؛ credential/token و دادهٔ خصوصی هرگز در repo ذخیره نشود.
+- اگر memory قدیمی با کد/خروجی جدید تعارض داشت، کد و نتیجهٔ تازه مرجع است؛ سند را اصلاح و تفاوت را به‌روشنی ثبت کنید.
+
+## Git و تحویل
+
+- همهٔ تغییرات فقط روی شاخهٔ جاریِ ثابت `arena/76a3226d-kimia-engine` انجام شوند.
+- چون ورک‌تری ممکن است تغییرات پیشین کاربر را داشته باشد، پیش از commit diff را فایل‌به‌فایل بررسی و scope را از تغییرات قدیمی جدا کنید؛ فایل‌های مرتبطِ قبلی را دور نریزید.
+- milestone ناتمام یا WebGL تأییدنشده را commit/push‌شده جلوه ندهید. وقتی معیار milestone واقعاً پاس شد، طبق دستور پروژه روی همین شاخه commit و push کنید؛ هرگز به شاخهٔ دیگری push نکنید.

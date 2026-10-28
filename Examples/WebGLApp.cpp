@@ -1,6 +1,6 @@
 // KIMIA's browser build runs the actual World simulation and renderer in WASM.
-// The WebGL entry point deliberately loads the same self-contained Kooche
-// Abuzar world used by the native apps; it is not a separate showcase scene.
+// The regular target loads Kooche Abuzar; the light-demo target loads the
+// smaller Street Iran scene and its curated, low-poly character/prop assets.
 #include <emscripten.h>
 #include <emscripten/html5.h>
 
@@ -23,6 +23,16 @@
 #include <vector>
 
 namespace {
+
+#ifdef KIMIA_STREET_LIGHT_DEMO
+constexpr const char* kPublishedWorld = "/worlds/street_iran.kimia";
+constexpr const char* kWorldReadyText = "فوتبال خیابونی ایران آمادهٔ بازی است — حرکت: جهت‌ها، پرش: Space/J";
+constexpr const char* kWorldLoadedLog = "[kimia] Street Iran light demo loaded; WebGL2 renderer ready\n";
+#else
+constexpr const char* kPublishedWorld = "/worlds/kooche_abuzar.kimia";
+constexpr const char* kWorldReadyText = "کوی ابوذر آمادهٔ بازی است — حرکت: جهت‌ها، پرش: Space/J";
+constexpr const char* kWorldLoadedLog = "[kimia] Kooche Abuzar world loaded; WebGL2 renderer ready\n";
+#endif
 
 kimia::EGLContext gContext;
 kimia::Renderer gRenderer;
@@ -94,8 +104,8 @@ EM_BOOL onWindowBlur(int, const EmscriptenFocusEvent*, void*) {
 bool boot() {
   gEditor = std::make_unique<kimia::WorldEditor>();
   std::string error;
-  if (!gEditor->startPublished("/worlds/kooche_abuzar.kimia", error)) {
-    const std::string message = "KIMIA could not load Kooche Abuzar: " + error;
+  if (!gEditor->startPublished(kPublishedWorld, error)) {
+    const std::string message = std::string("KIMIA could not load ") + kPublishedWorld + ": " + error;
     setStatusText(message.c_str());
     std::printf("[kimia] %s\n", message.c_str());
     return false;
@@ -120,9 +130,8 @@ bool boot() {
   emscripten_set_keyup_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, nullptr, true, onKeyboard);
   emscripten_set_blur_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, true, onWindowBlur);
   gLastFrame = emscripten_get_now();
-  setStatusText(
-      "کوی ابوذر آمادهٔ بازی است — حرکت: جهت‌ها، پرش: Space/J");
-  std::printf("[kimia] Kooche Abuzar world loaded; WebGL2 renderer ready\n");
+  setStatusText(kWorldReadyText);
+  std::printf("%s", kWorldLoadedLog);
   return true;
 }
 

@@ -840,6 +840,12 @@ class WorldEditor {
   // "import a model" the editor offers. Returns the name it was given,
   // or an empty string with `error` set.
   std::string importModel(const std::string& file, f64 size, std::string& error);
+  // Applies a reviewed character proposal atomically: validates the skinned
+  // model and every retargeted clip, fits its height to 1.65 m, then replaces
+  // the target's model/animation set. One guarded undo is available.
+  bool autoConfigureCharacterModel(const std::string& target, const std::string& modelFile,
+                                   const std::vector<AnimationComponent>& animations, std::string& error);
+  bool undoAutoModelSetup();
   bool deleteEntity(const std::string& name);
 
   // --- Unity-style object control: the Hierarchy's Create/Duplicate/Rename
@@ -1263,6 +1269,17 @@ class WorldEditor {
   std::vector<GameProfile> profiles_;
   std::vector<usize> menuProfileIndex_;  // indices into profiles_ in menu order
   usize profilePage_ = 0U;               // 5 games per screen
+
+  struct ModelSetupUndoState {
+    std::string target;
+    std::string previousFile;
+    std::string configuredFile;
+    Vec3 previousScale{1.0, 1.0, 1.0};
+    Vec3 configuredScale{1.0, 1.0, 1.0};
+    std::vector<AnimationComponent> previousAnimations;
+    std::vector<AnimationComponent> configuredAnimations;
+  };
+  std::optional<ModelSetupUndoState> modelSetupUndo_;
 
   // Model file placement (catalog -> file list -> size -> place).
   std::string importDir_ = "assets";

@@ -49,6 +49,19 @@ std::string stringsJson(const std::vector<std::string>& values) {
   return out + "]";
 }
 
+std::string animationSuggestionsJson(const std::vector<assetscan::AnimationSuggestion>& values) {
+  std::string out = "[";
+  for (usize i = 0; i < values.size(); ++i) {
+    const assetscan::AnimationSuggestion& value = values[i];
+    if (i > 0U) out += ",";
+    out += "{\"trigger\":" + quoted(value.trigger);
+    out += ",\"file\":" + quoted(value.file);
+    out += ",\"clip\":" + quoted(value.clip);
+    out += ",\"confidence\":" + std::to_string(value.confidence) + "}";
+  }
+  return out + "]";
+}
+
 std::string errorJson(const std::string& why) { return "{\"ok\":false,\"error\":" + quoted(why) + "}"; }
 std::string okJson() { return "{\"ok\":true}"; }
 std::string okJson(const std::string& field, const std::string& value) {
@@ -397,11 +410,78 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
       out += ",\"kind\":" + quoted(assetscan::assetKindName(asset.kind));
       out += ",\"bytes\":" + std::to_string(asset.bytes);
       out += ",\"skeleton\":" + std::string(asset.hasSkeleton ? "true" : "false");
+      out += ",\"skinnedMesh\":" + std::string(asset.hasSkinnedMesh ? "true" : "false");
       out += ",\"bones\":" + std::to_string(asset.boneCount);
+      out += ",\"vertices\":" + std::to_string(asset.vertexCount);
+      out += ",\"triangles\":" + std::to_string(asset.triangleCount);
+      out += ",\"uvs\":" + std::string(asset.hasUvs ? "true" : "false");
+      out += ",\"bounds\":[" + number(asset.boundsMax.x - asset.boundsMin.x) + "," +
+             number(asset.boundsMax.y - asset.boundsMin.y) + "," +
+             number(asset.boundsMax.z - asset.boundsMin.z) + "]";
       out += ",\"clips\":" + stringsJson(asset.clips);
+      out += ",\"suggestedRole\":" + quoted(asset.suggestedRole);
+      out += ",\"confidence\":" + std::to_string(asset.confidence);
+      out += ",\"reasons\":" + stringsJson(asset.reasons);
+      out += ",\"suggestedTriggers\":" + stringsJson(asset.suggestedTriggers);
+      out += ",\"suggestedAnimations\":" + animationSuggestionsJson(asset.suggestedAnimations);
       out += ",\"note\":" + quoted(asset.note) + "}";
     }
     return out + "]}";
+  }
+
+  // Explainable, local-only character setup: a deep scan proposes a role and
+  // compatible Mixamo clips; only `apply=1` mutates the selected entity.
+  if (path == "/api/model/setup") {
+    const std::string file = param(params, "file");
+    const std::string target = param(params, "target", "Player");
+    if (file.empty() || target.empty()) return errorJson("choose a character model and target entity");
+    const std::vector<assetscan::ScannedAsset> found = assetscan::scan(editor.importDirectory(), true);
+    const auto candidate = std::find_if(found.begin(), found.end(), [&file](const assetscan::ScannedAsset& asset) {
+      return asset.file == file && asset.kind == assetscan::AssetKind::Model;
+    });
+    if (candidate == found.end()) return errorJson("model not found in the configured import folder");
+    if (candidate->suggestedRole != "character" || candidate->confidence < 70U) {
+      return errorJson("the model did not score as a reliable skinned character");
+    }
+
+    std::vector<AnimationComponent> bindings;
+    std::vector<assetscan::AnimationSuggestion> selectedSuggestions;
+    for (const assetscan::AnimationSuggestion& suggestion : candidate->suggestedAnimations) {
+      if (suggestion.confidence < 70U) continue;
+      selectedSuggestions.push_back(suggestion);
+      AnimationComponent binding;
+      binding.trigger = suggestion.trigger;
+      binding.clip = suggestion.clip;
+      binding.clipFile = suggestion.file;
+      binding.loop = suggestion.trigger == "idle" || suggestion.trigger == "walk" ||
+                     suggestion.trigger == "run" || suggestion.trigger == "sprint";
+      bindings.push_back(std::move(binding));
+    }
+    const bool hasIdle = std::any_of(bindings.begin(), bindings.end(), [](const AnimationComponent& clip) {
+      return clip.trigger == "idle";
+    });
+    const bool hasLocomotion = std::any_of(bindings.begin(), bindings.end(), [](const AnimationComponent& clip) {
+      return clip.trigger == "walk" || clip.trigger == "run";
+    });
+    if (!hasIdle || !hasLocomotion) {
+      return errorJson("could not find compatible idle and walk/run clips for this skeleton");
+    }
+
+    const bool apply = param(params, "apply") == "1";
+    if (apply) {
+      std::string error;
+      if (!editor.autoConfigureCharacterModel(target, file, bindings, error)) return errorJson(error);
+    }
+    std::string out = "{\"ok\":true,\"applied\":" + std::string(apply ? "true" : "false");
+    out += ",\"target\":" + quoted(target) + ",\"model\":" + quoted(file);
+    out += ",\"fitHeight\":1.650000,\"confidence\":" + std::to_string(candidate->confidence);
+    out += ",\"reasons\":" + stringsJson(candidate->reasons);
+    out += ",\"animations\":" + animationSuggestionsJson(selectedSuggestions) + "}";
+    return out;
+  }
+
+  if (path == "/api/model/setup/undo") {
+    return editor.undoAutoModelSetup() ? okJson() : errorJson("no untouched automatic model setup to undo");
   }
 
   // Paint an image from the folder onto an object.

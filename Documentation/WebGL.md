@@ -7,7 +7,7 @@
 ## پیش‌نیازها
 
 - Emscripten SDK نصب و فعال‌شده (`emcc`, `emcmake`, `EMSDK`).
-- CMake **3.25+** و Ninja.
+- CMake **3.25+** و یک build tool موجود (در Linux/Termux معمولاً `make` یا `ninja`).
 - مرورگر مدرن با WebGL2.
 - Python 3 برای اسکریپت‌ها/ابزارهای پروژه؛ برای بارگذاری نقشه، فایل world در target از راه Emscripten preload می‌شود.
 
@@ -21,7 +21,16 @@ cd emsdk
 source ./emsdk_env.sh
 ```
 
-برای هر نشست تازه، `source /path/to/emsdk/emsdk_env.sh` را اجرا کنید. نسخهٔ SDK و نتیجهٔ build را هنگام ثبت تست بنویسید؛ «کد Emscripten وجود دارد» به معنی تأیید build نیست.
+برای هر نشست تازه، `source /path/to/emsdk/emsdk_env.sh` را در همان shell اجرا کنید؛ preset مسیر toolchain را از متغیر `EMSDK` می‌گیرد. پیش از configure، این بررسی‌ها باید موفق باشند:
+
+```sh
+printf 'EMSDK=%s\n' "$EMSDK"
+test -f "$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+command -v emcc
+command -v make  # یا ninja
+```
+
+در Termux اگر `make` نصب نیست، `pkg install make` کنید. WebGL preset دیگر Ninja را به‌صورت اجباری انتخاب نمی‌کند و از generator پیش‌فرض CMake همان محیط استفاده می‌کند. اگر configure قبلی با toolchain ناقص انجام شده، cache قدیمی را با `cmake --fresh --preset webgl-release` بازتولید کنید. نسخهٔ SDK و نتیجهٔ build را هنگام ثبت تست بنویسید؛ «کد Emscripten وجود دارد» به معنی تأیید build نیست.
 
 ## ساخت Release
 
@@ -32,7 +41,28 @@ cmake --preset webgl-release
 cmake --build --preset webgl-release --parallel
 ```
 
-Preset فقط target مرورگر `kimia_webgl` و وابستگی‌هایش را می‌سازد. خروجی در `out/build/webgl-release/` شامل `kimia_webgl.html`, فایل‌های `.js` و `.wasm`، `webrtc-peer.js`, `qrcode-generator.js` و فایل دادهٔ preload است. فایل داده نقشه را در مسیر مجازی `/worlds/kooche_abuzar.kimia` قرار می‌دهد؛ نقشه از geometry داخلی استفاده می‌کند و پک مدل/تکسچر خارجی لازم ندارد.
+Preset target اصلی مرورگر `kimia_webgl` و وابستگی‌هایش را می‌سازد. خروجی در `out/build/webgl-release/` شامل `kimia_webgl.html`, فایل‌های `.js` و `.wasm`، `webrtc-peer.js`, `qrcode-generator.js` و فایل دادهٔ preload است. فایل داده نقشه را در مسیر مجازی `/worlds/kooche_abuzar.kimia` قرار می‌دهد؛ این مسیر آزمون نقشهٔ کامل کوی ابوذر است.
+
+### نسخهٔ سبک دمو
+
+برای vertical slice کوچک‌تر، target جداگانهٔ `kimia_webgl_light_demo` ساخته می‌شود:
+
+```sh
+cmake --build --preset webgl-release --target kimia_webgl_light_demo --parallel 2
+```
+
+خروجی `kimia_street_demo.html` از `Worlds/street_iran.kimia` بالا می‌آید و فقط فایل‌های لازم را preload می‌کند: world، مدل کم‌حجم `kid_simple.fbx`، props low-poly زیر `assets/street/` و ۱۰ کلیپ Mixamo که همان world به آن‌ها ارجاع می‌دهد. مجموع منبع‌های preload شده حدود **۵٫۸ مگابایت** است؛ سه بافت بزرگ IFS و نقشهٔ ۶۶۶ موجودیتی در این صفحه بارگذاری نمی‌شوند. شرط نهایی همچنان build و اجرا با Emscripten روی مرورگر واقعی است؛ configure بومی با `EMSCRIPTEN=ON` فقط نحو هدف‌های CMake را می‌سنجد و جایگزین آن نیست.
+
+### بستهٔ تحویل Windows + Android، بدون APK/EXE
+
+بعد از build واقعی target سبک، این دو مرحله خروجی را بررسی و بسته‌بندی می‌کنند؛ packager خودش compile نمی‌کند:
+
+```sh
+python3 Tools/check_webgl_artifacts.py --build-dir out/build/webgl-release/bin --target street
+bash Tools/package_street_web_release.sh
+```
+
+نتیجه یک پوشه و فایل `.tar.gz` در `release/` است؛ ZIP تولید نمی‌شود. بسته شامل HTML/JS/WASM/data، `serve.cmd` برای Windows، `serve.sh` برای Android/Termux، README و SHA-256 manifest است. کاربر به compiler احتیاج ندارد، ولی برای اجرای محلی باید Python 3 داشته باشد و صفحه را از localhost باز کند؛ یا پوشه را روی HTTPS static hosting بگذارید. `file://` پشتیبانی نمی‌شود.
 
 ## اجرا
 
@@ -71,14 +101,24 @@ python3 Tools/serve_webgl_lan.py --build-dir out/build/webgl-release
 
 ## معیار smoke test و گزارش
 
+برای deliverable Street Iran فقط target سبک را بسازید و بررسی/بسته‌بندی کنید:
+
+```sh
+cmake --build --preset webgl-release --target kimia_webgl_light_demo --parallel 2
+python3 Tools/check_webgl_artifacts.py --build-dir out/build/webgl-release/bin --target street
+bash Tools/package_street_web_release.sh
+```
+
+Checker وجود و پیوند HTML/JS/WASM/data و دو فایل جانبی را می‌سنجد؛ اجرای آن روی fixture در CTest فقط منطق checker را آزمایش می‌کند. هیچ‌یک جای اجرای واقعی مرورگر را نمی‌گیرد.
+
 روی هر مرورگر/دستگاه آزموده‌شده ثبت کنید:
 
-1. `cmake --preset webgl-release` و build target کامل شدند؛ نسخهٔ CMake/Emscripten و خروجی log ثبت شود.
-2. صفحه و `.wasm`/فایل preload از HTTP(S) بار شدند؛ کنسول خطای fetch، CORS یا WebGL نداشت.
-3. نقشهٔ واقعی کوی ابوذر دیده شد؛ بازی از `WorldEditor` بالا آمد، نه از صحنهٔ نمایشی قدیمی.
-4. حرکت/پرش صفحه‌کلید و کنترل لمسی، تغییر اندازهٔ canvas، حداقل FPS و حافظه ثبت شدند.
-5. اگر WebRTC آزمایش شد: پیشنهاد/پاسخ دستی، بازشدن DataChannel، دریافت tick و hash برابر را با دو مرورگر در LAN و اینترنت خاموش ثبت کنید.
-6. تست انجام‌نشده را سبز اعلام نکنید. نتیجهٔ مرورگر روی desktop جای آزمون گوشی واقعی را نمی‌گیرد.
+1. configure و build target سبک با Emscripten کامل شدند؛ نسخهٔ CMake/Emscripten و log ثبت شود.
+2. checker روی artifacts واقعی و بسته‌بندی `.tar.gz` موفق شد؛ اندازه و SHA-256 ثبت شوند.
+3. صفحه و `.wasm`/فایل preload از HTTP(S) بار شدند؛ کنسول خطای fetch، CORS یا WebGL نداشت.
+4. دنیای Street Iran دیده شد و کنترل keyboard/touch به بازی رسید.
+5. روی هر دو پلتفرم Windows و Android smoke ثبت شود؛ یکی جای دیگری نیست.
+6. FPS/حافظه و هر خطای console/network ثبت شوند؛ تست انجام‌نشده را سبز اعلام نکنید.
 
 ## محدودیت محیط فعلی توسعه
 

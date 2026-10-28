@@ -972,6 +972,13 @@ KIMIA_TEST(world_street_iran_players_run_on_the_shipped_clips) {
   WorldEditor editor;
   std::string error;
   KIMIA_REQUIRE(editor.loadWorld("Worlds/street_iran.kimia", error));
+  KIMIA_REQUIRE(editor.world().profile.name == "street");
+  KIMIA_REQUIRE(editor.world().profile.title == "فوتبال خیابونی ایران: دمو سبک");
+  KIMIA_REQUIRE(editor.world().profile.environment == kimia::EnvironmentKind::Asphalt);
+  KIMIA_REQUIRE(editor.world().environment == kimia::EnvironmentKind::Asphalt);
+  KIMIA_REQUIRE(editor.world().profile.surface == kimia::SurfaceKind::Asphalt);
+  KIMIA_REQUIRE(editor.world().profile.teamSize == 3U);
+  KIMIA_REQUIRE(near(editor.world().profile.matchSeconds, 180.0));
   const kimia::EntityData* squad = editor.entity("Squad");
   KIMIA_REQUIRE(squad != nullptr);
   KIMIA_REQUIRE(squad->meshFile == "assets/characters/kid_simple.fbx");

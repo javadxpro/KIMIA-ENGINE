@@ -295,6 +295,9 @@ input[type=checkbox]{width:auto}
           <span class="hint" id="scanHint">Scan looks inside models</span>
         </div>
         <div id="assetList"></div>
+        <div class="row"><label for="autoModelTarget">Character target</label>
+          <select id="autoModelTarget"><option>Player</option><option>Squad</option><option>Goalie</option></select>
+          <button id="undoModelSetup" onclick="undoModelSetup()" style="display:none">Undo setup</button></div>
         <div class="row"><input id="inFile" placeholder="assets/thing.obj"></div>
         <div class="row"><label>size</label><input id="inSize" type="number" value="1" step="0.1">
           <button class="go" onclick="bringIn()">Import</button></div>
@@ -976,11 +979,16 @@ function loadAssets(deep){
       var label = document.createElement('span');
       label.textContent = a.file;
       label.style.cursor = 'pointer';
-      label.title = 'open';
+      label.title = a.reasons && a.reasons.length ? a.reasons.join(' · ') : 'open';
       label.onclick = function(){ useAsset(a); };
       el.appendChild(label);
       var tail = [];
+      if (a.suggestedRole){
+        var roles = {character:'player candidate', animation:'animation rig', goal:'goal prop', ball:'ball prop', prop:'static prop'};
+        tail.push((roles[a.suggestedRole] || a.suggestedRole) + ' ' + a.confidence + '%');
+      }
       if (a.skeleton) tail.push(a.bones + ' bones');
+      if (a.triangleCount) tail.push(a.triangleCount + ' tris');
       if (a.clips && a.clips.length) tail.push(a.clips.length + ' clips');
       if (a.note) tail.push('!');
       if (tail.length){
@@ -999,6 +1007,13 @@ function loadAssets(deep){
       del.title = 'delete';
       del.onclick = function(){ deleteAsset(a.file); };
       el.appendChild(del);
+      if (deep && a.suggestedRole === 'character'){
+        var setup = document.createElement('button');
+        setup.textContent = 'Set up';
+        setup.title = 'preview the local rig and compatible animation proposal';
+        setup.onclick = function(){ configureCharacter(a); };
+        el.appendChild(setup);
+      }
       box.appendChild(el);
     });
     fillClipFiles();
@@ -1007,6 +1022,47 @@ function loadAssets(deep){
 
 // Clicking a file does the obvious thing for its kind: a model comes into
 // the scene, an image goes onto whatever is selected.
+function configureCharacter(a){
+  var target = document.getElementById('autoModelTarget').value || 'Player';
+  var suggestions = a.suggestedAnimations || [];
+  var names = suggestions.map(function(c){ return c.trigger + ' ← ' + c.clip + ' (' + c.confidence + '%)'; });
+  var hasIdle = suggestions.some(function(c){ return c.trigger === 'idle'; });
+  var hasMove = suggestions.some(function(c){ return c.trigger === 'walk' || c.trigger === 'run'; });
+  if (!hasIdle || !hasMove){
+    flash('No compatible idle plus walk/run clip was found; nothing was changed.', true);
+    return;
+  }
+  var preview = 'Configure ' + target + ' from ' + a.file + '?\n' +
+    'Role confidence: ' + a.confidence + '%\n' +
+    'Fit height: 1.65 m\n' + names.join('\n') +
+    '\nThis replaces the target model and animation bindings. A guarded Undo is available.';
+  if (!window.confirm(preview)) return;
+  document.getElementById('scanHint').textContent = 'validating rig and clips...';
+  api('model/setup', {file: a.file, target: target, apply: 1}, function(d){
+    if (!d || !d.ok){
+      document.getElementById('scanHint').textContent = 'setup refused';
+      flash(d && d.error ? d.error : 'The model setup could not be applied.', true);
+      return;
+    }
+    document.getElementById('scanHint').textContent = 'configured ' + target + ' (' + d.animations.length + ' clips)';
+    document.getElementById('undoModelSetup').style.display = '';
+    log('configured ' + target + ' from ' + a.file + '; ' + d.animations.length + ' compatible clips');
+    loadHier(); pick(target);
+  });
+}
+
+function undoModelSetup(){
+  api('model/setup/undo', {}, function(d){
+    if (d && d.ok){
+      document.getElementById('undoModelSetup').style.display = 'none';
+      log('automatic model setup undone');
+      loadHier();
+    } else {
+      flash(d && d.error ? d.error : 'The setup was edited and cannot be undone automatically.', true);
+    }
+  });
+}
+
 function useAsset(a){
   if (a.kind === 'model'){
     // Keep the scene portable: `file` is relative to the configured assets

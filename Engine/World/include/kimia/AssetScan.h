@@ -1,6 +1,7 @@
 #pragma once
 
 #include <kimia/Types.h>
+#include <kimia/Vec.h>
 
 #include <string>
 #include <vector>
@@ -20,6 +21,13 @@ namespace assetscan {
 
 enum class AssetKind { Model, Texture, Sound, Unknown };
 
+struct AnimationSuggestion {
+  std::string trigger;
+  std::string file;
+  std::string clip;
+  u32 confidence = 0U;
+};
+
 struct ScannedAsset {
   std::string file;  // name inside the folder, e.g. "hero.fbx"
   std::string path;  // the whole path, ready to hand to a loader
@@ -28,8 +36,21 @@ struct ScannedAsset {
 
   // Models only, filled in by a deep scan.
   bool hasSkeleton = false;
+  bool hasSkinnedMesh = false;
+  bool hasUvs = false;
   u32 boneCount = 0U;
+  u64 vertexCount = 0U;
+  u64 triangleCount = 0U;
+  Vec3 boundsMin{0.0, 0.0, 0.0};
+  Vec3 boundsMax{0.0, 0.0, 0.0};
+  std::vector<std::string> boneNames;
   std::vector<std::string> clips;  // animation names inside the file
+  // Deterministic, explainable local advice. It never applies changes itself.
+  std::string suggestedRole;
+  u32 confidence = 0U;  // 0..100; confidence is a heuristic, not a probability
+  std::vector<std::string> reasons;
+  std::vector<std::string> suggestedTriggers;
+  std::vector<AnimationSuggestion> suggestedAnimations;
   std::string note;                // why a file could not be read
 };
 
