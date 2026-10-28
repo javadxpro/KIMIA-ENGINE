@@ -1,6 +1,0 @@
-KIMIA_GAME 1
-
-game unsupported-target
-title "Unsupported target fixture"
-world "Worlds/street_iran.kimia"
-target native

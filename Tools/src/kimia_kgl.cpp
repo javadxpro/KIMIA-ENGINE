@@ -1,5 +1,4 @@
 #include <kimia/KGL.h>
-#include <kimia/KGLTest.h>
 
 #include <filesystem>
 #include <iostream>
@@ -9,13 +8,11 @@
 namespace {
 
 void usage(const char* executable) {
-  std::cerr << "KIMIA KGL native tools\n"
-            << "  " << executable << " validate <project.kgame> [--root PROJECT_ROOT]\n"
-            << "  " << executable
-            << " test <suite.kgltest> [--root PROJECT_ROOT] [--build-dir BUILD_DIR] [--python PATH] [--node PATH]\n";
+  std::cerr << "KIMIA Game Language (KGL) tools\n"
+            << "  " << executable << " validate <project.kgame> [--root PROJECT_ROOT]\n";
 }
 
-bool printDiagnostics(const std::vector<kimia::kgl::Diagnostic>& diagnostics) {
+void printDiagnostics(const std::vector<kimia::kgl::Diagnostic>& diagnostics) {
   for (const kimia::kgl::Diagnostic& diagnostic : diagnostics) {
     std::cerr << diagnostic.source;
     if (diagnostic.line != 0U) {
@@ -24,40 +21,27 @@ bool printDiagnostics(const std::vector<kimia::kgl::Diagnostic>& diagnostics) {
     }
     std::cerr << ": error: " << diagnostic.message << '\n';
   }
-  return !diagnostics.empty();
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc < 3) {
-    usage(argv[0]);
-    return 2;
-  }
-  const std::string command(argv[1]);
-  if (command != "validate" && command != "test") {
+  if (argc < 3 || std::string(argv[1]) != "validate") {
     usage(argv[0]);
     return 2;
   }
 
   std::filesystem::path inputFile;
   std::filesystem::path projectRoot = std::filesystem::current_path();
-  std::filesystem::path buildDirectory = "build";
-  std::string pythonExecutable;
-  std::string nodeExecutable;
   bool inputSeen = false;
   for (int index = 2; index < argc; ++index) {
     const std::string argument(argv[index]);
-    if (argument == "--root" || argument == "--build-dir" || argument == "--python" || argument == "--node") {
+    if (argument == "--root") {
       if (index + 1 >= argc) {
         usage(argv[0]);
         return 2;
       }
-      const std::string value(argv[++index]);
-      if (argument == "--root") projectRoot = value;
-      if (argument == "--build-dir") buildDirectory = value;
-      if (argument == "--python") pythonExecutable = value;
-      if (argument == "--node") nodeExecutable = value;
+      projectRoot = argv[++index];
     } else if (!inputSeen) {
       inputFile = argument;
       inputSeen = true;
@@ -71,24 +55,15 @@ int main(int argc, char** argv) {
     return 2;
   }
 
-  if (command == "validate") {
-    const std::filesystem::path manifest = inputFile.is_absolute() ? inputFile : projectRoot / inputFile;
-    kimia::kgl::GameProject project;
-    std::vector<kimia::kgl::Diagnostic> diagnostics;
-    kimia::usize checkedAssets = 0U;
-    if (!kimia::kgl::loadProject(manifest, projectRoot, project, diagnostics, &checkedAssets)) {
-      printDiagnostics(diagnostics);
-      return 1;
-    }
-    std::cout << "KGL v1 valid: " << project.title << " (" << project.id << ") -> " << project.target << '\n'
-              << "World: " << project.world << " | checked asset references: " << checkedAssets << '\n';
-    return 0;
+  const std::filesystem::path manifest = inputFile.is_absolute() ? inputFile : projectRoot / inputFile;
+  kimia::kgl::GameProject project;
+  std::vector<kimia::kgl::Diagnostic> diagnostics;
+  kimia::usize checkedAssets = 0U;
+  if (!kimia::kgl::loadProject(manifest, projectRoot, project, diagnostics, &checkedAssets)) {
+    printDiagnostics(diagnostics);
+    return 1;
   }
-
-  kimia::kgl::TestRunOptions options;
-  options.projectRoot = projectRoot;
-  options.buildDirectory = buildDirectory;
-  options.pythonExecutable = pythonExecutable;
-  options.nodeExecutable = nodeExecutable;
-  return kimia::kgl::runTestSuite(inputFile, options, std::cout, std::cerr) ? 0 : 1;
+  std::cout << "KGL v1 valid: " << project.title << " (" << project.id << ") -> " << project.target << '\n'
+            << "World: " << project.world << " | checked asset references: " << checkedAssets << '\n';
+  return 0;
 }

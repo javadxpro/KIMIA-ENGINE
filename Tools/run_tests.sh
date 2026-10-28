@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # KIMIA — build and run the whole test suite, from a clean tree if asked.
 #
-#   bash Tools/run_tests.sh                    # Release, -Werror, native KGL suite
+#   bash Tools/run_tests.sh                    # Release, -Werror, native KTests suite
 #   bash Tools/run_tests.sh --sanitize         # the same under ASan + UBSan
 #   bash Tools/run_tests.sh --tsan             # under ThreadSanitizer
 #   bash Tools/run_tests.sh --debug            # Debug build
 #   bash Tools/run_tests.sh --clean            # wipe the build dir first
 #   bash Tools/run_tests.sh -j 8 --build-dir out/gcc
 #
-# Native KGL is the sole project test-suite runner; the suite is declared in
-# Tests/engine.kgltest. This script builds the engine and invokes that suite.
+# KTests is the sole project test-suite runner; its suite is declared in KGL
+# syntax at Tests/engine.kgltest. This script builds the engine and runs it.
 #
 # Exit code is 0 only when configure, build AND tests all passed.
 set -u
@@ -109,21 +109,21 @@ else
   ok "0 warnings"
 fi
 [ -x "$BUILD_DIR/bin/kimia_tests" ] || die "$BUILD_DIR/bin/kimia_tests was not produced"
-[ -x "$BUILD_DIR/bin/kimia_kgl" ] || die "$BUILD_DIR/bin/kimia_kgl was not produced"
+[ -x "$BUILD_DIR/bin/KTests" ] || die "$BUILD_DIR/bin/KTests was not produced"
 
-KGL_ARGS=(test "$ROOT/Tests/engine.kgltest" --root "$ROOT" --build-dir "$BUILD_DIR")
+KTESTS_ARGS=(run "$ROOT/Tests/engine.kgltest" --root "$ROOT" --build-dir "$BUILD_DIR")
 if command -v python3 >/dev/null 2>&1; then
-  KGL_ARGS+=(--python "$(command -v python3)")
+  KTESTS_ARGS+=(--python "$(command -v python3)")
 elif command -v python >/dev/null 2>&1; then
-  KGL_ARGS+=(--python "$(command -v python)")
+  KTESTS_ARGS+=(--python "$(command -v python)")
 fi
 if command -v node >/dev/null 2>&1; then
-  KGL_ARGS+=(--node "$(command -v node)")
+  KTESTS_ARGS+=(--node "$(command -v node)")
 elif command -v nodejs >/dev/null 2>&1; then
-  KGL_ARGS+=(--node "$(command -v nodejs)")
+  KTESTS_ARGS+=(--node "$(command -v nodejs)")
 fi
-say "native KGL test suite"
-"$BUILD_DIR/bin/kimia_kgl" "${KGL_ARGS[@]}" || die "KGL tests failed"
+say "KTests — KGL test suite"
+"$BUILD_DIR/bin/KTests" "${KTESTS_ARGS[@]}" || die "KTests suite failed"
 if [ "$SANITIZE" != "OFF" ]; then
   ok "sanitizer run (${SANITIZE}) found nothing"
 fi

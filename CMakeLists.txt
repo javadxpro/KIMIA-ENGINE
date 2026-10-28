@@ -366,10 +366,9 @@ add_executable(kimia_tests
     Tests/src/NetSessionTests.cpp
     Tests/src/NetMatchTests.cpp
     Tests/src/KoocheTests.cpp
-    Tests/src/KGLTests.cpp
 )
 target_include_directories(kimia_tests PRIVATE Tests/include Engine/Core/include)
-target_link_libraries(kimia_tests PRIVATE kimia_core kimia_math kimia_assets kimia_scene kimia_physics kimia_profile kimia_app kimia_golf kimia_world kimia_raytracer kimia_view kimia_net kimia_kgl)
+target_link_libraries(kimia_tests PRIVATE kimia_core kimia_math kimia_assets kimia_scene kimia_physics kimia_profile kimia_app kimia_golf kimia_world kimia_raytracer kimia_view kimia_net)
 kimia_strict_warnings(kimia_tests)
 target_compile_definitions(kimia_tests PRIVATE
     KIMIA_CMAKE_VERSION="${PROJECT_VERSION}"
@@ -538,9 +537,9 @@ target_include_directories(kimia_world PUBLIC Engine/World/include)
 target_link_libraries(kimia_world PUBLIC kimia_profile kimia_scene kimia_physics kimia_assets kimia_net)
 kimia_strict_warnings(kimia_world)
 
-# --- KGL (native KIMIA project/test language frontend) --------------------
-# KGL is a C++ engine tool. Its manifest and test-suite parsers reuse the
-# engine's own WorldIO model; Python is not part of the language frontend.
+# --- KGL and KTests (native language frontend and suite runner) -----------
+# KGL parses project manifests; KTests executes suites written in KGL syntax.
+# Both reuse the engine's WorldIO model; Python is not part of KGL itself.
 if(KIMIA_BUILD_TOOLS OR KIMIA_BUILD_TESTS)
   add_library(kimia_kgl STATIC
       Engine/KGL/src/KGL.cpp
@@ -553,9 +552,11 @@ if(KIMIA_BUILD_TOOLS OR KIMIA_BUILD_TESTS)
   set_target_properties(kimia_kgl_tool PROPERTIES OUTPUT_NAME kimia_kgl)
   target_link_libraries(kimia_kgl_tool PRIVATE kimia_kgl)
   kimia_strict_warnings(kimia_kgl_tool)
-  if(KIMIA_BUILD_TESTS)
-    add_dependencies(kimia_tests kimia_kgl_tool)
-  endif()
+
+  add_executable(kimia_ktests_tool Tools/src/kimia_ktests.cpp)
+  set_target_properties(kimia_ktests_tool PROPERTIES OUTPUT_NAME KTests)
+  target_link_libraries(kimia_ktests_tool PRIVATE kimia_kgl)
+  kimia_strict_warnings(kimia_ktests_tool)
 endif()
 
 # --- View (frame assembly: scene building, camera, input routing, events) ---
@@ -745,25 +746,24 @@ endif()
 if(KIMIA_BUILD_TESTS)
   find_package(Python3 COMPONENTS Interpreter QUIET)
   find_program(KIMIA_NODE_EXECUTABLE NAMES node nodejs)
-  set(KIMIA_KGL_SUITE_ARGS
-      test ${CMAKE_CURRENT_SOURCE_DIR}/Tests/engine.kgltest
+  set(KIMIA_KTESTS_SUITE_ARGS
+      run ${CMAKE_CURRENT_SOURCE_DIR}/Tests/engine.kgltest
       --root ${CMAKE_CURRENT_SOURCE_DIR}
       --build-dir ${CMAKE_BINARY_DIR})
   if(Python3_Interpreter_FOUND)
-    list(APPEND KIMIA_KGL_SUITE_ARGS --python ${Python3_EXECUTABLE})
+    list(APPEND KIMIA_KTESTS_SUITE_ARGS --python ${Python3_EXECUTABLE})
   endif()
   if(KIMIA_NODE_EXECUTABLE)
-    list(APPEND KIMIA_KGL_SUITE_ARGS --node ${KIMIA_NODE_EXECUTABLE})
+    list(APPEND KIMIA_KTESTS_SUITE_ARGS --node ${KIMIA_NODE_EXECUTABLE})
   endif()
 
-  # Canonical entry point: build the engine, then let native KGL run the suite.
-  # KGL replaces CTest for this project; no CTest registration is maintained.
+  # KTests reads the KGL-declared suite and replaces CTest in this project.
   add_custom_target(check
-      COMMAND $<TARGET_FILE:kimia_kgl_tool> ${KIMIA_KGL_SUITE_ARGS}
-      DEPENDS kimia_tests kimia_kgl_tool
+      COMMAND $<TARGET_FILE:kimia_ktests_tool> ${KIMIA_KTESTS_SUITE_ARGS}
+      DEPENDS kimia_tests kimia_ktests_tool
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
       USES_TERMINAL
-      COMMENT "KIMIA: running the KGL test suite")
+      COMMENT "KIMIA: running the KTests suite")
 endif()
 
 # Release staging. The PowerShell PC packager uses this install graph so the

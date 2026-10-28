@@ -9,19 +9,19 @@ description: Maintain and extend KIMIA-ENGINE safely, with verified native/WebGL
 
 این مهارت روال سریع و امن برای توسعهٔ موتور و دمو «فوتبال خیابونی ایران» است. برای زمینهٔ پروژه و snapshotهای تأییدشده ابتدا `Documentation/AgentContext.md` را بخوانید؛ جزئیات قابلیت‌ها را از اسناد و کد لینک‌شده در آن بگیرید.
 
-## KGL: native manifest + test runner
+## KGL and KTests: manifest language + native test tool
 
 - KGL frontend/runner بومی C++ در `Engine/KGL/` است؛ Python frontend حذف شده. Manifest `.kgame` فعلاً محدود به target `web` و Street Iran است، نه gameplay language کامل.
 - اعتبارسنجی پروژه:
   ```sh
   build/bin/kimia_kgl validate Games/street_iran.kgame --root .
   ```
-- suite آزمون موتور با KGL، نه اجرای مستقیم CTest:
+- فایل suite با نحو KGL نوشته می‌شود و ابزار مستقل KTests آن را اجرا می‌کند؛ suite خود KGL/KTests را تست نمی‌کند:
   ```sh
-  build/bin/kimia_kgl test Tests/engine.kgltest --root . --build-dir build
+  build/bin/KTests run Tests/engine.kgltest --root . --build-dir build
   bash Tools/run_tests.sh -j 2
   ```
-- CMake target `check` هم KGL runner را صدا می‌زند؛ CTest از پیکربندی تست پروژه حذف شده است. `.kgltest` فرمان‌های trusted developer را اجرا می‌کند و sandbox بازی نیست.
+- CMake target `check` هم KTests را صدا می‌زند؛ CTest از پیکربندی تست پروژه حذف شده است. `.kgltest` فرمان‌های trusted developer را اجرا می‌کند و sandbox بازی نیست.
 - Build WebGL خود بازی با Emscripten از CMake/preset انجام می‌شود؛ KGL فعلاً build orchestration عمومی ندارد.
 - مشخصات کامل زبان gameplay آینده و syntax test DSL در `Documentation/GameLanguage.md` است؛ target/world جدید را بدون engine support/test واقعی اعلام نکنید.
 

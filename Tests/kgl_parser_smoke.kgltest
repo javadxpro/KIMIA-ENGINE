@@ -1,6 +1,0 @@
-KIMIA_TESTS 1
-
-test "nested KGL suite runner invocation" {
-  exec "{build}/bin/kimia_kgl" validate Games/street_iran.kgame --root "{root}"
-  expect-exit 0
-}

@@ -37,9 +37,9 @@ KGL (**KIMIA Game Language**) قرار است راهی برای تعریف، ب�
 | `.kscene` | تعریف صحنه/چیدمان متنی، در صورت جداشدن از world فعلی |
 | `.kui` | تعریف رابط کاربری، در فاز بعدی |
 | `.kasset` | فهرست/import profile دارایی، اختیاری |
-| `.kgltest` | suite اجرای آزمون با runner بومی KGL (نسخهٔ جاری) |
+| `.kgltest` | تعریف suite آزمون با نحو KGL؛ توسط ابزار مستقل `KTests` اجرا می‌شود |
 
-پروژه یک پوشه با manifest یکتا است؛ ابزار KGL برای آزمون موتور نیز suiteهای `.kgltest` را می‌خواند:
+پروژه یک پوشه با manifest یکتا است؛ زبان KGL علاوه‌بر manifest، نحو ساده‌ای برای تعریف suite دارد و ابزار KTests آن را اجرا می‌کند:
 
 ```text
 MyGame/
@@ -73,27 +73,27 @@ cmake --build build --target kimia_kgl_tool
 build/bin/kimia_kgl validate Games/street_iran.kgame --root .
 ```
 
-KGL همچنین runner آزمون بومی دارد و CTest از build/test registrationها حذف شده است. اجرای کل suite:
+ابزار **KTests**، suite آزمون را از فایل `.kgltest` می‌خواند و اجرا می‌کند؛ فایل suite با زبان KGL نوشته می‌شود، اما KTests ابزار جداگانه‌ای از validator زبان `kimia_kgl` است. CTest و registrationهای آن از build حذف شده‌اند. اجرای کل suite:
 
 ```sh
-build/bin/kimia_kgl test Tests/engine.kgltest --root . --build-dir build
+build/bin/KTests run Tests/engine.kgltest --root . --build-dir build
 # یا ورودی روزمرهٔ build + suite:
 bash Tools/run_tests.sh -j 2
 ```
 
-`cmake --build build --target check` نیز KGL runner را اجرا می‌کند. `include(CTest)`, test registrationهای CTest و `testPresets` حذف شده‌اند؛ KGL تنها مسیر رسمی اجرای test suite است.
+`cmake --build build --target check` نیز KTests را اجرا می‌کند. `include(CTest)`, test registrationهای CTest و `testPresets` حذف شده‌اند؛ KTests تنها مسیر رسمی اجرای test suite است.
 
-Manifest validator خود world را با `WorldIO` موتور load می‌کند و فایل‌های mesh/texture/animation را زیر project root بررسی می‌کند. KGL test runner، suite فایل متنی را parse می‌کند و commandهای test را به‌ترتیب اجرا می‌کند؛ `requires` برای ابزار اختیاری مثل `python`, `node`, `openssl` یا platform marker `unix`، و `expect-exit` برای exit status وجود دارد. Placeholderهای `{root}`, `{build}`, `{python}`, `{node}` هم پشتیبانی می‌شوند. خروجی child process مستقیم نمایش داده می‌شود. `.kgltest` کد مورداعتماد توسعه‌دهنده است و می‌تواند command اجرا کند؛ این sandbox اسکریپت gameplay نیست.
+Manifest validator خود world را با `WorldIO` موتور load می‌کند و فایل‌های mesh/texture/animation را زیر project root بررسی می‌کند. KTests، suite فایل متنی KGL را parse می‌کند و commandهای test را به‌ترتیب اجرا می‌کند؛ `requires` برای ابزار اختیاری مثل `python`, `node`, `openssl` یا platform marker `unix`، و `expect-exit` برای exit status وجود دارد. Placeholderهای `{root}`, `{build}`, `{python}`, `{node}` هم پشتیبانی می‌شوند. خروجی child process مستقیم نمایش داده می‌شود. `.kgltest` کد مورداعتماد توسعه‌دهنده است و می‌تواند command اجرا کند؛ این sandbox اسکریپت gameplay نیست.
 
-قابلیت فعلی عمداً محدود است: فقط `target web` و `Worlds/street_iran.kimia` در manifest، و اجرای ترتیبی process test در runner. فیلتر، timeout سخت‌گیرانه، parallel execution، report JSON/JUnit، environment isolation، assertions داخل خود زبان، grammar gameplay، scene compiler و build orchestration عمومی هنوز پیاده‌سازی نشده‌اند. suite فعلی آزمون‌های engine/JS/Python را از یک زبان/native runner واحد هماهنگ می‌کند. تست‌های KGL parser و runner درون C++ aggregate suite هستند.
+قابلیت فعلی عمداً محدود است: فقط `target web` و `Worlds/street_iran.kimia` در manifest، و اجرای ترتیبی process test در KTests. فیلتر، timeout سخت‌گیرانه، parallel execution، report JSON/JUnit، environment isolation، assertions داخل خود زبان، grammar gameplay، scene compiler و build orchestration عمومی هنوز پیاده‌سازی نشده‌اند. KTests آزمون‌های engine/JS/Python را از یک زبان suite واحد هماهنگ می‌کند؛ suite پروژه KGL و KTests را به‌عنوان subject تحت آزمون اجرا نمی‌کند.
 
 ### 4.1. زبان suite آزمون `.kgltest`
 
 ```text
 KIMIA_TESTS 1
 
-test "KGL manifest and world validation" {
-  exec "{build}/bin/kimia_kgl" validate Games/street_iran.kgame --root "{root}"
+test "engine unit suite" {
+  exec "{build}/bin/kimia_tests"
   expect-exit 0
 }
 
@@ -302,7 +302,7 @@ scene "Street" {
 
 ```sh
 build/bin/kimia_kgl validate Games/street_iran.kgame --root .
-build/bin/kimia_kgl test Tests/engine.kgltest --root . --build-dir build
+build/bin/KTests run Tests/engine.kgltest --root . --build-dir build
 ```
 
 فرمان‌های برنامه‌ریزی‌شده برای نسخه‌های بعدی:
@@ -393,7 +393,7 @@ parser test یا اجرای suite به‌تنهایی این معیارها را
 | گام | خروجی | معیار عبور |
 |---|---|---|
 | KGL-0 | native manifest parser/validator | C++ frontend، WorldIO integration، diagnostics و نمونهٔ Street/Web؛ انجام‌شده، محدود به یک world |
-| KGL-1 | KGL test runner بومی | suiteهای `.kgltest` فرمان‌های engine/JS/Python را اجرا کنند؛ اجرای سریال موجود، timeout/isolation/report formats باز |
+| KTests-1 | ابزار آزمون بومی KTests | suiteهای `.kgltest` (نحو KGL) فرمان‌های engine/JS/Python را اجرا کنند؛ اجرای سریال موجود، timeout/isolation/report formats باز |
 | KGL-2 | چند world/profile و project root عمومی | دو world جدا build/check شوند و reference path ثابت حذف شود |
 | KGL-3 | Scene declarations/type schema | scene نو از متن ساخته و با world loader اجرا شود |
 | KGL-4 | Script parser + type checker | script سادهٔ game event اجرا و diagnostics source-span داشته باشد |
@@ -402,7 +402,7 @@ parser test یا اجرای suite به‌تنهایی این معیارها را
 | KGL-7 | tests/editor/hot reload/tutorial | سازنده بتواند بازی را از UI بسازد، اجرا و debug کند |
 | KGL-8 | چند target و package | فقط پس از build و smoke هر target روی دستگاه واقعی |
 
-**اولویت اکنون:** KGL بومی برای manifest validation و اجرای suite آزمون داخل موتور مستقر شده است. Gameplay scripting و compiler عمومی بعداً توسعه می‌یابند؛ هیچ‌کدام پیش‌نیاز پیشرفت موتور یا Street Iran نیستند.
+**اولویت اکنون:** KGL بومی برای manifest validation مستقر شده؛ ابزار مستقل KTests، test suite نوشته‌شده با syntax KGL را اجرا می‌کند. Gameplay scripting و compiler عمومی بعداً توسعه می‌یابند؛ هیچ‌کدام پیش‌نیاز پیشرفت موتور یا Street Iran نیستند.
 
 ## 18. تصمیم‌های باز
 
@@ -415,7 +415,7 @@ parser test یا اجرای suite به‌تنهایی این معیارها را
 ## پیوندها
 
 - نمونهٔ اجرایی فعلی: `Games/street_iran.kgame`
-- frontend/runner فعلی: `Engine/KGL/`, `Tools/src/kimia_kgl.cpp` و `Tests/engine.kgltest`
+- frontend و test runner فعلی: `Engine/KGL/`, `Tools/src/kimia_kgl.cpp`, `Tools/src/kimia_ktests.cpp` و `Tests/engine.kgltest`
 - ساخت WebGL: `Documentation/WebGL.md`
 - دارایی‌ها: `Documentation/Assets.md`
 - roadmap موتور: `ROADMAP.md`

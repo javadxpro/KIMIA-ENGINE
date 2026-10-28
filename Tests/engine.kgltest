@@ -1,24 +1,9 @@
 KIMIA_TESTS 1
 
-# KGL is the canonical suite runner. Each exec statement is an argv list;
-# quoted values may contain spaces. Optional tool requirements skip cleanly.
+# KGL is the canonical runner for project tests; the suite contains engine and
+# tooling checks, never tests of KGL's own parser or runner.
 test "KIMIA C++ engine unit suite" {
   exec "{build}/bin/kimia_tests"
-  expect-exit 0
-}
-
-test "KGL project and world validation" {
-  exec "{build}/bin/kimia_kgl" validate Games/street_iran.kgame --root "{root}"
-  expect-exit 0
-}
-
-test "KGL rejects unsupported target with failure status" {
-  exec "{build}/bin/kimia_kgl" validate Tests/Fixtures/kgl_unsupported_target.kgame --root "{root}"
-  expect-exit 1
-}
-
-test "KGL native test suite parser" {
-  exec "{build}/bin/kimia_kgl" test Tests/kgl_parser_smoke.kgltest --root "{root}" --build-dir "{build}"
   expect-exit 0
 }
 

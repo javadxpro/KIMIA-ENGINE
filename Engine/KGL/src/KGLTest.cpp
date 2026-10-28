@@ -448,7 +448,7 @@ bool runTestSuite(const std::filesystem::path& suiteFile, const TestRunOptions& 
   }
   std::error_code restoreError;
   std::filesystem::current_path(originalDirectory, restoreError);
-  output << "KGL tests: " << passed << " passed, " << failed << " failed, " << skipped << " skipped\n";
+  output << "Test suite: " << passed << " passed, " << failed << " failed, " << skipped << " skipped\n";
   return failed == 0U;
 }
 

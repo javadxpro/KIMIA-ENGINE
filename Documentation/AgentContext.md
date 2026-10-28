@@ -19,9 +19,9 @@
 
 - خط پایه و سپس دروازهٔ کامل پس از اصلاح AssetManager اجرا شد:
   `PATH=/tmp/kimia-toolchain-venv/bin:$PATH bash Tools/run_tests.sh -j 2`
-- آخرین gate کامل: Release، `-Werror`, صفر warning، C++ suite **652/652** و KGL suite **9/9**. `cmake --build build --target check` و `Tools/run_tests.sh` مستقیم KGL را اجرا کردند. CTest registration حذف شده و دیگر مسیر آزمون پروژه نیست.
-- KGL frontend و test runner در `Engine/KGL` بومی C++ هستند؛ `Tools/kimiac.py` و `Tests/test_kimiac.py` حذف شدند. Test DSL runner در `Tools/run_tests.sh` و target `check` مسیر اصلی است.
-- Touch joystick Node tests، package fixture و artifact checker نیز درون suite KGL اجرا و سبز شدند.
+- پس از جداسازی ابزار KTests: Release، `-Werror`, صفر warning، C++ suite **644/644** و KTests suite **7/7**. CTest registration حذف شده است.
+- KGL زبان manifest/suite است؛ ابزار جداگانهٔ `KTests` فایل `.kgltest` را اجرا می‌کند. Suite پروژه شامل آزمون‌های engine و ابزارهای مرتبط است و KGL/KTests را subject تحت آزمون خود قرار نمی‌دهد.
+- Touch joystick Node tests، package fixture و artifact checker هم از طریق KTests اجرا می‌شوند.
 - Native CMake، `Examples/WebGLApp.cpp` را به‌دلیل نبود Emscripten کامپایل نمی‌کند. Build em++ واقعی و smoke مرورگر/دستگاه تأییدنشده است.
 - configure آزمایشی native با `-DEMSCRIPTEN=ON` link lines هر دو target WebGL را بررسی کرد تا جفت‌های `--preload-file` حفظ شده باشند؛ این **build/link واقعی با em++ نیست**.
 - `Worlds/street_iran.kimia` شامل `# env asphalt` است. Native smoke در 2026-10-28 نشان داد `/stats`: PLAY, StreetIran, asphalt, 33 objects؛ `/frame.jpg` HTTP 200 و JPEG معتبر 9,419 B. اجرای اول clock 2:56 و 0-0 بود؛ اجرای دوم AI از 1-0 در 2:53 به 2-0 در 2:45 رسید. این runtime Native است، نه WebGL؛ کنترل انسانی تا گل/پایان هنوز تأیید نشده.
@@ -54,13 +54,13 @@
 - تست متمرکز setup بعد از اصلاح پاس شد و در اجرای کامل بعدی CTest ۳/۳ سبز شد. UI را در مرورگر مستقل، Emscripten، یا pipelineهای ثالث هنوز ادعا/تأیید نکنید.
 - شرح الگوریتم و محدودیت‌ها در [Assets.md](Assets.md) است.
 
-## KGL — native frontend و test runner (2026-10-28)
+## KGL language و KTests runner (2026-10-28)
 
-- KGL frontend اکنون C++ در `Engine/KGL/` است. Manifest parser/validator، `WorldIO` integration، asset path validation و diagnostic line/column دارد. Python KGL frontend حذف شده.
-- Native CLI: `build/bin/kimia_kgl validate Games/street_iran.kgame --root .` و `build/bin/kimia_kgl test Tests/engine.kgltest --root . --build-dir build`.
-- `.kgltest` با `exec`, `requires`, `expect-exit` test suiteها را serial اجرا می‌کند. `Tools/run_tests.sh` و CMake target `check` از KGL استفاده می‌کنند؛ CTest حذف شده است.
-- آخرین اجرا: Release `-Werror`, صفر warning، C++ **652/652**, KGL suite **9/9**.
-- فعلاً manifest فقط `web` و Street Iran را می‌پذیرد؛ test runner process-based است و هنوز timeout, parallel, JUnit/JSON report یا environment isolation ندارد. `.kgltest` trusted developer code است و sandbox نیست.
+- KGL frontend بومی C++ در `Engine/KGL/` است. Manifest parser/validator، `WorldIO` integration، asset path validation و diagnostic line/column دارد. Python frontend حذف شده.
+- `build/bin/kimia_kgl validate Games/street_iran.kgame --root .` فرمان validator زبان است.
+- ابزار مستقل `build/bin/KTests run Tests/engine.kgltest --root . --build-dir build` فایل suite نوشته‌شده با نحو KGL را اجرا می‌کند. `Tools/run_tests.sh` و CMake target `check` از KTests استفاده می‌کنند؛ CTest حذف شده است.
+- suite پروژه KGL parser, KGL validator یا خود KTests را تست نمی‌کند؛ شامل engine/JS/Python و ابزارهای محصول است.
+- KTests process-based است و timeout, parallel, JUnit/JSON report یا environment isolation ندارد. `.kgltest` trusted developer code است و sandbox نیست.
 - Full gameplay language design و گام‌های آتی در `Documentation/GameLanguage.md`; gameplay scripting و game compiler کامل هنوز پیاده‌سازی نشده‌اند. Emscripten build از این محیط تأیید نشده.
 
 ## توسعهٔ موتور — joystick لمسی WebGL (2026-10-28)
@@ -68,7 +68,7 @@
 - `Web/webgl-shell.html` اکنون d-pad را با radial analog stick جایگزین می‌کند؛ deadzone، radial clamp، pointer capture، pointer cancel و window blur neutralization در `Web/touch-stick.js` هستند.
 - Bridge `kimiaWebMove(float x,float y)` در `Examples/WebGLApp.cpp` axes سمت `InputState::GamepadAxis::{LeftX,LeftY}` را set می‌کند؛ همان `InputRouter` و مسیر native gamepad مصرف می‌شوند. action buttons فعلی (پرش، دویدن، دریبل، پاس و دو حرکت نمایشی) حفظ شده‌اند.
 - `Tests/WebGLTouchStickTests.cjs` ریاضی و pointer ownership/release/blur را می‌آزماید. CMake copy/link deps، artifact checker و package script هم `touch-stick.js` را در خروجی لازم دارند.
-- تست‌های Node پاس شده و KGL suite **9/9** سبز است؛ build واقعی em++ و Android browser هنوز اجرا نشده.
+- تست‌های Node از طریق KTests اجرا می‌شوند؛ build واقعی em++ و Android browser هنوز اجرا نشده.
 
 ## نقشهٔ فایل‌ها و مرجع حقیقت
 
@@ -80,9 +80,9 @@
 - `Worlds/street_iran.kimia`: world دمو؛ environment آن با `# env asphalt` مشخص شده.
 - `Tests/src/StudioTests.cpp`, `Tests/src/InputTests.cpp`, `Tests/src/WorldAiTests.cpp`: تست‌های setup مدل، undo، asset scanning و environment world.
 - `CMakePresets.json`, `CMakeLists.txt`, `Examples/WebGLApp.cpp`: preset و entry pointهای مرورگر/دموی سبک.
-- `Engine/KGL/`, `Tools/src/kimia_kgl.cpp`, `Tests/engine.kgltest`, `Tests/kgl_parser_smoke.kgltest`, `Tests/src/KGLTests.cpp`: native manifest parser, process test runner, sample suite and C++ tests. CTest has been removed from the project's test entry points.
-- `Tools/check_world_assets.py`: standalone Python gate, called from KGL suite; checks 30 world-file references. KGL's own validator uses WorldIO and checks parsed file assets in C++.
-- `Tools/check_webgl_artifacts.py`, `Tools/package_street_web_release.sh`, `Tests/test_webgl_artifact_checker.py`, `Tests/test_package_street_web_release.py`: checker and folder + `.tar.gz` packager for static web; KGL suite runs fixture tests but they don't prove Emscripten/browser runtime.
+- `Engine/KGL/`, `Tools/src/kimia_kgl.cpp`, `Tools/src/kimia_ktests.cpp`, `Tests/engine.kgltest`: native KGL manifest validator, separate KTests process runner, and project suite in KGL syntax. CTest is removed.
+- `Tools/check_world_assets.py`: standalone Python gate, called from KTests suite; checks 30 world-file references. `kimia_kgl validate` uses WorldIO and checks parsed file assets in C++.
+- `Tools/check_webgl_artifacts.py`, `Tools/package_street_web_release.sh`, `Tests/test_webgl_artifact_checker.py`, `Tests/test_package_street_web_release.py`: checker and folder + `.tar.gz` packager for static web; KTests runs fixture checks, not Emscripten/browser runtime.
 - `Engine/World/include/kimia/AssetScan.h`, `Engine/World/src/AssetScan.cpp`: سامانهٔ اسکن و پیشنهاد دارایی.
 
 ## یادداشت حفاظت از زمینه

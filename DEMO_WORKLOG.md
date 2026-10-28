@@ -146,6 +146,13 @@
 - تمام registrationهای CTest و CMake test presets حذف شدند؛ KGL تنها test runner پروژه است.
 - دروازهٔ Release `-Werror`, صفر warning؛ C++ tests **652/652**؛ KGL cases **9/9**. در این مرحله runner process-based است؛ timeout، parallelization، JSON/JUnit و sandbox برای test commands هنوز وجود ندارد.
 
+## جداسازی KTests از KGL — 2026-10-28
+
+- کاربر روشن کرد که KGL باید زبان تعریف suite باشد و ابزار اجرای تست نام مستقل **KTests (KIMIA tests)** داشته باشد؛ خود KGL/KTests نباید subject تست suite پروژه باشند.
+- CLI `KTests run <suite.kgltest>` از `kimia_kgl validate ...` جدا شد. `Tools/run_tests.sh` و CMake target `check` اکنون KTests را اجرا می‌کنند.
+- caseهای self-test مربوط به KGL و فایل تست‌های C++ آن‌ها حذف شدند؛ suite پروژه فقط C++ engine، JS/Python tooling و asset/package checks را اجرا می‌کند.
+- تأیید: Release، `-Werror`, صفر warning، C++ **644/644** و KTests suite **7/7**؛ `Tools/run_tests.sh` و target `check` هر دو سبز شدند.
+
 ## یادداشت روزانه
 
 ### 2026-10-20

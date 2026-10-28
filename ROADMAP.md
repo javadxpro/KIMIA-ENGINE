@@ -21,7 +21,7 @@
 
 ## وضعیت فعلی
 
-بر اساس checkout نسخهٔ `0.41.2` در 2026-10-28؛ آخرین Release با `-Werror` و صفر warning، C++ suite **653/653** و KGL suite **10/10** سبز شد. CTest از entry pointهای پروژه حذف شده است. هیچ‌کدام WebGL runtime را ثابت نمی‌کنند.
+بر اساس checkout نسخهٔ `0.41.2` در 2026-10-28؛ آخرین Release با `-Werror` و صفر warning، C++ suite **644/644** و KTests suite **7/7** سبز شد. فایل `.kgltest` با نحو KGL تعریف می‌شود و KTests ابزار مستقل اجرای آن است؛ suite، KGL/KTests را subject تحت آزمون قرار نمی‌دهد. CTest از entry pointهای پروژه حذف شده است. هیچ‌کدام WebGL runtime را ثابت نمی‌کنند.
 
 ### زیرساخت‌های موجود
 
@@ -65,12 +65,12 @@ WebGL دوباره مسیر فعال است؛ APK و EXE خارج از deliverab
 - [x] Target سبک `kimia_webgl_light_demo` و checker خروجی `Tools/check_webgl_artifacts.py` در workspace تعریف شده‌اند؛ build واقعی Emscripten هنوز انجام نشده.
 - [ ] با Emscripten target سبک Street Iran را Release بساز؛ checker را روی خروجی واقعی اجرا کن.
 - [x] اسکریپت `Tools/package_street_web_release.sh` برای ساخت پوشهٔ portable و `.tar.gz` با README، manifest و launch scriptهای Windows/Android اضافه شده است؛ هنوز با artifact واقعی Emscripten آزمایش نشده.
-- [x] KGL frontend و test runner بومی C++ به موتور اضافه شد؛ `.kgltest` suite آزمون‌های موتور/ابزار را اجرا می‌کند و مسیر اصلی `Tools/run_tests.sh`/target `check` است. CTest و test presets آن حذف شدند. مشخصات کامل gameplay language آینده در `Documentation/GameLanguage.md` ثبت شده؛ parser manifest فعلاً فقط Street Iran/Web را می‌پذیرد.
+- [x] KGL manifest frontend و ابزار مستقل KTests بومی C++ اضافه شدند؛ suite با نحو KGL نوشته می‌شود و KTests آزمون‌های موتور/ابزار را اجرا می‌کند، نه خود KGL/KTests را. مسیر اصلی `Tools/run_tests.sh`/target `check` است. CTest و test presets آن حذف شدند. مشخصات gameplay language آینده در `Documentation/GameLanguage.md` ثبت شده؛ parser manifest فعلاً فقط Street Iran/Web را می‌پذیرد.
 - [x] کنترل حرکت لمسی WebGL از d-pad به joystick آنالوگ radial با dead zone/clamp تغییر کرد؛ ورودی به محورهای gamepad/InputRouter موتور می‌رود. Node unit test دارد؛ تأیید گوشی واقعی هنوز باز است.
 - [ ] اجرای بسته روی مرورگر WebGL2 در Windows و Android؛ تأیید load، کنترل‌ها، frame و نبود خطای console/network.
 - [x] اجرای native Release/asset validation و دروازهٔ تست `-Werror` برای پیشرفت مستقل از نبود SDK.
 
-**شواهد Native 2026-10-28:** `/stats` گزارش `PLAY`, world `StreetIran`, `env asphalt`, clock `2:56`, score `0-0`, 33 objects؛ `/frame.jpg` با HTTP 200 و JPEG معتبر 9,419 بایتی برگشت. اجرای کوتاه دوم AI scoring را از 1-0 به 2-0 برد (clock 2:45). checker تعداد ۳۰ ارجاع asset را با صفر مفقودی تأیید کرد. Release `-Werror`, صفر warning، C++ suite **653/653** و KGL suite **10/10** سبز (دروازهٔ کامل مجدداً در 2026-10-28 اجرا شد). CTest دیگر entry point نیست. این شواهد build/runtime مرورگر یا ورودی انسانی را ثابت نمی‌کنند.
+**شواهد Native 2026-10-28:** `/stats` گزارش `PLAY`, world `StreetIran`, `env asphalt`, clock `2:56`, score `0-0`, 33 objects؛ `/frame.jpg` با HTTP 200 و JPEG معتبر 9,419 بایتی برگشت. اجرای کوتاه دوم AI scoring را از 1-0 به 2-0 برد (clock 2:45). checker تعداد ۳۰ ارجاع asset را با صفر مفقودی تأیید کرد. Release `-Werror`, صفر warning، C++ suite **644/644** و KTests suite **7/7** سبز (دروازهٔ کامل مجدداً در 2026-10-28 اجرا شد). CTest دیگر entry point نیست. این شواهد build/runtime مرورگر یا ورودی انسانی را ثابت نمی‌کنند.
 
 **معیار تحویل:** یک `.tar.gz` بدون APK/EXE، قابل extract و اجرا از browser روی Windows و Android؛ smoke test خروجی واقعی و دو مرورگر واقعی ثبت شده باشند.
 
@@ -142,7 +142,7 @@ WebGL دوباره مسیر فعال است؛ APK و EXE خارج از deliverab
 - [ ] دریافت پک دارایی در مخزن جداگانه و تهیهٔ فهرست مجوز، حجم، قالب، ریگ و مقیاس.
 - [x] اجرای `Tools/asset_intake.py` و ثبت مشکلات واردسازی؛ ممیزی 2026-10-28: 33 فایل، 16.17 MB، بدون مورد خارج از بودجه. 9 مدل mesh تبدیل و metadata از 11 FBX استخراج شد؛ ارزیابی دیداری/retarget روی مرورگر هنوز تأیید نشده.
 - [ ] یکسان‌سازی مقیاس، محور، ریگ و نام‌گذاری انیمیشن‌ها.
-- [x] اتصال مدل‌ها و انیمیشن‌های واقعی به کاراکترهای بازی و کنترل‌گرهای موجود؛ `Worlds/street_iran.kimia` در تست runtime native اجرا می‌شود و تست جدید سازگاری retarget هر ۱۰ FBX متحرک با `kid_simple.fbx` را می‌سنجد (653/653). رندر و retarget دیداری در WebGL/گوشی هنوز تأیید نشده.
+- [x] اتصال مدل‌ها و انیمیشن‌های واقعی به کاراکترهای بازی و کنترل‌گرهای موجود؛ `Worlds/street_iran.kimia` در تست runtime native اجرا می‌شود و تست جدید سازگاری retarget هر ۱۰ FBX متحرک با `kid_simple.fbx` را می‌سنجد (644/644). رندر و retarget دیداری در WebGL/گوشی هنوز تأیید نشده.
 - [ ] تکمیل مواد موردنیاز محیط؛ بررسی بافت‌ها و مصرف حافظه.
 - [ ] بهینه‌سازی مش‌ها، بافت‌ها و انیمیشن‌ها برای گوشی‌های ضعیف‌تر.
 - [ ] تعریف بودجهٔ حجم و حافظه برای هر دستهٔ دارایی؛ جلوگیری از بارگذاری غیرضروری.
