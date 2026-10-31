@@ -1,5 +1,10 @@
 # KGL — مشخصات طراحی زبان بازی KIMIA
 
+> **مرجع رسمی:** ارزیابی وضعیت موجود در `Documentation/KGL/Audit.md`، مشخصات
+> زبان در `Documentation/KGL/Spec.md` و برنامهٔ فازها در
+> `Documentation/KGL/Plan.md` است. این سند «چشم‌انداز» است، نه قرارداد
+> پیاده‌شده.
+
 > **وضعیت سند:** مشخصات محصول/معماری برای زبان آیندهٔ بازی‌سازی KIMIA، نسخهٔ طراحی `0.2`، تاریخ 2026-10-28. این سند به‌معنی پیاده‌سازی تمام قابلیت‌ها نیست. پیاده‌سازی جاری فقط زیرمجموعهٔ Manifest v1 و build نمونهٔ Street Iran است.
 
 ## 1. هدف و تصمیم اصلی
@@ -82,6 +87,10 @@ bash Tools/run_tests.sh -j 2
 ```
 
 `cmake --build build --target check` نیز KTests را اجرا می‌کند. `include(CTest)`, test registrationهای CTest و `testPresets` حذف شده‌اند؛ KTests تنها مسیر رسمی اجرای test suite است.
+
+همهٔ قالب‌های متنی KGL (manifest و suite، و در آینده script) یک lexer مشترک
+دارند: `Engine/KGL/include/kimia/KGLLex.h`. قاعده‌های نقل‌قول، توضیح «#» و
+پیام/ستون خطا فقط یک بار تعریف شده‌اند؛ گرامر جدید نباید lexer تازه بنویسد.
 
 Manifest validator خود world را با `WorldIO` موتور load می‌کند و فایل‌های mesh/texture/animation را زیر project root بررسی می‌کند. KTests، suite فایل متنی KGL را parse می‌کند و commandهای test را به‌ترتیب اجرا می‌کند؛ `requires` برای ابزار اختیاری مثل `python`, `node`, `openssl` یا platform marker `unix`، و `expect-exit` برای exit status وجود دارد. Placeholderهای `{root}`, `{build}`, `{python}`, `{node}` هم پشتیبانی می‌شوند. خروجی child process مستقیم نمایش داده می‌شود. `.kgltest` کد مورداعتماد توسعه‌دهنده است و می‌تواند command اجرا کند؛ این sandbox اسکریپت gameplay نیست.
 
