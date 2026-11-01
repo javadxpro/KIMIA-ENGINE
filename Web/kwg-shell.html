@@ -1,0 +1,278 @@
+<!doctype html>
+<!--
+  KIMIA KWG shell — the page skeleton a `kimia_kwg bundle` fills in.
+
+  This file is generated into, not edited by hand, per game: the bundler
+  substitutes @KWG.TITLE@ @KWG.GAME@ @KWG.WORLD@ @KWG.WASM_B64@ @KWG.WASM_URL@
+  @KWG.VIEW@. Nothing here is game logic: the module owns the rules, and the two
+  invariants the loader keeps are (1) a fixed timestep handed to kwg_step and
+  (2) a pixel buffer copied straight out of wasm memory. If a line below ever
+  decides where the ball goes, this file has become the game — which is the
+  failure mode the KGL web profile exists to avoid.
+
+  The loader is a standalone function (boot) so it can be tested without a
+  browser: Tests/KwgLoaderTests.cjs evaluates THIS block out of this file and
+  drives it against a fake module. That is how "the glue works" gets checked in a
+  sandbox with no browser installed.
+-->
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>@KWG.TITLE@</title>
+  <style>
+    :root { --bg: #0a0e11; --ink: #edf0f2; --dim: #9fb0c0; --accent: #d6a84f; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+    body { font: 13px/1.6 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    canvas { display: block; width: 100vw; height: 100vh; touch-action: none; image-rendering: auto; }
+    #hud {
+      position: fixed; left: 0; right: 0; bottom: 0; padding: 6px 10px;
+      color: var(--dim); background: linear-gradient(to top, rgba(10,14,17,.85), rgba(10,14,17,0));
+      direction: ltr; text-align: center; pointer-events: none;
+    }
+    #error { display: none; position: fixed; inset: auto 12px 12px 12px; color: #e28c83; font-size: 12px;
+      white-space: pre-wrap; text-align: center; }
+  </style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud">@KWG.TITLE@ — در حال بارگذاری موتور…</div>
+<div id="error"></div>
+
+<script id="loader">
+(function (global) {
+  'use strict';
+
+  // The whole interface to the module. KwgBundle.h is the source of truth for
+  // this list; the bundler refuses to emit a page for a module that misses a
+  // required name, so the loader may assume they exist and must not invent others.
+  var INIT = 'kwg_init', STEP = 'kwg_step', FRAME = 'kwg_frame',
+      WIDTH = 'kwg_frame_width', HEIGHT = 'kwg_frame_height',
+      BYTES = 'kwg_frame_bytes', EVENT = 'kwg_event', RESET = 'kwg_reset';
+
+  // Mirrors kimia::kgl::KwgEventKind. Renumbering either side silently
+  // reinterprets every recorded replay, so change it with the same care as the
+  // world file format.
+  var KEY_DOWN = 1, KEY_UP = 2, POINTER_DOWN = 3, POINTER_MOVE = 4, POINTER_UP = 5, WHEEL = 6;
+
+  var FIXED_DT = 1 / 60;          // the engine's own tick; the page never varies it
+  var MAX_CATCHUP = 5;            // frames of physics after a stall, then drop time
+  var MAX_VIEW = [960, 540];      // a CPU rasteriser cap, so a phone does not ask
+                                  // for a full-DPR backbuffer it cannot fill
+  function boot(exports, view, options) {
+    var opts = options || {};
+    var canvas = opts.canvas;
+    var hud = opts.hud;
+    var error = opts.error;
+
+    // kwg_init gets the requested size and the module answers with the size it
+    // actually allocated; the page draws that, never the other way round.
+    var requestedW = view && view[0] ? view[0] : MAX_VIEW[0];
+    var requestedH = view && view[1] ? view[1] : MAX_VIEW[1];
+    if (exports[INIT](requestedW, requestedH) === 0) {
+      if (error) error.textContent = 'ماژول kwg_init را با شکست برگرداند';
+      return null;
+    }
+    var W = exports[WIDTH](), H = exports[HEIGHT]();
+    if (W <= 0 || H <= 0) {
+      if (error) error.textContent = 'ماژول اندازهٔ فریم معتبر نداد';
+      return null;
+    }
+    canvas.width = W;
+    canvas.height = H;
+    var ctx = canvas.getContext('2d', { alpha: false });
+    var image = ctx.createImageData(W, H);
+    var byteCount = exports[BYTES] ? exports[BYTES]() : W * H * 4;
+    var send = function (kind, code, x, y) {
+      if (exports[EVENT]) exports[EVENT](kind, code | 0, x | 0, y | 0);
+    };
+
+    var state = { running: true, last: 0, acc: 0, frames: 0, fpsAt: 0, fps: 0 };
+
+    // One tick of the page. `now` is a millisecond timestamp; the node test
+    // feeds synthetic ones, which is what makes the timestep assertable.
+    function frame(now) {
+      if (!state.running) return;
+      if (state.last) state.acc += Math.min((now - state.last) / 1000, FIXED_DT * MAX_CATCHUP);
+      state.last = now;
+      var steps = 0;
+      while (state.acc >= FIXED_DT && steps < MAX_CATCHUP) { state.acc -= FIXED_DT; steps += 1; }
+      if (steps > 0) exports[STEP](steps);
+
+      // Any offset the module answers with is paintable, 0 included: wasm linear
+      // memory starts at 0, so treating 0 as "no frame" silently blackens a page
+      // whose module put its framebuffer at the bottom of the heap. The module
+      // signals a dead frame by failing kwg_init, not by returning zero.
+      var ptr = exports[FRAME]();
+      if (ptr !== undefined && ptr !== null) {
+        // Re-read the buffer every frame: growing wasm memory detaches old typed
+        // arrays, and a cached view silently paints a stale frame forever.
+        image.data.set(new Uint8ClampedArray(exports.memory.buffer, ptr, byteCount));
+        ctx.putImageData(image, 0, 0);
+      }
+      state.frames += 1;
+      if (now - state.fpsAt > 500) {
+        state.fps = state.frames * 1000 / (now - state.fpsAt);
+        state.frames = 0;
+        state.fpsAt = now;
+        if (hud) hud.textContent = state.fps.toFixed(0) + ' fps · ' + W + '×' + H + ' · ' +
+          (byteCount / 1048576).toFixed(2) + ' MB/frame';
+      }
+      if (opts.loop) opts.loop(frame);
+    }
+
+    // Input is forwarded, never interpreted: no key here means anything to the
+    // page. `code` is the browser's legacy keyCode number — stable per physical
+    // key and the only numeric key id every target browser agrees on today. A
+    // named key channel belongs in the KGL input API, not in this glue.
+    var listeners = [];
+    function on(target, name, fn, capture) {
+      if (!target || !target.addEventListener) return;
+      target.addEventListener(name, fn, capture === true ? true : false);
+      listeners.push([target, name, fn]);
+    }
+    on(global, 'keydown', function (e) { send(KEY_DOWN, e.keyCode, 0, 0); if (e.key === ' ') e.preventDefault(); });
+    on(global, 'keyup', function (e) { send(KEY_UP, e.keyCode, 0, 0); });
+    function pointerAt(e, kind) {
+      var rect = canvas.getBoundingClientRect();
+      var x = rect.width ? (e.clientX - rect.left) * W / rect.width : 0;
+      var y = rect.height ? (e.clientY - rect.top) * H / rect.height : 0;
+      send(kind, e.button | 0, Math.round(x), Math.round(y));
+    }
+    on(canvas, 'pointerdown', function (e) { pointerAt(e, POINTER_DOWN); });
+    on(canvas, 'pointermove', function (e) { if (e.buttons) pointerAt(e, POINTER_MOVE); });
+    on(canvas, 'pointerup', function (e) { pointerAt(e, POINTER_UP); });
+    on(canvas, 'wheel', function (e) { e.preventDefault(); send(WHEEL, Math.round(e.deltaY), 0, 0); }, false);
+
+    function stop() {
+      state.running = false;
+      for (var i = 0; i < listeners.length; ++i) {
+        if (listeners[i][0].removeEventListener) listeners[i][0].removeEventListener(listeners[i][1], listeners[i][2]);
+      }
+    }
+    function reset() { if (exports[RESET]) exports[RESET](); }
+
+    return { frame: frame, stop: stop, reset: reset, size: [W, H], bytes: byteCount };
+  }
+
+  // Instantiation is separate from boot() so a test can call boot() with a fake
+  // module and still exercise the real code path.
+  function wasiImports(exports) {
+    var u32 = function (at, value) {
+      var view = new DataView(exports.memory.buffer);
+      if (arguments.length > 1) view.setUint32(at, value, true);
+      else return view.getUint32(at, true);
+    };
+    var read = function (at, len) {
+      var bytes = new Uint8Array(exports.memory.buffer, at, len), text = '';
+      for (var i = 0; i < bytes.length; ++i) text += String.fromCharCode(bytes[i]);
+      return text;
+    };
+    var noop = function () { return 0; };
+    return {
+      wasi_snapshot_preview1: {
+        args_get: noop,
+        args_sizes_get: function (argcAt, sizeAt) { u32(argcAt, 0); u32(sizeAt, 0); return 0; },
+        // stderr/stdout are wired to the console: on a phone the console is the
+        // only place an engine diagnostic can go, and losing it means debugging a
+        // release build by guesswork.
+        fd_write: function (fd, iovAt, iovCount, writtenAt) {
+          var text = '';
+          for (var i = 0; i < iovCount; ++i) {
+            var base = iovAt + i * 8;
+            text += read(u32(base), u32(base + 4));
+          }
+          if (text) (fd === 2 ? console.warn : console.log)(text.trimEnd());
+          u32(writtenAt, text.length);
+          return 0;
+        },
+        fd_seek: function (fd, posLo, posHi, whence, outAt) { u32(outAt, 0); return 0; },
+        fd_close: noop,
+        proc_exit: function (code) { throw new Error('engine requested exit ' + code); },
+      },
+    };
+  }
+
+  global.kwg = { boot: boot, wasiImports: wasiImports, ABI: { init: INIT, step: STEP, frame: FRAME,
+    width: WIDTH, height: HEIGHT, bytes: BYTES, event: EVENT, reset: RESET } };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
+
+<script id="kwg-module" type="text/plain">@KWG.WASM_B64@</script>
+
+<script>
+(function () {
+  'use strict';
+  var canvas = document.getElementById('view');
+  var hud = document.getElementById('hud');
+  var errorBox = document.getElementById('error');
+  var view = [@KWG.VIEW@];
+  var gameId = '@KWG.GAME@';
+
+  function fail(message) {
+    errorBox.style.display = 'block';
+    errorBox.textContent = message;
+    hud.textContent = 'بازی بالا نیامد';
+  }
+
+  function bytesFromText(text) {
+    var clean = text.replace(/\s+/g, '');
+    if (!clean) return null;
+    var binary = atob(clean), out = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; ++i) out[i] = binary.charCodeAt(i);
+    return out;
+  }
+
+  function load() {
+    // Inlined (the default): one file, opens from a memory card or a file://
+    // link. Not inlined: fetch the sibling the bundler emitted.
+    var node = document.getElementById('kwg-module');
+    var inlined = node ? bytesFromText(node.textContent) : null;
+    if (inlined) return WebAssembly.compile(inlined);
+    var url = '@KWG.WASM_URL@';
+    if (!url) { fail('نه مدولی inline شده بود و نه نشانی برادر.'); return Promise.reject(new Error('no module')); }
+    return fetch(url).then(function (response) {
+      if (!response.ok) throw new Error('module fetch failed: ' + response.status);
+      return response.arrayBuffer();
+    });
+  }
+
+  // Imports have to exist before instantiation, but the WASI shims need the
+  // module's memory, which only exists after it. The holder breaks the circle:
+  // each import is installed once and forwards to the real shim as soon as the
+  // exports are there. Before that it answers 0 (ESUCCESS) — a module that wrote
+  // to stderr *during* instantiation would lose the line, and no module built
+  // here can, because the only startup code that logs is an abort path.
+  function lazyImports(holder) {
+    var table = {};
+    ['args_get', 'args_sizes_get', 'fd_write', 'fd_seek', 'fd_close', 'proc_exit'].forEach(function (name) {
+      table[name] = function () {
+        var impl = holder.impl && holder.impl.wasi_snapshot_preview1[name];
+        if (!impl) return 0;
+        return impl.apply(null, arguments);
+      };
+    });
+    return { wasi_snapshot_preview1: table };
+  }
+
+  var holder = {};
+  load()
+    .then(function (module) {
+      return WebAssembly.instantiate(module, lazyImports(holder)).then(function (result) {
+        holder.impl = kwg.wasiImports(result.instance.exports);
+        return result.instance.exports;
+      });
+    })
+    .then(function (exports) {
+      var run = kwg.boot(exports, view, {
+        canvas: canvas, hud: hud, error: errorBox,
+        loop: function (frame) { requestAnimationFrame(frame); },
+      });
+      if (!run) return;
+      requestAnimationFrame(run.frame);
+      hud.title = 'بازی: ' + gameId;
+    })
+    .catch(function (err) { fail(String(err && err.message ? err.message : err)); });
+</script>
+</body>
+</html>

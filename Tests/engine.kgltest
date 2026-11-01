@@ -19,6 +19,27 @@ test "WebGL touch joystick" {
   expect-exit 0
 }
 
+test "KWG web loader" {
+  requires node
+  exec "{node}" Tests/KwgLoaderTests.cjs
+  expect-exit 0
+}
+
+test "KWG bundle (manifest + module -> one page)" {
+  exec "{build}/bin/kimia_kwg" bundle --root "{root}" --project Games/street_iran.kgame --wasm Tests/assets/kwg-stub.wasm --out "{build}/kwg-street.html" --view 480x270 --verify
+  expect-exit 0
+}
+
+test "KWG bundle refuses a module that cannot boot" {
+  exec "{build}/bin/kimia_kwg" bundle --root "{root}" --project Games/street_iran.kgame --wasm Tests/assets/kwg-stub-bad.wasm --out "{build}/kwg-rejected.html"
+  expect-exit 1
+}
+
+test "KWG page verifies against its module" {
+  exec "{build}/bin/kimia_kwg" verify --page "{build}/kwg-street.html" --wasm Tests/assets/kwg-stub.wasm
+  expect-exit 0
+}
+
 test "world asset references" {
   requires python
   exec "{python}" Tools/check_world_assets.py --root "{root}"

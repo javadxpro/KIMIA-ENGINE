@@ -336,6 +336,7 @@ add_executable(kimia_tests
     Tests/src/ComponentTests.cpp
     Tests/src/PhysicsTests.cpp
     Tests/src/WebTests.cpp
+    Tests/src/KwgTests.cpp
     Tests/src/RendererTests.cpp
     Tests/src/GolfTests.cpp
     Tests/src/WorldBuilderTests.cpp
@@ -368,7 +369,7 @@ add_executable(kimia_tests
     Tests/src/KoocheTests.cpp
 )
 target_include_directories(kimia_tests PRIVATE Tests/include Engine/Core/include)
-target_link_libraries(kimia_tests PRIVATE kimia_core kimia_math kimia_assets kimia_scene kimia_physics kimia_profile kimia_app kimia_golf kimia_world kimia_raytracer kimia_view kimia_net)
+target_link_libraries(kimia_tests PRIVATE kimia_kgl kimia_core kimia_math kimia_assets kimia_scene kimia_physics kimia_profile kimia_app kimia_golf kimia_world kimia_raytracer kimia_view kimia_net)
 kimia_strict_warnings(kimia_tests)
 target_compile_definitions(kimia_tests PRIVATE
     KIMIA_CMAKE_VERSION="${PROJECT_VERSION}"
@@ -543,7 +544,8 @@ kimia_strict_warnings(kimia_world)
 if(KIMIA_BUILD_TOOLS OR KIMIA_BUILD_TESTS)
   add_library(kimia_kgl STATIC
       Engine/KGL/src/KGL.cpp
-      Engine/KGL/src/KGLTest.cpp)
+      Engine/KGL/src/KGLTest.cpp
+      Engine/KGL/src/KwgBundle.cpp)
   target_include_directories(kimia_kgl PUBLIC Engine/KGL/include)
   target_link_libraries(kimia_kgl PUBLIC kimia_world)
   kimia_strict_warnings(kimia_kgl)
@@ -552,6 +554,14 @@ if(KIMIA_BUILD_TOOLS OR KIMIA_BUILD_TESTS)
   set_target_properties(kimia_kgl_tool PROPERTIES OUTPUT_NAME kimia_kgl)
   target_link_libraries(kimia_kgl_tool PRIVATE kimia_kgl)
   kimia_strict_warnings(kimia_kgl_tool)
+
+  # KWG is KGL's web profile: the same manifest, plus the module/ABI checks that
+  # turn a wasm build into one page a phone can open. No toolchain is invoked
+  # here, which is what lets the suite run this without Emscripten installed.
+  add_executable(kimia_kwg_tool Tools/src/kimia_kwg.cpp)
+  set_target_properties(kimia_kwg_tool PROPERTIES OUTPUT_NAME kimia_kwg)
+  target_link_libraries(kimia_kwg_tool PRIVATE kimia_kgl)
+  kimia_strict_warnings(kimia_kwg_tool)
 
   add_executable(kimia_ktests_tool Tools/src/kimia_ktests.cpp)
   set_target_properties(kimia_ktests_tool PROPERTIES OUTPUT_NAME KTests)
