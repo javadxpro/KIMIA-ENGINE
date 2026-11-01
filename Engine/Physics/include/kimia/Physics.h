@@ -17,6 +17,16 @@ inline constexpr f64 kGravity = 9.81;
 // on a surface stops instead of micro-bouncing forever with high restitution.
 inline constexpr f64 kContactRestitutionThreshold = 0.5;
 
+// How far above a plane a body may sit and still count as touching it (metres).
+// The discrete contact test is `distance <= 0`, and floating-point rounding is
+// enough to leave a body that is resting on a SLOPE a fraction of a micron above
+// it on some steps. Those steps then skip the contact, keep the tangential part
+// of gravity, and the body creeps downhill while looking at rest. On flat ground
+// the same residue is purely normal and disappears on the next contact, which is
+// why this only showed up once slopes existed. 0.1 mm is far below anything the
+// simulation resolves but far above the rounding noise it has to absorb.
+inline constexpr f64 kContactSlop = 1e-4;
+
 // Dynamic sphere body. Semi-implicit (symplectic) Euler integration.
 struct SphereBody {
   Vec3 position{0.0, 0.0, 0.0};
@@ -67,9 +77,27 @@ struct DynamicBox {
   u32 collisionCount = 0U;     // contacts resolved during the last step
 };
 
-// Static plane at y = const (normal +Y).
+// Static plane: every point p with dot(normal, p) == offset. `normal` is unit and
+// points up out of the surface, so the signed distance of a point to the surface
+// is dot(normal, p) - offset (positive = above the surface).
+//
+// The default is the horizontal ground at height `offset`, which is exactly what
+// `addPlane(y)` built before slopes existed: every world file and every test that
+// says "ground" keeps its old meaning, bit for bit.
+//
+// SCOPE (2026-11-01): a tilted plane is ground for spheres, dynamic boxes, the
+// continuous sweep and the ray query. Characters still step and land on the
+// y-axis model, so `characterSupported`/`characterResolveVertical`/
+// `characterBlocked`/`characterGroundBelow` deliberately ignore tilted planes —
+// walking up a slope needs its own controller work (roadmap step 1.0 follow-up),
+// and faking it here would be a claim the code cannot keep. The behaviour is
+// locked by `physics_character_ignores_tilted_plane` so it cannot drift silently.
 struct StaticPlane {
-  f64 y = 0.0;
+  Vec3 normal{0.0, 1.0, 0.0};
+  f64 offset = 0.0;
+  // True for the horizontal ground: the only shape characters understand.
+  bool horizontal() const { return normal.y >= 1.0 - 1e-12; }
+  f64 signedDistance(const Vec3& point) const { return dot(normal, point) - offset; }
 };
 
 // Static axis-aligned box.
@@ -267,7 +295,12 @@ class PhysicsWorld {
   DynamicBox* dynamicBox(u32 id);
   const DynamicBox* dynamicBox(u32 id) const;
 
+  // Horizontal ground at height `y` (normal +Y). The only plane characters walk on.
   u32 addPlane(f64 y);
+  // Sloped plane: dot(normal, point) == offset, `normal` normalised internally.
+  // Returns 0 (an id no body ever gets) when `normal` is degenerate, so a bad
+  // slope is a visible, testable refusal instead of a silently invented one.
+  u32 addSlope(const Vec3& normal, f64 offset);
   u32 addBox(const Vec3& center, const Vec3& halfExtents);
 
   // --- Raycasting (stage 30) ---

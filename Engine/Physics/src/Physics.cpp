@@ -81,13 +81,18 @@ bool boxBoxContact(const Vec3& posA, const Vec3& halfA, const Vec3& posB, const 
 
 // Constant-force tangential damping: decelerates by factor * g per second,
 // never overshooting past zero (the ball/crate friction model).
-void dampTangential(Vec3& velocity, const Vec3& normal, f64 factor, f64 dt) {
+// Removes `factor * g * dt` of tangential speed and RETURNS the velocity it took
+// out, so a caller that integrates before it solves can undo the slip that step
+// introduced (see applyPairFriction: static friction on a slope).
+Vec3 dampTangential(Vec3& velocity, const Vec3& normal, f64 factor, f64 dt) {
   const Vec3 tangential = velocity - normal * kimia::dot(velocity, normal);
   const f64 speed = tangential.length();
-  if (speed <= 0.0) return;
+  if (speed <= 0.0) return Vec3{0.0, 0.0, 0.0};
   const f64 deceleration = factor * kGravity * dt;
   const f64 scale = speed > deceleration ? 1.0 - deceleration / speed : 0.0;
-  velocity -= tangential * (1.0 - scale);
+  const Vec3 removed = tangential * (1.0 - scale);
+  velocity -= removed;
+  return removed;
 }
 
 }  // namespace
@@ -138,7 +143,16 @@ const DynamicBox* PhysicsWorld::dynamicBox(u32 id) const {
 u32 PhysicsWorld::addPlane(f64 y) {
   const u32 id = nextId_;
   ++nextId_;
-  planes_.emplace(id, StaticPlane{y});
+  planes_.emplace(id, StaticPlane{Vec3{0.0, 1.0, 0.0}, y});
+  return id;
+}
+
+u32 PhysicsWorld::addSlope(const Vec3& normal, f64 offset) {
+  const f64 length = normal.length();
+  if (!(length > kEpsilon) || !std::isfinite(length)) return 0U;  // degenerate normal: no slope
+  const u32 id = nextId_;
+  ++nextId_;
+  planes_.emplace(id, StaticPlane{normal / length, offset});
   return id;
 }
 
@@ -259,10 +273,18 @@ void PhysicsWorld::collectContacts(std::vector<Contact>& contacts) const {
     const SphereBody& sphere = spherePair.second;
     for (const auto& planePair : planes_) {
       ++tests;
-      const f64 distance = sphere.position.y - sphere.radius - planePair.second.y;
-      if (distance <= 0.0) {  // touching counts: resting bodies stay damped
+      // Distance from the ball's surface to the plane along the plane normal;
+      // the contact normal points from the ball INTO the plane, so a tilted
+      // plane pushes the ball back along itself instead of straight up.
+      const StaticPlane& plane = planePair.second;
+      const f64 distance = plane.signedDistance(sphere.position) - sphere.radius;
+      // Touching counts, with a slop: see kContactSlop in the header. Without it
+      // a body resting on a slope loses the contact on the steps where rounding
+      // leaves it a hair above the surface, keeps that step's tangential gravity,
+      // and creeps downhill for ever instead of standing still.
+      if (distance <= kContactSlop) {
         contacts.push_back(Contact{true, false, true, true, false, spherePair.first, planePair.first,
-                                   Vec3{0.0, -1.0, 0.0}, -distance,
+                                   -plane.normal, std::max(0.0, -distance),
                                    sphere.restitution * surface_.restitution});
       }
     }
@@ -334,10 +356,17 @@ void PhysicsWorld::collectContacts(std::vector<Contact>& contacts) const {
     const DynamicBox& box = boxPair.second;
     for (const auto& planePair : planes_) {
       ++tests;
-      const f64 distance = box.position.y - box.halfExtents.y - planePair.second.y;
-      if (distance <= 0.0) {  // touching counts: resting bodies stay damped
+      // The box stays axis-aligned, so its support along an arbitrary normal is
+      // the projected half-extent sum |n.x|hx + |n.y|hy + |n.z|hz.
+      const StaticPlane& plane = planePair.second;
+      const f64 support = std::abs(plane.normal.x) * box.halfExtents.x +
+                          std::abs(plane.normal.y) * box.halfExtents.y +
+                          std::abs(plane.normal.z) * box.halfExtents.z;
+      const f64 distance = plane.signedDistance(box.position) - support;
+      if (distance <= kContactSlop) {  // touching counts: see kContactSlop
         contacts.push_back(Contact{false, false, true, true, false, boxPair.first, planePair.first,
-                                   Vec3{0.0, -1.0, 0.0}, -distance, box.restitution * surface_.restitution});
+                                   -plane.normal, std::max(0.0, -distance),
+                                   box.restitution * surface_.restitution});
       }
     }
   }
@@ -549,12 +578,16 @@ bool PhysicsWorld::sweepSpherePlane(const Vec3& from, const Vec3& delta, f64 rad
                                     Vec3& normal) const {
   if (delta.y >= -kEpsilon) return false;  // not descending onto the ground
   for (const auto& planePair : planes_) {
-    const f64 surface = planePair.second.y + radius;
-    if (from.y <= surface) continue;  // already touching it: the discrete solver owns this
-    const f64 t = (surface - from.y) / delta.y;
+    const StaticPlane& plane = planePair.second;
+    // Solve dot(n, from + t*delta) == offset + radius for t.
+    const f64 approach = kimia::dot(plane.normal, delta);
+    if (approach >= -kEpsilon) continue;  // this plane is not being approached
+    const f64 gap = plane.signedDistance(from) - radius;
+    if (gap <= 0.0) continue;  // already touching it: the discrete solver owns this
+    const f64 t = -gap / approach;
     if (t < 0.0 || t > 1.0) continue;
     time = t;
-    normal = Vec3{0.0, 1.0, 0.0};
+    normal = plane.normal;
     return true;
   }
   return false;
@@ -656,31 +689,40 @@ void PhysicsWorld::applyPairFriction(const Contact& contact) {
   // slick) and the material (asphalt slips, rubber grabs). Grass is 1.0 for
   // both, so a neutral world is unchanged to the bit.
   const f64 grip = gripFactor() * (contact.ground ? surface_.grip : 1.0);
+  // step() integrates BEFORE it solves, so the tangential velocity the friction
+  // pass removes has already moved the body by one step. On flat ground that is
+  // invisible (the motion is along the surface and the next step's gravity is
+  // purely normal), but on a SLOPE it is real slip: a ball that friction holds
+  // still would creep downhill a fraction of a millimetre per step, forever.
+  // Static friction means "no displacement", so on tilted ground the slip the
+  // pass just removed is given back. Horizontal contacts are untouched, which is
+  // why every pre-slope scene keeps its exact numbers.
+  const bool tilted = std::abs(contact.normal.y) < 1.0 - 1e-9;
+  const auto dampAndUndoSlip = [&](Vec3& velocity, Vec3& position, f64 factor) {
+    const Vec3 removed = dampTangential(velocity, contact.normal, factor, fixedDt_);
+    if (tilted && removed.length() > 0.0) position -= removed * fixedDt_;
+  };
   if (contact.sphereA) {
     SphereBody* body = sphere(contact.idA);
     if (body != nullptr) {
-      dampTangential(body->velocity, contact.normal, (body->friction + body->rollingFriction) * grip,
-                     fixedDt_);
+      dampAndUndoSlip(body->velocity, body->position, (body->friction + body->rollingFriction) * grip);
     }
   } else {
     DynamicBox* body = dynamicBox(contact.idA);
     if (body != nullptr) {
-      dampTangential(body->velocity, contact.normal, (body->friction + body->rollingFriction) * grip,
-                     fixedDt_);
+      dampAndUndoSlip(body->velocity, body->position, (body->friction + body->rollingFriction) * grip);
     }
   }
   if (!contact.staticB) {
     if (contact.sphereB) {
       SphereBody* body = sphere(contact.idB);
       if (body != nullptr) {
-        dampTangential(body->velocity, contact.normal, (body->friction + body->rollingFriction) * grip,
-                       fixedDt_);
+        dampAndUndoSlip(body->velocity, body->position, (body->friction + body->rollingFriction) * grip);
       }
     } else {
       DynamicBox* body = dynamicBox(contact.idB);
       if (body != nullptr) {
-        dampTangential(body->velocity, contact.normal, (body->friction + body->rollingFriction) * grip,
-                       fixedDt_);
+        dampAndUndoSlip(body->velocity, body->position, (body->friction + body->rollingFriction) * grip);
       }
     }
   }
@@ -905,7 +947,8 @@ void characterResolveAxis(CharacterBody& character, const Vec3& boxCenter, const
 bool PhysicsWorld::characterSupported(const CharacterBody& character, u32 selfId) const {
   const f64 feet = character.position.y - character.halfExtents.y;
   for (const auto& pair : planes_) {
-    if (std::abs(feet - pair.second.y) <= 1e-6) return true;
+    if (!pair.second.horizontal()) continue;  // see StaticPlane: characters have no slope walk yet
+    if (std::abs(feet - pair.second.offset) <= 1e-6) return true;
   }
   constexpr f64 kSupportTolerance = 1e-4;
   // The character's foot print, not its centre: see kCharacterGroundOverlap.
@@ -1031,8 +1074,9 @@ void PhysicsWorld::characterResolveVertical(CharacterBody& character, u32 selfId
   character.position.y += character.velocity.y * dt;
   if (falling) {
     for (const auto& pair : planes_) {
-      if (character.position.y - character.halfExtents.y < pair.second.y) {
-        character.position.y = pair.second.y + character.halfExtents.y;
+      if (!pair.second.horizontal()) continue;  // see StaticPlane: characters have no slope walk yet
+      if (character.position.y - character.halfExtents.y < pair.second.offset) {
+        character.position.y = pair.second.offset + character.halfExtents.y;
         character.velocity.y = 0.0;
         character.onGround = true;
         ++character.collisionCount;
@@ -1054,7 +1098,8 @@ void PhysicsWorld::characterResolveVertical(CharacterBody& character, u32 selfId
 
 bool PhysicsWorld::characterBlocked(const CharacterBody& character, u32 selfId, const Vec3& position) const {
   for (const auto& pair : planes_) {
-    if (position.y - character.halfExtents.y < pair.second.y) return true;
+    if (!pair.second.horizontal()) continue;  // see StaticPlane: characters have no slope walk yet
+    if (position.y - character.halfExtents.y < pair.second.offset) return true;
   }
   const auto blockedByBox = [&character, &position](const Vec3& center, const Vec3& half) {
     return characterBoxOverlaps(position, character.halfExtents, center, half);
@@ -1090,7 +1135,10 @@ bool PhysicsWorld::characterGroundBelow(const CharacterBody& character, u32 self
     best = top;
     found = true;
   };
-  for (const auto& pair : planes_) consider(pair.second.y, position.x, position.z, 1.0, 1.0);
+  for (const auto& pair : planes_) {
+    if (!pair.second.horizontal()) continue;  // see StaticPlane: characters have no slope walk yet
+    consider(pair.second.offset, position.x, position.z, 1.0, 1.0);
+  }
   for (const auto& pair : boxes_) {
     consider(pair.second.center.y + pair.second.halfExtents.y, pair.second.center.x, pair.second.center.z,
              pair.second.halfExtents.x, pair.second.halfExtents.z);
@@ -1265,13 +1313,14 @@ PhysicsWorld::RayHit PhysicsWorld::raycast(const Vec3& origin, const Vec3& direc
     consider(distance, origin + ray * distance, normal, entry.first, 0U, false);
   }
 
-  // --- Ground planes ---
-  if (std::abs(ray.y) > 1e-12) {
-    for (const auto& entry : planes_) {
-      const f64 distance = (entry.second.y - origin.y) / ray.y;
-      if (distance < 0.0 || distance > maxDistance) continue;
-      consider(distance, origin + ray * distance, Vec3{0.0, 1.0, 0.0}, 0U, 0U, true);
-    }
+  // --- Ground planes (horizontal or tilted) ---
+  for (const auto& entry : planes_) {
+    const StaticPlane& plane = entry.second;
+    const f64 approach = kimia::dot(plane.normal, ray);
+    if (std::abs(approach) <= 1e-12) continue;  // ray runs parallel to the plane
+    const f64 distance = -plane.signedDistance(origin) / approach;
+    if (distance < 0.0 || distance > maxDistance) continue;
+    consider(distance, origin + ray * distance, plane.normal, 0U, 0U, true);
   }
   return best;
 }

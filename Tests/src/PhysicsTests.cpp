@@ -1560,3 +1560,139 @@ KIMIA_TEST(physics_a_small_world_never_runs_the_sweep) {
   KIMIA_REQUIRE(world.stats().broadPhaseRebuilds == 0U);
   KIMIA_REQUIRE(world.stats().pairTests > 0U);  // it still looked for contacts
 }
+
+// --- Sloped ground (roadmap step 1.0) ---
+//
+// A slope is `dot(normal, p) == offset`. The friction model is the project's
+// constant-force one (see Golf.h): while touching the ground a body loses
+// mu_total * g of tangential speed per second, independent of the normal force.
+// On an incline that makes the analytic answer exact:
+//
+//   a_tangential = g * (sin(theta) - mu_total)
+//
+// These tests hold the engine to that closed form rather than to a video of a
+// ball - the point of a slope is that the number can be predicted before it runs.
+
+namespace {
+
+constexpr f64 kSlopeDegrees = 20.0;
+
+Vec3 slopeNormal(f64 degrees) {
+  const f64 radians = degrees * kimia::kPi / 180.0;
+  return Vec3{std::sin(radians), std::cos(radians), 0.0};
+}
+
+}  // namespace
+
+KIMIA_TEST(physics_slope_ball_accelerates_at_the_analytic_rate) {
+  const f64 radians = kSlopeDegrees * kimia::kPi / 180.0;
+  const f64 mu = 0.10;
+  PhysicsWorld world;
+  const u32 slope = world.addSlope(slopeNormal(kSlopeDegrees), 0.0);
+  KIMIA_REQUIRE(slope != 0U);
+
+  SphereBody ball;
+  ball.radius = 0.12;
+  ball.restitution = 0.0;
+  ball.friction = mu;
+  ball.rollingFriction = 0.0;
+  ball.position = slopeNormal(kSlopeDegrees) * ball.radius;  // resting exactly ON the surface
+  ball.velocity = Vec3{0.0, 0.0, 0.0};
+  const u32 id = world.addSphere(ball);
+
+  const u32 steps = 120;  // one second at 1/120 s
+  for (u32 i = 0; i < steps; ++i) world.step();
+
+  const f64 expected = kG * (std::sin(radians) - mu) * (static_cast<f64>(steps) * kDt);
+  const f64 speed = world.sphere(id)->velocity.length();
+  // Exact per-step integration: 1e-6 relative is far looser than the arithmetic
+  // error and far tighter than any modelling mistake worth catching.
+  KIMIA_REQUIRE(near(speed, expected, 1e-6 * std::max(1.0, expected)));
+  // And it really went downhill (+X), not straight down through the plane.
+  KIMIA_REQUIRE(world.sphere(id)->velocity.x > 0.0);
+  KIMIA_REQUIRE(world.sphere(id)->position.x > 0.5);
+}
+
+KIMIA_TEST(physics_slope_holds_a_ball_when_friction_wins) {
+  // tan(20 deg) = 0.36 < mu = 0.60: the ball must not creep. A slope that always
+  // lets go would turn every green into a funnel.
+  PhysicsWorld world;
+  world.addSlope(slopeNormal(kSlopeDegrees), 0.0);
+  SphereBody ball;
+  ball.radius = 0.12;
+  ball.restitution = 0.0;
+  ball.friction = 0.60;
+  ball.rollingFriction = 0.0;
+  ball.position = slopeNormal(kSlopeDegrees) * ball.radius;
+  const Vec3 start = ball.position;
+  const u32 id = world.addSphere(ball);
+
+  for (u32 i = 0; i < 240; ++i) world.step();
+  KIMIA_REQUIRE(world.sphere(id)->velocity.length() < 1e-6);
+  KIMIA_REQUIRE(kimia::test::near3(world.sphere(id)->position, start, 1e-6));
+}
+
+KIMIA_TEST(physics_horizontal_plane_and_a_zero_slope_are_the_same_ground) {
+  // addPlane(y) must keep meaning exactly what it meant before slopes existed:
+  // addSlope({0,1,0}, y) and addPlane(y) may not differ by one bit.
+  const auto drop = [](bool viaSlope) {
+    PhysicsWorld world;
+    if (viaSlope) {
+      world.addSlope(Vec3{0.0, 1.0, 0.0}, 0.5);
+    } else {
+      world.addPlane(0.5);
+    }
+    SphereBody ball;
+    ball.position = Vec3{0.3, 2.0, -0.2};
+    ball.velocity = Vec3{0.4, 0.0, 0.1};
+    const u32 id = world.addSphere(ball);
+    for (u32 i = 0; i < 200; ++i) world.step();
+    const kimia::SphereBody& body = *world.sphere(id);
+    return std::pair<kimia::Vec3, kimia::Vec3>{body.position, body.velocity};
+  };
+  const auto flat = drop(false);
+  const auto slope = drop(true);
+  KIMIA_REQUIRE(kimia::test::near3(flat.first, slope.first, 0.0));
+  KIMIA_REQUIRE(kimia::test::near3(flat.second, slope.second, 0.0));
+}
+
+KIMIA_TEST(physics_degenerate_slope_is_refused_not_invented) {
+  PhysicsWorld world;
+  KIMIA_REQUIRE(world.addSlope(Vec3{0.0, 0.0, 0.0}, 1.0) == 0U);  // no normal, no plane
+  SphereBody ball;
+  ball.position = Vec3{0.0, 1.0, 0.0};
+  const u32 id = world.addSphere(ball);
+  for (u32 i = 0; i < 60; ++i) world.step();
+  KIMIA_REQUIRE(world.sphere(id)->position.y < 0.9);  // nothing caught it: no phantom ground
+}
+
+KIMIA_TEST(physics_character_still_ignores_tilted_planes) {
+  // Documented limitation (see StaticPlane): walking up a slope needs a slope
+  // walk. A character dropped over a tilted plane must behave as if the plane
+  // were not there for it - no silent half-support that would ship as a bug.
+  PhysicsWorld world;
+  world.addSlope(Vec3{std::sin(kimia::kPi / 6.0), std::cos(kimia::kPi / 6.0), 0.0}, 0.0);
+  world.resetCharacter(Vec3{0.0, 3.0, 0.0});
+  // Characters are driven by moveCharacter(), not by step(): a still character
+  // still has to be moved, which is what the game loop does every frame.
+  for (u32 i = 0; i < 240; ++i) world.moveCharacter(kDt, Vec3{0.0, 0.0, 0.0});
+  KIMIA_REQUIRE(world.character() != nullptr);
+  KIMIA_REQUIRE(world.character()->position.y < 0.0);  // fell past the slope
+  KIMIA_REQUIRE(!world.character()->onGround);
+}
+
+KIMIA_TEST(physics_box_slides_down_a_slope_and_stays_on_it) {
+  PhysicsWorld world;
+  const Vec3 normal = slopeNormal(kSlopeDegrees);
+  world.addSlope(normal, 0.0);
+  DynamicBox crate;
+  crate.position = normal * 0.5;  // resting on the slope
+  crate.velocity = Vec3{0.0, 0.0, 0.0};
+  crate.friction = 0.05;
+  crate.rollingFriction = 0.0;
+  const u32 id = world.addDynamicBox(crate);
+  for (u32 i = 0; i < 120; ++i) world.step();
+  const DynamicBox& body = *world.dynamicBox(id);
+  KIMIA_REQUIRE(body.position.x > 0.4);                     // slid downhill
+  KIMIA_REQUIRE(std::abs(kimia::dot(normal, body.position)) < 1.0);  // did not sink or take off
+}
