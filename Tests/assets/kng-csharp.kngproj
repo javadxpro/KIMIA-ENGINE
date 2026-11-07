@@ -1,0 +1,5 @@
+# A recipe for a language with no frontend, kept for the suite: the pipeline
+# must stop with a reason and write no package.
+name = csharp-refused
+language = csharp
+source = Game.cs

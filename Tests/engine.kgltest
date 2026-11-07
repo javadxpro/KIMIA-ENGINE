@@ -96,3 +96,62 @@ test "local HTTPS hosting helper" {
   exec "{python}" Tests/test_serve_webgl_lan.py
   expect-exit 0
 }
+
+test "KNG frontends answer without touching a compiler" {
+  exec "{build}/bin/kimia" frontends
+  expect-exit 0
+}
+
+
+test "KNG refuses a format it does not have" {
+  exec "{build}/bin/kimia" build --format dmg --project Examples/KngSmoke/kng-smoke.kngproj
+  expect-exit 2
+}
+
+
+test "KNG builds a native package and runs it (cxx frontend)" {
+  requires unix
+  exec "{build}/bin/kimia" build --format kng --toolchain g++ --project Examples/KngSmoke/kng-smoke.kngproj --out "{build}/kng-smoke.kng" --run
+  expect-exit 0
+}
+
+
+test "KNG runtime verifies the package a build wrote" {
+  requires unix
+  exec "{build}/bin/kimia_kng" verify "{build}/kng-smoke.kng"
+  expect-exit 0
+}
+
+
+test "KNG runtime extracts a package to a directory it is told" {
+  requires unix
+  exec "{build}/bin/kimia_kng" extract "{build}/kng-smoke.kng" "{build}/kng-smoke-extracted"
+  expect-exit 0
+}
+
+
+test "KNG runtime runs the package it verified" {
+  requires unix
+  exec "{build}/bin/kimia_kng" run "{build}/kng-smoke.kng" --dir "{build}/kng-smoke-run" --fresh
+  expect-exit 0
+}
+
+# The KGL half of the format: a real game project goes in, KGL's own parser
+# validates it, the manifest and world are packaged as `program`, the asset
+# directories the world opens go in beside them, and the payload — a host that
+# links the engine's KGL library — re-validates the project from inside the
+# package. This entry needs `build/libkimia_*.a`, so it follows a real
+# `cmake --build build`; that is what `link =` means and the pipeline says so.
+
+
+test "KNG packages a real KGL game and its host re-validates it" {
+  requires unix
+  exec "{build}/bin/kimia" build --format kng --project Examples/KngSmoke/kng-kgl.kngproj --out "{build}/kng-street-host.kng" --run
+  expect-exit 0
+}
+
+
+test "KNG refuses a recipe whose language has no frontend" {
+  exec "{build}/bin/kimia" build --format kng --project Tests/assets/kng-csharp.kngproj --out "{build}/kng-csharp.kng"
+  expect-exit 1
+}

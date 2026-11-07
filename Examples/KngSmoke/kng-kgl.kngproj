@@ -1,0 +1,35 @@
+# The KGL half of the KNG examples: a *real* game project (Games/street_iran.kgame)
+# taken through the pipeline — KGL's own parser validates it, the manifest and the
+# world go into the package as `program` entries, the asset directories the world
+# opens go in as `asset`, and the payload is a host that links the engine's KGL
+# library and re-validates the project from inside the package.
+#
+# `link =` lists prebuilt archives from the CMake build tree, so build the engine
+# first (`cmake --build build`). Paths are relative to `root`, which `root = ../..`
+# moves from this directory to the repository root.
+name = kng-street-host
+title = KGL host in a KNG package
+language = kgl
+target = auto
+root = ../..
+opt = 2
+source = Examples/KngSmoke/host_kgl.cpp
+include = Engine/KGL/include
+include = Engine/Core/include
+project = Games/street_iran.kgame
+link = build/libkimia_kgl.a
+link = build/libkimia_world.a
+link = build/libkimia_scene.a
+link = build/libkimia_assets.a
+link = build/libkimia_physics.a
+link = build/libkimia_profile.a
+link = build/libkimia_core.a
+link = build/libkimia_net.a
+link = build/libkimia_dr.a
+link = build/libkimia_stb_image.a
+link = build/libkimia_stb_image_write.a
+link = build/libkimia_stb_vorbis.a
+link = build/libkimia_ufbx.a
+asset = assets/animations=assets/animations
+asset = assets/characters=assets/characters
+asset = assets/street=assets/street

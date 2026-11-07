@@ -1,0 +1,14 @@
+# KNG smoke project: the smallest input that exercises every stage of the
+# pipeline — a language frontend, a compile, a link, an asset tree, a container,
+# a checksum, and a launch. Deliberately tiny, so a failure names its stage
+# instead of burying it.
+#
+# Paths are relative to this file's directory (`root` moves the base if a real
+# project wants it elsewhere).
+name = kng-smoke
+title = KNG Smoke
+language = cxx
+target = auto
+opt = 2
+source = main.cpp
+asset = assets=assets

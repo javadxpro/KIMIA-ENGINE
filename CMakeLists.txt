@@ -180,6 +180,24 @@ add_library(kimia_core
 target_include_directories(kimia_core PUBLIC Engine/Core/include)
 kimia_strict_warnings(kimia_core)
 
+# --- KNG: KIMIA Native Game (the package format, and the runtime that runs it) ---
+# Two targets on purpose. `kimia_kng_format` is the container plus the loader and
+# depends only on Core, because a device needs exactly that and nothing else:
+# no KGL, no pipeline, no compiler. `kimia_kng_build` below adds the toolchain
+# driver, and it is the half that pulls in KGL to validate a game manifest.
+add_library(kimia_kng_format STATIC
+    Engine/KNG/src/KngFormat.cpp
+    Engine/KNG/src/KngRuntime.cpp
+)
+target_include_directories(kimia_kng_format PUBLIC Engine/KNG/include)
+target_link_libraries(kimia_kng_format PUBLIC kimia_core)
+kimia_strict_warnings(kimia_kng_format)
+
+add_executable(kimia_kng_runtime Engine/KNG/src/KngRuntimeMain.cpp)
+set_target_properties(kimia_kng_runtime PROPERTIES OUTPUT_NAME kimia_kng)
+target_link_libraries(kimia_kng_runtime PRIVATE kimia_kng_format)
+kimia_strict_warnings(kimia_kng_runtime)
+
 # Portable runtime clock shared by the future PC game loop and the editor.
 # Keeping it outside WorldEditor is the first step in separating engine state
 # from the reference games.
@@ -367,9 +385,10 @@ add_executable(kimia_tests
     Tests/src/NetSessionTests.cpp
     Tests/src/NetMatchTests.cpp
     Tests/src/KoocheTests.cpp
+    Tests/src/KngTests.cpp
 )
-target_include_directories(kimia_tests PRIVATE Tests/include Engine/Core/include)
-target_link_libraries(kimia_tests PRIVATE kimia_kgl kimia_core kimia_math kimia_assets kimia_scene kimia_physics kimia_profile kimia_app kimia_golf kimia_world kimia_raytracer kimia_view kimia_net)
+target_include_directories(kimia_tests PRIVATE Tests/include Engine/Core/include Engine/KNG/include)
+target_link_libraries(kimia_tests PRIVATE kimia_kng_build kimia_kgl kimia_core kimia_math kimia_assets kimia_scene kimia_physics kimia_profile kimia_app kimia_golf kimia_world kimia_raytracer kimia_view kimia_net)
 kimia_strict_warnings(kimia_tests)
 target_compile_definitions(kimia_tests PRIVATE
     KIMIA_CMAKE_VERSION="${PROJECT_VERSION}"
@@ -562,6 +581,25 @@ if(KIMIA_BUILD_TOOLS OR KIMIA_BUILD_TESTS)
   set_target_properties(kimia_kwg_tool PROPERTIES OUTPUT_NAME kimia_kwg)
   target_link_libraries(kimia_kwg_tool PRIVATE kimia_kgl)
   kimia_strict_warnings(kimia_kwg_tool)
+
+  # KNG's pipeline: the recipe reader, the language frontends and the toolchain
+  # driver. It sits above KGL (to validate a game manifest with KGL's own
+  # reader) and above kimia_kng_format (to write the container), which is the
+  # whole dependency story: the format never learns what a compiler is.
+  add_library(kimia_kng_build STATIC
+      Engine/KNG/src/KngRecipe.cpp
+      Engine/KNG/src/KngPipeline.cpp
+  )
+  target_include_directories(kimia_kng_build PUBLIC Engine/KNG/include)
+  target_link_libraries(kimia_kng_build PUBLIC kimia_kng_format kimia_kgl)
+  kimia_strict_warnings(kimia_kng_build)
+
+  # `kimia build --format kng --target windows-x64` — the front door. All the
+  # behaviour is in the library above, so `kimia` and the tests cannot drift.
+  add_executable(kimia_cli Tools/src/kimia.cpp)
+  set_target_properties(kimia_cli PROPERTIES OUTPUT_NAME kimia)
+  target_link_libraries(kimia_cli PRIVATE kimia_kng_build)
+  kimia_strict_warnings(kimia_cli)
 
   add_executable(kimia_ktests_tool Tools/src/kimia_ktests.cpp)
   set_target_properties(kimia_ktests_tool PROPERTIES OUTPUT_NAME KTests)
