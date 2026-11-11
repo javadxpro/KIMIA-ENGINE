@@ -145,6 +145,21 @@ inline constexpr f64 kProfileFieldMax = 80.0;
 // same line means the same shape on a 16 m alley and on a 40 m pitch.
 inline constexpr f64 kProfileSlotMin = -1.0;
 inline constexpr f64 kProfileSlotMax = 1.0;
+// How much of their authored DEPTH a computer side keeps while the ball is in
+// play (`shape hold`, stage 38.1): 0 is the ordinary support maths on its own,
+// 1 is a painting — five players admiring their own places while the ball goes
+// past them. The shipped default is 0 because of what the sweep measured
+// (Documentation/StreetIran.md §7.7): on the alley a 0.05 move in this one
+// number took a three-minute match from 2 goals to 12, and on grass the pass
+// count fell from 164 to 15-38 with the ball parked in one half. Crowding did
+// drop (three bodies near the ball to two) — that is the part worth keeping, and
+// the reason the knob is here instead of the whole idea being thrown away. A
+// formation is worth having at kickoff and for the keeper's shirt; letting it
+// choose where a team goes during play needs the support maths retuned around it
+// first, and that has not been done. A profile that wants it asks for it.
+inline constexpr f64 kProfileShapeHoldMin = 0.0;
+inline constexpr f64 kProfileShapeHoldMax = 1.0;
+inline constexpr f64 kProfileShapeHoldDefault = 0.0;
 
 // The id of the empty project («زمین آزاد»): the profile a new scene starts
 // from when no game is chosen, and the first entry of the «new world» menu.
@@ -194,6 +209,12 @@ struct GameProfile {
   // law nobody asked for stops more street games than it decides. So: on by
   // default (grass keeps its fixture proper), off for the street.
   bool offside = true;
+  // How much of their authored DEPTH the computer side keeps while the ball is
+  // in play (stage 38.1), 0..1. Only read when `squad` is not empty: with no
+  // shape written there is nothing to hold. The ball still decides the lane, and
+  // still decides where the line is — this only says how far a role stays home
+  // for. See kProfileShapeHoldDefault above for what the two ends do.
+  f64 shapeHold = kProfileShapeHoldDefault;
   // Match length in seconds (stage 22). 0 = no clock: the endless kickabout
   // every world played until now. A profile only becomes a match when it has
   // BOTH a squad (teamSize > 1) and a clock.

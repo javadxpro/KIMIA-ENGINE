@@ -24,6 +24,7 @@ using kimia::Vec3;
 using kimia::WorldEditor;
 using kimia::kPrimaryCharacter;
 using kimia::test::near;
+using kimia::test::near3;
 
 // A profile with rules on, in PLAY, on the street court — the alley with a
 // referee, which is the only way to ask about the offside law at all.
@@ -42,6 +43,23 @@ WorldEditor streetInPlay(GameProfile profile) {
 
 // Copies out of the returned list: `builtinProfiles()` hands back a vector by
 // value, so a pointer or reference into it dies with it.
+// Two worlds built from two profiles, then one player at a time moved onto the
+// other's spot — bodies, ball and all. After this the ONLY difference between
+// them is the thing a test is asking about, which is the whole trick behind the
+// `shape hold` tests below.
+void mirrorSquad(const WorldEditor& from, WorldEditor& to) {
+  for (const u32 id : from.squadIds()) {
+    if (id == kPrimaryCharacter) continue;
+    to.setSquadPosition(id, from.squadPosition(id));
+  }
+  to.setPlayerPosition(from.playerPosition());
+  to.setBallPosition(from.ballPosition());
+  to.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+  // Both worlds came from a profile with the same `ai` line, so the skill that
+  // decides how hard they chase is already equal. Nothing here may write to the
+  // world being copied from.
+}
+
 GameProfile builtinProfile(const char* name) {
   for (const GameProfile& profile : kimia::builtinProfiles()) {
     if (profile.name == name) return profile;
@@ -306,4 +324,88 @@ KIMIA_TEST(world_every_game_event_has_a_trigger_and_a_sound) {
   }
   // And the table itself is in enum order, with one row per event.
   KIMIA_REQUIRE(kimia::gameplayEvents().size() == sizeof(every) / sizeof(every[0]));
+}
+
+// --- `shape hold`: how much of the authored depth survives into play ---
+
+KIMIA_TEST(world_shape_hold_is_a_number_between_zero_and_one) {
+  GameProfile asked;
+  std::string error;
+  KIMIA_REQUIRE(ProfileIO::load("name a\nteam 5\nshape hold 0.65\n", asked, error));
+  KIMIA_REQUIRE(near(asked.shapeHold, 0.65));
+
+  GameProfile plain;
+  KIMIA_REQUIRE(ProfileIO::load("name b\nteam 5\n", plain, error));
+  // The default is 0: a profile that says nothing gets the line the engine
+  // always held, not a formation nobody asked for.
+  KIMIA_REQUIRE(near(plain.shapeHold, kimia::kProfileShapeHoldDefault));
+  KIMIA_REQUIRE(near(plain.shapeHold, 0.0));
+
+  GameProfile clamped;
+  KIMIA_REQUIRE(ProfileIO::load("name c\nshape hold 3\n", clamped, error));
+  KIMIA_REQUIRE(near(clamped.shapeHold, 1.0));  // clamped like `field`, not refused
+
+  GameProfile garbage;
+  KIMIA_REQUIRE(ProfileIO::load("name d\nshape tilt 0.5\nshape hold\n", garbage, error));
+  KIMIA_REQUIRE(near(garbage.shapeHold, kimia::kProfileShapeHoldDefault));  // both lines dropped
+
+  // And the number is only written when it says something, so every profile
+  // already on disk saves exactly the bytes it used to.
+  GameProfile shaped;
+  KIMIA_REQUIRE(ProfileIO::load("name e\nteam 5\nslot GK 0.0 -0.9\n", shaped, error));
+  KIMIA_REQUIRE(ProfileIO::save(shaped).find("shape hold") == std::string::npos);
+  shaped.shapeHold = 0.2;
+  const std::string saved = ProfileIO::save(shaped);
+  KIMIA_REQUIRE(saved.find("shape hold 0.200000\n") != std::string::npos);
+  GameProfile back;
+  KIMIA_REQUIRE(ProfileIO::load(saved, back, error));
+  KIMIA_REQUIRE(near(back.shapeHold, 0.2, 1e-6));
+  KIMIA_REQUIRE(ProfileIO::save(back) == saved);
+}
+
+KIMIA_TEST(world_shape_hold_zero_is_the_line_the_engine_already_knew) {
+  WorldEditor shaped = streetInPlay(shapedAlley());  // authored shape, default hold
+  WorldEditor row = streetInPlay(streetProfile());    // same court, no shape at all
+  KIMIA_REQUIRE(!shaped.world().profile.squad.empty());
+  KIMIA_REQUIRE(near(shaped.world().profile.shapeHold, 0.0));
+  KIMIA_REQUIRE(shaped.squadIds().size() == row.squadIds().size());
+  mirrorSquad(shaped, row);
+
+  // Same bodies, same ball. With a hold of 0 the authored places must change
+  // NOTHING about where the support maths sends anybody — not a metre, not a
+  // rounding error. That is the only meaning "additive" can have here.
+  kimia::usize checked = 0U;
+  for (const u32 id : shaped.squadIds()) {
+    if (id == kPrimaryCharacter) continue;
+    KIMIA_REQUIRE(near3(shaped.aiTargetFor(id), row.aiTargetFor(id), 1e-9));
+    ++checked;
+  }
+  KIMIA_REQUIRE(checked >= 8U);  // every shirt on both sides, keeper and chaser too
+}
+
+KIMIA_TEST(world_shape_hold_is_exactly_the_mix_it_claims_to_be) {
+  WorldEditor zero = streetInPlay(shapedAlley());
+  GameProfile halfOfIt = shapedAlley();
+  halfOfIt.shapeHold = 0.5;
+  WorldEditor mixed = streetInPlay(halfOfIt);
+  mirrorSquad(zero, mixed);
+
+  // A kickoff place IS the authored line, so it can be read off the world rather
+  // than recomputed here — which is also the point: `shape hold` mixes the depth
+  // a side started on into the depth it is told to hold.
+  kimia::usize moved = 0U;
+  for (const u32 id : zero.squadIds()) {
+    if (id == kPrimaryCharacter) continue;
+    const f64 homeZ = zero.squadPosition(id).z;
+    const f64 before = zero.aiTargetFor(id).z;
+    const f64 after = mixed.aiTargetFor(id).z;
+    if (near(before, after, 1e-9)) continue;  // keeper and chaser: not this rule's business
+    KIMIA_REQUIRE(near(after, 0.5 * homeZ + 0.5 * before, 1e-9));  // exactly the midpoint
+    KIMIA_REQUIRE(std::abs(after - homeZ) < std::abs(before - homeZ));  // and nearer its own place
+    // The lane is NOT part of the deal: width stays the even spread it always
+    // was, because on a 3.8 m corridor two authored lanes land on one another.
+    KIMIA_REQUIRE(near(mixed.aiTargetFor(id).x, zero.aiTargetFor(id).x, 1e-9));
+    ++moved;
+  }
+  KIMIA_REQUIRE(moved >= 3U);  // and it really is the supporting players it moves
 }

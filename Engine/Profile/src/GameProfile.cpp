@@ -451,6 +451,12 @@ std::vector<std::string> ProfileIO::lines(const GameProfile& profile) {
                   formatFixed6(slot.depth));
   }
   if (!profile.offside) out.push_back("offside off");
+  // And the shape's one tuning number, written only when it is not the default
+  // — the same reason as above: a profile that never asked for a formation must
+  // read and write exactly the bytes it already had.
+  if (profile.shapeHold != kProfileShapeHoldDefault) {
+    out.push_back("shape hold " + formatFixed6(profile.shapeHold));
+  }
   out.push_back("match " + formatFixed6(profile.matchSeconds));
   out.push_back("weather " + formatFixed6(profile.rain) + ' ' + formatFixed6(profile.wetness));
   out.push_back("time " + formatFixed6(profile.hour));
@@ -729,6 +735,17 @@ bool ProfileIO::parseLine(const std::string& rawLine, GameProfile& out) {
     std::string value;
     if (!(tokens >> value) || (value != "on" && value != "off")) return false;
     out.offside = value == "on";
+    return true;
+  }
+  if (key == "shape") {
+    // `shape hold 0.4`: how much of their authored depth a computer side keeps
+    // while the ball is in play. Clamped like `field` and `slot` rather than
+    // refused, so a profile that says 3 gets "keep your lines" and not a
+    // silently dropped line.
+    std::string what;
+    f64 value = kProfileShapeHoldDefault;
+    if (!(tokens >> what >> value) || what != "hold") return false;
+    out.shapeHold = std::min(kProfileShapeHoldMax, std::max(kProfileShapeHoldMin, value));
     return true;
   }
   return false;

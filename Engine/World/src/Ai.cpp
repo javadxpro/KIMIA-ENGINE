@@ -554,6 +554,19 @@ Vec3 WorldEditor::aiTargetFor(u32 id) const {
   } else {
     supportZ = ball->position.z - forward * kAiSupportGap;
   }
+
+  // The shape's share of the depth (stage 38.1), and the default is 0: with
+  // nothing asked for, this is the old support maths, line for line. A profile
+  // that authors `slot` lines may ask for a share, and the authored depth is
+  // then blended into the ball-relative line above; the lane stays the fair even
+  // spread it always was. Why the default is 0 is measured, next to the rest of
+  // the shape's story: WorldTuning.h and Documentation/StreetIran.md §7.7.
+  const SquadSlot* home = squadSlotFor(id);
+  if (home != nullptr) {
+    const f64 hold = world_.profile.shapeHold;
+    const f64 homeZ = ownGoalZ + forward * (0.5 * (home->depth + 1.0)) * (2.0 * limit);
+    supportZ = homeZ * hold + supportZ * (1.0 - hold);
+  }
   return Vec3{std::min(boundX, std::max(-boundX, lane)), body->position.y,
               std::min(limit, std::max(-limit, supportZ))};
 }

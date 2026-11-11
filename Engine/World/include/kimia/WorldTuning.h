@@ -162,17 +162,25 @@ inline constexpr f64 kAiKeeperPredict = 0.5;
 // attacking shape around a ball they do not have.
 inline constexpr f64 kAiDefendLineFraction = 0.35;
 
-// --- The shape a squad holds (stage 38) ---
+// --- The shape a squad holds (stage 38 / 38.1) ---
 // An authored `slot` line decides WHERE a side starts (spawnSquads) and WHO
-// guards the net (aiKeeper). It deliberately does not yet replace the support
-// maths below, and the reason is measured: giving every role a fraction of the
-// distance to the ball (tried at 0.30/0.45/0.55 and again at 0.55/0.70/0.80,
-// with a push up when in possession) held the lines, and then a three-minute
-// five-a-side ended 0-0 with the ball parked in one half — the shape was
-// tidier than the game. `kAiDefendLineFraction` and `kAiSupportGap` above are
-// what actually keeps a match alive today; the next step is to blend authored
-// DEPTH into those two, retune the balance gates in WorldAiTests against it,
-// and only then hand the shape the whole target. See Documentation/StreetIran.md.
+// guards the net (aiKeeper). During play it contributes DEPTH, and only through
+// the profile's `shape hold` — whose shipped default is 0, so what actually runs
+// is the support maths below unless a profile asks for the shape.
+//
+// Both ways of going further have been measured, and both lost:
+//   * replacing these rules with a per-role follow (0.30/0.45/0.55, then
+//     0.55/0.70/0.80 with a 0.12 push in possession) — two bodies on the ball, a
+//     chaser that never arrived, the ball parked in one half for over 85% of a
+//     three-minute match, 0-0: six gates in WorldAiTests went red;
+//   * blending the authored depth into the line these constants build
+//     (`shape hold` 0.10 to 1.00, at three horizons) — on the alley a match moved
+//     between 2 and 12 goals per 0.05 of the knob, and on grass passes fell from
+//     164 to 15-38 with the ball stuck in one half. Crowding did drop, three
+//     bodies near the ball to two, which is the one result worth keeping.
+// So: the shape is data, the kickoff is real, the keeper's shirt is stable, and
+// the line during play stays here until these numbers move. Tables:
+// Documentation/StreetIran.md §7.7.
 // Gait speed bands, as fractions of the profile's running speed, and the
 // deceleration that counts as "stopping" (m/s per second). Fractions, not
 // metres per second, so a fast profile sprints later than a slow one.
