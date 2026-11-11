@@ -1,6 +1,7 @@
 #pragma once
 
 #include <kimia/Image.h>
+#include <kimia/Sky.h>
 #include <kimia/Types.h>
 #include <kimia/Vec.h>
 
@@ -24,9 +25,9 @@ struct RaytraceSettings {
   i32 samplesPerPixel = 32;
   i32 maxBounces = 3;
   Vec3 sunDirection{0.4, 0.8, 0.4};  // the direction the light TRAVELS; normalized on use
-  f64 sunIntensity = 2.2;
+  f64 sunIntensity = kSkySunPeak;
   f64 sunAngularRadius = 0.04;  // soft shadow cone (radians)
-  f64 skyIntensity = 0.6;
+  f64 skyIntensity = kSkyPeak;
   f64 exposure = 1.0;
 };
 

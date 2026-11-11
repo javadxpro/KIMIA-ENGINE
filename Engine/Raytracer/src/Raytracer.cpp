@@ -3,6 +3,7 @@
 #include <kimia/AssetPipeline.h>
 #include <kimia/Mesh.h>
 #include <kimia/Pbr.h>
+#include <kimia/Sky.h>
 #include <kimia/World.h>
 
 #include <algorithm>
@@ -453,28 +454,14 @@ bool buildFromWorld(const WorldData& world, RaytraceScene& out, std::string& err
 void applyWorldSky(const WorldData& world, RaytraceSettings& settings) {
   const f64 hour = world.profile.hour;
   const f64 rain = world.profile.rain;
-  // The sun tracks a simple arc: up at noon, below the horizon at night,
-  // and swinging east to west across the day.
-  const f64 dayAngle = hour / 24.0 * 2.0 * kPi;
-  const f64 height = -std::cos(dayAngle);  // -1 midnight ... +1 midday
-  const f64 across = std::sin(dayAngle);   // east in the morning, west by evening
-  // sunDirection is the direction the light TRAVELS, so it points down when
-  // the sun is up: negate the height.
-  Vec3 direction{across * 0.6, -height, -0.35};
-  const f64 length = direction.length();
-  if (length > 1e-9) direction = direction * (1.0 / length);
-  settings.sunDirection = direction;
-
-  // Below the horizon there is no sun at all — only the floodlights, which
-  // the sky term stands in for. Rain puts cloud in the way.
-  const f64 above = height <= 0.0 ? 0.0 : height;
-  const f64 cloud = 1.0 - 0.65 * rain;
-  settings.sunIntensity = 2.2 * above * cloud;
-  // The sky never goes fully black: a night pitch is lit, just dimly, and
-  // an overcast sky is flat rather than dark.
-  const f64 skyDay = 0.6 * cloud;
-  const f64 skyNight = 0.10;
-  settings.skyIntensity = skyNight + (skyDay - skyNight) * above;
+  // The sun's arc, the night boundary, the floodlight floor and the rain
+  // attenuation all come from kimia/Sky.h — the same functions the editor uses
+  // to draw its HUD and gate its daylight. A renderer with its own copy of this
+  // model was how a still of a night match could disagree with the pitch the
+  // match was played on; there is now one model, so there is nothing to drift.
+  settings.sunDirection = sunDirectionAt(hour);
+  settings.sunIntensity = sunIntensityAt(hour, rain);
+  settings.skyIntensity = skyIntensityAt(hour, rain);
 }
 
 bool render(const RaytraceScene& scene, const RaytraceSettings& settings, const RaytraceCamera& camera,

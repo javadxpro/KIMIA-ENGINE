@@ -43,7 +43,13 @@ enum class Compare { Equal, NotEqual, Less, LessOrEqual, Greater, GreaterOrEqual
 
 // An optional gate on a rule. A rule with no conditions always fires.
 struct Condition {
-  std::string variable;  // variable name, or "<entity>.x" style property
+  // The NAME OF A VARIABLE in the book. There is no "<entity>.x" property
+  // reader: this field used to promise one, but conditionsHold() only asks
+  // book.find(), so "Ball.x" would have been a brand-new variable that starts
+  // at 0 and never follows the ball. Reading entity state from a rule is a
+  // language feature (documented in Documentation/LanguageAudit.md), not a
+  // detail of this struct.
+  std::string variable;
   Compare compare = Compare::Equal;
   f64 number = 0.0;
   std::string text;  // used when the variable holds text

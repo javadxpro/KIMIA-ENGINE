@@ -1,7 +1,8 @@
 #include <kimia/KGLTest.h>
 
+#include <kimia/KGLLex.h>
+
 #include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -20,69 +21,9 @@
 namespace kimia::kgl {
 namespace {
 
-struct Word {
-  std::string value;
-  usize column = 1U;
-};
-
-bool isSpace(char value) { return std::isspace(static_cast<unsigned char>(value)) != 0; }
-
 void diagnostic(std::vector<Diagnostic>& diagnostics, const std::string& source, usize line, usize column,
                 std::string message) {
   diagnostics.push_back(Diagnostic{source, line, column, std::move(message)});
-}
-
-bool splitWords(std::string_view line, std::vector<Word>& words, std::string& message, usize& column) {
-  usize offset = 0U;
-  while (offset < line.size()) {
-    while (offset < line.size() && isSpace(line[offset])) ++offset;
-    if (offset == line.size() || line[offset] == '#') return true;
-    const usize start = offset;
-    std::string value;
-    if (line[offset] == '"') {
-      ++offset;
-      bool closed = false;
-      while (offset < line.size()) {
-        const char current = line[offset++];
-        if (current == '"') {
-          closed = true;
-          break;
-        }
-        if (current == '\\') {
-          if (offset == line.size() || (line[offset] != '"' && line[offset] != '\\')) {
-            message = "unsupported escape in quoted value";
-            column = offset;
-            return false;
-          }
-          value.push_back(line[offset++]);
-        } else {
-          value.push_back(current);
-        }
-      }
-      if (!closed) {
-        message = "unterminated quoted value";
-        column = start + 1U;
-        return false;
-      }
-      if (offset < line.size() && !isSpace(line[offset]) && line[offset] != '#') {
-        message = "expected whitespace or comment after quoted value";
-        column = offset + 1U;
-        return false;
-      }
-    } else {
-      while (offset < line.size() && !isSpace(line[offset]) && line[offset] != '#') {
-        if (line[offset] == '"' || line[offset] == '\\') {
-          message = "quote and escape characters are only valid inside quoted values";
-          column = offset + 1U;
-          return false;
-        }
-        value.push_back(line[offset++]);
-      }
-    }
-    words.push_back(Word{std::move(value), start + 1U});
-    if (offset < line.size() && line[offset] == '#') return true;
-  }
-  return true;
 }
 
 std::string replaceAll(std::string value, const std::string& marker, const std::string& replacement) {
@@ -264,11 +205,10 @@ bool parseTestSuite(std::string_view sourceText, const std::string& sourceName, 
       diagnostic(diagnostics, sourceName, lineNumber, 8193U, "line exceeds the 8192 byte limit");
       continue;
     }
-    std::vector<Word> words;
-    std::string lexError;
-    usize errorColumn = 1U;
-    if (!splitWords(line, words, lexError, errorColumn)) {
-      diagnostic(diagnostics, sourceName, lineNumber, errorColumn, std::move(lexError));
+    std::vector<LineToken> words;
+    LineError lexError;
+    if (!lexLine(line, words, lexError)) {
+      diagnostic(diagnostics, sourceName, lineNumber, lexError.column, std::move(lexError.message));
       continue;
     }
     if (words.empty()) continue;
@@ -449,6 +389,18 @@ bool runTestSuite(const std::filesystem::path& suiteFile, const TestRunOptions& 
   std::error_code restoreError;
   std::filesystem::current_path(originalDirectory, restoreError);
   output << "Test suite: " << passed << " passed, " << failed << " failed, " << skipped << " skipped\n";
+  // A suite that ran NOTHING is not a success. Every case was skipped because a
+  // required tool was missing (python, node, ffmpeg), so the caller has learned
+  // nothing about the code — yet this used to return "green": exit 0, and a
+  // machine without those tools reported a passing suite while not a single
+  // assertion ran. Fail closed and say why, so a broken environment is loud
+  // instead of silent. (An empty suite is already a parse error above, so
+  // passed == 0 here always means "everything was skipped".)
+  if (passed == 0U) {
+    error << "kgl: no test was executed (" << skipped << " skipped); refusing to report success\n"
+          << "kgl: install the missing tools, or run the suite where they exist\n";
+    return false;
+  }
   return failed == 0U;
 }
 

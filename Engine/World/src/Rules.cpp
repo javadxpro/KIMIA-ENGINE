@@ -114,6 +114,12 @@ void WorldEditor::awardRestart(Stoppage reason, u32 team, const Vec3& spot) {
 // ONSIDE, which is the rule people always get wrong.
 bool WorldEditor::offsideFor(u32 id) const {
   if (!world_.profile.rules) return false;
+  // The alley has no linesman. A kid standing by the neighbouring wall is not
+  // cheating, that is just where he stands — and a flag nobody asked for stops
+  // more street games than it decides. `offside off` is the street's own rule;
+  // a grass fixture keeps the law, so `rules on` still means the laws of the
+  // game on a pitch that asked for them.
+  if (!world_.profile.offside) return false;
   const CharacterBody* mate = physics_.characterById(id);
   if (mate == nullptr || mate->team != 1U) return false;
   // Team 1 attacks -Z, so "further forward" means a smaller z.

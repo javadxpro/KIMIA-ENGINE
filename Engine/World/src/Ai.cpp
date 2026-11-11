@@ -23,6 +23,7 @@ namespace kimia {
 
 using namespace worldinternal;  // the World module's own toolbox (see the header)
 
+
 u32 WorldEditor::aiChaser(u32 team) const {
   if (!aiActive()) return 0U;
   const SphereBody* ball = physics_.sphere(ballId_);
@@ -58,6 +59,20 @@ u32 WorldEditor::aiKeeper(u32 team) const {
     if (body != nullptr && body->team == team) ++count;
   }
   if (count < 2U) return 0U;
+
+  // An authored keeper is the keeper for the whole match. The rule below —
+  // whoever happens to be deepest right now — handed the shirt to a different
+  // player every few seconds, so the keeper wandered off as soon as a striker
+  // dropped back, and the net was guarded by whoever was standing near it.
+  if (!world_.profile.squad.empty()) {
+    for (const u32 id : physics_.characterIds()) {
+      if (id == kPrimaryCharacter) continue;
+      const CharacterBody* body = physics_.characterById(id);
+      if (body == nullptr || body->team != team) continue;
+      const SquadSlot* slot = squadSlotFor(id);
+      if (slot != nullptr && slot->role == SquadRole::Keeper) return id;
+    }
+  }
 
   // The keeper is whoever is deepest in their own half.
   const f64 ownGoalZ = -attackDirectionZ(team) * world_.halfLength();
@@ -495,7 +510,6 @@ Vec3 WorldEditor::aiTargetFor(u32 id) const {
                 std::min(limit, std::max(-limit, ball->position.z - forward * kAiApproachOffset))};
   }
 
-  // --- Everyone else: hold a shape relative to the ball ---
   // Each supporting player gets its OWN slot. The old code used id % 3, so on a
   // five-a-side team ids 7 and 10 were handed the identical spot and piled
   // up on each other. Numbering within the team fixes that.

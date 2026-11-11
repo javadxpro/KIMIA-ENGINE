@@ -8,6 +8,7 @@
 #include <kimia/RenderSceneBuilder.h>
 #include <kimia/SceneIO.h>
 #include <kimia/MathUtils.h>
+#include <kimia/Sky.h>
 #include <kimia_test.h>
 
 #ifndef KIMIA_ASSET_DIR
@@ -82,7 +83,10 @@ const std::string kAssets = std::string(KIMIA_ASSET_DIR) + "/";
 KIMIA_TEST(view_gameplay_event_table_covers_every_event) {
   using kimia::WorldEditor;
   const std::vector<kimia::GameplayEventInfo>& table = kimia::gameplayEvents();
-  KIMIA_REQUIRE(table.size() == 8U);  // one per GameEvent in World.h
+  // One row per GameEvent in World.h. A pass and a keeper's save used to be
+  // missing, which meant the two most common sounds in a football match were
+  // silence; WorldSquadTests walks the enum and fails if a row is ever dropped.
+  KIMIA_REQUIRE(table.size() == 10U);
 
   // Every entry answers both questions, and the two names are never empty —
   // an empty trigger would match every component with an empty trigger field.
@@ -337,12 +341,25 @@ KIMIA_TEST(view_camera_view_and_pick_ray_come_from_the_same_rig) {
   camera.applyInput(input);
   camera.update(editor, 1.0 / 60.0);
 
+  // Pre-seed the lighting with values the world clock would have produced at
+  // dusk. The camera must leave them exactly as they are: it owns the camera
+  // and nothing else (RenderSceneBuilder sets the sun from kimia/Sky.h). It used
+  // to hard-code a key light here, which overrode the world's hour on the way to
+  // the renderer and made every night profile a sunny afternoon on screen. The
+  // seed is deliberately NOT the RenderScene default, or a camera that quietly
+  // wrote "the usual light" would still pass.
   RenderScene scene;
+  scene.lightDirection = Vec3{0.2, -0.9, 0.15};
+  scene.lightColor = Vec3{0.35, 0.4, 0.5};
+  scene.ambient = 0.07;
   camera.applyTo(scene, 640, 480);
   KIMIA_REQUIRE(scene.cameraPosition.x == camera.eye().x);
   KIMIA_REQUIRE(scene.cameraPosition.y == camera.eye().y);
   KIMIA_REQUIRE(scene.cameraPosition.z == camera.eye().z);
-  KIMIA_REQUIRE(scene.lightDirection.y < 0.0);  // the key light comes from above
+  KIMIA_REQUIRE(scene.lightDirection.x == 0.2 && scene.lightDirection.y == -0.9 &&
+                scene.lightDirection.z == 0.15);
+  KIMIA_REQUIRE(scene.lightColor.x == 0.35 && scene.lightColor.y == 0.4 && scene.lightColor.z == 0.5);
+  KIMIA_REQUIRE(scene.ambient == 0.07);
 
   // A tap on the picture is turned into a world position with the very same
   // matrices the frame was drawn with — otherwise picking would lag the view.
@@ -444,6 +461,61 @@ KIMIA_TEST(view_squad_characters_are_drawn_from_their_gait_pose) {
 
   const kimia::SceneBuildReport posed = draw(head + squad);
   KIMIA_REQUIRE(posed.posedCharacters > 0U);
+}
+
+KIMIA_TEST(view_the_draw_list_takes_its_light_from_the_world_clock) {
+  // The hour and the rain are in the profile, printed in the HUD, applied to
+  // the physics and used by the offline renderer. The frame the player LOOKS
+  // at has to agree with all of that, so the builder sets the key light and
+  // the ambient fill from the same kimia/Sky.h model.
+  AssetManager assets;
+  WorldEditor editor;
+  createWorldFor(editor, "golf");
+  RenderSceneBuilder builder(assets);
+
+  const auto lights = [&](kimia::f64 hour, kimia::f64 rain) {
+    kimia::GameProfile profile = editor.profile();
+    profile.hour = hour;
+    profile.rain = rain;
+    editor.createWorld(profile);
+    RenderScene scene;
+    builder.build(editor, scene);
+    return scene;
+  };
+
+  // Clear noon: exactly the numbers every scene had before this existed.
+  const RenderScene noon = lights(12.0, 0.0);
+  KIMIA_REQUIRE(near(noon.lightColor.x, 1.0, 1e-12));
+  KIMIA_REQUIRE(near(noon.lightColor.y, 1.0, 1e-12));
+  KIMIA_REQUIRE(near(noon.lightColor.z, 1.0, 1e-12));
+  KIMIA_REQUIRE(near(noon.ambient, 0.25, 1e-12));
+  KIMIA_REQUIRE(noon.lightDirection.y < 0.0);  // the sun's light travels down
+  KIMIA_REQUIRE(near(noon.lightDirection.length(), 1.0, 1e-12));
+
+  // Midnight: no sun at all — the floodlit ambient is all there is, and the
+  // direction is the one the shared model reports (the sun is below us).
+  const RenderScene night = lights(0.0, 0.0);
+  KIMIA_REQUIRE(night.lightColor.x == 0.0);
+  KIMIA_REQUIRE(night.ambient < noon.ambient);
+  KIMIA_REQUIRE(near(night.ambient, 0.25 * kimia::kWorldNightLight / kimia::kSkyPeak, 1e-12));
+  KIMIA_REQUIRE(night.lightDirection.y > 0.0);
+
+  // Rain dims the sun by the shared share, and never brightens it.
+  const RenderScene wet = lights(12.0, 1.0);
+  KIMIA_REQUIRE(near(wet.lightColor.x, 1.0 - kimia::kSkyRainDim, 1e-12));
+  KIMIA_REQUIRE(wet.ambient < noon.ambient);
+
+  // Morning and evening put the sun on opposite sides, like the ray tracer.
+  const RenderScene morning = lights(8.0, 0.0);
+  const RenderScene evening = lights(16.0, 0.0);
+  KIMIA_REQUIRE(morning.lightDirection.x * evening.lightDirection.x < 0.0);
+
+  // And the HUD agrees with the light: a night world says NIGHT.
+  kimia::GameProfile profile = editor.profile();
+  profile.hour = 0.0;
+  profile.rain = 0.0;
+  editor.createWorld(profile);
+  KIMIA_REQUIRE(editor.night());
 }
 
 KIMIA_TEST(view_per_frame_poses_are_flagged_dynamic_and_props_are_not) {

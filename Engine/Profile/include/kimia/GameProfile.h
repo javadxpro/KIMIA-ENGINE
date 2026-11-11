@@ -13,6 +13,26 @@ enum class BallType { Accurate, Fantasy };
 // Ground/sky presets. Asphalt is the street-football surface.
 enum class EnvironmentKind { Grass, Sand, Night, Asphalt };
 
+// Where a player of a squad lives on the pitch (stage 38). Four labels
+// because that is all a game needs to feel organised: a keeper who is always
+// the keeper, defenders who hold, mids who link, and a striker who stays on.
+enum class SquadRole { Keeper, Defender, Middle, Forward };
+
+// The role names a profile file uses. They are the FILE FORMAT, so they live
+// here next to the parser, not in a view.
+bool squadRoleFromName(const std::string& name, SquadRole& out);
+const char* squadRoleName(SquadRole role);
+
+// One authored place in the shape: `x` and `depth` are fractions of the half
+// pitch, -1..1, with depth measured from this team's OWN goal line (-1) to the
+// opponent's (+1). Authored in the team's own frame so one line of numbers
+// works for both sides.
+struct SquadSlot {
+  SquadRole role = SquadRole::Middle;
+  f64 x = 0.0;
+  f64 depth = 0.0;
+};
+
 // What the pitch is MADE of (stage 35). The environment above is what the pitch
 // LOOKS like; this is how it PLAYS. They are separate on purpose: a dark alley
 // can be painted asphalt and still play like a schoolyard, and the physics has
@@ -121,6 +141,10 @@ inline constexpr f64 kProfileMatchMax = 3600.0;
 // inspector clamp era, large enough for a 40 x 40 battleground map.
 inline constexpr f64 kProfileFieldMin = 4.0;
 inline constexpr f64 kProfileFieldMax = 80.0;
+// A squad slot's two numbers are fractions of the half pitch, -1..1, so the
+// same line means the same shape on a 16 m alley and on a 40 m pitch.
+inline constexpr f64 kProfileSlotMin = -1.0;
+inline constexpr f64 kProfileSlotMax = 1.0;
 
 // The id of the empty project («زمین آزاد»): the profile a new scene starts
 // from when no game is chosen, and the first entry of the «new world» menu.
@@ -158,6 +182,18 @@ struct GameProfile {
   // spawns teamSize - 1 team-mates plus teamSize opponents when a world
   // asks for a match; a profile of 1 keeps the single-player behaviour.
   u32 teamSize = 1U;
+  // The shape those players stand in (stage 38). One line per player of a
+  // side, `slot <role> <x> <depth>`. EMPTY means no opinion: the engine lines
+  // both teams out in one flat row exactly as it always did, so every profile
+  // saved before this key exists plays byte for byte the same. Filled, it is
+  // the difference between a team and a swarm: the keeper stays home, the
+  // defenders hold a line, the striker does not come back to help.
+  std::vector<SquadSlot> squad;
+  // Offside (stage 38). The alley has never had it — a kid waiting by the
+  // neighbouring wall is not cheating, that is just where he stands — and a
+  // law nobody asked for stops more street games than it decides. So: on by
+  // default (grass keeps its fixture proper), off for the street.
+  bool offside = true;
   // Match length in seconds (stage 22). 0 = no clock: the endless kickabout
   // every world played until now. A profile only becomes a match when it has
   // BOTH a squad (teamSize > 1) and a clock.

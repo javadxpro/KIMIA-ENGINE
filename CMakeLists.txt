@@ -386,6 +386,7 @@ add_executable(kimia_tests
     Tests/src/NetMatchTests.cpp
     Tests/src/KoocheTests.cpp
     Tests/src/KngTests.cpp
+    Tests/src/WorldSquadTests.cpp
 )
 target_include_directories(kimia_tests PRIVATE Tests/include Engine/Core/include Engine/KNG/include)
 target_link_libraries(kimia_tests PRIVATE kimia_kng_build kimia_kgl kimia_core kimia_math kimia_assets kimia_scene kimia_physics kimia_profile kimia_app kimia_golf kimia_world kimia_raytracer kimia_view kimia_net)
@@ -815,7 +816,7 @@ if(KIMIA_BUILD_TESTS)
   # KTests reads the KGL-declared suite and replaces CTest in this project.
   add_custom_target(check
       COMMAND $<TARGET_FILE:kimia_ktests_tool> ${KIMIA_KTESTS_SUITE_ARGS}
-      DEPENDS kimia_tests kimia_ktests_tool
+      DEPENDS kimia_tests kimia_ktests_tool kimia_first3d
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
       USES_TERMINAL
       COMMENT "KIMIA: running the KTests suite")

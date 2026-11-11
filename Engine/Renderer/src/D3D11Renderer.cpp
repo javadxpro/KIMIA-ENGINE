@@ -38,6 +38,7 @@ struct FrameConstants {
   f32 model[16]{};
   f32 color[4]{};
   f32 lightDirection[4]{};
+  f32 lightColor[4]{};  // key-light irradiance; the world's clock dims it
   f32 ambient[4]{};
   f32 textureFlags[4]{};
 };
@@ -60,6 +61,7 @@ cbuffer Frame : register(b0) {
   column_major float4x4 model;
   float4 color;
   float4 lightDirection;
+  float4 lightColor;
   float4 ambient;
   float4 textureFlags;
 };
@@ -89,6 +91,7 @@ cbuffer Frame : register(b0) {
   column_major float4x4 model;
   float4 color;
   float4 lightDirection;
+  float4 lightColor;
   float4 ambient;
   float4 textureFlags;
 };
@@ -105,7 +108,10 @@ float4 main(PSIn input) : SV_TARGET {
   float diffuse = max(dot(n, l), 0.0);
   float4 surface = color;
   if (textureFlags.x > 0.5) surface *= baseTexture.Sample(baseSampler, input.uv);
-  float3 lit = surface.rgb * (ambient.rgb + diffuse * (1.0 - ambient.rgb));
+  // The key light's own colour (the world's sun, dimmed by hour and rain) —
+  // the same field the GL and software paths already shade with. Without it a
+  // D3D11 window stayed at high noon while the pitch was at midnight.
+  float3 lit = surface.rgb * (ambient.rgb + diffuse * lightColor.rgb * (1.0 - ambient.rgb));
   return float4(saturate(lit), surface.a);
 }
 )HLSL";
@@ -612,6 +618,9 @@ bool D3D11Renderer::render(const RenderScene& scene, i32 width, i32 height, std:
     constants.lightDirection[0] = static_cast<f32>(light.x);
     constants.lightDirection[1] = static_cast<f32>(light.y);
     constants.lightDirection[2] = static_cast<f32>(light.z);
+    constants.lightColor[0] = static_cast<f32>(scene.lightColor.x);
+    constants.lightColor[1] = static_cast<f32>(scene.lightColor.y);
+    constants.lightColor[2] = static_cast<f32>(scene.lightColor.z);
     constants.ambient[0] = static_cast<f32>(scene.ambient);
     constants.ambient[1] = static_cast<f32>(scene.ambient);
     constants.ambient[2] = static_cast<f32>(scene.ambient);

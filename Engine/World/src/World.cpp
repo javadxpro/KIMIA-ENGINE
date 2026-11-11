@@ -1,6 +1,7 @@
 #include <kimia/AssetPipeline.h>
 #include <kimia/MathUtils.h>
 #include <kimia/Skeleton.h>
+#include <kimia/Sky.h>
 #include <kimia/World.h>
 #include <kimia/WorldIO.h>
 
@@ -419,6 +420,39 @@ u32 WorldEditor::squadTeam(u32 id) const {
 // its own resting spot; the rest are spread evenly across the width of the
 // field, team 1 on the player's half (+Z) and team 2 on the far half (-Z),
 // one third of the way out from the middle so nobody starts inside a wall.
+//
+// With «slot» lines the row becomes a shape: each player takes the place the
+// profile wrote, measured from their OWN goal, and both sides read the same
+// list mirrored. A profile without them gets the row, unchanged, because that
+// is what every saved profile expects.
+u32 WorldEditor::squadIndexFor(u32 id) const {
+  const u32 size = world_.profile.teamSize;
+  if (id == kPrimaryCharacter) return size == 0U ? 0U : size - 1U;  // the human: the last slot
+  const CharacterBody* body = physics_.characterById(id);
+  if (body == nullptr) return 0U;
+  u32 index = 0U;
+  for (const u32 other : physics_.characterIds()) {
+    if (other == id) break;
+    if (other == kPrimaryCharacter) continue;
+    const CharacterBody* mate = physics_.characterById(other);
+    if (mate == nullptr || mate->team != body->team) continue;
+    ++index;
+  }
+  return index;
+}
+
+const SquadSlot* WorldEditor::squadSlotFor(u32 id) const {
+  const std::vector<SquadSlot>& slots = world_.profile.squad;
+  // The human has no slot to hold: they go where the stick sends them, and
+  // reading a slot for them would make the HUD claim a role nobody plays.
+  if (slots.empty() || id == kPrimaryCharacter) return nullptr;
+  const CharacterBody* body = physics_.characterById(id);
+  if (body == nullptr || body->team == 0U) return nullptr;
+  // More players than lines: the shape restarts. A formation is a tuning
+  // number, not a correctness one, so nine lines still line eleven players up.
+  return &slots[squadIndexFor(id) % static_cast<u32>(slots.size())];
+}
+
 void WorldEditor::spawnSquads() {
   const u32 size = world_.profile.teamSize;
   const bool duel = size == 1U && matchMode();
@@ -439,18 +473,30 @@ void WorldEditor::spawnSquads() {
     physics_.addCharacter(foe);
     return;
   }
+  const std::vector<SquadSlot>& slots = world_.profile.squad;
   const f64 span = world_.halfWidth() - kPlayerMargin;
+  const f64 limit = world_.halfLength() - kPlayerMargin;
   for (u32 team = 1U; team <= 2U; ++team) {
     // Team 1 is a man short: the human player is already on the pitch.
     const u32 count = team == 1U ? size - 1U : size;
+    const f64 forward = attackDirectionZ(team);
+    const f64 ownGoalZ = -forward * world_.halfLength();
     for (u32 index = 0U; index < count; ++index) {
       CharacterBody body = shape;
       body.team = team;
-      // Evenly spaced slots: (i + 1) / (count + 1) maps to -span..+span.
-      const f64 t = static_cast<f64>(index + 1U) / static_cast<f64>(count + 1U);
-      body.position.x = -span + 2.0 * span * t;
+      if (!slots.empty()) {
+        // depth -1 is on their own line, +1 on the far one. Goals keep their
+        // own margin because the wall is where the net hangs.
+        const SquadSlot& slot = slots[index % static_cast<u32>(slots.size())];
+        body.position.x = std::min(span, std::max(-span, slot.x * span));
+        body.position.z = ownGoalZ + forward * (0.5 * (slot.depth + 1.0)) * (2.0 * limit);
+      } else {
+        // Evenly spaced slots: (i + 1) / (count + 1) maps to -span..+span.
+        const f64 t = static_cast<f64>(index + 1U) / static_cast<f64>(count + 1U);
+        body.position.x = -span + 2.0 * span * t;
+        body.position.z = team == 1U ? rowZ : -rowZ;
+      }
       body.position.y = feet;
-      body.position.z = team == 1U ? rowZ : -rowZ;
       physics_.addCharacter(body);
     }
   }
@@ -2711,36 +2757,26 @@ f64 WorldEditor::pitchWetness() const {
 bool WorldEditor::raining() const { return world_.profile.rain > 0.0; }
 
 // Night is before sunrise or after sunset. The hours are deliberately plain
-// numbers rather than a solar model: this is a game, not an almanac.
-bool WorldEditor::night() const {
-  const f64 hour = world_.profile.hour;
-  return hour < kWorldSunrise || hour >= kWorldSunset;
-}
+// numbers rather than a solar model: this is a game, not an almanac. The rule
+// itself lives in kimia/Sky.h, because the offline renderer has to agree with
+// this editor about what "night" means (see that header).
+bool WorldEditor::night() const { return isNightAt(world_.profile.hour); }
 
 // How high the sun sits, -1 (deep night) .. 1 (noon). It follows a simple
 // cosine over the day so dawn and dusk are gentle rather than a switch.
-f64 WorldEditor::sunHeight() const {
-  const f64 dayFraction = world_.profile.hour / 24.0;
-  return -std::cos(dayFraction * 2.0 * 3.14159265358979323846);
-}
+f64 WorldEditor::sunHeight() const { return sunHeightAt(world_.profile.hour); }
 
 // Daylight, 0 (pitch dark) .. 1 (full noon sun). Floodlights mean a night
-// match is never truly black, so it floors at kWorldNightLight.
-f64 WorldEditor::daylight() const {
-  const f64 height = sunHeight();
-  const f64 lit = height <= 0.0 ? 0.0 : height;
-  const f64 clouded = lit * (1.0 - 0.6 * world_.profile.rain);  // rain dims the sky
-  return clouded < kWorldNightLight ? kWorldNightLight : clouded;
-}
+// match is never truly black, so it floors at kWorldNightLight. The rain
+// attenuation is the shared one, so a still renders as dim as the pitch plays.
+f64 WorldEditor::daylight() const { return daylightAt(world_.profile.hour, world_.profile.rain); }
 
 std::string WorldEditor::skyHudText() const {
   // Only worth a line when the weather or the hour is actually notable.
   const bool wet = pitchWetness() > 0.0;
   if (!raining() && !wet && !night()) return std::string{};
   std::ostringstream out;
-  const i32 hourPart = static_cast<i32>(world_.profile.hour);
-  const i32 minutePart = static_cast<i32>((world_.profile.hour - static_cast<f64>(hourPart)) * 60.0 + 0.5);
-  out << (hourPart < 10 ? "0" : "") << hourPart << ':' << (minutePart < 10 ? "0" : "") << minutePart;
+  out << clockTextAt(world_.profile.hour);
   if (night()) out << " NIGHT";
   if (raining()) out << " RAIN";
   if (wet) out << " WET";
@@ -3148,6 +3184,10 @@ std::string WorldEditor::statsLine() const {
   }
   if (matchMode()) {
     line << " | match " << world_.scoreTeam1 << "-" << world_.scoreTeam2 << " | clock " << matchClockText();
+    // The shape, so a player can see the formation is actually driving the
+    // match. A profile with no `slot` lines has no shape to report, and says
+    // so by staying out of the line entirely.
+    if (!world_.profile.squad.empty()) line << " | shape on";
   }
   if (windActive()) {
     line << " | wind " << static_cast<i32>(std::llround(world_.profile.windSpeed));

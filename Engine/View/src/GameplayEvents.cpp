@@ -8,10 +8,14 @@ namespace {
 
 // The one list. Order matches the enum in World.h, and the unit test walks
 // every value so a new event with no cue fails the build's test run rather
-// than going silent in the game.
+// than going silent in the game. (It had already drifted once: a pass and a
+// keeper's save were both fired and both silent, because nothing checked the
+// list against the enum — the coverage test is what makes that impossible now.)
 const GameplayEventInfo kEvents[] = {
     {WorldEditor::GameEvent::Shot, "shot", "shot"},
     {WorldEditor::GameEvent::Kick, "kick", "kick"},
+    {WorldEditor::GameEvent::Pass, "pass", "pass"},
+    {WorldEditor::GameEvent::Save, "save", "save"},
     {WorldEditor::GameEvent::Holed, "holed", "holed"},
     {WorldEditor::GameEvent::Goal, "goal", "goal"},
     {WorldEditor::GameEvent::RoundOver, "roundover", "round"},
@@ -64,6 +68,10 @@ std::vector<std::pair<std::string, std::vector<u8>>> gameplaySoundBank() {
   // nothing next to the binary.
   bank.emplace_back("shot", AudioBuffer::thock(0.12, 1400.0).encodeWAV());
   bank.emplace_back("kick", AudioBuffer::thock(0.16, 700.0).encodeWAV());
+  // A pass is a shorter, higher tap than a shot: the same boot, half the
+  // commitment. A save is the dullest thud on the pitch — a body in the way.
+  bank.emplace_back("pass", AudioBuffer::thock(0.09, 1050.0).encodeWAV());
+  bank.emplace_back("save", AudioBuffer::thock(0.24, 260.0).encodeWAV());
   bank.emplace_back(
       "holed",
       AudioBuffer::concat(AudioBuffer::tone(660.0, 0.12), AudioBuffer::tone(990.0, 0.25)).encodeWAV());

@@ -50,7 +50,9 @@ void CameraController::applyTo(RenderScene& scene, i32 width, i32 height) const 
   scene.view = Mat4::lookAt(eyeNow, orbit_.target(), Vec3{0.0, 1.0, 0.0});
   const f64 aspect = height > 0 ? static_cast<f64>(width) / static_cast<f64>(height) : 1.0;
   scene.projection = Mat4::perspective(radians(60.0), aspect, 0.1, 100.0);
-  scene.lightDirection = Vec3{-0.4, -0.8, -0.4};
+  // Lighting is NOT the camera's business: the sun comes from the world's
+  // clock, set by RenderSceneBuilder from kimia/Sky.h. A hard-coded key light
+  // here is what used to overwrite it on the way to the renderer.
 }
 
 pick::Viewport CameraController::viewport(i32 width, i32 height) const {

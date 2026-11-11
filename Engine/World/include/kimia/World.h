@@ -265,10 +265,18 @@ class WorldEditor {
   // --- Squads (stage 21) ---
   // A profile with «team N» greater than 1 fills the pitch on entering PLAY:
   // N - 1 team-mates on the player's side (team 1) and N opponents (team 2).
-  // They are solid physics characters standing in a line formation, so the
-  // player and the ball collide with them. The engine only places bodies —
-  // it never invents the pitch itself.
+  // They are solid physics characters, so the player and the ball collide with
+  // them. Without «slot» lines they stand in one flat row (what every profile
+  // ever did); with them, each player takes the place the profile names. The
+  // engine only places bodies — it never invents the pitch itself.
   u32 teamSize() const { return world_.profile.teamSize; }
+  // Where this player was told to play, or null when the profile has no shape
+  // (or the id is the human, who is not given a slot: the human is the last
+  // slot of their side and walks wherever the stick says).
+  const SquadSlot* squadSlotFor(u32 id) const;
+  // The side's own order: 0 is the first slot the profile wrote, and the human
+  // is always the last. kPrimaryCharacter gets teamSize - 1.
+  u32 squadIndexFor(u32 id) const;
   u32 squadCount() const { return static_cast<u32>(physics_.characterCount()); }
   std::vector<u32> squadIds() const { return physics_.characterIds(); }
   Vec3 squadPosition(u32 id) const;  // origin when the id is unknown

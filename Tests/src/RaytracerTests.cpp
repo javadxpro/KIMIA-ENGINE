@@ -210,7 +210,9 @@ KIMIA_TEST(raytrace_sky_follows_the_hour_and_the_rain) {
   world.profile.hour = 0.0;
   kimia::raytrace::applyWorldSky(world, settings);
   KIMIA_REQUIRE(settings.sunIntensity == 0.0);
-  KIMIA_REQUIRE(near(settings.skyIntensity, 0.10, 1e-12));
+  // The floor is the SAME floodlight the editor reports as daylight, not a
+  // second number that happens to be close to it.
+  KIMIA_REQUIRE(near(settings.skyIntensity, kimia::kWorldNightLight, 1e-12));
   KIMIA_REQUIRE(settings.skyIntensity < noonSky);
   KIMIA_REQUIRE(settings.sunDirection.y > 0.8);  // "sun" below the horizon
 
@@ -227,7 +229,7 @@ KIMIA_TEST(raytrace_sky_follows_the_hour_and_the_rain) {
   world.profile.rain = 1.0;
   kimia::raytrace::applyWorldSky(world, settings);
   KIMIA_REQUIRE(settings.sunIntensity < noonSun);
-  KIMIA_REQUIRE(near(settings.sunIntensity, 2.2 * 0.35, 1e-12));
+  KIMIA_REQUIRE(near(settings.sunIntensity, kimia::kSkySunPeak * (1.0 - kimia::kSkyRainDim), 1e-12));
   KIMIA_REQUIRE(settings.skyIntensity < noonSky);
 
   // The sun direction is always a unit vector, whatever the hour.
@@ -236,4 +238,84 @@ KIMIA_TEST(raytrace_sky_follows_the_hour_and_the_rain) {
     kimia::raytrace::applyWorldSky(world, settings);
     KIMIA_REQUIRE(near(settings.sunDirection.length(), 1.0, 1e-12));
   }
+}
+
+KIMIA_TEST(raytrace_sky_and_the_world_editor_are_one_model) {
+  // The renderer and the playing editor used to keep two copies of the day
+  // model, and the copies disagreed: a different sunset, a different rain
+  // attenuation and a different floodlight floor. This test walks the whole
+  // clock and demands that the still and the pitch tell the same story.
+  WorldData world;
+  RaytraceSettings settings;
+  kimia::WorldEditor editor;
+  kimia::GameProfile profile;
+  profile.name = "sky";
+  for (kimia::f64 hour = 0.0; hour < 24.0; hour += 0.5) {
+    profile.hour = hour;
+    profile.rain = 0.0;
+    profile.wetness = 0.0;
+    editor.createWorld(profile);
+    world.profile = editor.profile();
+    kimia::raytrace::applyWorldSky(world, settings);
+    const f64 clearSun = settings.sunIntensity;
+    const f64 clearDaylight = editor.daylight();
+
+    profile.rain = 1.0;
+    editor.createWorld(profile);
+    world.profile = editor.profile();
+    kimia::raytrace::applyWorldSky(world, settings);
+
+    // Night in the editor IS "no sun" in the renderer, and vice versa — the
+    // old copies disagreed between 18:00 and 19:00, where the editor still
+    // called it day while the renderer's sun had already set. The two exact
+    // horizon hours are exempt: there the sun sits ON the horizon — zero
+    // light, and still the start of the day, which is what the clock says.
+    const bool atHorizon = hour == kimia::kWorldSunrise || hour == kimia::kWorldSunset;
+    if (!atHorizon) {
+      KIMIA_REQUIRE(editor.night() == (settings.sunIntensity == 0.0));
+    }
+    if (editor.night()) {
+      KIMIA_REQUIRE(settings.sunIntensity == 0.0);
+      // The floodlit floor is one number, not two close ones.
+      KIMIA_REQUIRE(near(editor.daylight(), settings.skyIntensity, 1e-12));
+      KIMIA_REQUIRE(near(editor.daylight(), kimia::kWorldNightLight, 1e-12));
+    }
+    // A downpour can only ever dim, and both consumers lose the SAME share of
+    // the sunlight they had. (Two copies of "0.6" and "0.65" is exactly how
+    // the still of a rainy match ended up brighter than the pitch.)
+    KIMIA_REQUIRE(editor.daylight() <= clearDaylight + 1e-12);
+    KIMIA_REQUIRE(settings.sunIntensity <= clearSun + 1e-12);
+    if (clearSun > 0.0) {
+      KIMIA_REQUIRE(near(settings.sunIntensity / clearSun, 1.0 - kimia::kSkyRainDim, 1e-12));
+    }
+    // Rain is also what the physics is told: the weather is not decoration.
+    KIMIA_REQUIRE(editor.pitchWetness() >= 1.0 - 1e-12);
+  }
+
+  // The two boundaries themselves: the sun is on the horizon, so there is no
+  // direct light, and only the floodlights remain.
+  for (const kimia::f64 edge : {kimia::kWorldSunrise, kimia::kWorldSunset}) {
+    profile.hour = edge;
+    profile.rain = 0.0;
+    editor.createWorld(profile);
+    world.profile = editor.profile();
+    kimia::raytrace::applyWorldSky(world, settings);
+    KIMIA_REQUIRE(settings.sunIntensity == 0.0);
+    KIMIA_REQUIRE(near(editor.daylight(), kimia::kWorldNightLight, 1e-12));
+  }
+  profile.hour = kimia::kWorldSunset;
+  editor.createWorld(profile);
+  KIMIA_REQUIRE(editor.night());  // the clock owns the instant itself
+}
+
+KIMIA_TEST(world_clock_text_never_prints_an_impossible_minute) {
+  // 23:59:58 rounds to midnight, not to "23:60"; a 24-hour profile is 00:00,
+  // not "24:00".
+  KIMIA_REQUIRE(kimia::clockTextAt(0.0) == "00:00");
+  KIMIA_REQUIRE(kimia::clockTextAt(9.0) == "09:00");
+  KIMIA_REQUIRE(kimia::clockTextAt(19.5) == "19:30");
+  KIMIA_REQUIRE(kimia::clockTextAt(23.5) == "23:30");
+  KIMIA_REQUIRE(kimia::clockTextAt(23.9999) == "00:00");
+  KIMIA_REQUIRE(kimia::clockTextAt(24.0) == "00:00");
+  KIMIA_REQUIRE(kimia::clockTextAt(12.0 + 24.0) == "12:00");
 }

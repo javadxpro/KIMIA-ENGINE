@@ -1,5 +1,7 @@
 #include <kimia/KGL.h>
 
+#include <kimia/KGLLex.h>
+
 #include <kimia/WorldIO.h>
 
 #include <algorithm>
@@ -23,11 +25,6 @@ constexpr usize kMaxTitleBytes = 512U;
 constexpr std::string_view kSupportedWorld = "Worlds/street_iran.kimia";
 constexpr std::string_view kSupportedTarget = "web";
 
-struct Token {
-  std::string value;
-  usize column = 1U;
-};
-
 struct FieldLocation {
   usize line = 0U;
   usize column = 0U;
@@ -38,66 +35,6 @@ bool isSpace(char value) { return std::isspace(static_cast<unsigned char>(value)
 void addDiagnostic(std::vector<Diagnostic>& diagnostics, const std::string& source, usize line, usize column,
                    std::string message) {
   diagnostics.push_back(Diagnostic{source, line, column, std::move(message)});
-}
-
-bool tokenizeLine(std::string_view line, std::vector<Token>& tokens, std::string& error, usize& errorColumn) {
-  usize i = 0U;
-  while (i < line.size()) {
-    while (i < line.size() && isSpace(line[i])) ++i;
-    if (i == line.size() || line[i] == '#') return true;
-
-    const usize start = i;
-    std::string value;
-    if (line[i] == '"') {
-      ++i;
-      bool closed = false;
-      while (i < line.size()) {
-        const char current = line[i++];
-        if (current == '"') {
-          closed = true;
-          break;
-        }
-        if (current != '\\') {
-          value.push_back(current);
-          continue;
-        }
-        if (i == line.size()) {
-          error = "unfinished escape in quoted value";
-          errorColumn = i;
-          return false;
-        }
-        const char escaped = line[i++];
-        if (escaped != '"' && escaped != '\\') {
-          error = "unsupported escape in quoted value";
-          errorColumn = i;
-          return false;
-        }
-        value.push_back(escaped);
-      }
-      if (!closed) {
-        error = "unterminated quoted value";
-        errorColumn = start + 1U;
-        return false;
-      }
-      if (i < line.size() && !isSpace(line[i]) && line[i] != '#') {
-        error = "expected whitespace or comment after quoted value";
-        errorColumn = i + 1U;
-        return false;
-      }
-    } else {
-      while (i < line.size() && !isSpace(line[i]) && line[i] != '#') {
-        if (line[i] == '"' || line[i] == '\\') {
-          error = "quote and escape characters are only valid inside a quoted value";
-          errorColumn = i + 1U;
-          return false;
-        }
-        value.push_back(line[i++]);
-      }
-    }
-    tokens.push_back(Token{std::move(value), start + 1U});
-    if (i < line.size() && line[i] == '#') return true;
-  }
-  return true;
 }
 
 bool validGameId(std::string_view id) {
@@ -189,11 +126,10 @@ bool parseProject(std::string_view sourceText, const std::string& sourceName, Ga
       addDiagnostic(diagnostics, sourceName, lineNumber, kMaxLineBytes + 1U, "line exceeds the 4096 byte limit");
       continue;
     }
-    std::vector<Token> tokens;
-    std::string lexError;
-    usize errorColumn = 1U;
-    if (!tokenizeLine(line, tokens, lexError, errorColumn)) {
-      addDiagnostic(diagnostics, sourceName, lineNumber, errorColumn, std::move(lexError));
+    std::vector<LineToken> tokens;
+    LineError lexError;
+    if (!lexLine(line, tokens, lexError)) {
+      addDiagnostic(diagnostics, sourceName, lineNumber, lexError.column, std::move(lexError.message));
       continue;
     }
     if (tokens.empty()) continue;

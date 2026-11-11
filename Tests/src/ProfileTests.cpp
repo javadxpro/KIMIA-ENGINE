@@ -1,6 +1,7 @@
 #include <kimia_test.h>
 #include <kimia/GameProfile.h>
 #include <kimia/Golf.h>
+#include <kimia/Physics.h>
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -169,6 +170,7 @@ KIMIA_TEST(profile_save_load_save_is_byte_identical) {
                 "par 3\n"
                 "wind 0.000000 0.000000\n"
                 "team 5\n"
+                "offside off\n"
                 "match 300.000000\n"
                 "weather 0.000000 0.250000\n"
                 "time 17.000000\n"
@@ -340,6 +342,18 @@ KIMIA_TEST(profile_enum_names_round_trip) {
 }
 
 // --- Wind (stage 20.5-b2) ---
+
+KIMIA_TEST(profile_limits_agree_with_the_physics_that_enforces_them) {
+  // Two numbers describe the same limit: the profile's ceiling for a hand-edited
+  // file, and the physics' own clamp. They live in different modules (Profile
+  // deliberately does not depend on Physics), so nothing but a test keeps them
+  // equal — and if they drift, a profile says "wind 20" and the world quietly
+  // plays 16.
+  KIMIA_REQUIRE(kimia::kProfileWindMax == kimia::kMaxWindAcceleration);
+  // The jump height in the profile and the gravity in the physics have to
+  // produce the same take-off the character controller assumes.
+  KIMIA_REQUIRE(near(std::sqrt(2.0 * kimia::kGravity * kimia::kWorldJumpHeight), 4.85, 0.02));
+}
 
 KIMIA_TEST(profile_wind_round_trips_clamps_and_defaults_to_calm) {
   // Every shipped game is calm: wind is opt-in, so no existing game changed.

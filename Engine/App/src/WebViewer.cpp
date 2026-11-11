@@ -114,18 +114,11 @@ std::string urlDecode(const std::string& text) {
   return out;
 }
 
-// Same rule as kimia::parseF64Token in TextFormat.h: whole token, finite
-// value. "lookX=nan" would otherwise ride the += into the camera for good.
-bool parseF64Token(const std::string& token, f64& out) {
-  if (token.empty()) return false;
-  try {
-    usize consumed = 0;
-    out = std::stod(token, &consumed);
-    return consumed == token.size() && std::isfinite(out);
-  } catch (...) {
-    return false;
-  }
-}
+// Number parsing is kimia::parseF64Token from TextFormat.h — one rule, one
+// copy: the whole token, a finite value. (This file used to carry an identical
+// private copy, so "NaN is not a number" lived twice and could drift. The web
+// input path matters here: "lookX=nan" would otherwise ride the += into the
+// camera for good.)
 
 // Parses "key=value&key=value..." into a map.
 std::map<std::string, std::string> parseQuery(const std::string& query) {
@@ -1022,23 +1015,34 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
   out << "<div id=\"look\">drag here to look around</div>\n";
   out << "<script>\n";
   out << "function post(q){fetch('/input?'+q,{method:'POST'}).catch(function(){});}\n";
+  // A hold belongs to the pointer that pressed it, not the element under a
+  // later pointerup. Track ownership across both pads; multiple fingers on
+  // the same key must not release it until the last owner releases.
+  out << "var padPointers=new Map(),padHolds=new Map();\n";
+  out << "function finishPadPointer(id,tap,e){\n";
+  out << "  var p=padPointers.get(id);if(!p)return;padPointers.delete(id);\n";
+  out << "  if(p.hold){var n=padHolds.get(p.key)-1;\n";
+  out << "    if(n===0){padHolds.delete(p.key);post('key='+encodeURIComponent(p.key)+'&down=0');}\n";
+  out << "    else padHolds.set(p.key,n);\n";
+  out << "  }else if(tap&&e){var hit=document.elementFromPoint(e.clientX,e.clientY);\n";
+  out << "    if(hit&&(hit===p.button||p.button.contains(hit)))post('tap='+encodeURIComponent(p.key));}\n";
+  out << "}\n";
+  out << "function releasePad(el){padPointers.forEach(function(p,id){if(!el||p.pad===el)finishPadPointer(id,false);});}\n";
   out << "function bindPad(el){\n";
   out << "  el.addEventListener('pointerdown',function(e){\n";
-  out << "    var b=e.target.closest('.btn');if(!b)return;\n";
-  out << "    e.preventDefault();\n";
-  out << "    if(b.getAttribute('data-hold')==='1'){post('key='+encodeURIComponent(b.getAttribute('data-key'))+'&down=1');}\n";
+  out << "    var b=e.target.closest&&e.target.closest('.btn');if(!b||!el.contains(b)||padPointers.has(e.pointerId))return;\n";
+  out << "    e.preventDefault();var k=b.getAttribute('data-key'),hold=b.getAttribute('data-hold')==='1';\n";
+  out << "    if(!k)return;padPointers.set(e.pointerId,{pad:el,button:b,key:k,hold:hold});\n";
+  out << "    if(hold){var n=padHolds.get(k)||0;padHolds.set(k,n+1);\n";
+  out << "      if(n===0)post('key='+encodeURIComponent(k)+'&down=1');}\n";
+  out << "    try{el.setPointerCapture(e.pointerId);}catch(ignore){}\n";
   out << "  });\n";
-  out << "  el.addEventListener('pointerup',function(e){\n";
-  out << "    var b=e.target.closest('.btn');if(!b)return;\n";
-  out << "    var k=encodeURIComponent(b.getAttribute('data-key'));\n";
-  out << "    if(b.getAttribute('data-hold')==='1'){post('key='+k+'&down=0');}\n";
-  out << "    else{post('tap='+k);}\n";
-  out << "  });\n";
-  out << "  el.addEventListener('pointercancel',function(e){\n";
-  out << "    var b=e.target.closest('.btn');if(!b)return;\n";
-  out << "    if(b.getAttribute('data-hold')==='1'){post('key='+encodeURIComponent(b.getAttribute('data-key'))+'&down=0');}\n";
-  out << "  });\n";
+  out << "  el.addEventListener('lostpointercapture',function(e){finishPadPointer(e.pointerId,false);});\n";
   out << "}\n";
+  out << "window.addEventListener('pointerup',function(e){finishPadPointer(e.pointerId,true,e);},true);\n";
+  out << "window.addEventListener('pointercancel',function(e){finishPadPointer(e.pointerId,false);},true);\n";
+  out << "window.addEventListener('blur',function(){releasePad(null);});\n";
+  out << "document.addEventListener('visibilitychange',function(){if(document.hidden)releasePad(null);});\n";
   out << "bindPad(document.getElementById('staticpad'));\n";
   out << "bindPad(document.getElementById('pad'));\n";
   out << "function escAttr(s){return String(s).replace(/&/g,'&amp;').replace(/\"/g,'&quot;');}\n";
@@ -1059,11 +1063,11 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
   out << "      for(i=0;i<m.taps.length;i++){\n";
   out << "        html+='<div class=\"btn\" data-key=\"'+escAttr(m.taps[i][1])+'\" data-hold=\"0\">'+escAttr(m.taps[i][0])+'</div>';\n";
   out << "      }\n";
-  out << "      if(html!==lastMenu){pad.innerHTML=html;lastMenu=html;}\n";
-  out << "      pad.style.display='flex';\n";
+  out << "      if(html!==lastMenu){releasePad(pad);pad.innerHTML=html;lastMenu=html;}\n";
+  out << "      releasePad(staticPad);pad.style.display='flex';\n";
   out << "      staticPad.style.display='none';\n";
   out << "    }else{\n";
-  out << "      title.style.display='none';\n";
+  out << "      releasePad(pad);title.style.display='none';\n";
   out << "      pad.style.display='none';\n";
   out << "      staticPad.style.display='flex';\n";
   out << "    }\n";
@@ -1072,14 +1076,23 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
   out << "setInterval(showMenu,300);\n";
   out << "showMenu();\n";
   out << "var look=document.getElementById('look');\n";
-  out << "var dragging=false,lastX=0,lastY=0;\n";
-  out << "look.addEventListener('pointerdown',function(e){dragging=true;lastX=e.clientX;lastY=e.clientY;"
-         "look.setPointerCapture(e.pointerId);});\n";
-  out << "look.addEventListener('pointermove',function(e){if(!dragging)return;\n";
+  // One pointer owns the look gesture. Other fingers, including fingers on
+  // the pad, must neither move the camera nor terminate this gesture.
+  out << "var lookPointer=null,lastX=0,lastY=0;\n";
+  out << "function finishLook(e){if(e.pointerId===lookPointer)lookPointer=null;}\n";
+  out << "look.addEventListener('pointerdown',function(e){if(lookPointer!==null)return;\n";
+  out << "  lookPointer=e.pointerId;lastX=e.clientX;lastY=e.clientY;\n";
+  out << "  try{look.setPointerCapture(e.pointerId);}catch(ignore){}\n";
+  out << "});\n";
+  out << "look.addEventListener('pointermove',function(e){if(e.pointerId!==lookPointer)return;\n";
   out << "  var dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;\n";
   out << "  post('lookX='+dx+'&lookY='+dy);\n";
   out << "});\n";
-  out << "look.addEventListener('pointerup',function(){dragging=false;});\n";
+  out << "window.addEventListener('pointerup',finishLook,true);\n";
+  out << "window.addEventListener('pointercancel',finishLook,true);\n";
+  out << "look.addEventListener('lostpointercapture',finishLook);\n";
+  out << "window.addEventListener('blur',function(){lookPointer=null;});\n";
+  out << "document.addEventListener('visibilitychange',function(){if(document.hidden)lookPointer=null;});\n";
   out << "var img=document.getElementById('frame');\n";
   out << "setInterval(function(){img.src='/frame.jpg?t='+Date.now();},100);\n";
   // Intro film: shown once per tab, and only when /intro.mp4 really exists.

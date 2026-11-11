@@ -220,6 +220,36 @@ bool scoringFromName(const std::string& name, Scoring& out) {
   return false;
 }
 
+const char* squadRoleName(SquadRole role) {
+  switch (role) {
+    case SquadRole::Keeper: return "GK";
+    case SquadRole::Defender: return "DF";
+    case SquadRole::Middle: return "MF";
+    case SquadRole::Forward: break;
+  }
+  return "FW";
+}
+
+bool squadRoleFromName(const std::string& name, SquadRole& out) {
+  if (name == "GK") {
+    out = SquadRole::Keeper;
+    return true;
+  }
+  if (name == "DF") {
+    out = SquadRole::Defender;
+    return true;
+  }
+  if (name == "MF") {
+    out = SquadRole::Middle;
+    return true;
+  }
+  if (name == "FW") {
+    out = SquadRole::Forward;
+    return true;
+  }
+  return false;
+}
+
 std::vector<GameProfile> builtinProfiles() {
   std::vector<GameProfile> profiles;
 
@@ -270,6 +300,18 @@ std::vector<GameProfile> builtinProfiles() {
   // damp from earlier rain even though it has stopped.
   street.hour = 17.0;
   street.wetness = 0.25;
+  // No offside in the alley — see the field's comment.
+  street.offside = false;
+  // ۵ در برابر ۵ on a 16×5 court — and NO authored shape, on purpose. The
+  // format is there (`slot GK 0 -0.9` and so on) and a world built from a
+  // profile that writes it lines up in a formation; the alley itself stays a
+  // row, because the pitch is 3.8 m between the boards. Five players cannot
+  // hold lines in a corridor: with a 1-2-1 authored here, six of the AI's own
+  // behaviour gates went red (two players parked on the ball, the chase never
+  // arriving, the clearance going backwards), and the alley's real shape is the
+  // one kids play — everyone within an arm's length of the ball. The grass
+  // profile, which has a pitch wide enough for wings, does author one.
+  // See Documentation/StreetIran.md for the numbers.
   profiles.push_back(street);
 
   // زمین چمن: کوی ابوذر — the professional 11v11 game: a real ball, a real
@@ -298,6 +340,22 @@ std::vector<GameProfile> builtinProfiles() {
   grass.hour = 19.5;
   grass.rain = 0.35;
   grass.wetness = 0.5;
+  // A fixture lines up: back four, three in the middle, three forward — and
+  // the last one, through the middle, is you. Eleven authored places for
+  // eleven players, so nobody is "whoever happens to be nearest the ball".
+  grass.squad = {
+      {SquadRole::Keeper, 0.0, -0.92},
+      {SquadRole::Defender, -0.75, -0.55},
+      {SquadRole::Defender, -0.28, -0.62},
+      {SquadRole::Defender, 0.28, -0.62},
+      {SquadRole::Defender, 0.75, -0.55},
+      {SquadRole::Middle, -0.55, -0.05},
+      {SquadRole::Middle, 0.0, 0.12},
+      {SquadRole::Middle, 0.55, -0.05},
+      {SquadRole::Forward, -0.50, 0.60},
+      {SquadRole::Forward, 0.50, 0.60},
+      {SquadRole::Forward, 0.0, 0.72},
+  };
   profiles.push_back(grass);
 
   // مسابقه واقعی: بتل گراند — PUBG-like, 4-player squads; this 40 x 40 field
@@ -385,6 +443,14 @@ std::vector<std::string> ProfileIO::lines(const GameProfile& profile) {
   out.push_back("par " + std::to_string(profile.par));
   out.push_back("wind " + formatFixed6(profile.windSpeed) + ' ' + formatFixed6(profile.windDirection));
   out.push_back("team " + std::to_string(profile.teamSize));
+  // The shape, one line per player, in the order the profile gave them. Only
+  // when the profile has one at all: a world that never asked for a formation
+  // keeps exactly the bytes it had (the rule `golden` and `surface` follow).
+  for (const SquadSlot& slot : profile.squad) {
+    out.push_back(std::string("slot ") + squadRoleName(slot.role) + ' ' + formatFixed6(slot.x) + ' ' +
+                  formatFixed6(slot.depth));
+  }
+  if (!profile.offside) out.push_back("offside off");
   out.push_back("match " + formatFixed6(profile.matchSeconds));
   out.push_back("weather " + formatFixed6(profile.rain) + ' ' + formatFixed6(profile.wetness));
   out.push_back("time " + formatFixed6(profile.hour));
@@ -634,6 +700,35 @@ bool ProfileIO::parseLine(const std::string& rawLine, GameProfile& out) {
     if (!(tokens >> value) || !parseF64Token(value, team)) return false;
     out.teamSize = static_cast<u32>(
         clampF64(std::floor(team), static_cast<f64>(kProfileTeamMin), static_cast<f64>(kProfileTeamMax)));
+    return true;
+  }
+  if (key == "slot") {
+    // `slot <role> <x> <depth>` — one line per player of a side. A line with a
+    // role the engine does not know, or a missing number, is dropped whole
+    // (like every other key here) rather than leaving a striker standing where
+    // a keeper should.
+    std::string roleToken;
+    std::string xToken;
+    std::string depthToken;
+    f64 x = 0.0;
+    f64 depth = 0.0;
+    if (!(tokens >> roleToken >> xToken >> depthToken) || !parseF64Token(xToken, x) ||
+        !parseF64Token(depthToken, depth)) {
+      return false;
+    }
+    SquadRole role = SquadRole::Middle;
+    if (!squadRoleFromName(roleToken, role)) return false;
+    SquadSlot slot;
+    slot.role = role;
+    slot.x = clampF64(x, kProfileSlotMin, kProfileSlotMax);
+    slot.depth = clampF64(depth, kProfileSlotMin, kProfileSlotMax);
+    out.squad.push_back(slot);
+    return true;
+  }
+  if (key == "offside") {
+    std::string value;
+    if (!(tokens >> value) || (value != "on" && value != "off")) return false;
+    out.offside = value == "on";
     return true;
   }
   return false;

@@ -161,6 +161,18 @@ inline constexpr f64 kAiKeeperPredict = 0.5;
 // fraction of the way from their own goal to the ball, instead of holding an
 // attacking shape around a ball they do not have.
 inline constexpr f64 kAiDefendLineFraction = 0.35;
+
+// --- The shape a squad holds (stage 38) ---
+// An authored `slot` line decides WHERE a side starts (spawnSquads) and WHO
+// guards the net (aiKeeper). It deliberately does not yet replace the support
+// maths below, and the reason is measured: giving every role a fraction of the
+// distance to the ball (tried at 0.30/0.45/0.55 and again at 0.55/0.70/0.80,
+// with a push up when in possession) held the lines, and then a three-minute
+// five-a-side ended 0-0 with the ball parked in one half — the shape was
+// tidier than the game. `kAiDefendLineFraction` and `kAiSupportGap` above are
+// what actually keeps a match alive today; the next step is to blend authored
+// DEPTH into those two, retune the balance gates in WorldAiTests against it,
+// and only then hand the shape the whole target. See Documentation/StreetIran.md.
 // Gait speed bands, as fractions of the profile's running speed, and the
 // deceleration that counts as "stopping" (m/s per second). Fractions, not
 // metres per second, so a fast profile sprints later than a slow one.
@@ -245,8 +257,14 @@ inline constexpr f64 kMatchFinalWhistleWarning = 30.0;
 inline constexpr f64 kCameraBallBias = 0.65;
 
 // --- Weather and the clock (stage 24) ---
+// The hours the sun crosses the horizon. They are also the gameplay night
+// boundaries, and they are the same crossings the sun's arc in kimia/Sky.h
+// makes: an arc that peaks at 12:00 is symmetric about it, so a 06:00 sunrise
+// puts sunset at 18:00. (It used to say 19:00, which made the editor call the
+// hour "day" while its own daylight had already fallen to the floodlight
+// floor — and while the offline renderer had the sun down.)
 inline constexpr f64 kWorldSunrise = 6.0;      // before this it is night
-inline constexpr f64 kWorldSunset = 19.0;      // from this hour it is night
+inline constexpr f64 kWorldSunset = 18.0;      // from this hour it is night
 inline constexpr f64 kWorldNightLight = 0.12;  // floodlights: never pitch black
 
 // --- Object builder constants (all chosen from menus) ---

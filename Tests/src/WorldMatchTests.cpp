@@ -53,8 +53,13 @@ KIMIA_TEST(world_street_profile_fills_the_pitch_with_five_a_side) {
   KIMIA_REQUIRE(ours == 5U);
   KIMIA_REQUIRE(theirs == 5U);
   // Formation: our four team-mates on +Z, their five on -Z. The street court
-  // is 16 long, so the rows sit at z = +/- 8/3.
+  // is 16 long, so the rows sit at z = +/- 8/3. The alley authors no `slot`
+  // lines and that is a decision, not a gap: the corridor is 3.8 m wide, and a
+  // 1-2-1 written into this profile made six AI behaviour gates go red (see
+  // Documentation/StreetIran.md). WorldSquadTests pins what a profile that DOES
+  // author them gets instead.
   const f64 row = 16.0 / 2.0 / 3.0;
+  KIMIA_REQUIRE(editor.world().profile.squad.empty());
   for (const u32 id : ids) {
     if (id == 1U) continue;
     const Vec3 spot = editor.squadPosition(id);
@@ -450,15 +455,17 @@ KIMIA_TEST(world_ball_over_the_touchline_is_a_throw_in) {
 KIMIA_TEST(world_offside_is_beyond_the_last_defender_and_level_is_onside) {
   WorldEditor editor;
   grassInPlay(editor);
-  // The offside line is the opposition's highest player: team 1 attacks
-  // -Z, so that is their largest z.
-  f64 line = -1e9;
+  // The offside line is the opposition's highest player: team 1 attacks -Z, so
+  // that is their largest z. With an authored formation that player can be
+  // standing in OUR half, where offside is impossible by definition — and
+  // rightly so, that is what a striker on the shoulder of the last man means.
+  // This test is about the rule, so the whole opposition line is dropped back
+  // into their own half first, where the rule has something to judge.
+  const f64 line = -4.0;
   for (const u32 id : editor.squadIds()) {
     if (editor.squadTeam(id) != 2U) continue;
-    const f64 z = editor.squadPosition(id).z;
-    if (z > line) line = z;
+    editor.setSquadPosition(id, Vec3{0.0, 0.5, line});
   }
-  KIMIA_REQUIRE(line > -1e8);
 
   u32 mate = 0U;
   for (const u32 id : editor.squadIds()) {

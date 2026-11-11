@@ -11,6 +11,7 @@
 
 #include <kimia/MathUtils.h>
 #include <kimia/Particles.h>
+#include <kimia/Sky.h>
 #include <kimia/Skeleton.h>
 
 #include <cmath>
@@ -350,6 +351,23 @@ std::map<std::string, std::string> RenderSceneBuilder::failedAssets() const { re
 void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
   report_ = SceneBuildReport{};
   scene.objects.clear();
+  // The light is part of the WORLD, not of the camera: the hour and the rain in
+  // the profile decide where the sun is and how much of it gets through. Both
+  // numbers come from kimia/Sky.h — the same model the HUD prints from and the
+  // offline renderer lights stills with — so the picture and the HUD can never
+  // disagree about the time of day. (Before this, the camera controller wrote a
+  // hard-coded key light over the top of whatever the world said, which made a
+  // "night" profile a sunny afternoon on screen.)
+  const f64 hour = editor.profile().hour;
+  const f64 rain = editor.profile().rain;
+  scene.lightDirection = sunDirectionAt(hour);
+  // Share of the clear-noon sun (0 at night), and the sky's share of a clear
+  // noon sky (0.2 at night: the floodlights). Both are 1 at clear noon, so a
+  // midday world is lit exactly as it was before this existed.
+  const f64 sunShare = sunIntensityAt(hour, rain) / kSkySunPeak;
+  const f64 skyShare = skyIntensityAt(hour, rain) / kSkyPeak;
+  scene.lightColor = Vec3{sunShare, sunShare, sunShare};
+  scene.ambient = 0.25 * skyShare;
   // Last frame's posed meshes: the world may have changed, and a stale pose
   // must never be drawn for an entity that stopped animating.
   posedMeshes_.clear();
