@@ -139,6 +139,16 @@ class Renderer {
   bool shadowEnabled_ = true;
 };
 
+// Is this GL_RENDERER string a driver that only ever rasterises on the CPU?
+// Mesa hands out a working EGL context on machines with no GPU driver at all —
+// llvmpipe answers `glGetString(GL_RENDERER)`, `glxinfo -B` says `Accelerated:
+// no`, and the engine's GL path then does the same work the CPU rasteriser
+// would, through a JIT and with a frame readback on top. So "GL: yes" is not
+// the answer to "is the GPU being used?", and this is the one place that knows
+// which names mean what. Matched case-insensitively and deliberately narrowly:
+// a radeonsi string mentions LLVM too, and is hardware.
+bool glRendererIsSoftware(const char* rendererString);
+
 // CPU rasterizer: flat-shaded, z-buffered, perspective-correct. Runs anywhere
 // (no GL needed) — this is the guaranteed display path on devices without a
 // GPU driver (Termux software rendering).

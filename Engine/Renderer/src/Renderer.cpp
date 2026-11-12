@@ -6,9 +6,11 @@
 #include "TextureSignature.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <string>
 
 namespace kimia {
 
@@ -67,6 +69,26 @@ Mat4 Renderer::shadowViewProjection(const RenderScene& scene) {
   const f64 farPlane = -minZ + margin;
   return Mat4::orthographic(minX - margin, maxX + margin, minY - margin, maxY + margin, nearPlane, farPlane) *
          lightView;
+}
+
+bool glRendererIsSoftware(const char* rendererString) {
+  if (rendererString == nullptr) return false;  // no name, no claim either way
+  static constexpr const char* kCpuOnlyDrivers[] = {
+      "llvmpipe",             // Mesa's JIT CPU rasteriser, the one a chroot gets
+      "softpipe",             // Mesa's unoptimised reference path
+      "swrast",               // classic OSMesa / DRI software
+      "lavapipe",             // the same thing wearing Vulkan
+      "swiftshader",          // Chrome's CPU GL
+      "basic render driver",  // the Windows display adapter with no driver
+      "software rasterizer",  // and the one that says it out loud
+  };
+  std::string name(rendererString);
+  std::transform(name.begin(), name.end(), name.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  for (const char* needle : kCpuOnlyDrivers) {
+    if (name.find(needle) != std::string::npos) return true;
+  }
+  return false;
 }
 
 bool Renderer::initialize(std::string& error) {

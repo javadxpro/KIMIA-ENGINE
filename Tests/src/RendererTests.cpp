@@ -633,3 +633,27 @@ KIMIA_TEST(renderer_survives_a_texture_it_cannot_use) {
   kimia::Image second;
   KIMIA_REQUIRE(kimia::renderSoftware(quadScene(quad, &empty), 100, 100, Vec3{0.0, 0.0, 0.0}, second));
 }
+
+KIMIA_TEST(renderer_names_the_drivers_that_only_look_like_a_gpu) {
+  // Every string here is a real GL_RENDERER. The first group is a driver with
+  // no GPU behind it — the answer a chroot without a kernel driver gets, and
+  // the reason "GL: yes" on its own means nothing. The second group must NOT be
+  // mistaken for one: a radeonsi string mentions LLVM too, and turning those
+  // off would take a working GPU path away.
+  KIMIA_REQUIRE(kimia::glRendererIsSoftware("llvmpipe (LLVM 19.1.7, 128 bits)"));
+  KIMIA_REQUIRE(kimia::glRendererIsSoftware("LLVMPIPE (LLVM 20.1, 256 bits)"));
+  KIMIA_REQUIRE(kimia::glRendererIsSoftware("softpipe"));
+  KIMIA_REQUIRE(kimia::glRendererIsSoftware("llvmpipe (LP (LLVM 17.0), 128bits SSE)"));
+  KIMIA_REQUIRE(kimia::glRendererIsSoftware("SwiftShader"));
+  KIMIA_REQUIRE(kimia::glRendererIsSoftware("Microsoft Basic Render Driver"));
+  KIMIA_REQUIRE(kimia::glRendererIsSoftware("lavapipe"));
+  KIMIA_REQUIRE(kimia::glRendererIsSoftware("Mesa OffScreen: llvmpipe (LLVM 19)"));
+
+  KIMIA_REQUIRE(!kimia::glRendererIsSoftware("Radeon Graphics (radeonsi, renoir, LLVM 19.1.7, DRM 3.54)"));
+  KIMIA_REQUIRE(!kimia::glRendererIsSoftware("Adreno (TM) 650"));
+  KIMIA_REQUIRE(!kimia::glRendererIsSoftware("V3D 4.2 (BCM2711)"));
+  KIMIA_REQUIRE(!kimia::glRendererIsSoftware("Apple M1"));
+  KIMIA_REQUIRE(!kimia::glRendererIsSoftware("NVIDIA GeForce RTX 3060/PCIe/SSE2"));
+  KIMIA_REQUIRE(!kimia::glRendererIsSoftware(""));
+  KIMIA_REQUIRE(!kimia::glRendererIsSoftware(nullptr));
+}

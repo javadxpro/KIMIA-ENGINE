@@ -131,10 +131,26 @@ int runGpuInfo() {
     const kimia::GLchar* s = gl.getString(name);
     return s != nullptr ? std::string(s) : std::string("(unknown)");
   };
+  const std::string rendererName = read(kimia::GL_RENDERER);
   std::printf("  GL vendor         : %s\n", read(kimia::GL_VENDOR).c_str());
-  std::printf("  GL renderer       : %s\n", read(kimia::GL_RENDERER).c_str());
+  std::printf("  GL renderer       : %s\n", rendererName.c_str());
   std::printf("  GL version        : %s\n", read(kimia::GL_VERSION).c_str());
   std::printf("  GLSL version      : %s\n", read(kimia::GL_SHADING_LANGUAGE_VERSION).c_str());
+  if (kimia::glRendererIsSoftware(rendererName.c_str())) {
+    // A context came up, and it is the wrong kind of yes: an EGL surface whose
+    // rasteriser is llvmpipe is the engine's own CPU path with a driver and a
+    // frame readback in the middle. Saying so is the whole point of the probe.
+    std::printf("  renderer          : SOFTWARE GL (a CPU rasteriser behind EGL)\n");
+    std::printf("  verdict           : a context exists but no GPU is behind it — `glxinfo -B` reads\n");
+    std::printf("                      `Accelerated: no`. kimia_world will still use the GL path and\n");
+    std::printf("                      gain nothing; the frame stays smooth with\n");
+    std::printf("                      --width 480 --height 360 --fps 20 --quality 60.\n");
+    std::printf("                      The GPU of this phone is reachable from the other side of the\n");
+    std::printf("                      chroot, not from inside it: a wasm/WebGL2 build drawn by the\n");
+    std::printf("                      browser (Tools/kwg_wasm.sh) or the APK's native EGL surface\n");
+    std::printf("                      (KIMIA_BUILD_ANDROID_JNI). See Documentation/Termux.md.\n");
+    return 0;
+  }
   std::printf("  renderer          : HARDWARE OpenGL (the engine's GL path)\n");
   std::printf("  verdict           : GPU is live — kimia_world will use it.\n");
   return 0;
@@ -741,7 +757,12 @@ int runWorldServer(const WorldServerOptions& opts) {
   std::string glStatus = "no (software)";
   if (engine.glAvailable()) {
     const kimia::GLchar* s = kimia::GLFunctions::instance().getString(kimia::GL_RENDERER);
-    glStatus = s != nullptr && s[0] != '\0' ? std::string("yes (") + s + ")" : std::string("yes");
+    const std::string name = s != nullptr ? s : "";
+    // Saying only "yes" here would be a lie on a machine whose whole GL is
+    // Mesa's CPU driver: the GL path does run, it just runs on the CPU.
+    glStatus = name.empty()                                ? std::string("yes")
+               : kimia::glRendererIsSoftware(name.c_str()) ? std::string("yes (") + name + ", on CPU)"
+                                                           : std::string("yes (") + name + ")";
   }
   std::printf("KIMIA World %s serving on port %d | GL: %s | D3D11: %s | games: %d\n", kimia::kEngineVersion,
               static_cast<i32>(engine.server()->port()), glStatus.c_str(), d3dStatus.c_str(),

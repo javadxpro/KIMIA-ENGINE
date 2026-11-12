@@ -203,8 +203,25 @@ IP میزبان (روی هات‌اسپات اندروید معمولاً `192.1
 | `Address already in use` | پورت 8080 گرفته است | `--port 9090` (و همان پورت در مرورگر) |
 | مرورگر سفید است | صفحه بالا نیامده یا حفاظت مرورگر | اول `http://127.0.0.1:8080/frame.jpg` را باز کن — اگر تصویر داد، سرور سالم است؛ در Firefox حالت Enhanced Tracking Protection را برای این آدرس خاموش کن |
 | فریم‌ها کند هستند / گوشی داغ می‌کند | رسترایزر CPU یا فریم بزرگ | `--width 480 --height 360 --fps 20 --quality 60`؛ `--gpuinfo` را ببین |
+| `--gpuinfo` می‌گوید `SOFTWARE GL (a CPU rasteriser behind EGL)` یا `glxinfo -B` می‌گوید `Accelerated: no` | GL هست ولی GPU نیست: Mesa با `llvmpipe` روی CPU می‌کشد، و مسیر GLِ موتور هم همان CPU است با یک readPixele اضافه | چیزی برای بردن نیست؛ فریم را کوچک کن. GPU واقعی از دو راه می‌آید: build wasm/WebGL2 که مرورگر می‌کشدش (`Tools/kwg_wasm.sh`)، یا EGL بومیِ APK (`KIMIA_BUILD_ANDROID_JNI=ON`) — هر دو بیرونِ chroot |
 | سرور با خاموش شدن صفحه می‌میرد | اندروید Termux را می‌خواباند | `termux-wake-lock` بزن و در تنظیمات اندروید بهینه‌سازی باتری Termux را خاموش کن |
 | `--bind 0.0.0.0` بالا نمی‌آید | `--auth` نداده‌ای | این عمدی است؛ `--auth <token>` اضافه کن (بخش ۸) |
+
+## `--gpuinfo` چه چیزی را اندازه می‌گیرد
+
+```bash
+./build/bin/kimia_world --gpuinfo
+```
+
+سه حالت دارد و فرقشان برای fps مهم است:
+
+| خروجی | معنی |
+| --- | --- |
+| `EGL context (3.3) : no` → `renderer : SOFTWARE` | هیچ GL ای نیست (نه libGL، نه EGL). موتور با رسترایزر CPU خودش می‌کشد. روی اندروید/Termux و روی هر chroot بدون درایور طبیعی است؛ کد خروجی ۱ است. |
+| `renderer : SOFTWARE GL (a CPU rasteriser behind EGL)` | EGL بالا آمد ولی پشتش `llvmpipe`/`softpipe`/`SwiftShader` است — یعنی **GL روی CPU**. موتور مسیر GL را انتخاب می‌کند و چیزی به‌دست نمی‌آورد (حتی می‌تواند کندتر باشد، چون readPixels هم اضافه می‌شود). کد خروجی ۰ است. |
+| `renderer : HARDWARE OpenGL` + `GL renderer : Adreno …`/`radeonsi …` | GPU واقعی؛ همان که می‌خواهی. |
+
+نامِ راسترایزر از `GL_RENDERER` می‌آید و تشخیصش در `kimia::glRendererIsSoftware` است (`Tests/src/RendererTests.cpp` آن را با نام‌های واقعیِ هر دو گروه قفل کرده) — چون «GL هست» با «GPU هست» یکی نیست، و `GL: yes (llvmpipe …, on CPU)` در سطر اولِ `kimia_world` هم همین را می‌گوید.
 
 ## تشخیص نسخه
 
