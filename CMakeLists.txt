@@ -433,6 +433,13 @@ if(KIMIA_BUILD_TOOLS)
   target_link_libraries(kimia_bench_physics PRIVATE kimia_physics)
   kimia_strict_warnings(kimia_bench_physics)
 
+  # Frame-cost benchmark: the ms split of one frame (pose/build, rasterise,
+  # encode) and, when a GL context comes up at all, the same frame through the
+  # GPU path — the table that answers "is hardware GL worth it on this machine".
+  add_executable(kimia_bench_frame Tools/src/kimia_bench_frame.cpp)
+  target_link_libraries(kimia_bench_frame PRIVATE kimia_view kimia_world kimia_renderer)
+  kimia_strict_warnings(kimia_bench_frame)
+
   add_executable(kimia_assets_cli Tools/src/kimia_assets.cpp)
   target_link_libraries(kimia_assets_cli PRIVATE kimia_assets)
   kimia_strict_warnings(kimia_assets_cli)
