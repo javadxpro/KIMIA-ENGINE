@@ -292,10 +292,21 @@ GLuint Renderer::textureFor(const Image* image) {
   const usize required = pixelCount * static_cast<usize>(image->channels);
   if (image->pixels.size() < required) return 0U;
 
+  // Stage 0 counters: written here, read by nobody. Note what they make
+  // visible — the signature is computed BEFORE the cache is consulted, so a
+  // hundred objects sharing one texture hash that texture a hundred times per
+  // frame. Fixing it is not this function's business yet.
+  ++textureStats_.lookups;
+
   GLFunctions& gl = GLFunctions::instance();
   const u64 signature = textureSignature(*image);
+  ++textureStats_.hashes;
+  textureStats_.bytesHashed += static_cast<u64>(image->pixels.size());
   auto found = gpuTextures_.find(image);
-  if (found != gpuTextures_.end() && found->second.signature == signature) return found->second.texture;
+  if (found != gpuTextures_.end() && found->second.signature == signature) {
+    ++textureStats_.hits;
+    return found->second.texture;
+  }
   if (found != gpuTextures_.end() && found->second.texture != 0U) {
     gl.deleteTextures(1, &found->second.texture);
     found->second.texture = 0U;
@@ -325,6 +336,8 @@ GLuint Renderer::textureFor(const Image* image) {
   gl.texParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, static_cast<GLint>(GL_REPEAT));
   gl.generateMipmap(GL_TEXTURE_2D);
   gl.bindTexture(GL_TEXTURE_2D, 0U);
+  ++textureStats_.uploads;
+  textureStats_.bytesUploaded += static_cast<u64>(rgba.size());
 
   TextureGpu& stored = gpuTextures_[image];
   stored.texture = texture;

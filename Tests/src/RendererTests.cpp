@@ -339,6 +339,22 @@ KIMIA_TEST(software_clips_floor_at_the_near_plane) {
   KIMIA_REQUIRE(white > 10);
 }
 
+KIMIA_TEST(texture_stats_start_empty_and_need_no_context) {
+  // The readable half of the Stage-0 instrumentation: it must be constructible
+  // and resettable on a machine with no driver at all, because that is where
+  // the software rasteriser is the whole story and the GL cache never runs.
+  kimia::Renderer renderer;
+  KIMIA_REQUIRE(!renderer.ready());
+  KIMIA_REQUIRE(renderer.textureStats().lookups == 0U);
+  KIMIA_REQUIRE(renderer.textureStats().hits == 0U);
+  KIMIA_REQUIRE(renderer.textureStats().hashes == 0U);
+  KIMIA_REQUIRE(renderer.textureStats().bytesHashed == 0U);
+  KIMIA_REQUIRE(renderer.textureStats().uploads == 0U);
+  KIMIA_REQUIRE(renderer.textureStats().bytesUploaded == 0U);
+  renderer.resetTextureStats();
+  KIMIA_REQUIRE(renderer.textureStats().lookups == 0U);
+}
+
 KIMIA_TEST(egl_context_graceful_without_driver) {
   kimia::EGLContext context;
   const bool created = context.create(64, 64);
@@ -501,6 +517,54 @@ kimia::usize distinctGreys(const kimia::Image& image) {
 }
 
 }  // namespace
+
+KIMIA_TEST(texture_stats_count_one_signature_per_textured_object) {
+  // The characterization test for the texture cache as it works today, and
+  // the place a future change has to announce itself. `textureFor` signs every
+  // pixel of an image once per textured object per frame BEFORE it consults the
+  // cache, so three objects sharing one 8x8 checker cost three hashes (576
+  // bytes walked) and one upload (256 bytes of RGBA). A cache keyed on the
+  // asset manager's texture revision must leave `hashes` at 0 for an image that
+  // came from a file — which is exactly why this test pins the number now,
+  // while the only evidence would otherwise be a benchmark nobody reruns.
+  kimia::EGLContext context;
+  if (!context.create(64, 64)) {
+    std::printf("SKIP: no EGL/OpenGL driver on this machine\n");
+    return;
+  }
+  KIMIA_REQUIRE(kimia::GLFunctions::instance().load());
+  kimia::Renderer renderer;
+  std::string error;
+  KIMIA_REQUIRE(renderer.initialize(error));
+  renderer.setShadowEnabled(false);
+
+  const kimia::MeshData quad = kimia::makePlane(4.0, 4.0);
+  const kimia::Image texture = checkerTexture();
+  kimia::RenderScene scene = quadScene(quad, &texture);
+  const kimia::RenderObject first = scene.objects[0];
+  scene.objects.push_back(first);
+  scene.objects.push_back(first);
+
+  renderer.render(scene, 64, 64);
+  KIMIA_REQUIRE(renderer.textureStats().lookups == 3U);
+  KIMIA_REQUIRE(renderer.textureStats().hashes == 3U);
+  KIMIA_REQUIRE(renderer.textureStats().bytesHashed == 3U * 8U * 8U * 3U);
+  KIMIA_REQUIRE(renderer.textureStats().uploads == 1U);
+  KIMIA_REQUIRE(renderer.textureStats().bytesUploaded == 64U * 4U);
+
+  // The second frame proves the cache works: same answers, no new upload, but
+  // the same three signatures paid again.
+  renderer.render(scene, 64, 64);
+  KIMIA_REQUIRE(renderer.textureStats().hits == 3U);
+  KIMIA_REQUIRE(renderer.textureStats().hashes == 6U);
+  KIMIA_REQUIRE(renderer.textureStats().uploads == 1U);
+
+  renderer.resetTextureStats();
+  KIMIA_REQUIRE(renderer.textureStats().lookups == 0U);
+
+  renderer.shutdown();
+  context.destroy();
+}
 
 KIMIA_TEST(renderer_draws_a_texture_instead_of_a_flat_colour) {
   // The importer has always pulled a diffuse map's path out of a .mtl or

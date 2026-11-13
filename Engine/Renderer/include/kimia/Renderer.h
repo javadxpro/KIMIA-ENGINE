@@ -103,6 +103,28 @@ class Renderer {
   void setShadowEnabled(bool enabled) { shadowEnabled_ = enabled; }
   bool shadowEnabled() const { return shadowEnabled_; }
 
+  // --- Texture-cache counters (measurement only) ---------------------------
+  //
+  // Nothing in the renderer reads these, so they cannot change a pixel. They
+  // exist because `textureFor` walks every pixel of an image to decide whether
+  // it may reuse a cached texture, once per textured object per frame, and no
+  // timing on a machine without a GL context can see that cost — this
+  // sandbox's own `kimia_bench_frame` prints `gl: no`, for example. With the
+  // counters here the cost is a number on every machine, and the fix that
+  // removes it (keying the cache on the asset manager's texture revision
+  // instead of on a full-image signature) has to move the numbers to be
+  // believed. `Documentation/Perf.md` carries the baseline.
+  struct TextureStats {
+    u64 lookups = 0U;        // textureFor() calls with a usable image
+    u64 hits = 0U;           // answered from the cache, no upload
+    u64 hashes = 0U;         // full-image signatures computed
+    u64 bytesHashed = 0U;    // pixels those signatures walked over
+    u64 uploads = 0U;        // textures actually (re)defined with texImage2D
+    u64 bytesUploaded = 0U;  // RGBA bytes handed to the driver
+  };
+  const TextureStats& textureStats() const { return textureStats_; }
+  void resetTextureStats() { textureStats_ = TextureStats{}; }
+
   void render(const RenderScene& scene, i32 width, i32 height);
   // Reads the framebuffer back as a top-down RGBA image (so a HUD can be
   // drawn on it before encoding); false when the renderer is not ready.
@@ -133,6 +155,8 @@ class Renderer {
   std::vector<GpuMesh> dynamicMeshes_;
   usize dynamicCursor_ = 0U;
   std::map<const Image*, TextureGpu> gpuTextures_;
+  // Stage 0 instrumentation for the cache above; see TextureStats.
+  TextureStats textureStats_;
   GLuint shadowFbo_ = 0;
   GLuint shadowTexture_ = 0;
   bool ready_ = false;

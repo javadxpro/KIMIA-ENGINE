@@ -25,6 +25,13 @@
 //   width/height  frame size (default 640 480 — what kimia_world defaults to)
 //   frames      frames to average (default 30; the first five are dropped)
 //   jpgQuality  10..100 (default 80)
+//
+// The `texture bookkeeping` block is the Stage-0 baseline of the GPU-native
+// texture work. It is measured, not modelled: the bench calls the very inline
+// function `Renderer::textureFor` calls, over the images the world really
+// loaded, and weights them by how many objects share each one. That is what
+// makes the number available on a machine with no GL at all (this box prints
+// `gl: no`), and it is the number the revision-keyed cache has to move.
 #include <kimia/CameraController.h>
 #include <kimia/EGL.h>
 #include <kimia/Image.h>
@@ -33,6 +40,12 @@
 #include <kimia/Vec.h>
 #include <kimia/World.h>
 
+// Private to the renderer on purpose: the bench measures the same signature
+// function the GL cache uses, so it cannot drift from it. CMake adds
+// Engine/Renderer/src to this target's include path for exactly that reason.
+#include "TextureSignature.h"
+
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -56,10 +69,13 @@ struct Stages {
   f64 software = 0.0;
   f64 encode = 0.0;
   f64 gpu = 0.0;
+  f64 firstBuild = 0.0;  // frame 0's build: where the asset decode lives
   usize frames = 0U;
   usize bytes = 0U;
   usize objects = 0U;
   usize posed = 0U;
+  usize textured = 0U;   // draw objects carrying an image (frame 0)
+  usize texBytes = 0U;   // their pixels, counted once per reference
 };
 
 }  // namespace
@@ -108,6 +124,11 @@ int main(int argc, char** argv) {
   std::printf("gl: %s\n", timeGpu ? (glName != nullptr ? glName : "yes") : "no (software rasteriser only)");
 
   Stages stages;
+  // The distinct images frame 0 drew, and how many objects referenced each.
+  // `textureFor` is called per object, so the reference count is the
+  // multiplier on the cost — the same shape the cache is keyed on.
+  std::vector<const Image*> texImages;
+  std::vector<usize> texRefs;
   for (i32 frame = 0; frame < frames; ++frame) {
     const f64 dt = 1.0 / 60.0;
     Clock::time_point t0 = Clock::now();
@@ -121,6 +142,22 @@ int main(int argc, char** argv) {
     sceneBuilder.build(editor, scene);
     camera.applyTo(scene, width, height);
     f64 tBuild = elapsedMs(t0);
+
+    if (frame == 0) {
+      stages.firstBuild = tBuild;
+      for (const RenderObject& object : scene.objects) {
+        if (object.texture == nullptr) continue;
+        ++stages.textured;
+        stages.texBytes += static_cast<usize>(object.texture->pixels.size());
+        const auto seen = std::find(texImages.begin(), texImages.end(), object.texture);
+        if (seen == texImages.end()) {
+          texImages.push_back(object.texture);
+          texRefs.push_back(1U);
+        } else {
+          ++texRefs[static_cast<usize>(seen - texImages.begin())];
+        }
+      }
+    }
 
     t0 = Clock::now();
     Image image;
@@ -175,6 +212,61 @@ int main(int argc, char** argv) {
   }
   std::printf("  = frame      %6.2f ms  -> %.1f fps ceiling, %.1f kB jpeg\n", total, 1000.0 / total,
               static_cast<f64>(stages.bytes) / static_cast<f64>(stages.frames) / 1024.0);
+
+  // --- Stage 0: what one frame pays for texture bookkeeping ----------------
+  //
+  // `textureFor` signs a whole image before it consults the cache, once per
+  // textured object. That is the cost a revision key removes, and it is
+  // invisible in every row above when there is no GL context — so it is
+  // measured here, against the same inline function, instead of argued about.
+  const AssetManager::Stats& assets = sceneBuilder.report().assets;
+  std::printf("\ntexture bookkeeping (measured on this machine, not modelled)\n");
+  std::printf("  assets: requests=%llu hits=%llu loads=%llu failures=%llu",
+              static_cast<unsigned long long>(assets.requests), static_cast<unsigned long long>(assets.hits),
+              static_cast<unsigned long long>(assets.loads), static_cast<unsigned long long>(assets.failures));
+  std::printf("  -> %zu image(s) in frame 0, read through the cache; `loads` counts every\n", texImages.size());
+  std::printf("     asset kind, and a file that was read once is never decoded twice.\n");
+  std::printf("     failures>0 means the world names an asset this checkout does not have.\n");
+  std::printf("  first-frame build %6.2f ms  (the PNG decode lives in it)\n", stages.firstBuild);
+  if (stages.textured == 0U) {
+    std::printf("  draw objects with a texture: 0 of %zu -> this world never reaches the\n", stages.objects);
+    std::printf("  GL texture cache at all, so a revision-keyed cache buys 0 ms here.\n");
+    std::printf("  Worlds/kooche_abuzar.kimia is the textured case.\n");
+  } else {
+    f64 perFrame = 0.0;
+    u64 sink = 0U;
+    std::printf("  textured objects: %zu of %zu draw calls, %zu distinct images, %.1f MB hashed\n",
+                stages.textured, stages.objects, texImages.size(), static_cast<f64>(stages.texBytes) / 1e6);
+    for (usize i = 0; i < texImages.size(); ++i) {
+      const Image* image = texImages[i];
+      f64 best = 1e30;
+      for (i32 rep = 0; rep < 3; ++rep) {  // best of 3: a single pass is noise-
+        const Clock::time_point t = Clock::now();  // sensitive, not variance-prone
+        const u64 signature = textureSignature(*image);
+        const f64 ms = elapsedMs(t);
+        sink += signature;
+        if (ms < best) best = ms;
+      }
+      const f64 cost = best * static_cast<f64>(texRefs[i]);
+      perFrame += cost;
+      std::printf("  %4dx%-4d %6.2f MB  one signature %5.2f ms  x%zu objects -> %6.2f ms\n", image->width,
+                  image->height, static_cast<f64>(image->pixels.size()) / 1e6, best, texRefs[i], cost);
+    }
+    if (sink == 0x1ULL) std::printf(" ");  // keeps every signature call live
+    std::printf("  = per frame    %6.2f ms of hashing, to decide nothing changed\n", perFrame);
+    std::printf("    (%.1f%% of the %.2f ms frame above; a revision key makes it 0)\n",
+                total > 0.0 ? 100.0 * perFrame / total : 0.0, total);
+  }
+  if (timeGpu) {
+    const Renderer::TextureStats& stats = renderer.textureStats();
+    const f64 all = static_cast<f64>(frames);  // every frame ran, warm-up included
+    std::printf("  gl cache, over all frames: lookups=%llu hits=%llu hashes=%llu uploads=%llu\n",
+                static_cast<unsigned long long>(stats.lookups), static_cast<unsigned long long>(stats.hits),
+                static_cast<unsigned long long>(stats.hashes), static_cast<unsigned long long>(stats.uploads));
+    std::printf("             per frame: %5.1f hashes  %7.1f MB hashed  %4.2f uploads  %6.1f MB uploaded\n",
+                static_cast<f64>(stats.hashes) / all, static_cast<f64>(stats.bytesHashed) / all / 1e6,
+                static_cast<f64>(stats.uploads) / all, static_cast<f64>(stats.bytesUploaded) / all / 1e6);
+  }
   std::printf("note: this is one thread on this machine; kimia_world also caps the\n");
   std::printf("      loop (--fps, max 60) and draws the HUD on top of what is measured here.\n");
   egl.destroy();

@@ -438,6 +438,9 @@ if(KIMIA_BUILD_TOOLS)
   # GPU path — the table that answers "is hardware GL worth it on this machine".
   add_executable(kimia_bench_frame Tools/src/kimia_bench_frame.cpp)
   target_link_libraries(kimia_bench_frame PRIVATE kimia_view kimia_world kimia_renderer)
+  # The bench times Renderer::textureFor's signature pass, so it needs the
+  # renderer's private header. Measurement only: no engine target sees this.
+  target_include_directories(kimia_bench_frame PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Renderer/src)
   kimia_strict_warnings(kimia_bench_frame)
 
   add_executable(kimia_assets_cli Tools/src/kimia_assets.cpp)
