@@ -859,6 +859,27 @@ void PhysicsWorld::step() {
   collectContacts(contacts);
   for (const Contact& contact : contacts) applyPairFriction(contact);
 
+  // Duel physics (stage 39). Characters are kinematic — they never enter the
+  // pair solver above — so they get their own two passes here, once per fixed
+  // step and after every character has been handed its intended velocity: first
+  // the turf takes the last shove back off them, then they trade shoves with
+  // each other. In a world where nobody asked for Physics mode both passes read
+  // and write only zeros, which is what keeps the step bit for bit what it was.
+  for (auto& pair : characters_) {
+    CharacterBody& body = pair.second;
+    if (body.stagger > 0.0) body.stagger = std::max(0.0, body.stagger - fixedDt_);
+    const f64 shoved = std::sqrt(body.knock.x * body.knock.x + body.knock.z * body.knock.z);
+    if (shoved > 0.0) {
+      // Coulomb-style: a fixed amount of speed per second, not a proportion, so
+      // a nudge dies just as surely as a charge and neither one coasts.
+      const f64 lost = kCharacterKnockFriction * fixedDt_;
+      const f64 factor = shoved <= lost ? 0.0 : (shoved - lost) / shoved;
+      body.knock.x *= factor;
+      body.knock.z *= factor;
+    }
+  }
+  resolveCharacterContacts();
+
   time_ += fixedDt_;
   ++steps_;
   ++stats_.steps;
@@ -939,6 +960,65 @@ void characterResolveAxis(CharacterBody& character, const Vec3& boxCenter, const
   ++character.collisionCount;
 }
 
+// A kick of `speed` m/s costs a body its feet once it is past that body's own
+// balance. The cap is what keeps even the worst pile-up to under a second of not
+// being able to run, and keeping the LONGER of two timers is what stops a third
+// body arriving late from shortening somebody's fall.
+void staggerCharacter(CharacterBody& body, f64 speed) {
+  if (speed <= body.balance) return;
+  const f64 lost = (speed - body.balance) * kCharacterStaggerPerSpeed;
+  body.stagger = std::max(body.stagger, std::min(kCharacterStaggerMax, lost));
+}
+
+// One pair of bodies in contact. `out` is the unit normal from a to b along the
+// axis they meet on, and `depth` how far they overlap on it (<= 0 for the two
+// standing exactly touchingly). Everything here is mass-weighted: the heavier
+// body gives less way, gains less speed, and is the one that keeps its feet.
+void chargeCharacterPair(CharacterBody& a, CharacterBody& b, const Vec3& out, f64 depth) {
+  const f64 invA = 1.0 / a.massKg();
+  const f64 invB = 1.0 / b.massKg();
+  const f64 invSum = invA + invB;
+
+  // Out of each other first, and only when there really is an overlap to undo —
+  // a pair that is merely touching must not be nudged apart every step.
+  if (depth > 0.0) {
+    const f64 push = depth + kCharacterClearance;
+    a.position.x -= out.x * push * (invA / invSum);
+    a.position.z -= out.z * push * (invA / invSum);
+    b.position.x += out.x * push * (invB / invSum);
+    b.position.z += out.z * push * (invB / invSum);
+  }
+
+  // Then the shove, and only while they are closing: two bodies drifting apart
+  // after a charge must not be braked by their own contact. Judged on what each
+  // body was asking for plus the shove it is still carrying, because `velocity`
+  // has been zeroed on this axis by the slide that stopped them.
+  const f64 controlA = a.stagger > 0.0 ? kCharacterStaggerControl : 1.0;
+  const f64 controlB = b.stagger > 0.0 ? kCharacterStaggerControl : 1.0;
+  const f64 driveAX = a.intended.x * controlA + a.knock.x;
+  const f64 driveAZ = a.intended.z * controlA + a.knock.z;
+  const f64 driveBX = b.intended.x * controlB + b.knock.x;
+  const f64 driveBZ = b.intended.z * controlB + b.knock.z;
+  const f64 closing = (driveBX - driveAX) * out.x + (driveBZ - driveAZ) * out.z;
+  if (closing >= 0.0) return;
+  const f64 impulse = -(1.0 + kCharacterChargeRestitution) * closing / invSum;
+
+  const f64 gainAX = out.x * impulse * invA;
+  const f64 gainAZ = out.z * impulse * invA;
+  const f64 gainBX = out.x * impulse * invB;
+  const f64 gainBZ = out.z * impulse * invB;
+  // Contacts write to `knock`, never to `velocity`: velocity is what the caller
+  // asked for, rebuilt every moveCharacter, so a shove parked there would be
+  // erased by the next frame's intent. `knock` is the part the caller does not
+  // own, and it is what carries a player sliding after the shove is over.
+  a.knock.x -= gainAX;
+  a.knock.z -= gainAZ;
+  b.knock.x += gainBX;
+  b.knock.z += gainBZ;
+  staggerCharacter(a, std::sqrt(gainAX * gainAX + gainAZ * gainAZ));
+  staggerCharacter(b, std::sqrt(gainBX * gainBX + gainBZ * gainBZ));
+}
+
 }  // namespace
 
 // Feet still resting on a surface? (a plane at the feet height, a box whose
@@ -978,10 +1058,19 @@ bool PhysicsWorld::characterSupported(const CharacterBody& character, u32 selfId
 u32 PhysicsWorld::addCharacter(const CharacterBody& body) {
   const u32 id = nextCharacterId_++;
   characters_[id] = body;
+  // Stage 39: the world's motion, so a spawn site cannot forget the duel. A
+  // caller that wants to say something different calls setCharacterMotion right
+  // after — that is the one place a character can end up unlike its team.
+  characters_[id].motion = characterMotionDefault_;
   return id;
 }
 
 bool PhysicsWorld::removeCharacter(u32 id) { return characters_.erase(id) > 0U; }
+
+void PhysicsWorld::setCharacterMotionDefault(CharacterMotion mode) {
+  characterMotionDefault_ = mode;
+  setCharacterMotionAll(mode);
+}
 
 CharacterBody* PhysicsWorld::characterById(u32 id) {
   const auto it = characters_.find(id);
@@ -1192,10 +1281,21 @@ void PhysicsWorld::moveCharacter(u32 id, f64 dt, const Vec3& desiredVelocity) {
   if (self == nullptr) return;
   CharacterBody& character = *self;
   character.collisionCount = 0U;
+  character.intended = desiredVelocity;
 
-  // Horizontal control is direct; gravity owns the vertical.
-  character.velocity.x = desiredVelocity.x;
-  character.velocity.z = desiredVelocity.z;
+  // Horizontal control is direct; gravity owns the vertical. In Physics mode the
+  // caller's number is an INTENT instead: scaled by whatever control the body
+  // has left after the last shove, with the velocity the contacts gave it riding
+  // on top. Animated mode keeps the two assignments exactly as they always were,
+  // which is why every world that never asks for a duel is untouched.
+  if (character.motion == CharacterMotion::Physics) {
+    const f64 control = character.stagger > 0.0 ? kCharacterStaggerControl : 1.0;
+    character.velocity.x = desiredVelocity.x * control + character.knock.x;
+    character.velocity.z = desiredVelocity.z * control + character.knock.z;
+  } else {
+    character.velocity.x = desiredVelocity.x;
+    character.velocity.z = desiredVelocity.z;
+  }
   if (!character.onGround) {
     character.velocity.y = std::max(character.velocity.y - kGravity * dt, -kMaxCharacterFallSpeed);
   }
@@ -1212,6 +1312,86 @@ void PhysicsWorld::moveCharacter(u32 id, f64 dt, const Vec3& desiredVelocity) {
   // Standing still: verify the support is still there (walking off an edge
   // must drop the character).
   if (character.onGround && !characterSupported(character, id)) character.onGround = false;
+}
+
+// --- Duel physics (stage 39) ---
+
+bool PhysicsWorld::setCharacterMotion(u32 id, CharacterMotion mode) {
+  CharacterBody* body = characterById(id);
+  if (body == nullptr) return false;
+  body->motion = mode;
+  if (mode == CharacterMotion::Animated) {
+    // Leaving a duel clears what the duel left on the body: an authored
+    // character never carries someone else's momentum into its next clip.
+    body->knock = Vec3{0.0, 0.0, 0.0};
+    body->stagger = 0.0;
+  }
+  return true;
+}
+
+void PhysicsWorld::setCharacterMotionAll(CharacterMotion mode) {
+  for (auto& pair : characters_) {
+    pair.second.motion = mode;
+    if (mode == CharacterMotion::Animated) {
+      pair.second.knock = Vec3{0.0, 0.0, 0.0};
+      pair.second.stagger = 0.0;
+    }
+  }
+}
+
+CharacterMotion PhysicsWorld::characterMotion(u32 id) const {
+  const CharacterBody* body = characterById(id);
+  return body != nullptr ? body->motion : CharacterMotion::Animated;
+}
+
+f64 PhysicsWorld::nudgeCharacter(u32 id, const Vec3& impulse) {
+  CharacterBody* body = characterById(id);
+  if (body == nullptr || body->motion != CharacterMotion::Physics) return 0.0;
+  const f64 gainedX = impulse.x / body->massKg();
+  const f64 gainedZ = impulse.z / body->massKg();
+  body->knock.x += gainedX;
+  body->knock.z += gainedZ;
+  const f64 speed = std::sqrt(gainedX * gainedX + gainedZ * gainedZ);
+  staggerCharacter(*body, speed);
+  return speed;
+}
+
+bool PhysicsWorld::characterStaggered(u32 id) const {
+  const CharacterBody* body = characterById(id);
+  return body != nullptr && body->stagger > 0.0;
+}
+
+f64 PhysicsWorld::characterMass(u32 id) const {
+  const CharacterBody* body = characterById(id);
+  return body != nullptr ? body->massKg() : 0.0;
+}
+
+void PhysicsWorld::resolveCharacterContacts() {
+  // std::map walks in ascending id order, and that is the whole reason a duel
+  // replays identically: the same pair, in the same order, every time.
+  for (auto first = characters_.begin(); first != characters_.end(); ++first) {
+    auto second = first;
+    for (++second; second != characters_.end(); ++second) {
+      CharacterBody& a = first->second;
+      CharacterBody& b = second->second;
+      // Both or nothing. An authored body is scenery with legs: it does not get
+      // pushed and it does not push, so half a match can never lose ground.
+      if (a.motion != CharacterMotion::Physics || b.motion != CharacterMotion::Physics) continue;
+      const f64 depthX = characterAxisOverlap(a.position, a.halfExtents, b.position, b.halfExtents, 0);
+      const f64 depthZ = characterAxisOverlap(a.position, a.halfExtents, b.position, b.halfExtents, 2);
+      const f64 depthY = characterAxisOverlap(a.position, a.halfExtents, b.position, b.halfExtents, 1);
+      if (depthY <= 0.0) continue;  // one is clean over the other: a jump past, not a duel
+      // The SHALLOWER of the two horizontal depths is the contact axis: it is the
+      // shortest way out of a real overlap, and it is the axis that reads ~0 when
+      // two bodies are merely touching — which is how the controller leaves them.
+      const f64 depth = std::min(depthX, depthZ);
+      if (depth <= -kCharacterContactSkin) continue;
+      Vec3 shoveOut{0.0, 0.0, 0.0};
+      if (depthX <= depthZ) shoveOut.x = b.position.x < a.position.x ? -1.0 : 1.0;
+      else shoveOut.z = b.position.z < a.position.z ? -1.0 : 1.0;
+      chargeCharacterPair(a, b, shoveOut, depth);
+    }
+  }
 }
 
 // --- Raycasting (stage 30) ---

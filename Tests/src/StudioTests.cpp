@@ -1604,3 +1604,18 @@ KIMIA_TEST(studio_bone_endpoint_returns_local_and_world_xz) {
   KIMIA_REQUIRE(has(response, "\"x\":2.000000"));
   KIMIA_REQUIRE(has(response, "\"z\":3.000000"));
 }
+
+KIMIA_TEST(studio_contact_endpoint_reports_and_switches_contact_play) {
+  // Same shape as /api/surface: reading tells you what the world is doing, and
+  // setting it takes effect without a restart.
+  WorldEditor editor;
+  streetWorld(editor);
+  KIMIA_REQUIRE(has(ask(editor, "/api/contact"), "\"contact\":false"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/contact", {{"on", "1"}}), "\"contact\":true"));
+  KIMIA_REQUIRE(editor.contactPlay());
+  KIMIA_REQUIRE(editor.characterMotion(kimia::kPrimaryCharacter) == kimia::CharacterMotion::Physics);
+  KIMIA_REQUIRE(has(ask(editor, "/api/contact", {{"on", "0"}}), "\"contact\":false"));
+  KIMIA_REQUIRE(!editor.contactPlay());
+  // A value that is not 0 or 1 is refused, not guessed at.
+  KIMIA_REQUIRE(ask(editor, "/api/contact", {{"on", "sometimes"}}).find("\"error\"") != std::string::npos);
+}

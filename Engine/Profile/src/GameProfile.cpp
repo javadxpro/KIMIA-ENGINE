@@ -468,6 +468,9 @@ std::vector<std::string> ProfileIO::lines(const GameProfile& profile) {
   // Only when it is ON, like `surface`: a world that never asked for golden
   // goal keeps exactly the bytes it had.
   if (profile.goldenGoal) out.push_back("golden on");
+  // Contact play, and only when it is ON: a profile that never asked for a duel
+  // reads and writes exactly the bytes it already had (the `golden` rule again).
+  if (profile.contactPhysics) out.push_back("contact on");
   out.push_back(std::string("arena ") + (profile.arena ? "on" : "off"));
   out.push_back("weapon " + std::to_string(profile.health) + ' ' + std::to_string(profile.magazine) + ' ' +
                 formatFixed6(profile.fireRate) + ' ' + std::to_string(profile.damage) + ' ' +
@@ -677,6 +680,13 @@ bool ProfileIO::parseLine(const std::string& rawLine, GameProfile& out) {
     if (!(tokens >> value)) return false;
     if (value != "on" && value != "off") return false;
     out.goldenGoal = value == "on";
+    return true;
+  }
+  if (key == "contact") {
+    std::string value;
+    if (!(tokens >> value)) return false;
+    if (value != "on" && value != "off") return false;
+    out.contactPhysics = value == "on";
     return true;
   }
   if (key == "camera") {

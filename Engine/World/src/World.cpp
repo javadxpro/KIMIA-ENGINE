@@ -134,6 +134,12 @@ void WorldEditor::rebuildPhysics() {
   // {1.0, 1.0}, so a world that never asked for a material is unchanged.
   const SurfaceTuning tuning = surfaceTuning(world_.profile.surface);
   physics_.setSurfaceMaterial(SurfaceMaterial{tuning.grip, tuning.restitution});
+  // Contact play (stage 39): whose decision the feet obey. Off is every world in
+  // this repo — a profile that never wrote `contact on` walks into an opponent
+  // and stops, exactly as it did, because nothing in the solver runs for a body
+  // in Animated mode. On, the pair exchange below decides who moves whom.
+  physics_.setCharacterMotionDefault(world_.profile.contactPhysics ? CharacterMotion::Physics
+                                                                   : CharacterMotion::Animated);
   crateIds_.clear();
   crateBodyIds_.clear();
   std::map<std::string, GoalGroup> goals;

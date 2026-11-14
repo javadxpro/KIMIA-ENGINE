@@ -124,6 +124,72 @@ inline constexpr f64 kCharacterStepHeight = 0.35;
 // support is a footprint overlap, and any overlap at least this big counts.
 inline constexpr f64 kCharacterGroundOverlap = 0.01;
 
+// --- Duel physics (stage 39) ---
+//
+// A character has two ways to move, and the difference is who decides where the
+// feet end up:
+//
+//   Animated  the authored plan wins. moveCharacter's desired velocity is the
+//             movement, and another character is a wall (that is how every
+//             world built before stage 39 behaves, and it stays bit for bit
+//             what it was).
+//   Physics   the authored plan is an INTENT and the contacts have the last
+//             word: a shoulder charge moves you, a shove you survive is
+//             shrugged off, a shove you do not leaves you sliding with someone
+//             else's momentum for a few hundred milliseconds. The animation
+//             layer keeps playing whatever clip it was playing — physics only
+//             decides where the body goes, which is exactly the split FIFA-style
+//             contact play is built on.
+//
+// The solver only exchanges momentum between a pair when BOTH are in Physics
+// mode, so switching one team alone changes nothing about the other: a wall is
+// still a wall. Mass defaults to the body's own size (see
+// characterMassFromSize), which is why a bigger player walks through a smaller
+// one with no content work at all.
+enum class CharacterMotion {
+  Animated,
+  Physics,
+};
+
+// Kilograms per cubic metre of a player's box. A body 60 x 100 x 60 cm wide
+// comes out at 72 kg: an adult, from the size alone. The number is deliberately
+// low — the box is mostly air around a skeleton, and the alternative (a real
+// 1000 kg/m^3 human density) would make every charge feel like a parked car.
+inline constexpr f64 kCharacterDensity = 200.0;
+
+// The kick, in m/s of sudden velocity, a character shrugs off without losing
+// their feet. 1.0 m/s is a walk into a shoulder; a two-metre-per-second shove
+// staggers for a third of a second and a hard one puts you on the ground.
+inline constexpr f64 kCharacterBalance = 1.0;
+
+// Seconds of lost control per m/s over that balance, and the cap. Under kControl
+// the player keeps only this fraction of their intended speed while staggering.
+inline constexpr f64 kCharacterStaggerPerSpeed = 0.35;
+inline constexpr f64 kCharacterStaggerMax = 0.9;
+inline constexpr f64 kCharacterStaggerControl = 0.15;
+
+// How fast the turf takes a shove back off you (m/s per second), and how much
+// of a shove survives as a bounce. High friction, low bounce: players do not
+// ricochet like balls, they lurch.
+inline constexpr f64 kCharacterKnockFriction = 4.5;
+inline constexpr f64 kCharacterChargeRestitution = 0.3;
+
+// How close is "touching". The character controller stops a body exactly at the
+// face of whatever it walked into, so a duel never has a penetration to find —
+// if contacts only resolved real overlaps, two players would lean on each other
+// with nothing ever happening. A millimetre is far more than the floating-point
+// hair those snaps leave behind and far less than a shoulder.
+inline constexpr f64 kCharacterContactSkin = 1e-3;
+// How much clearer than the overlap two bodies are left, so the same contact is
+// never resolved twice in a row.
+inline constexpr f64 kCharacterClearance = 1e-4;
+
+// Mass a character of this size has, in kg. The box volume times the density —
+// the roadmap's "weight from the object's dimensions", applied to people.
+inline constexpr f64 characterMassFromSize(const Vec3& halfExtents) {
+  return 8.0 * halfExtents.x * halfExtents.y * halfExtents.z * kCharacterDensity;
+}
+
 // Kinematic character: an axis-aligned capsule proxy the caller drives.
 // Gravity owns the vertical velocity; the caller supplies the desired
 // horizontal velocity. moveCharacter() collides and slides the body along
@@ -144,6 +210,27 @@ struct CharacterBody {
   // kCharacterStepHeight; 0 restores exactly the pre-step behaviour, which is
   // what the older tests and any caller that wants a pure wall-slide ask for.
   f64 stepHeight = kCharacterStepHeight;
+  // --- Duel physics (stage 39) ---
+  // Mass in kg. 0 = derive it from halfExtents (see characterMassFromSize), so
+  // a big defender outweighs a small winger without anyone typing a number.
+  f64 mass = 0.0;
+  CharacterMotion motion = CharacterMotion::Animated;
+  // How much of a kick this body shrugs off, in m/s (see kCharacterBalance).
+  f64 balance = kCharacterBalance;
+  // Seconds of lost control left from the last heavy contact, and the velocity
+  // the contacts gave this body (m/s, horizontal). `velocity` is what the
+  // caller asked for plus this; the caller never writes it.
+  f64 stagger = 0.0;
+  Vec3 knock{0.0, 0.0, 0.0};
+  // What the caller asked for on the last moveCharacter, kept because the
+  // contact pass needs it: by the time the solver looks, `velocity` on the axis
+  // of the hit has already been eaten by the slide that stopped the body. A duel
+  // judged on that number would find nobody closing and shove nobody.
+  Vec3 intended{0.0, 0.0, 0.0};
+
+  // The mass the solver uses. Reading it through here is what keeps "0 = my
+  // size decides" from ever leaking into a caller that has to do arithmetic.
+  f64 massKg() const { return mass > 0.0 ? mass : characterMassFromSize(halfExtents); }
 };
 
 // Falls faster than this are clamped so a slow frame cannot tunnel through
@@ -335,6 +422,13 @@ class PhysicsWorld {
   // behaves exactly as it did before.
   u32 addCharacter(const CharacterBody& body);
   bool removeCharacter(u32 id);
+  // What motion a NEWLY added character gets (see CharacterMotion). The game
+  // sets this once from its profile so every player spawned later — team-mates,
+  // opponents, a substitution — inherits the duel instead of every spawn site
+  // having to remember it. Setting it also applies it to the characters that
+  // already exist, so one call is the whole switch.
+  void setCharacterMotionDefault(CharacterMotion mode);
+  CharacterMotion characterMotionDefault() const { return characterMotionDefault_; }
   CharacterBody* characterById(u32 id);
   const CharacterBody* characterById(u32 id) const;
   usize characterCount() const { return characters_.size(); }
@@ -379,6 +473,39 @@ class PhysicsWorld {
   // along, every OTHER character as well as the level geometry.
   void moveCharacter(f64 dt, const Vec3& desiredVelocity);
   void moveCharacter(u32 id, f64 dt, const Vec3& desiredVelocity);
+
+  // --- Duel physics (stage 39) ---
+  //
+  // How one character moves. Animated (the default everywhere) is the authored
+  // plan: contacts never move it and it is a wall to everybody else. Physics
+  // means the desired velocity is an intent and the contacts have the last
+  // word. False when there is no such character.
+  bool setCharacterMotion(u32 id, CharacterMotion mode);
+  // The same for every character at once — what the game does from a profile,
+  // because a duel needs both sides in it: one team shoving and one team being
+  // furniture is worse than no duel at all.
+  void setCharacterMotionAll(CharacterMotion mode);
+  CharacterMotion characterMotion(u32 id) const;
+
+  // Shoves a body. `impulse` is kg*m/s, so mass decides how much each player
+  // moves and a 90 kg defender and a 60 kg winger react differently to the same
+  // number. Returns the speed the body gained (m/s) — 0.0 for a body in
+  // Animated mode, which is how a caller learns the authored plan won.
+  f64 nudgeCharacter(u32 id, const Vec3& impulse);
+  // True while a body is still picking itself up (loses most of its intended
+  // speed in moveCharacter until this clears).
+  bool characterStaggered(u32 id) const;
+  // The mass the solver uses for this body: the size-derived one unless the
+  // content set an explicit number. 0.0 when there is no such character.
+  f64 characterMass(u32 id) const;
+
+  // Exchanges momentum and separation between every PAIR of characters that are
+  // both in Physics mode, heavier bodies moving less. Called at the end of
+  // every fixed step, so it runs after all the characters have been told where
+  // they want to go; exposed so a test can drive one pass of it directly.
+  // Pairs are visited in ascending id order, which is the only reason the
+  // result is reproducible — replay and netplay both depend on it.
+  void resolveCharacterContacts();
 
   // Starts a jump of the given height (meters, feet apex) when the character
   // stands on something: v = sqrt(2 g h). Returns true when the jump began.
@@ -486,6 +613,9 @@ class PhysicsWorld {
   std::map<u32, StaticPlane> planes_;
   std::map<u32, StaticBox> boxes_;
   std::map<u32, CharacterBody> characters_;
+  // Stage 39: the motion new characters inherit. Animated, so a world that
+  // never asked for a duel spawns exactly the bodies it always spawned.
+  CharacterMotion characterMotionDefault_ = CharacterMotion::Animated;
   u32 nextCharacterId_ = kPrimaryCharacter;
   // Moves one sphere through this step, sweeping it against the static world
   // when it is fast enough. Returns the impacts resolved.

@@ -254,6 +254,21 @@ bool plainFileName(const std::string& name) {
   return true;
 }
 
+namespace {
+
+// How many players are still picking themselves up. The page draws it as a
+// number next to the switch, because "contact is on" means nothing until you
+// can see it bite.
+usize staggeredPlayers(const WorldEditor& editor) {
+  usize staggering = 0U;
+  for (const u32 id : editor.characterIds()) {
+    if (editor.characterStaggered(id)) ++staggering;
+  }
+  return staggering;
+}
+
+}  // namespace
+
 // A path the browser may touch UNDER the import folder: "actions/Kick.fbx"
 // is fine, but every segment must be plain, so "..", absolute paths and
 // backslashes never reach the filesystem. The editor joins it onto the
@@ -738,6 +753,26 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
       out += quoted(surfaceName(all[i]));
     }
     return out + "]}";
+  }
+
+  // --- Contact play (stage 39) ---
+
+  // Who owns a player's feet: the authored plan, or the contacts. Reports, and
+  // with ?on=0 / ?on=1 sets it for the whole world at once — the same rule
+  // /api/surface follows, because a switch you need a restart to feel is not a
+  // switch. Nothing else about the world is touched: the pitch, the squads and
+  // the score stay exactly where they were.
+  if (path == "/api/contact") {
+    const std::string wanted = param(params, "on");
+    if (!wanted.empty()) {
+      if (wanted != "0" && wanted != "1") return errorJson("on must be 0 or 1");
+      editor.profileRef().contactPhysics = wanted == "1";
+      editor.rebuildPhysicsForProfile();
+    }
+    std::string out = std::string("{\"ok\":true,\"contact\":") + (editor.contactPlay() ? "true" : "false");
+    out += ",\"players\":" + std::to_string(editor.characterCount());
+    out += ",\"staggering\":" + std::to_string(staggeredPlayers(editor));
+    return out + "}";
   }
 
   // --- AI debug view (stage 37) ---

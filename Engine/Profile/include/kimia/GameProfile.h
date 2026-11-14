@@ -243,6 +243,14 @@ struct GameProfile {
   // leaves the alley with the score level. Off by default; the alley turns
   // it on, a serious fixture plays extra time some other day.
   bool goldenGoal = false;
+  // Contact play (stage 39). `contact on` swaps how a player's body decides
+  // where it goes: from the authored plan to the solver. Off — which is every
+  // profile saved before this key existed — two players are walls to each other
+  // exactly as they always were, byte for byte. On, mass and speed decide who
+  // moves whom and a shove hard enough costs a player their feet for a few
+  // tenths of a second. The animation layer keeps playing either way; this only
+  // changes who owns the feet.
+  bool contactPhysics = false;
   // What the pitch is made of (stage 35). Grass = the neutral material, so a
   // profile that never sets this plays exactly as it did before surfaces
   // existed. `surface asphalt` in a profile file, or the editor's environment

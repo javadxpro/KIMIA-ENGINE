@@ -223,6 +223,16 @@ class WorldEditor {
   usize goalCount() const;    // goal groups (legacy trios count as one)
   usize objectCount() const;  // all entities except the ground
   usize physicsBoxCount() const { return physics_.boxCount(); }
+  // Stage 39: is this world playing contact? True when the profile said
+  // `contact on`; the HUD and the tests read it instead of guessing from the
+  // number of bodies that moved.
+  bool contactPlay() const { return world_.profile.contactPhysics; }
+  usize characterCount() const { return physics_.characterCount(); }
+  // The player ids, ascending — the deterministic walk the HUD and the
+  // Workbench count on instead of assuming the ids are dense.
+  std::vector<u32> characterIds() const { return physics_.characterIds(); }
+  bool characterStaggered(u32 id) const { return physics_.characterStaggered(id); }
+  CharacterMotion characterMotion(u32 id) const { return physics_.characterMotion(id); }
   usize physicsDynamicCount() const { return physics_.dynamicBoxCount(); }
   usize dynamicBoxCount() const { return physics_.dynamicBoxCount(); }
   // A crate's position: the physics body while playing, the placed entity

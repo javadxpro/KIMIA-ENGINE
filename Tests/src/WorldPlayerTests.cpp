@@ -637,3 +637,27 @@ KIMIA_TEST(world_trick_pads_appear_only_for_the_games_that_allow_them) {
     KIMIA_REQUIRE(pad.second != "u");
   }
 }
+
+KIMIA_TEST(world_contact_play_switches_every_player_at_once) {
+  // The switch is the world's, not the spawn site's: a substitute and the
+  // eleventh man must land in the same rules as the ten already running.
+  WorldEditor editor = editorWithWorld();
+  addPlayer(editor, 1, Vec3{0.0, 0.0, -6.0});
+  KIMIA_REQUIRE(!editor.contactPlay());
+  KIMIA_REQUIRE(editor.characterMotion(kimia::kPrimaryCharacter) == kimia::CharacterMotion::Animated);
+
+  editor.profileRef().contactPhysics = true;
+  editor.rebuildPhysicsForProfile();
+  KIMIA_REQUIRE(editor.contactPlay());
+  for (const u32 id : editor.characterIds()) {
+    KIMIA_REQUIRE(editor.characterMotion(id) == kimia::CharacterMotion::Physics);
+  }
+
+  // Back off and the world forgets the duel entirely — no leftover shove, no
+  // player still staggering from a hit that no longer exists.
+  editor.profileRef().contactPhysics = false;
+  editor.rebuildPhysicsForProfile();
+  for (const u32 id : editor.characterIds()) {
+    KIMIA_REQUIRE(editor.characterMotion(id) == kimia::CharacterMotion::Animated);
+  }
+}

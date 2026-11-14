@@ -10,6 +10,7 @@
 namespace {
 
 using kimia::test::near;
+using kimia::CharacterBody;
 using kimia::DynamicBox;
 using kimia::PhysicsWorld;
 using kimia::SphereBody;
@@ -1695,4 +1696,222 @@ KIMIA_TEST(physics_box_slides_down_a_slope_and_stays_on_it) {
   const DynamicBox& body = *world.dynamicBox(id);
   KIMIA_REQUIRE(body.position.x > 0.4);                     // slid downhill
   KIMIA_REQUIRE(std::abs(kimia::dot(normal, body.position)) < 1.0);  // did not sink or take off
+}
+
+// --- Duel physics (stage 39) ---
+
+KIMIA_TEST(physics_mass_comes_from_the_body_size) {
+  PhysicsWorld world;
+  // The stock player box is 60 x 100 x 60 cm. At the engine's body density that
+  // is 72 kg: an adult, from the size alone, with nobody typing a number.
+  const f64 stock = kimia::characterMassFromSize(Vec3{0.3, 0.5, 0.3});
+  KIMIA_REQUIRE(near(stock, 72.0, 1e-9));
+  // Twice as wide and twice as deep is four times the volume under the same
+  // height, so the size carries the difference a duel needs.
+  KIMIA_REQUIRE(near(kimia::characterMassFromSize(Vec3{0.6, 0.5, 0.6}), stock * 4.0, 1e-9));
+
+  world.resetCharacter(Vec3{0.0, 0.5, 0.0});
+  KIMIA_REQUIRE(near(world.characterMass(kimia::kPrimaryCharacter), stock, 1e-9));
+  CharacterBody defender;
+  defender.halfExtents = Vec3{0.45, 0.6, 0.45};  // a tower of a man
+  const u32 bigId = world.addCharacter(defender);
+  KIMIA_REQUIRE(world.characterMass(bigId) > world.characterMass(kimia::kPrimaryCharacter));
+  // Content may still say a number, and then the number wins: a world that
+  // wants a 40 kg opponent is not argued with.
+  CharacterBody urchin;
+  urchin.mass = 40.0;
+  const u32 smallId = world.addCharacter(urchin);
+  KIMIA_REQUIRE(near(world.characterMass(smallId), 40.0, 1e-12));
+}
+
+KIMIA_TEST(physics_animated_players_are_still_walls) {
+  PhysicsWorld world;
+  world.addPlane(0.0);
+  world.resetCharacter(Vec3{-1.0, 0.5, 0.0});
+  CharacterBody foe;
+  foe.position = Vec3{0.5, 0.5, 0.0};
+  const u32 foeId = world.addCharacter(foe);
+  KIMIA_REQUIRE(world.characterMotion(kimia::kPrimaryCharacter) == kimia::CharacterMotion::Animated);
+  KIMIA_REQUIRE(world.characterMotion(foeId) == kimia::CharacterMotion::Animated);
+  // 60 steps at 6 m/s is three metres of intent. The walker covers all but the
+  // last 60 cm and stops exactly touching — which is what every world in the
+  // repo did before stage 39 and what one of these two lines exists to keep it.
+  for (u32 i = 0; i < 60U; ++i) {
+    world.moveCharacter(kDt, Vec3{6.0, 0.0, 0.0});
+    world.moveCharacter(foeId, kDt, Vec3{0.0, 0.0, 0.0});
+    world.step();
+  }
+  KIMIA_REQUIRE(near(world.character()->position.x, -0.1, 1e-12));
+  KIMIA_REQUIRE(near(world.characterById(foeId)->position.x, 0.5, 1e-12));
+  KIMIA_REQUIRE(world.character()->knock.x == 0.0);
+  KIMIA_REQUIRE(!world.characterStaggered(kimia::kPrimaryCharacter));
+}
+
+KIMIA_TEST(physics_a_duel_moves_the_lighter_player) {
+  PhysicsWorld world;
+  world.addPlane(0.0);
+  world.setCharacterMotionDefault(kimia::CharacterMotion::Physics);
+  CharacterBody* charger = world.character();
+  KIMIA_REQUIRE(charger != nullptr);
+  charger->position = Vec3{-1.0, 0.5, 0.0};
+  charger->mass = 144.0;  // four times the other one, so the split is checkable
+  CharacterBody victim;
+  victim.position = Vec3{0.2, 0.5, 0.0};
+  victim.mass = 36.0;
+  const u32 victimId = world.addCharacter(victim);
+  KIMIA_REQUIRE(world.characterMotion(victimId) == kimia::CharacterMotion::Physics);
+
+  // 18 steps to close the gap, 12 more after the hit: enough to see the answer
+  // and short enough that the turf has not taken it all back yet.
+  for (u32 i = 0; i < 30U; ++i) {
+    world.moveCharacter(kDt, Vec3{6.0, 0.0, 0.0});
+    world.moveCharacter(victimId, kDt, Vec3{0.0, 0.0, 0.0});
+    world.step();
+  }
+  const CharacterBody* light = world.characterById(victimId);
+  KIMIA_REQUIRE(light->position.x > 0.2 + 0.2);   // shoved well past a body width
+  KIMIA_REQUIRE(world.character()->knock.x < 0.0);  // and the charger came back off it
+  // The turf has been eating the shove for eighteen steps by now (4.5 m/s per
+  // second), so this is a floor, not the number itself — physics_a_single_charge_
+  // splits_by_mass is where the exact arithmetic is pinned.
+  KIMIA_REQUIRE(light->knock.x > 5.0);
+  // The little one is still picking himself up 18 steps after the hit (the cap
+  // is 0.9 s and the timer has only run 0.15 s of it); the big one only
+  // flickered, and has already recovered. Same shove, two answers, from mass.
+  KIMIA_REQUIRE(light->stagger > 0.5);
+  KIMIA_REQUIRE(light->stagger < kimia::kCharacterStaggerMax);
+  KIMIA_REQUIRE(world.character()->stagger < 0.1);  // 0.196 s, most of it spent
+  KIMIA_REQUIRE(light->stagger > 5.0 * world.character()->stagger);
+}
+
+KIMIA_TEST(physics_a_duel_replays_bit_for_bit) {
+  // Replay and netplay both rest on the same inputs giving the same world. A
+  // solver that walks a hash table or reads the clock would break that, so the
+  // duel is pinned here to exact equality, twice over.
+  const auto run = []() {
+    PhysicsWorld world;
+    world.addPlane(0.0);
+    world.setCharacterMotionDefault(kimia::CharacterMotion::Physics);
+    CharacterBody* a = world.character();
+    a->position = Vec3{-1.0, 0.5, 0.0};
+    a->mass = 144.0;
+    CharacterBody b;
+    b.position = Vec3{0.2, 0.5, 0.0};
+    b.mass = 36.0;
+    const u32 bid = world.addCharacter(b);
+    for (u32 i = 0; i < 90U; ++i) {
+      world.moveCharacter(kDt, Vec3{6.0, 0.0, 0.0});
+      world.moveCharacter(bid, kDt, Vec3{-1.5, 0.0, 0.5});
+      world.step();
+    }
+    return std::pair<f64, f64>{world.character()->position.x, world.characterById(bid)->position.x};
+  };
+  const std::pair<f64, f64> first = run();
+  const std::pair<f64, f64> second = run();
+  KIMIA_REQUIRE(first.first == second.first);
+  KIMIA_REQUIRE(first.second == second.second);
+  KIMIA_REQUIRE(first.second != 0.2);  // and they actually moved
+}
+
+KIMIA_TEST(physics_touching_players_do_not_creep_apart) {
+  PhysicsWorld world;
+  world.addPlane(0.0);
+  world.setCharacterMotionDefault(kimia::CharacterMotion::Physics);
+  world.resetCharacter(Vec3{-0.3, 0.5, 0.0});  // exactly touching at x = 0
+  CharacterBody other;
+  other.position = Vec3{0.3, 0.5, 0.0};
+  const u32 otherId = world.addCharacter(other);
+  for (u32 i = 0; i < 120U; ++i) {
+    world.moveCharacter(kDt, Vec3{0.0, 0.0, 0.0});
+    world.moveCharacter(otherId, kDt, Vec3{0.0, 0.0, 0.0});
+    world.step();
+  }
+  // A touch is a contact, not a spring: two players standing shoulder to
+  // shoulder stay exactly where the content put them.
+  KIMIA_REQUIRE(world.character()->position.x == -0.3);
+  KIMIA_REQUIRE(world.characterById(otherId)->position.x == 0.3);
+  KIMIA_REQUIRE(world.character()->knock.x == 0.0);
+}
+
+KIMIA_TEST(physics_a_staggered_player_falls_then_recovers) {
+  PhysicsWorld world;
+  world.addPlane(0.0);
+  world.setCharacterMotionDefault(kimia::CharacterMotion::Physics);
+  world.resetCharacter(Vec3{0.0, 0.5, 0.0});
+  const u32 id = kimia::kPrimaryCharacter;
+  // A 600 kg*m/s shove on a 72 kg body is 8.3 m/s: far past balance, so the
+  // body takes the full cap of lost control and slides on what it was given.
+  const f64 gained = world.nudgeCharacter(id, Vec3{600.0, 0.0, 0.0});
+  KIMIA_REQUIRE(near(gained, 600.0 / 72.0, 1e-12));
+  KIMIA_REQUIRE(world.characterStaggered(id));
+  const f64 slid = world.character()->position.x;
+  KIMIA_REQUIRE(slid == 0.0);  // the shove is a promise; the step has not run
+  f64 movedWhileStaggered = 0.0;
+  for (u32 i = 0; i < 60U; ++i) {
+    world.moveCharacter(kDt, Vec3{0.0, 0.0, 0.0});
+    world.step();
+    movedWhileStaggered = world.character()->position.x;
+  }
+  KIMIA_REQUIRE(movedWhileStaggered > 0.5);  // carried by the hit, not by intent
+  // The turf takes it back: after well over the cap, control is whole again.
+  for (u32 i = 0; i < 400U; ++i) {
+    world.moveCharacter(kDt, Vec3{0.0, 0.0, 0.0});
+    world.step();
+  }
+  KIMIA_REQUIRE(!world.characterStaggered(id));
+  KIMIA_REQUIRE(world.character()->knock.x == 0.0);
+  const f64 before = world.character()->position.x;
+  for (u32 i = 0; i < 10U; ++i) {
+    world.moveCharacter(kDt, Vec3{4.0, 0.0, 0.0});
+    world.step();
+  }
+  // Full control again means the whole intent arrives: 10 steps at 4 m/s.
+  KIMIA_REQUIRE(near(world.character()->position.x - before, 10.0 * 4.0 * kDt, 1e-9));
+}
+
+KIMIA_TEST(physics_an_authored_body_takes_no_shove) {
+  PhysicsWorld world;
+  world.addPlane(0.0);
+  world.resetCharacter(Vec3{0.0, 0.5, 0.0});
+  // Animated mode means the authored plan owns the body. A shove is refused
+  // out loud (0 m/s gained) rather than quietly absorbed.
+  KIMIA_REQUIRE(world.nudgeCharacter(kimia::kPrimaryCharacter, Vec3{600.0, 0.0, 0.0}) == 0.0);
+  KIMIA_REQUIRE(world.character()->knock.x == 0.0);
+  // And leaving a duel clears what the duel left behind.
+  KIMIA_REQUIRE(world.setCharacterMotion(kimia::kPrimaryCharacter, kimia::CharacterMotion::Physics));
+  KIMIA_REQUIRE(world.nudgeCharacter(kimia::kPrimaryCharacter, Vec3{600.0, 0.0, 0.0}) > 0.0);
+  KIMIA_REQUIRE(world.character()->knock.x != 0.0);
+  KIMIA_REQUIRE(world.setCharacterMotion(kimia::kPrimaryCharacter, kimia::CharacterMotion::Animated));
+  KIMIA_REQUIRE(world.character()->knock.x == 0.0);
+  KIMIA_REQUIRE(world.character()->stagger == 0.0);
+}
+
+KIMIA_TEST(physics_a_single_charge_splits_by_mass) {
+  // One pass of the pair solver, driven directly, so the arithmetic can be
+  // pinned exactly: a 144 kg body walking into a 36 kg one at 6 m/s gives
+  //   j = (1 + restitution) * 6 / (1/144 + 1/36) = 224.64 kg m/s
+  //   the light one gains j/36 = 6.24 m/s, the charger loses j/144 = 1.56 m/s
+  // and the two add up to zero momentum, which is the whole point.
+  PhysicsWorld world;
+  world.addPlane(0.0);
+  world.setCharacterMotionDefault(kimia::CharacterMotion::Physics);
+  world.resetCharacter(Vec3{-0.4, 0.5, 0.0});  // touching the other box at x = -0.1
+  CharacterBody victim;
+  victim.position = Vec3{0.2, 0.5, 0.0};
+  const u32 victimId = world.addCharacter(victim);
+  world.character()->mass = 144.0;
+  world.characterById(victimId)->mass = 36.0;
+  world.character()->intended = Vec3{6.0, 0.0, 0.0};  // what the caller just asked for
+  world.resolveCharacterContacts();
+
+  const CharacterBody* light = world.characterById(victimId);
+  KIMIA_REQUIRE(near(light->knock.x, 6.24, 1e-9));
+  KIMIA_REQUIRE(near(world.character()->knock.x, -1.56, 1e-9));
+  KIMIA_REQUIRE(near(144.0 * world.character()->knock.x + 36.0 * light->knock.x, 0.0, 1e-9));
+  // And they are no longer inside each other: the same pass clears the overlap.
+  KIMIA_REQUIRE(light->position.x - world.character()->position.x >= 0.6);
+  // The cap for the one who got hit, a flicker for the one who did the hitting.
+  KIMIA_REQUIRE(near(light->stagger, kimia::kCharacterStaggerMax, 1e-12));
+  KIMIA_REQUIRE(near(world.character()->stagger, (1.56 - kimia::kCharacterBalance) * kimia::kCharacterStaggerPerSpeed,
+                      1e-12));
 }

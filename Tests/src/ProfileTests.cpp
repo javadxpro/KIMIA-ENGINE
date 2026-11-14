@@ -532,3 +532,37 @@ KIMIA_TEST(profile_each_game_has_its_own_weather) {
   // battleground: a dusk raid.
   KIMIA_REQUIRE(near(games[3].hour, 20.5));
 }
+
+KIMIA_TEST(profile_contact_play_is_off_until_a_world_asks_for_it) {
+  // A duel is a rule a world opts into, never something a saved profile picks
+  // up by accident — so the byte-compatibility of the file matters as much as
+  // the flag itself.
+  GameProfile base;
+  KIMIA_REQUIRE(!base.contactPhysics);
+  const std::string quiet = ProfileIO::save(base);
+  KIMIA_REQUIRE(quiet.find("contact") == std::string::npos);  // off is not written at all
+
+  GameProfile duel = base;
+  duel.contactPhysics = true;
+  const std::string text = ProfileIO::save(duel);
+  KIMIA_REQUIRE(text.find("contact on") != std::string::npos);
+  GameProfile back;
+  std::string error;
+  KIMIA_REQUIRE(ProfileIO::load(text, back, error));
+  KIMIA_REQUIRE(back.contactPhysics);
+  KIMIA_REQUIRE(ProfileIO::save(back) == text);  // and it writes back the same bytes
+
+  // Both spellings parse, one value does not: a typo in a rule is an error the
+  // loader reports, not a flag quietly left at its default.
+  // Both spellings parse. A value that is neither is refused by the line parser
+  // (so the editor can say so out loud) and ignored by the file loader (so a
+  // newer profile never breaks an older engine) — never guessed at. `name` is
+  // there because a profile without one is not a profile.
+  GameProfile off;
+  KIMIA_REQUIRE(ProfileIO::load("name t\ncontact off", off, error));
+  KIMIA_REQUIRE(!off.contactPhysics);
+  GameProfile nonsense;
+  KIMIA_REQUIRE(!ProfileIO::parseLine("contact maybe", nonsense));
+  KIMIA_REQUIRE(ProfileIO::load("name t\ncontact maybe", nonsense, error));
+  KIMIA_REQUIRE(!nonsense.contactPhysics);
+}

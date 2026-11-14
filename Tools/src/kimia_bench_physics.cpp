@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -32,6 +33,8 @@
 
 namespace {
 
+using kimia::CharacterBody;
+using kimia::CharacterMotion;
 using kimia::DynamicBox;
 using kimia::PhysicsWorld;
 using kimia::SphereBody;
@@ -139,6 +142,62 @@ void printScene(const Scene& scene, u32 steps, bool linear, bool ccd) {
   }
 }
 
+// The duel pass (stage 39). Characters are NOT in the pair solver above — they
+// are kinematic and get one contact pass of their own — so the number that
+// matters here is what that pass costs on a full pitch, not what the spheres
+// cost. The scene is the worst ordinary case: every player walked straight at
+// every other one, so from the second they meet someone, they never stop
+// touching someone.
+void printDuel(u32 steps) {
+  std::printf("\ncontact play (characters, one pass per fixed step)\n");
+  std::printf("  %-9s %10s %14s %14s %8s %14s\n", "players", "bodies", "ms/step wall",
+              "ms/step duel", "overhead", "travel (m)");
+  for (const usize perTeam : {1U, 5U, 11U}) {
+    f64 ms[2] = {0.0, 0.0};
+    f64 shift[2] = {0.0, 0.0};
+    usize bodies = 0U;
+    for (u32 pass = 0U; pass < 2U; ++pass) {
+      const bool duel = pass == 1U;
+      PhysicsWorld world;
+      world.addPlane(0.0);
+      world.setCharacterMotionDefault(duel ? CharacterMotion::Physics : CharacterMotion::Animated);
+      std::vector<u32> ids;
+      std::vector<Vec3> intents;
+      for (usize team = 0U; team < 2U; ++team) {
+        for (usize index = 0U; index < perTeam; ++index) {
+          CharacterBody body;
+          const f64 lane = (static_cast<f64>(index) + 0.5) * 1.2 - static_cast<f64>(perTeam) * 0.6;
+          body.position = Vec3{lane, 0.5, team == 0U ? -14.0 : 14.0};
+          ids.push_back(world.addCharacter(body));
+          intents.push_back(Vec3{0.0, 0.0, team == 0U ? 6.0 : -6.0});
+        }
+      }
+      bodies = world.characterCount();
+      const auto start = std::chrono::steady_clock::now();
+      for (u32 step = 0U; step < steps; ++step) {
+        for (usize i = 0; i < ids.size(); ++i) world.moveCharacter(ids[i], world.fixedDt(), intents[i]);
+        world.step();
+      }
+      const auto finish = std::chrono::steady_clock::now();
+      ms[pass] = std::chrono::duration<f64>(finish - start).count() * 1000.0 / static_cast<f64>(steps);
+      // How far the bodies ended up from where they started: proves the pass ran
+      // on real, moving bodies (the compiler cannot have eaten the loop) and is
+      // not a measurement of anything. It grows with the number of steps.
+      f64 moved = 0.0;
+      for (const u32 id : ids) {
+        const CharacterBody* body = world.characterById(id);
+        if (body == nullptr) continue;
+        moved += std::abs(body->position.z - (body->position.z < 0.0 ? -14.0 : 14.0));
+      }
+      shift[pass] = moved;
+    }
+    std::printf("  %-9zu %10zu %14.3f %14.3f %7.2fx %14.2f\n", perTeam * 2U, bodies, ms[0], ms[1],
+                ms[0] > 0.0 ? ms[1] / ms[0] : 0.0, shift[1]);
+  }
+  std::printf("  (wall = every player in the mode the engine had before stage 39;\n"
+              "   duel = the same bodies with contact play switched on)\n");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -173,6 +232,7 @@ int main(int argc, char** argv) {
   printScene(loose1000, steps, linear, ccd);
   printScene(pile100, steps, true, ccd);
   printScene(mixed1000, steps, linear, ccd);
+  printDuel(steps);
   std::printf("\n");
   return 0;
 }
