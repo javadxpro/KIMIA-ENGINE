@@ -3,24 +3,28 @@
 # Written as a .in file and configured by CMake so the paths are the ones the
 # package actually installs to, not the ones somebody remembered. Only the
 # engine's own flags appear here:
+#   --desktop    the whole point of a system package: the program opens its own
+#                window and takes keyboard, mouse and gamepad there, with no
+#                browser in the loop (the browser view still exists — run
+#                kimia_world --port 8080 by hand — it is just not what a menu
+#                entry should promise)
 #   --profiles   the game profiles shipped inside the package
-#   --no-intro   the intro film is content and lives in the offline package,
-#                not in a system package, so do not go looking for it
+#   --no-intro   the intro film is content and lives in the offline package, not
+#                in a system package, so do not go looking for it
 # The world file is still saved beside wherever the launcher started the
-# program, because /usr is not writable by a player. Terminal=true is on
-# purpose: the program prints the address it is serving and waits there, and a
-# silent window with no way to stop it would be worse than a console.
+# program, because /usr is not writable by a player. Terminal=false for the same
+# reason as --desktop: what a player stops is the window, by closing it.
 [Desktop Entry]
 Type=Application
 Version=1.0
 Name=KIMIA
 GenericName=Game engine and editor
 GenericName[fa]=موتور بازی و ویرایشگر
-Comment=Serve the KIMIA editor and the street-football pitch on http://localhost:8080
-Comment[fa]=ویرایشگر کیمیا و زمین فوتبال خیابانی را روی http://localhost:8080 می‌آورَد
+Comment=Open KIMIA in its own window: the editor, the pitch, keyboard and gamepad
+Comment[fa]=کیمیا را در پنجرۀ خودش باز می‌کند: ویرایشگر، زمین بازی، صفحه‌کلید و دسته
 Keywords=game;engine;editor;football;بازی;موتور;ویرایشگر;فوتبال
 Exec=@KIMIA_DESKTOP_EXEC@
 Icon=@KIMIA_DESKTOP_ICON@
-Terminal=true
+Terminal=false
 Categories=Game;Development;
 StartupNotify=false

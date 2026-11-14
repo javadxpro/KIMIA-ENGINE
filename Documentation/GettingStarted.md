@@ -55,24 +55,39 @@ cmake --build build-nosdl -j4
 چیدمان را از «کنارِ باینری» به `/usr/bin` و `/usr/share/kimia` می‌برد و سه preset
 هم برای همین هست، پس بسته با سه دستور ساخته می‌شود:
 
+برنامۀ داخل بستۀ سیستمی **بومی** است: پنجرۀ خودش را باز می‌کند و صفحه‌کلید، ماوس
+و دسته را همان‌جا می‌گیرد — مرورگر در کار نیست. برای همین پیش‌نیازش یک بسته بیشتر
+است و اگر آن نباشد، ساختِ بستۀ‌بندی **می‌ایستد** (بستۀ «کلیک کن و هیچ پنجره‌ای
+نبیند» از نداشتنِ بسته بدتر است).
+
 ```bash
-cmake --preset linux-deb              # build-deb/، با -Werror و FHS
+sudo apt-get install -y libsdl2-dev   # پیش‌نیاز پنجرۀ بومی
+cmake --preset linux-deb              # build-deb/، با -Werror، FHS و SDL2
 cmake --build --preset linux-deb
 cpack -G DEB -C build-deb/CPackConfig.cmake   # یا: cpack --preset deb
 # خروجی: build-deb/kimia_<version>_amd64.deb
-sudo apt install ./build-deb/kimia_0.42.1_amd64.deb     # یا: sudo dpkg -i …
+sudo apt install ./build-deb/kimia_0.42.2_amd64.deb     # یا: sudo dpkg -i …
 ```
 
 در بسته چه هست: خودِ برنامه در `/usr/bin/kimia_world`، پروفایل‌های بازی در
 `/usr/share/kimia/profiles`، نقشه‌های نمونه در `/usr/share/kimia/worlds`، لوگو،
-و یک ورودی منو که برنامه را روی `http://localhost:8080` می‌آورد (کنارِ آن،
-ویرایشگر: `http://localhost:8080/bench`). نقشه‌های نمونه در منو باز نمی‌شوند —
+یک لوگو، و یک ورودی منو که برنامه را با `--desktop` باز می‌کند؛ بستۀ `.deb`
+`libsdl2-2.0-0` را هم به‌عنوان وابستگی اعلام می‌کند، پس apt نصبش را خودش می‌گیرد.
+نقشۀ‌های نمونه در منو باز نمی‌شوند —
 عمداً: فایل دنیا کنار جایی ذخیره می‌شود که برنامه اجرا شده و `/usr` نوشتنی نیست؛
 هر کدام را که خواستید خودتان بدهید:
 
 ```bash
 cp /usr/share/kimia/worlds/street_match.kimia ~/my_world.kimia
-kimia_world --world ~/my_world.kimia      # کپیِ خودتان، چون /usr برای نوشتن نیست
+kimia_world --desktop --world ~/my_world.kimia   # کپیِ خودتان، چون /usr برای نوشتن نیست
+```
+
+همان برنامۀ نصب‌شدۀ روی منو، اگر خواستید از راه مرورگر هم دیده شود، باز می‌شود
+(صفحهٔ ویرایشگر هم کنارش هست)؛ فقط این دیگر دستوری است که خودتان می‌زنید، نه کاری
+که بستۀ سیستمی قول بدهد:
+
+```bash
+kimia_world --port 8080     # http://localhost:8080  و  /bench برای ویرایشگر
 ```
 
 در بسته چه **نیست**: بستهٔ دارایی مرجع (~۲۲ مگابایت مدل) و فیلم اینترو. محتوای
@@ -93,7 +108,7 @@ bash Tools/package_release.sh         # release/kimia-all-<version>.tar.gz — �
 | --- | --- | --- |
 | native + همۀ تست‌ها | `bash Tools/run_tests.sh` (و `--sanitize`, `--tsan`, `--debug --build-dir build-debug`) | CMake ۳٫۲۵+، کامپایلر C++17، `ninja` |
 | بستۀ آفلاین (`.tar.gz`) | `bash Tools/package_release.sh` | همان بالا |
-| بستۀ سیستمی (`.deb`) | `cmake --preset linux-deb && cmake --build --preset linux-deb && cpack -G DEB -C build-deb/CPackConfig.cmake` | همان بالا + `cpack` |
+| بستۀ سیستمی (`.deb`، پنجرۀ بومی) | `cmake --preset linux-deb && cmake --build --preset linux-deb && cpack -G DEB -C build-deb/CPackConfig.cmake` | همان بالا + `cpack` و `libsdl2-dev` |
 | APK | `export ANDROID_HOME=$HOME/android-sdk; cd Android && gradle assembleDebug --no-daemon` | JDK ۱۷، Gradle ۸٫۷ (AGP ۸٫۴٫۲)، `platforms;android-34`، `build-tools;34.0.0`، `ndk;26.3.11579264`، `cmake;3.22.1` |
 | صفحۀ وب (wasm) | `source ~/emsdk/emsdk_env.sh && cmake --preset webgl-release && cmake --build --preset webgl-release` | Emscripten ۳٫۱٫۶۱ (همان عددی که CI تثبیت کرده) |
 | فایل اجرایی ویندوز | روی ویندوز: `pwsh Tools/package_pc_release.ps1` | Visual Studio ۲۰۲۲ + SDL2 استاتیک از vcpkg |

@@ -120,6 +120,12 @@ def main() -> int:
     check(policy_at != -1 and install_at != -1 and policy_at < install_at,
           "install destinations are normalized by policy",
           "CMP0177 must be set before the first install(), or CMake 4 warns on a layout variable")
+    check("if(KIMIA_INSTALL_FHS AND NOT KIMIA_HAS_SDL2)" in cmake_text,
+          "a package without a window is refused, not shipped",
+          "KIMIA_INSTALL_FHS must stop the configure when the SDL2 backend is missing")
+    check("libstdc++6, libsdl2-2.0-0" in cmake_text,
+          "the package depends on the window library it links",
+          "a deb that links SDL2 and does not declare it installs broken")
     check("set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)" in cmake_text,
           "the package is named the way apt expects it",
           "kimia_<version>_<arch>.deb is what the documented install command types")
@@ -134,6 +140,13 @@ def main() -> int:
     desktop = read(root, "cmake/kimia.desktop.in")
     check("[Desktop Entry]" in desktop and "Type=Application" in desktop,
           "the menu entry is a desktop entry", "cmake/kimia.desktop.in is malformed")
+    check("configure_file(${CMAKE_CURRENT_SOURCE_DIR}/cmake/kimia.desktop.in" not in cmake_text
+          and 'string(REGEX REPLACE "(^|\\n)#[^\\n]*" "" kimia_desktop_source' in cmake_text,
+          "the packaged menu entry carries no comments",
+          "the Desktop Entry spec has no comment syntax: strip the .in header when writing the file")
+    check("Terminal=false" in desktop,
+          "the menu entry does not wait on a console",
+          "Terminal=true belongs to a program you stop in a terminal, not to a window")
     check("Categories=Game;" in desktop or "Game;" in desktop,
           "the menu entry says it is a game", "Categories= must contain Game")
     check("Exec=@KIMIA_DESKTOP_EXEC@" in desktop and "Icon=@KIMIA_DESKTOP_ICON@" in desktop,
@@ -146,6 +159,12 @@ def main() -> int:
         check(command.startswith("kimia_world "),
               "Exec names the program, not a build path",
               f"Exec starts with {command.split()[0]!r}; a package may be relocated")
+        check("--desktop" in command,
+              "the menu entry opens a window",
+              f"Exec is {command!r}: without --desktop the packaged program has no window to show")
+        check("--port" not in command,
+              "the menu entry does not start a browser session",
+              "a system install is the native path; --port belongs to a hand-typed command")
         check("--no-intro" in command,
               "Exec does not wait for a file the package does not ship",
               "the intro film lives in the offline package, so a system install must skip it")
@@ -167,8 +186,10 @@ def main() -> int:
     check(bool(deb), "the deb preset exists", "cmake --preset linux-deb must work")
     check(deb.get("inherits") == "linux-release",
           "the deb preset inherits the release settings", "so -Werror and the generator stay shared")
-    check(deb.get("cacheVariables", {}).get("KIMIA_INSTALL_FHS") == "ON",
-          "the deb preset switches the staging layout on", "otherwise it builds the flat layout and says DEB")
+    for flag, why in (("KIMIA_INSTALL_FHS", "the staging layout"), ("KIMIA_ENABLE_SDL2", "the window backend")):
+        check(deb.get("cacheVariables", {}).get(flag) == "ON",
+              f"the deb preset switches on {why}",
+              f"{flag} must be ON in the preset, because the release preset it inherits has it OFF")
     check(build.get("linux-deb", {}).get("configurePreset") == "linux-deb",
           "there is a build preset for the staging tree", "cmake --build --preset linux-deb must work")
     check("DEB" in package.get("deb", {}).get("generators", []),
@@ -178,7 +199,7 @@ def main() -> int:
           "a DEB built from another tree packages the wrong layout")
 
     docs = read(root, "Documentation/GettingStarted.md")
-    for token in ("linux-deb", "cpack", ".deb"):
+    for token in ("linux-deb", "cpack", ".deb", "libsdl2-dev", "--desktop"):
         check(token in docs, f"the Linux section documents {token}",
               "a build path nobody wrote down is a build path nobody finds")
 

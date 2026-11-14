@@ -424,7 +424,7 @@ void printUsage() {
       "  --height N        frame height in pixels (default 480; lower = cooler)\n"
       "  --fps N           frame cap over the web (default 30; lower = cooler)\n"
       "  --quality N       JPEG quality 10..100 (default 80; lower = cooler)\n"
-      "  --desktop         open a native Windows/SDL window and use D3D11 when available\n"
+      "  --desktop         open a native window (SDL2 on Linux and Windows; D3D11 there when available)\n"
       "  --world FILE      world file to save/load (default my_world.kimia)\n"
       "  --play FILE       open FILE as a published game: straight into play,\n"
       "                    with no editor page and no editing API\n"

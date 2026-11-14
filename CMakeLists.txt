@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 # literal lives in Engine/Core/include/kimia/Version.h; the configure step
 # below and a unit test keep the two identical. Bump both + add the entry at
 # the top of CHANGELOG.md per release.
-project(KIMIA VERSION 0.42.1 LANGUAGES C CXX)
+project(KIMIA VERSION 0.42.2 LANGUAGES C CXX)
 file(STRINGS Engine/Core/include/kimia/Version.h KIMIA_VERSION_LINE REGEX "#define KIMIA_ENGINE_VERSION \"")
 string(REGEX REPLACE ".*\"([0-9.]+)\".*" "\\1" KIMIA_HEADER_VERSION "${KIMIA_VERSION_LINE}")
 if(NOT KIMIA_HEADER_VERSION STREQUAL PROJECT_VERSION)
@@ -160,8 +160,19 @@ if(KIMIA_ENABLE_SDL2)
     endif()
   endif()
 endif()
+if(KIMIA_INSTALL_FHS AND NOT KIMIA_HAS_SDL2)
+  # A .deb is a native Linux install: it goes in the menu and opens a window.
+  # Without the window backend that program has no window at all, and the silent
+  # version of that is worse than a stopped configure — so the staging tree
+  # refuses to build instead of shipping a package whose menu entry does nothing.
+  message(FATAL_ERROR
+          "KIMIA_INSTALL_FHS (the .deb / system install) needs the SDL2 window backend. "
+          "Install the development package (apt: libsdl2-dev, dnf: SDL2-devel) or point CMake at "
+          "one with -DCMAKE_PREFIX_PATH=…; a browser-only build is fine for development, but it is "
+          "not what a system package should install.")
+endif()
 if(KIMIA_HAS_SDL2)
-  message(STATUS "SDL2 found: window backend enabled")
+  message(STATUS "SDL2 found: window backend enabled (native window, no browser needed)")
 elseif(KIMIA_ENABLE_SDL2)
   message(STATUS "SDL2 not found: headless-only (WebViewer display)")
 else()
@@ -892,10 +903,16 @@ endif()
 if(KIMIA_INSTALL_FHS)
   # The menu entry a packaged install leaves behind. Exec names the program, not
   # a full path, so the same package works under any prefix the packager picks.
-  set(KIMIA_DESKTOP_EXEC "kimia_world --port 8080 --profiles ${KIMIA_PACKAGE_DATADIR}/profiles --no-intro")
+  set(KIMIA_DESKTOP_EXEC "kimia_world --desktop --profiles ${KIMIA_PACKAGE_DATADIR}/profiles --no-intro")
   set(KIMIA_DESKTOP_ICON "${KIMIA_PACKAGE_DATADIR}/kimia-logo.png")
-  configure_file(${CMAKE_CURRENT_SOURCE_DIR}/cmake/kimia.desktop.in
-                 ${CMAKE_BINARY_DIR}/kimia.desktop @ONLY)
+  # The .in file carries developer comments; a .desktop file does not allow them
+  # (the Desktop Entry spec has no comment syntax), so they are stripped here and
+  # only the entries go into the package.
+  file(READ ${CMAKE_CURRENT_SOURCE_DIR}/cmake/kimia.desktop.in kimia_desktop_source)
+  string(REGEX REPLACE "(^|\n)#[^\n]*" "" kimia_desktop_source "${kimia_desktop_source}")
+  string(STRIP "${kimia_desktop_source}" kimia_desktop_source)
+  string(CONFIGURE "${kimia_desktop_source}" kimia_desktop_out @ONLY)
+  file(WRITE ${CMAKE_BINARY_DIR}/kimia.desktop "${kimia_desktop_out}\n")
   install(FILES ${CMAKE_BINARY_DIR}/kimia.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 endif()
 
@@ -923,7 +940,7 @@ if(KIMIA_INSTALL_FHS)
   set(CPACK_DEBIAN_PACKAGE_SECTION "games")
   set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
   set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/javadxpro/KIMIA-ENGINE")
-  set(CPACK_DEBIAN_PACKAGE_DEPENDS "libstdc++6")
+  set(CPACK_DEBIAN_PACKAGE_DEPENDS "libstdc++6, libsdl2-2.0-0")
   # The Debian naming, not CPack's default `<name>-<version>-<system>`: this is
   # the file `apt install ./…` is given, so it has to look like a Debian package
   # and carry the architecture dpkg read in its control block.
