@@ -25,6 +25,17 @@
       }
     },
     {
+      "name": "linux-deb",
+      "displayName": "KIMIA Linux .deb staging (FHS install, -Werror)",
+      "inherits": "linux-release",
+      "binaryDir": "${sourceDir}/build-deb",
+      "cacheVariables": {
+        "KIMIA_INSTALL_FHS": "ON",
+        "KIMIA_BUILD_TESTS": "OFF",
+        "KIMIA_BUILD_TOOLS": "OFF"
+      }
+    },
+    {
       "name": "linux-sanitizers",
       "displayName": "KIMIA Linux headless ASan+UBSan",
       "inherits": "linux-release",
@@ -95,6 +106,10 @@
       "configurePreset": "linux-release"
     },
     {
+      "name": "linux-deb",
+      "configurePreset": "linux-deb"
+    },
+    {
       "name": "linux-sanitizers",
       "configurePreset": "linux-sanitizers"
     },
@@ -117,6 +132,15 @@
       "configurePreset": "webgl-release",
       "configuration": "Release",
       "targets": ["kimia_webgl"]
+    }
+  ],
+  "packagePresets": [
+    {
+      "name": "deb",
+      "configurePreset": "linux-deb",
+      "generators": [
+        "DEB"
+      ]
     }
   ]
 }

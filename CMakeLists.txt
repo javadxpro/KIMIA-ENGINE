@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 # literal lives in Engine/Core/include/kimia/Version.h; the configure step
 # below and a unit test keep the two identical. Bump both + add the entry at
 # the top of CHANGELOG.md per release.
-project(KIMIA VERSION 0.42.0 LANGUAGES C CXX)
+project(KIMIA VERSION 0.42.1 LANGUAGES C CXX)
 file(STRINGS Engine/Core/include/kimia/Version.h KIMIA_VERSION_LINE REGEX "#define KIMIA_ENGINE_VERSION \"")
 string(REGEX REPLACE ".*\"([0-9.]+)\".*" "\\1" KIMIA_HEADER_VERSION "${KIMIA_VERSION_LINE}")
 if(NOT KIMIA_HEADER_VERSION STREQUAL PROJECT_VERSION)
@@ -832,13 +832,55 @@ if(KIMIA_BUILD_TESTS)
       COMMENT "KIMIA: running the KTests suite")
 endif()
 
+# CMake 3.31+ normalizes install() destinations, and a layout variable can
+# spell "profiles" as "./profiles" — the same directory, a different string. The
+# policy is set rather than dodged, so normalization follows CMake's own rule
+# and not a path tuned by hand; older CMake (Termux's 3.22, the NDK's) simply
+# has no such policy and keeps working.
+if(POLICY CMP0177)
+  cmake_policy(SET CMP0177 NEW)
+endif()
+
 # Release staging. The PowerShell PC packager uses this install graph so the
 # executable/profile layout is identical to the layout tested in development.
+#
+# `KIMIA_INSTALL_FHS` is the packaging switch, OFF by default. With it off every
+# file stays beside the executable, which is what the two packagers, the headless
+# run and the tests already expect; with it on, the same files go where a system
+# package puts them (`/usr/bin`, `/usr/share/kimia`) — the only honest way to
+# build a `.deb`. Choosing a layout moves nothing that works today.
+option(KIMIA_INSTALL_FHS "Install under bin/ and share/ instead of beside the executable (for packaging)" OFF)
 include(GNUInstallDirs)
-install(TARGETS kimia_world_app RUNTIME DESTINATION .)
-install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Profiles/ DESTINATION profiles)
+set(KIMIA_PACKAGE_NAME "kimia")
+if(KIMIA_INSTALL_FHS)
+  set(KIMIA_INSTALL_BINDIR "${CMAKE_INSTALL_BINDIR}")
+  set(KIMIA_INSTALL_DATADIR "${CMAKE_INSTALL_DATADIR}/${KIMIA_PACKAGE_NAME}")
+else()
+  set(KIMIA_INSTALL_BINDIR ".")
+  set(KIMIA_INSTALL_DATADIR ".")
+endif()
+# A package is opened on a different machine than the one that built it, so the
+# paths written into it are the packaging prefix, not whatever CMAKE_INSTALL_PREFIX
+# this build directory happens to carry.
+set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+if(KIMIA_INSTALL_FHS)
+  set(KIMIA_PACKAGE_DATADIR "${CPACK_PACKAGING_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/${KIMIA_PACKAGE_NAME}")
+else()
+  set(KIMIA_PACKAGE_DATADIR "")
+endif()
+install(TARGETS kimia_world_app RUNTIME DESTINATION ${KIMIA_INSTALL_BINDIR})
+install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Profiles/ DESTINATION ${KIMIA_INSTALL_DATADIR}/profiles)
+if(KIMIA_INSTALL_FHS)
+  install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Worlds/ DESTINATION ${KIMIA_INSTALL_DATADIR}/worlds)
+endif()
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/Branding)
-  install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Branding/ DESTINATION Branding)
+  if(KIMIA_INSTALL_FHS)
+    # The logo only. The intro film is 4.5 MB of content, and a system package is
+    # not how content reaches a player — the offline package is (Tools/package_release.sh).
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/Branding/kimia-logo.png DESTINATION ${KIMIA_INSTALL_DATADIR})
+  else()
+    install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Branding/ DESTINATION Branding)
+  endif()
 endif()
 if(WIN32 AND KIMIA_BUILD_PC AND KIMIA_ENABLE_D3D11)
   install(TARGETS kimia_pc_d3d11_smoke RUNTIME DESTINATION .)
@@ -846,4 +888,46 @@ endif()
 if(TARGET SDL2::SDL2)
   # Shared SDL2 builds need the runtime DLL beside kimia_world.exe.
   install(FILES $<TARGET_FILE:SDL2::SDL2> DESTINATION .)
+endif()
+if(KIMIA_INSTALL_FHS)
+  # The menu entry a packaged install leaves behind. Exec names the program, not
+  # a full path, so the same package works under any prefix the packager picks.
+  set(KIMIA_DESKTOP_EXEC "kimia_world --port 8080 --profiles ${KIMIA_PACKAGE_DATADIR}/profiles --no-intro")
+  set(KIMIA_DESKTOP_ICON "${KIMIA_PACKAGE_DATADIR}/kimia-logo.png")
+  configure_file(${CMAKE_CURRENT_SOURCE_DIR}/cmake/kimia.desktop.in
+                 ${CMAKE_BINARY_DIR}/kimia.desktop @ONLY)
+  install(FILES ${CMAKE_BINARY_DIR}/kimia.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+endif()
+
+# --- CPack: the Linux system package -------------------------------------------
+#
+# One command on a configured tree:
+#
+#   cmake --preset linux-deb && cmake --build --preset linux-deb
+#   cpack -G DEB -C build-deb/CPackConfig.cmake      (or: cpack --preset deb)
+#
+# and the result is `kimia_<version>_<arch>.deb`: the binary in /usr/bin, the
+# profiles and the sample worlds in /usr/share/kimia, the menu entry in
+# /usr/share/applications. `dpkg` refuses a control block with no Maintainer and
+# warns about no Section, so the fields are written here rather than left to
+# defaults; the dependency line is one long because the headless build links
+# nothing but libc and libstdc++ — a build that turns SDL2 or GL into a link-time
+# dependency of the shipped binary has to grow that line too.
+if(KIMIA_INSTALL_FHS)
+  set(CPACK_PACKAGE_NAME "${KIMIA_PACKAGE_NAME}")
+  set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+  set(CPACK_PACKAGE_VENDOR "KIMIA")
+  set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "KIMIA engine, its editor, and a street-football pitch")
+  set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/javadxpro/KIMIA-ENGINE")
+  set(CPACK_DEBIAN_PACKAGE_MAINTAINER "KIMIA <javadxpro@users.noreply.github.com>")
+  set(CPACK_DEBIAN_PACKAGE_SECTION "games")
+  set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
+  set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/javadxpro/KIMIA-ENGINE")
+  set(CPACK_DEBIAN_PACKAGE_DEPENDS "libstdc++6")
+  # The Debian naming, not CPack's default `<name>-<version>-<system>`: this is
+  # the file `apt install ./…` is given, so it has to look like a Debian package
+  # and carry the architecture dpkg read in its control block.
+  set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+  set(CPACK_GENERATOR "DEB")
+  include(CPack)
 endif()

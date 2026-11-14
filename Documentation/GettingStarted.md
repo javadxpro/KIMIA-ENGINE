@@ -26,7 +26,7 @@
 ```bash
 cmake -B build -DKIMIA_WERROR=ON
 cmake --build build -j4
-./build/bin/kimia_tests          # 590/590 tests passed
+./build/bin/kimia_tests          # 720/720 tests passed
 ```
 
 یک دستور برای کل چرخهٔ بیلد + تست (همان کاری که CI می‌کند):
@@ -48,6 +48,62 @@ cmake --build build-nosdl -j4
 ```
 
 گزینه‌های `kimia_world`: `--port N`، `--world FILE.kimia`، `--assets DIR`، `--profiles DIR`، `--version`، `--help`. بدون `--profiles`، پوشهٔ `profiles/` کنار محل اجرا خوانده می‌شود و اگر نبود ولی `Profiles/` مخزن بود، همان (پس از ریشهٔ مخزن هم بی‌گزینه کار می‌کند)؛ بازی‌های داخلی در هر حال هستند.
+
+## بستهٔ سیستمی `.deb`
+
+همان برنامه را می‌شود نصب کرد، نه فقط اجرا: یک کلید ساخت (`KIMIA_INSTALL_FHS`)
+چیدمان را از «کنارِ باینری» به `/usr/bin` و `/usr/share/kimia` می‌برد و سه preset
+هم برای همین هست، پس بسته با سه دستور ساخته می‌شود:
+
+```bash
+cmake --preset linux-deb              # build-deb/، با -Werror و FHS
+cmake --build --preset linux-deb
+cpack -G DEB -C build-deb/CPackConfig.cmake   # یا: cpack --preset deb
+# خروجی: build-deb/kimia_<version>_amd64.deb
+sudo apt install ./build-deb/kimia_0.42.1_amd64.deb     # یا: sudo dpkg -i …
+```
+
+در بسته چه هست: خودِ برنامه در `/usr/bin/kimia_world`، پروفایل‌های بازی در
+`/usr/share/kimia/profiles`، نقشه‌های نمونه در `/usr/share/kimia/worlds`، لوگو،
+و یک ورودی منو که برنامه را روی `http://localhost:8080` می‌آورد (کنارِ آن،
+ویرایشگر: `http://localhost:8080/bench`). نقشه‌های نمونه در منو باز نمی‌شوند —
+عمداً: فایل دنیا کنار جایی ذخیره می‌شود که برنامه اجرا شده و `/usr` نوشتنی نیست؛
+هر کدام را که خواستید خودتان بدهید:
+
+```bash
+cp /usr/share/kimia/worlds/street_match.kimia ~/my_world.kimia
+kimia_world --world ~/my_world.kimia      # کپیِ خودتان، چون /usr برای نوشتن نیست
+```
+
+در بسته چه **نیست**: بستهٔ دارایی مرجع (~۲۲ مگابایت مدل) و فیلم اینترو. محتوای
+بازی در `/usr/share` جا نمی‌گیرد و بستۀ خودش را دارد:
+
+```bash
+bash Tools/package_release.sh         # release/kimia-all-<version>.tar.gz — آفلاین و خودکفا
+```
+
+اگر همان دارایی‌ها را در نصبِ سیستمی هم می‌خواهید، به برنامه نشان دهید:
+`kimia_world --assets <checkout>/assets`. کلید ساخت پیش‌فرض خاموش است، پس بیلد
+معمولی و هر دو بسته‌بند قبلی دقیقاً مثل قبل کار می‌کنند؛ اگر `cpack` را نصب ندارید،
+همان CMake آن را می‌آورد (`pip install --user cmake`).
+
+## چهار خروجی از یک کلون
+
+| خروجی | دستور | پیش‌نیاز |
+| --- | --- | --- |
+| native + همۀ تست‌ها | `bash Tools/run_tests.sh` (و `--sanitize`, `--tsan`, `--debug --build-dir build-debug`) | CMake ۳٫۲۵+، کامپایلر C++17، `ninja` |
+| بستۀ آفلاین (`.tar.gz`) | `bash Tools/package_release.sh` | همان بالا |
+| بستۀ سیستمی (`.deb`) | `cmake --preset linux-deb && cmake --build --preset linux-deb && cpack -G DEB -C build-deb/CPackConfig.cmake` | همان بالا + `cpack` |
+| APK | `export ANDROID_HOME=$HOME/android-sdk; cd Android && gradle assembleDebug --no-daemon` | JDK ۱۷، Gradle ۸٫۷ (AGP ۸٫۴٫۲)، `platforms;android-34`، `build-tools;34.0.0`، `ndk;26.3.11579264`، `cmake;3.22.1` |
+| صفحۀ وب (wasm) | `source ~/emsdk/emsdk_env.sh && cmake --preset webgl-release && cmake --build --preset webgl-release` | Emscripten ۳٫۱٫۶۱ (همان عددی که CI تثبیت کرده) |
+| فایل اجرایی ویندوز | روی ویندوز: `pwsh Tools/package_pc_release.ps1` | Visual Studio ۲۰۲۲ + SDL2 استاتیک از vcpkg |
+
+دو تا از این‌ها روی لینوکسِ همین ماشین ساخته نمی‌شوند (نه NDK، نه emsdk، و شبکهٔ
+بسته‌ها باز نیست) و صفحۀ ویندوز هم جای ساختش ویندوز است؛ برای همین عددِ هر کدام در
+همان سندش جدا نوشته شده، نه به‌عنوان «تأیید شد». شمارۀ نسخۀ فایل نصبی اندروید از
+`Version.h` خوانده می‌شود و `Tools/check_release_versions.py` (که در همان suite اجرا
+می‌شود) نگه می‌دارد شمارۀ نسخه در `README`، دفترچۀ نسخه‌ها، `CMakeLists.txt` و
+بستۀ `.deb` همه یکی باشند.
 
 ---
 

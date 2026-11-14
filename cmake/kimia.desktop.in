@@ -1,0 +1,26 @@
+# KIMIA — the menu entry a system package installs.
+#
+# Written as a .in file and configured by CMake so the paths are the ones the
+# package actually installs to, not the ones somebody remembered. Only the
+# engine's own flags appear here:
+#   --profiles   the game profiles shipped inside the package
+#   --no-intro   the intro film is content and lives in the offline package,
+#                not in a system package, so do not go looking for it
+# The world file is still saved beside wherever the launcher started the
+# program, because /usr is not writable by a player. Terminal=true is on
+# purpose: the program prints the address it is serving and waits there, and a
+# silent window with no way to stop it would be worse than a console.
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=KIMIA
+GenericName=Game engine and editor
+GenericName[fa]=موتور بازی و ویرایشگر
+Comment=Serve the KIMIA editor and the street-football pitch on http://localhost:8080
+Comment[fa]=ویرایشگر کیمیا و زمین فوتبال خیابانی را روی http://localhost:8080 می‌آورَد
+Keywords=game;engine;editor;football;بازی;موتور;ویرایشگر;فوتبال
+Exec=@KIMIA_DESKTOP_EXEC@
+Icon=@KIMIA_DESKTOP_ICON@
+Terminal=true
+Categories=Game;Development;
+StartupNotify=false

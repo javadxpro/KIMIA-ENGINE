@@ -7,6 +7,12 @@ test "KIMIA C++ engine unit suite" {
   expect-exit 0
 }
 
+test "every version written down is the engine's, and the package contract holds" {
+  requires python
+  exec "{python}" Tools/check_release_versions.py --root "{root}" --quiet
+  expect-exit 0
+}
+
 test "WebRTC browser bridge" {
   requires node
   exec "{node}" Tests/WebGLPeerTests.cjs

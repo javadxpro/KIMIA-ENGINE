@@ -2,6 +2,28 @@ plugins {
     id 'com.android.application'
 }
 
+// The APK does not get to keep its own version number. One number, read out of
+// the engine header it is building, so a phone can never be told an old build is
+// a new one — and an unparsable header stops the build instead of quietly
+// shipping 0.0.0.
+def kimiaVersionFile = file("$rootDir/../Engine/Core/include/kimia/Version.h")
+if (!kimiaVersionFile.canRead()) {
+    throw new GradleException("cannot read ${kimiaVersionFile}: the APK version comes from " +
+            "Engine/Core/include/kimia/Version.h")
+}
+def kimiaVersionMatcher = kimiaVersionFile.text =~ /KIMIA_ENGINE_VERSION "(\d+)\.(\d+)\.(\d+)"/
+if (!kimiaVersionMatcher.find()) {
+    throw new GradleException("no KIMIA_ENGINE_VERSION \"x.y.z\" line in ${kimiaVersionFile}")
+}
+def kimiaVersionMajor = kimiaVersionMatcher.group(1) as int
+def kimiaVersionMinor = kimiaVersionMatcher.group(2) as int
+def kimiaVersionPatch = kimiaVersionMatcher.group(3) as int
+// versionCode is what decides whether an install replaces the one already on the
+// phone, so it has to grow; the triple gives that for free. The 100/1000 split is
+// what keeps two versions from colliding — Tools/check_release_versions.py fails
+// the build the day that stops being true.
+def kimiaVersionCode = kimiaVersionMajor * 100000 + kimiaVersionMinor * 100 + kimiaVersionPatch
+
 android {
     namespace 'com.kimia.world'
     compileSdk 34
@@ -11,8 +33,8 @@ android {
         applicationId 'com.kimia.world'
         minSdk 21
         targetSdk 34
-        versionCode 1
-        versionName '0.35.1'
+        versionCode kimiaVersionCode
+        versionName "${kimiaVersionMajor}.${kimiaVersionMinor}.${kimiaVersionPatch}"
 
         ndk {
             // Poco X3 Pro and all modern phones are arm64; the other ABIs keep
