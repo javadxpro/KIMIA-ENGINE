@@ -302,6 +302,9 @@ KNG مخفف KIMIA Native Game است.
 **فاز اول، پروژه ۱ (KIMIA Engine)** — مخزن `KIMIA-ENGINE`؛ دفتر نسخه‌ها:
 `CHANGELOG.md`؛ ابزار سنجش و عددهای اندازه‌گیری‌شده: `Documentation/Perf.md`.
 
+ترتیب‌دادنِ همین کارِ فنی (بدون لمسِ ترتیبِ فازها و بدون ادغامِ پروژه‌ها):
+`Documentation/KimiaRoadmap.md`.
+
 **فاز اول، پروژه ۲ (Football Street Iran)** — دنیای «کوچه ابوذَر»
 (`Worlds/kooche_abuzar.kimia`)، زمین بازی و بازی (`Worlds/street_iran.kimia`،
 `Worlds/street_match.kimia`)، سند بازی: `Documentation/StreetIran.md` و
