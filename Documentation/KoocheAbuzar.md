@@ -44,9 +44,25 @@ kimia_world --world Worlds/kooche_abuzar.kimia \
   آسفالتِ خیس، باران و باد. ده‌ها متری بیرونِ کوچه هم ساختمان‌های دوردست هست تا
   قاب دوربین به لبهٔ خالی ختم نشود.
 
-**۶۶۶ entity**، حدود ۱۱۰ کیلوبایت متن؛ تماماً cube/plane/sphere، رنگ، roughness،
-metalness، emissive، alpha و `body` component. هیچ `meshfile`، فونت، تکسچر یا صدای
-بیرونی لازم نیست. منبع تکرارپذیر نقشه `Tools/gen_kooche.py` است؛ با
+**۶۶۶ entity**، ۱۱۰٬۶۳۵ بایت متن؛ تماماً cube/plane/sphere، رنگ، roughness،
+metalness، emissive، alpha و `body` component. **هیچ `meshfile`، هیچ فونت و هیچ فایل
+صدایی لازم نیست**: هندسه از سه primitive می‌آید، «cheer» تماشاگرها از بانک صدای
+procedural داخل خود موتور است، و برای همین بازی با یک کلونِ ساده هم اجرا می‌شود.
+
+**اما بی‌تکسچر نیست.** فایل ۶ ارجاع به سه PNG دارد —
+`assets/ifs/abuzar_asphalt_albedo.png` (زمین)، `abuzar_sidewalk_albedo.png` (چهار
+پیاده‌رو) و `football_ball_albedo_equirectangular.png` (توپ). آن سه فایل **در همین
+مخزن tracked‌اند** (۱۰٫۶۶ مگابایت؛ ببین `Assets.md` و `assets/ifs/README.md` برای
+محدودیت حق بازتوزیع IFS)، پس کلون کردن کافی است و چیزی باید جدا دانلود نکنی؛
+«وابسته نبودن به پک ۹۰۰ مگابایتی» یعنی همین، نه «صفر فایل جانبی». اگر آن پوشه را
+پاک کنی بازی **می‌ماند روی پا**: صحنه همان رنگ‌های خطیِ داخل فایل را نشان می‌دهد و
+دلیلِ خوانده‌نشدن در `AssetManager::lastError()` ثبت می‌شود. `python3
+Tools/check_world_assets.py --root . Worlds/kooche_abuzar.kimia` همین ارجاع‌ها را
+می‌شمارد و امروز سبز است (۶ reference). نسخۀ وبِ سبکِ Street Iran این سه را preload
+نمی‌کند و نسخۀ کاملِ Kooche نسخه‌های `assets/ifs/mobile/` را روی همان مسیرهای
+اصلی نگاشت می‌کند (`WebGL.md`).
+
+منبع تکرارپذیر نقشه `Tools/gen_kooche.py` است؛ با
 `python3 Tools/gen_kooche.py` فایل `.kimia` دوباره ساخته می‌شود.
 
 ## خودِ بازی (تا رسیدن پکِ منابع)

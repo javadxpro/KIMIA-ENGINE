@@ -10,9 +10,13 @@ namespace kimia {
 
 // Physically-based shading (Cook-Torrance micro-facet model). This header is
 // the single source of truth for the software rasteriser and the photon
-// raytracer; the GL fragment shader mirrors the same formulas line for line,
-// so every backend renders an identical frame. It lives in Math because it
-// is pure arithmetic on Vec3 — no renderer may be linked to use it.
+// raytracer; the GL fragment shader mirrors the same formulas line for line.
+// Sharing the math is NOT the same as an identical picture: the software
+// rasteriser shades flat (one sample per triangle at its centroid, no shadow
+// map) while GL/GLES3/WebGL2 evaluate per pixel with PCF, and no test compares
+// their pixels. So this header guarantees that a material means the same thing
+// everywhere, and nothing more. It lives in Math because it is pure arithmetic
+// on Vec3 — no renderer may be linked to use it.
 //
 // Light colour convention: a light's `color` is the LINEAR irradiance a
 // perfectly white, Lambertian surface facing the light receives — colour 1.0

@@ -78,6 +78,34 @@ class ServeWebGllanTests(unittest.TestCase):
         address = serve.discover_local_ipv4()
         self.assertIsInstance(ipaddress.ip_address(address), ipaddress.IPv4Address)
 
+    def test_output_dir_accepts_the_build_dir_or_its_bin(self) -> None:
+        # Every preset puts the page in `<binaryDir>/bin`, so the directory a
+        # user typed for `--preset` must work too — but only when the page is
+        # really there. A wrong path must not be "fixed" into some other folder.
+        with tempfile.TemporaryDirectory() as temp_name:
+            temp = Path(temp_name)
+            page = "<!doctype html><h1>KIMIA</h1>"
+            flat = temp / "flat"
+            flat.mkdir()
+            (flat / "kimia_webgl.html").write_text(page, encoding="utf-8")
+            self.assertEqual(serve.resolve_output_dir(flat), flat)
+
+            tree = temp / "out" / "build" / "webgl-release"
+            (tree / "bin").mkdir(parents=True)
+            (tree / "bin" / "kimia_webgl.html").write_text(page, encoding="utf-8")
+            self.assertEqual(serve.resolve_output_dir(tree), tree / "bin")
+
+            empty = temp / "nothing-here"
+            empty.mkdir()
+            self.assertEqual(serve.resolve_output_dir(empty), empty)
+
+    def test_run_reports_the_missing_page_from_the_requested_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_name:
+            temp = Path(temp_name)
+            empty = temp / "webgl-release"
+            (empty / "bin").mkdir(parents=True)
+            self.assertEqual(serve.run(["--build-dir", str(empty), "--port", "0"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
