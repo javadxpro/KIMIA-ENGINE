@@ -15,17 +15,19 @@
 | هسته | انواع عددی، گزارش، پروفایلر، گام ثابت |
 | ریاضی | `Vec2/3/4`، `Mat4`، `Quat`، دوربین — همگی header-only |
 | صحنه | موجودیت‌ها با هندل ۱‌مبنا + فرمت متنی `SceneIO` v1 |
-| فیزیک | گام ثابت ۱/۱۲۰، کره/جعبه/صفحه، برخورد دینامیک-دینامیک، باد، آب‌وهوا، کنترل‌گر کاراکتر |
+| فیزیک | گام ثابت ۱/۱۲۰، کره/جعبه/صفحه، برخورد دینامیک-دینامیک، باد، آب‌وهوا، کنترل‌گر کاراکتر، **تماس نفر‌به‌نفر** (وزن از جثه + سرعت ⇒ هل، تلوتلو، افتادن؛ `contact on`) |
 | رندر | GL 3.3 / GLES3 / WebGL2 / D3D11 + رسترایزر نرم‌افزاری تضمینی؛ PBR، سایه، تون‌مپ |
 | دارایی | OBJ، FBX، PNG/JPG، WAV/MP3/OGG/FLAC + ابزار خط فرمان |
 | بازی | چهار بازی داخلی (گلف، فوتبال خیابانی، چمن، بتل گراند) فقط با فایل پروفایل |
 | ویرایشگر | KIMIA Editor به سبک Unity (WebWorkbench) + منطق بصری بدون کدنویسی |
-| خروجی | EXE و APK تک‌فایلی با دارایی‌های جاسازی‌شده؛ رندر آفلاین path tracer به PNG |
+| خروجی | EXE، APK و **بستۀ لینوکس** (`.deb` با پنجرۀ بومی، یا `.tar.gz` آفلاین) تک‌فایلیِ دارایی‌جاسازی‌شده؛ صفحۀ وب/`.wasm`؛ رندر آفلاین path tracer به PNG |
 
 ## خروجی‌های آماده
 
 - **Windows** — یک `kimia_world.exe` خودکفا (D3D11 روی کارت گرافیک، fallback نرم‌افزاری).
-- **Android** — یک APK بومی که روی `SurfaceView` با **GLES3** رندر می‌گیرد (fallback نرم‌افزاری)؛ بدون WebView.
+- **Android** — یک APK بومی که روی `SurfaceView` با **GLES3** رندر می‌گیرد (fallback نرم‌افزاری)؛ بدون WebView. شمارۀ نسخۀ APK از همین `Version.h` خوانده می‌شود، پس نمی‌تواند از موتور عقب بماند.
+- **Linux** — دو شکل: بستۀ آفلاین `release/kimia-all-<version>.tar.gz` (با دارایی‌ها و فیلم اینترو) و بستۀ سیستمی `build-deb/kimia_<version>_amd64.deb` که برنامۀ **بومی** با پنجرۀ خودش را نصب می‌کند (مرورگر لازم نیست) + ورودی منو؛ ساخت بستۀ دوم `libsdl2-dev` را لازم دارد و بی‌آن می‌ایستد.
+- **Web** — `kimia_webgl.html` + `.wasm` از preset `webgl-release`؛ با Emscripten ساخته می‌شود و اجرای مرورگرِ واقعیاش جدا از ساختش تأیید می‌خواهد.
 - هر دو پیش‌تر روی **GitHub Actions** ساخته می‌شدند (آرتیفکت‌ها: `kimia-world-windows-x64` و `kimia-world-debug-apk`)؛ از 0.30 به درخواست مالک پروژه workflowها `.disabled` شده‌اند و ساخت ویندوز/اندروید دستی است.
 - گیت مرجع کیفیت، اجرای محلی است: `bash Tools/run_tests.sh` (و `--sanitize` / `--tsan`).
 
@@ -51,6 +53,14 @@ bash Tools/run_tests.sh              # Release + -Werror + KTests suite
 bash Tools/run_tests.sh --sanitize   # همان تست‌ها زیر ASan + UBSan
 bash Tools/run_tests.sh --tsan       # همان تست‌ها زیر ThreadSanitizer
 cmake --build build --target check   # بیلد + اجرای کل تست‌ها از داخل بیلد
+```
+
+بستۀ سیستمی لینوکس (پنجرۀ بومی + ورودی منو):
+
+```bash
+sudo apt-get install -y libsdl2-dev
+cmake --preset linux-deb && cmake --build --preset linux-deb
+cpack --preset deb          # build-deb/kimia_<version>_amd64.deb
 ```
 
 جزئیات CI، گزینه‌های بیلد و معنی هر job: [CI](Documentation/CI.md).
@@ -136,8 +146,15 @@ Web/              پوستهٔ WebGL (Emscripten)
 | [Windows](Documentation/Windows.md) | بیلد PC (D3D11) |
 | [PS4](Documentation/PS4.md) | لینوکس روی PS4 |
 | [Termux](Documentation/Termux.md) | بیلد و اجرا روی گوشی اندروید (Termux) |
+| [GettingStarted](Documentation/GettingStarted.md) | (بخش «چهار خروجی از یک کلون») نقشۀ چهار خروجی با نسخۀ تثبیت‌شدۀ ابزارشان |
+| [KimiaRoadmap](Documentation/KimiaRoadmap.md) | **نقشۀ راه موتور**: ترتیب کار داخل فاز اول، پروژهٔ ۱ — با «ضرورت» و «معیار خروج» برای هر گام |
+| [LifeRoadmap](Documentation/LifeRoadmap.md) | نقشۀ راه شخصی حامد (مرجع؛ دست‌نخورده) |
+| [KNG](Documentation/KNG.md) · [KWG](Documentation/KWG.md) · [KGL](Documentation/GameLanguage.md) | سه زیرسیستم: بازی بومی، bundle وب، و زبان/منیفست |
+| [KGLDevices](Documentation/KGLDevices.md) · [DeviceResourcesAudit](Documentation/DeviceResourcesAudit.md) | دستگاه‌های هدف و ممیزی منابعشان |
+| [DeviceVayu](Documentation/DeviceVayu.md) | پروندۀ گوشیِ حامد (قفل: بدون درخواست صریح ویرایش نشود) |
+| [AgentContext](Documentation/AgentContext.md) | زمینۀ کاری نشست‌های بعد: قراردادها، مسیر فایل‌ها، عددهای ثبت‌شدۀ هر دروازۀ آخر |
 
-نقشهٔ راه: [ROADMAP.md](ROADMAP.md) — تاریخچه: [CHANGELOG.md](CHANGELOG.md).
+نقشۀ راه: [LifeRoadmap](Documentation/LifeRoadmap.md) (مرجعِ ترتیب فازها) → [KimiaRoadmap](Documentation/KimiaRoadmap.md) (ترتیب کار داخل موتور)؛ [ROADMAP.md](ROADMAP.md) نقشۀ فنیِ قدیم است و مرجع نیست. تاریخچه: [CHANGELOG.md](CHANGELOG.md).
 
 ## سبک کد
 

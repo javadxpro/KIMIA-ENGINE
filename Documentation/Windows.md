@@ -62,4 +62,6 @@ cmake --build build --config Release
 
 Workflow `Build Windows EXE` یک `kimia_world.exe` خودکفا (CRT/SDL2 استاتیک + دارایی‌های جاسازی‌شده) می‌سازد، `--version` را دودآزمایی می‌کند و آرتیفکت `kimia-world-windows-x64` را بالا می‌برد.
 
+**از 0.30 این workflow در checkout بایگانی است** (`.github/workflows/windows-exe.yml.disabled`؛ تصمیم مالک، برای سهمیۀ رایگان GitHub) — یعنی فعلاً **هیچ آرتیفکت ویندوزی از Actions نمی‌آید** و مسیر مرجع، اجرای محلی روی یک ماشین ویندوزی است: `pwsh Tools/package_pc_release.ps1`. جزئیات و پیامدها: [CI](CI.md).
+
 ---

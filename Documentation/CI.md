@@ -31,6 +31,17 @@ bash Tools/run_tests.sh --build-dir out/release -j 8
 می‌شود و KTests تنها runner آن است؛ CTest و registrationهایش حذف شده‌اند.
 کد خروج ۰ یعنی همه‌چیز سبز.
 
+دو چیز که suite خودش می‌سنجد و ربطی به compiler ندارد: `Tools/check_world_assets.py`
+ارجاع‌های فایل‌های دنیا، و `Tools/check_release_versions.py` هم‌خوانی شمارۀ نسخه در
+چهار جا (سرآمد موتور، `CMakeLists.txt`، تازه‌ترین بخش `CHANGELOG.md`، `README.md`) به‌اضافۀ
+قرارداد بستۀ‌بندی لینوکس (`.deb`). اگر روزی نسخه‌ای جایی جا بیفتد، همین دروازۀ محلی
+قرمز می‌شود — چون Actions خاموش است، دروازۀ دیگری وجود ندارد.
+
+لاگ هر درخت داخل همان درخت می‌نشیند (`<build>/configure.log` و `<build>/build.log`)؛
+اسکریپت بعد از ساخت موفق هم `warning:` را در لاگ می‌شمارد و اگر صفر نبود می‌گوید.
+بستۀ‌بندی (`cmake --preset linux-deb` و `cpack --preset deb`) جزو هیچ jobی نیست و
+مداست دستی — دلیلش در `GettingStarted.md` نوشته شده.
+
 همان کار با CMake:
 
 ```bash
