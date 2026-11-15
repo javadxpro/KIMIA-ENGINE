@@ -91,6 +91,9 @@
 - `Worlds/street_iran.kimia`: world دمو؛ environment آن با `# env asphalt` مشخص شده.
 - `Tests/src/StudioTests.cpp`, `Tests/src/InputTests.cpp`, `Tests/src/WorldAiTests.cpp`: تست‌های setup مدل، undo، asset scanning و environment world.
 - `CMakePresets.json`, `CMakeLists.txt`, `Examples/WebGLApp.cpp`: preset و entry pointهای مرورگر/دموی سبک.
+- `CMakeLists.txt` (بخش install/CPack) + `cmake/kimia.desktop.in`: چیدمان نصب. `KIMIA_INSTALL_FHS=OFF` چیدمان کنار-باینری (مسیر دو بستۀ‌بند و تست‌ها) و `ON` چیدمان `/usr/bin` + `/usr/share/kimia` + ورودی منو؛ درخت دوم بی‌SDL2 configure نمی‌شود. presetها: `linux-deb` (configure/build) و `deb` (package).
+- `Tools/check_release_versions.py`: هم‌خوانی شمارۀ نسخه در چهار جا + قرارداد بستۀ‌بندی؛ از `Tests/engine.kgltest` اجرا می‌شود، پس هر دروازۀ محلی هم آن را می‌بیند.
+- `Tools/run_tests.sh`, `Tools/package_release.sh`, `Tools/package_pc_release.ps1`: به‌ترتیب دروازۀ لینوکسی/ترماکس، بستۀ آفلاین `tar.gz`، و بستۀ ویندوز (فقط روی ویندوز). لاگ هر درخت داخل همان درخت: `<build>/configure.log` و `<build>/build.log`.
 - `Engine/KGL/`, `Tools/src/kimia_kgl.cpp`, `Tools/src/kimia_ktests.cpp`, `Tests/engine.kgltest`: native KGL manifest validator, separate KTests process runner, and project suite in KGL syntax. CTest is removed.
 - `Tools/check_world_assets.py`: standalone Python gate, called from KTests suite; checks 30 world-file references. `kimia_kgl validate` uses WorldIO and checks parsed file assets in C++.
 - `Tools/check_webgl_artifacts.py`, `Tools/package_street_web_release.sh`, `Tests/test_webgl_artifact_checker.py`, `Tests/test_package_street_web_release.py`: checker and folder + `.tar.gz` packager for static web; KTests runs fixture checks, not Emscripten/browser runtime.
@@ -99,3 +102,11 @@
 ## یادداشت حفاظت از زمینه
 
 پیش از افزودن جزئیات جدید، این سند و فایل‌های تخصصی را جستجو کنید تا اطلاعات تکراری نشود. نتیجهٔ جدید را با تاریخ و برچسب «آزموده»، «مشاهده‌شده»، «پیاده‌سازی‌شده ولی آزمون‌نشده» یا «مانع محیطی» نگه دارید. هیچ credential، token یا دادهٔ شخصی را در اسناد مخزن ننویسید.
+
+
+## وضعیت ثبت‌شده — 2026-11-14 (موتور 0.42.2)
+
+- دروازۀ آخر، همین باکس: `cmake --preset linux-release` و `cmake --preset linux-deb` هر دو با صفر warningِ configure، ساخت `-Werror` با **صفر warning**، `kimia_tests` **720/720**، `KTests run Tests/engine.kgltest` **26 سبز / 1 پرش** (پرید: مسیر GL روی باکس بی‌GL). `Tools/run_tests.sh --debug/--sanitize/--tsan` همان روز نصفه‌کاره ماند (ریستِ سندباکس) — سبز گزارش نشده‌اند.
+- قابلیت تازه: **تماس فیزیکی نفر‌به‌نفر** (`contact on` در پروفایل، `CharacterMotion::Physics`، جرم از جثه، `knock`/`stagger`)؛ سند: `Physics.md` (بخش «تماس بازیکن با بازیکن»). قرار داد مهم: `velocity` مال caller، `knock` مال solver، و «نزدیک شدن» از `intended` خوانده می‌شود.
+- چهار خروجی: `bash Tools/package_release.sh` ⇒ `release/*.tar.gz`؛ `cmake --preset linux-deb && cmake --build --preset linux-deb && cpack --preset deb` ⇒ `build-deb/kimia_0.42.2_amd64.deb` (پنجرۀ بومی با `--desktop`، `Depends: libstdc++6, libsdl2-2.0-0`). `exe` فقط روی ویندوز با `Tools/package_pc_release.ps1`؛ `html` با `cmake --preset webgl-release` (Emscripten 3.1.61)؛ `apk` با `gradle 8.7` + NDK 26.3.11579264. **هیچ‌کدام از سه تای آخر روی دستگاه تأیید نشده‌اند** و Actions هم خاموش است.
+- `Documentation/KimiaRoadmap.md` = ترتیب کار داخل موتور (ضرورت + معیار خروج برای هر گام). مرجع ترتیب فازها همان `LifeRoadmap.md`؛ `ROADMAP.md` قدیمی است و مرجع نیست.

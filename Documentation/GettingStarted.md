@@ -47,7 +47,7 @@ cmake --build build-nosdl -j4
 # ویرایشگر:      http://localhost:8080/bench
 ```
 
-گزینه‌های `kimia_world`: `--port N`، `--world FILE.kimia`، `--assets DIR`، `--profiles DIR`، `--version`، `--help`. بدون `--profiles`، پوشهٔ `profiles/` کنار محل اجرا خوانده می‌شود و اگر نبود ولی `Profiles/` مخزن بود، همان (پس از ریشهٔ مخزن هم بی‌گزینه کار می‌کند)؛ بازی‌های داخلی در هر حال هستند.
+گزینه‌های `kimia_world`: `--port N`، `--world FILE.kimia`، `--assets DIR`، `--profiles DIR`، `--desktop`، `--version`، `--help`. اگر `KIMIA_ENABLE_SDL2=ON` باشد (و SDL2 پیدا شود)، `--desktop` پنجرۀ **بومی** را باز می‌کند — رستر نرم‌افزاری، بدون مرورگر؛ بی‌آن `Window::create` تهی برمی‌گردد و تنها راه دیدن همان صفحهٔ وب است. به همین دلیل بستۀ سیستمی `.deb` بی‌SDL2 پیکربندی نمی‌شود. بدون `--profiles`، پوشهٔ `profiles/` کنار محل اجرا خوانده می‌شود و اگر نبود ولی `Profiles/` مخزن بود، همان (پس از ریشهٔ مخزن هم بی‌گزینه کار می‌کند)؛ بازی‌های داخلی در هر حال هستند.
 
 ## بستهٔ سیستمی `.deb`
 
