@@ -160,4 +160,4 @@ cmake --preset webgl-release
 cmake --build --preset webgl-release --parallel 2
 ```
 
-خروجی مورد انتظار `out/build/webgl-release/kimia_webgl.html` است. این دستورالعمل هنوز روی دستگاه کاربر آزمایش نشده؛ اگر CMake Debian قدیمی‌تر از 3.25 بود یا build با کمبود حافظه شکست خورد، نسخه و متن کامل خطا را ثبت کنید.
+خروجی مورد انتظار `out/build/webgl-release/bin/kimia_webgl.html` است (همان مسیری که workflow بایگانی‌شده هم `test -f` می‌کند؛ `bin/` را جا نینداز). این دستورالعمل هنوز روی دستگاه کاربر آزمایش نشده؛ اگر CMake Debian قدیمی‌تر از 3.25 بود یا build با کمبود حافظه شکست خورد، نسخه و متن کامل خطا را ثبت کنید.

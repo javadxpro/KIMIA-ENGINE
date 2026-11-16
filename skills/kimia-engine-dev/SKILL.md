@@ -39,7 +39,11 @@ description: Maintain and extend KIMIA-ENGINE safely, with verified native/WebGL
 
 ## دروازهٔ کیفیت
 
-- تغییرات C++ با قواعد strict warnings و `-Werror` تمیز باشند.
+- تغییرات C++ با قواعد strict warnings و `-Werror` تمیز باشند. لاگ هر درخت داخل همان درخت است (`<build>/configure.log`, `<build>/build.log`) — وقتی می‌گویی «صفر warning»، عدد را از همان فایل بیاور.
+- اگر cmake/ninja در محیط نبودند: `python3 -m pip install --user --break-system-packages cmake ninja` و بعد `PATH=$HOME/.local/bin:$PATH`. پوشه‌های `~/.local` و `~/tools` در snapshot نمی‌مانند؛ هر نشستِ تازه اول این را بررسی کند.
+- کارِ پس‌زمینه (build طولانی روی دستگاه) با `nohup bash -lc '…' > ~/build.log 2>&1 &`؛ پوستۀ غیرورودی PATH دستی را نمی‌بیند، پس `bash -lc`. روی گوشی `-j2`.
+- بستۀ‌بندی لینوکس یک دروازۀ جدا نیست ولی یک خط فرمان دارد: `cmake --preset linux-deb && cmake --build --preset linux-deb && cpack --preset deb` ⇒ `build-deb/kimia_<version>_amd64.deb`. این درخت **بی‌SDL2 پیکربندی نمی‌شود** (`KIMIA_INSTALL_FHS` عمداً `FATAL_ERROR` می‌دهد)، و `--desktop` هم بی‌backend پنجره بی‌صدا بی‌پنجره بالا می‌آید؛ پس «بستۀ لینوکس» و «برنامۀ بومی» را با هم بسنج، نه با حدس.
+- قبل از هر ادعای نسخه‌ای: `python3 Tools/check_release_versions.py --root .` — چهار جا که شمارۀ نسخه نوشته می‌شود و قرارداد بسته را مقایسه می‌کند؛ اگر جایی جا افتاده باشد، همین قرمز می‌کند (Actions خاموش است؛ دروازۀ دیگری نیست).
 - دروازهٔ کامل معمول پروژه:
   ```sh
   PATH=/tmp/kimia-toolchain-venv/bin:$PATH bash Tools/run_tests.sh -j 2

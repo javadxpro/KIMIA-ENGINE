@@ -14,9 +14,9 @@
 | `Engine/Graphics` | `MeshData` و پریمیتیوها، بیت‌مپ‌فونت، اسکلت/انیمیشن، `Image` |
 | `Engine/Assets` | خط لولهٔ دارایی: OBJ/FBX، تصویر PNG/JPG، صدا WAV/MP3/OGG/FLAC |
 | `Engine/Scene` | موجودیت‌ها (هندل ۱‌مبنا) و `SceneIO` (فرمت متنی v1) |
-| `Engine/Physics` | فیزیک گام‌ثابت + کنترل‌گر کاراکتر |
+| `Engine/Physics` | فیزیک گام‌ثابت + کنترل‌گر کاراکتر + تماس نفر‌به‌نفر (جرم از ابعاد، `knock`/`stagger`) — [Physics.md](Physics.md) |
 | `Engine/Renderer` | GL/GLES3/WebGL2/D3D11 + رسترایزر نرم‌افزاری |
-| `Engine/Platform` | ورودی (LEVEL/EDGE) + پنجرهٔ اختیاری SDL2 |
+| `Engine/Platform` | ورودی (LEVEL/EDGE) + پنجرهٔ `Window` روی SDL2؛ برای بیلد توسعه «اختیاری» است (بی‌آن فقط WebViewer)، ولی برای بستۀ سیستمی لینوکس **الزامی** است: `KIMIA_INSTALL_FHS` بی‌SDL2 اجازهٔ configure نمی‌دهد |
 | `Engine/App` | بوت‌استرپ `Engine`، WebViewer، دارایی‌های جاسازی‌شده |
 | `Engine/View` | نیمهٔ موتوریِ حلقهٔ فریم: `RenderSceneBuilder`، `CameraController`، `InputRouter`، `GameplayEvents` ([View.md](View.md)) |
 | `Engine/Golf` | بازی مرجع گلف (`GolfGame` + سازندهٔ زمین) |
