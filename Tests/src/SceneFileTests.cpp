@@ -478,3 +478,44 @@ KIMIA_TEST(sceneio_shipped_worlds_roundtrip_byte_identical) {
     KIMIA_REQUIRE(report.assignedIds == scene.count());
   }
 }
+
+KIMIA_TEST(sceneio_density_is_v4_and_roundtrips_without_renumbering_old_scenes) {
+  Scene scene;
+  EntityData box = makeCube("Weighted");
+  kimia::BodyComponent body;
+  body.kind = kimia::BodyKind::Dynamic;
+  body.mass = 0.0;
+  body.density = 600.0;
+  box.body = body;
+  scene.create(box);
+  const std::string text = save(scene);
+  KIMIA_REQUIRE(contains(text, "# KIMIA scene v4\n"));
+  KIMIA_REQUIRE(contains(text, " density 600"));
+  KIMIA_REQUIRE(!contains(text, " id "));
+  Scene loaded;
+  std::string error;
+  KIMIA_REQUIRE(SceneIO::load(text, loaded, error));
+  KIMIA_REQUIRE(loaded.get(loaded.find("Weighted"))->body->density == 600.0);
+  KIMIA_REQUIRE(save(loaded) == text);
+  box.body->density = 0.0;
+  Scene legacy;
+  legacy.create(box);
+  KIMIA_REQUIRE(contains(save(legacy), "# KIMIA scene v1\n"));
+  KIMIA_REQUIRE(!contains(save(legacy), "density"));
+}
+
+KIMIA_TEST(sceneio_density_refuses_invalid_numbers_and_missing_body) {
+  for (const std::string& suffix :
+       {std::string("body dynamic 0 0.4 0.3 0 density nan"),
+        std::string("body dynamic 0 0.4 0.3 0 density -1"),
+                                   std::string("body dynamic 0 0.4 0.3 0 density 1000001"), std::string("body dynamic 0 0.4 0.3 0 density"),
+        std::string("density 500")}) {
+    Scene scene;
+    std::string error;
+    SceneIO::LoadReport report;
+    KIMIA_REQUIRE(
+        SceneIO::load("# KIMIA scene v4\ne \"Bad\" mesh cube " + suffix + "\n", scene, error, report));
+    KIMIA_REQUIRE(scene.count() == 0U);
+    KIMIA_REQUIRE(!report.warnings.empty());
+  }
+}

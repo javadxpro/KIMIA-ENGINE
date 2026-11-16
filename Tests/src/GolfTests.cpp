@@ -298,3 +298,20 @@ KIMIA_TEST(golf_demo_shot_sinks_from_default_tee) {
   }
   KIMIA_REQUIRE(sunk);  // the spec's demo shot (aim 0, power 0.61) is tuned to hole out
 }
+
+KIMIA_TEST(golf_volume_mass_keeps_the_recorded_reference_shot) {
+  GolfGame game;
+  game.launchDemoShot();
+  KIMIA_REQUIRE(near(game.ballSpeed(), 10.735, 1e-12));
+  for (i32 i = 0; i < 120; ++i) game.update(1.0 / 120.0);
+  KIMIA_REQUIRE(near(game.ballPosition().z, -2.2185374999999863, 1e-12));
+  KIMIA_REQUIRE(near(game.ballVelocity().z, -7.2687999999999855, 1e-12));
+  i32 ticks = 120;
+  while (!game.ballInHole() && ticks < 7200) {
+    game.update(1.0 / 120.0);
+    ++ticks;
+  }
+  KIMIA_REQUIRE(game.ballInHole());
+  KIMIA_REQUIRE(ticks == 214);
+  KIMIA_REQUIRE(game.strokes() == 1U);
+}

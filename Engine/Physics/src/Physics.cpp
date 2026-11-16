@@ -457,14 +457,14 @@ void PhysicsWorld::resolvePair(const Contact& contact, bool countContacts) {
     if (body == nullptr) return;
     posA = &body->position;
     velA = &body->velocity;
-    invA = body->mass > kEpsilon ? 1.0 / body->mass : 0.0;
+    invA = body->massKg() > kEpsilon ? 1.0 / body->massKg() : 0.0;
     countA = &body->collisionCount;
   } else {
     DynamicBox* body = dynamicBox(contact.idA);
     if (body == nullptr) return;
     posA = &body->position;
     velA = &body->velocity;
-    invA = body->mass > kEpsilon ? 1.0 / body->mass : 0.0;
+    invA = body->massKg() > kEpsilon ? 1.0 / body->massKg() : 0.0;
     countA = &body->collisionCount;
   }
 
@@ -480,14 +480,14 @@ void PhysicsWorld::resolvePair(const Contact& contact, bool countContacts) {
     if (body == nullptr) return;
     posB = &body->position;
     velB = &body->velocity;
-    invB = body->mass > kEpsilon ? 1.0 / body->mass : 0.0;
+    invB = body->massKg() > kEpsilon ? 1.0 / body->massKg() : 0.0;
     countB = &body->collisionCount;
   } else {
     DynamicBox* body = dynamicBox(contact.idB);
     if (body == nullptr) return;
     posB = &body->position;
     velB = &body->velocity;
-    invB = body->mass > kEpsilon ? 1.0 / body->mass : 0.0;
+    invB = body->massKg() > kEpsilon ? 1.0 / body->massKg() : 0.0;
     countB = &body->collisionCount;
   }
 

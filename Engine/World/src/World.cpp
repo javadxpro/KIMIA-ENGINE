@@ -167,6 +167,7 @@ void WorldEditor::rebuildPhysics() {
           box.position = entity.transform.position;
           box.halfExtents = half;
           box.mass = body.mass;
+          box.density = body.density;
           box.restitution = body.restitution;
           box.friction = body.friction;
           box.rollingFriction = body.friction;
@@ -182,6 +183,7 @@ void WorldEditor::rebuildPhysics() {
           // editor does not have to keep two numbers in step.
           sphere.radius = body.radius > 0.0 ? body.radius : std::max(half.x, std::max(half.y, half.z));
           sphere.mass = body.mass;
+          sphere.density = body.density;
           sphere.restitution = body.restitution;
           sphere.friction = body.friction;
           sphere.rollingFriction = body.friction;
@@ -209,7 +211,8 @@ void WorldEditor::rebuildPhysics() {
       DynamicBox crate;
       crate.position = entity.transform.position;
       crate.halfExtents = entity.transform.scale * 0.5;
-      crate.mass = kWorldCrateMass;
+      crate.density = world_.profile.crateDensity;
+      crate.mass = crate.density > 0.0 ? 0.0 : kWorldCrateMass;
       crate.restitution = kWorldCrateRestitution;
       crate.friction = kWorldCrateFriction;
       crate.rollingFriction = kWorldCrateRollingFriction;
@@ -221,7 +224,8 @@ void WorldEditor::rebuildPhysics() {
   SphereBody ball;
   ball.position = ballRest();
   ball.radius = world_.ball.radius;
-  ball.mass = kWorldBallMass;
+  ball.density = world_.profile.ballDensity;
+  ball.mass = ball.density > 0.0 ? 0.0 : kWorldBallMass;
   ball.restitution = world_.ball.restitution;
   ball.friction = world_.ball.friction;
   ball.rollingFriction = world_.ball.rollingFriction;
@@ -243,6 +247,17 @@ Vec3 WorldEditor::cratePosition(const std::string& name) const {
   }
   const EntityData* entity = world_.scene.get(world_.scene.find(name));
   return entity != nullptr ? entity->transform.position : Vec3{0.0, 0.0, 0.0};
+}
+
+f64 WorldEditor::ballMassKg() const {
+  const SphereBody* ball = physics_.sphere(ballId_);
+  return ball != nullptr ? ball->massKg() : 0.0;
+}
+
+f64 WorldEditor::crateMassKg(const std::string& name) const {
+  const auto found = crateIds_.find(name);
+  const DynamicBox* crate = found != crateIds_.end() ? physics_.dynamicBox(found->second) : nullptr;
+  return crate != nullptr ? crate->massKg() : 0.0;
 }
 
 Vec3 WorldEditor::ballPosition() const {
@@ -2245,7 +2260,8 @@ bool WorldEditor::removeEntityTag(const std::string& name, const std::string& ta
 
 bool WorldEditor::setEntityBody(const std::string& name, const BodyComponent& body) {
   EntityData* target = world_.scene.get(world_.scene.find(name));
-  if (target == nullptr) return false;
+  if (target == nullptr || !std::isfinite(body.density) || body.density < 0.0 || body.density > 1000000.0)
+    return false;
   target->body = body;
   rebuildPhysics();  // solid immediately, not after a reload
   return true;
@@ -2620,7 +2636,6 @@ bool WorldEditor::undoAutoModelSetup() {
   rebuildPhysics();
   return true;
 }
-
 
 bool WorldEditor::deleteEntity(const std::string& name) {
   const EntityHandle handle = world_.scene.find(name);

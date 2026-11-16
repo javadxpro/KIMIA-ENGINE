@@ -49,6 +49,7 @@ struct BodyComponent {
   f64 friction = 0.4;
   f64 restitution = 0.3;  // bounciness, 0 = dead, 1 = perfectly elastic
   f64 radius = 0.0;       // Sphere only; 0 = derive from the transform
+  f64 density = 0.0;      // scene v4: kg/m^3, opt-in with mass == 0
 };
 
 // Animation component: a clip from the entity's model, and the input that

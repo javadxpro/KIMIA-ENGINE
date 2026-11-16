@@ -6,6 +6,8 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
+#include <limits>
 #include <sstream>
 
 namespace kimia {
@@ -13,6 +15,12 @@ namespace kimia {
 namespace {
 
 constexpr const char* kHeader = "# KIMIA profile v1";
+
+std::string densityText(f64 value) {
+  std::ostringstream stream;
+  stream << std::setprecision(std::numeric_limits<f64>::max_digits10) << value;
+  return stream.str();
+}
 
 // Jump apex limits: 0 disables jumping, 5 m is already a superhero.
 constexpr f64 kJumpMin = 0.0;
@@ -436,6 +444,8 @@ std::vector<std::string> ProfileIO::lines(const GameProfile& profile) {
                 formatFixed6(profile.jumpHeight));
   out.push_back(std::string("ball ") + ballTypeName(profile.ballDefault) + " choice " +
                 (profile.ballChoice ? "on" : "off"));
+  if (profile.ballDensity > 0.0 || profile.crateDensity > 0.0)
+    out.push_back("density " + densityText(profile.ballDensity) + ' ' + densityText(profile.crateDensity));
   out.push_back("kick " + formatFixed6(profile.kickBase) + ' ' + formatFixed6(profile.kickSpeedScale) + ' ' +
                 formatFixed6(profile.kickUp));
   out.push_back(std::string("mode ") + playModeName(profile.mode));
@@ -590,6 +600,19 @@ bool ProfileIO::parseLine(const std::string& rawLine, GameProfile& out) {
     f64 par = 0.0;
     if (!(tokens >> value) || !parseF64Token(value, par)) return false;
     out.par = static_cast<u32>(clampF64(std::floor(par), kParMin, kParMax));
+    return true;
+  }
+  if (key == "density") {
+    std::string ballToken;
+    std::string crateToken;
+    f64 ball = 0.0;
+    f64 crate = 0.0;
+    if (!(tokens >> ballToken >> crateToken) || !parseF64Token(ballToken, ball) ||
+        !parseF64Token(crateToken, crate) || ball < 0.0 || crate < 0.0 || ball > 1000000.0 ||
+        crate > 1000000.0)
+      return false;
+    out.ballDensity = ball;
+    out.crateDensity = crate;
     return true;
   }
   if (key == "wind") {

@@ -1915,3 +1915,113 @@ KIMIA_TEST(physics_a_single_charge_splits_by_mass) {
   KIMIA_REQUIRE(near(world.character()->stagger, (1.56 - kimia::kCharacterBalance) * kimia::kCharacterStaggerPerSpeed,
                       1e-12));
 }
+
+KIMIA_TEST(physics_volume_mass_is_opt_in_and_manual_mass_wins) {
+  SphereBody ball;
+  DynamicBox box;
+  KIMIA_REQUIRE(ball.massKg() == 1.0);
+  KIMIA_REQUIRE(box.massKg() == 1.0);
+  ball.density = 1000.0;
+  box.density = 600.0;
+  KIMIA_REQUIRE(ball.massKg() == 1.0);
+  KIMIA_REQUIRE(box.massKg() == 1.0);
+  ball.mass = 0.0;
+  box.mass = 0.0;
+  KIMIA_REQUIRE(near(ball.massKg(), (4.0 / 3.0) * kimia::kPi * 0.12 * 0.12 * 0.12 * 1000.0));
+  KIMIA_REQUIRE(near(box.massKg(), 600.0));
+  const f64 original = ball.massKg();
+  ball.radius *= 2.0;
+  KIMIA_REQUIRE(near(ball.massKg(), original * 8.0));
+  box.halfExtents.x *= 2.0;
+  KIMIA_REQUIRE(near(box.massKg(), 1200.0));
+  ball.density = 0.0;
+  box.density = 0.0;
+  KIMIA_REQUIRE(ball.massKg() == 0.0);  // old zero mass remains immovable
+  KIMIA_REQUIRE(box.massKg() == 0.0);
+}
+
+KIMIA_TEST(physics_volume_mass_rejects_degenerate_or_nonfinite_inputs) {
+  KIMIA_REQUIRE(kimia::sphereMassFromSize(-1.0, 1000.0) == 0.0);
+  KIMIA_REQUIRE(kimia::sphereMassFromSize(0.0, 1000.0) == 0.0);
+  KIMIA_REQUIRE(kimia::sphereMassFromSize(1e308, 1000.0) == 0.0);
+  KIMIA_REQUIRE(kimia::sphereMassFromSize(1.0, std::nan("")) == 0.0);
+  KIMIA_REQUIRE(kimia::boxMassFromSize(Vec3{1.0, 0.0, 1.0}, 1000.0) == 0.0);
+  KIMIA_REQUIRE(kimia::boxMassFromSize(Vec3{1.0, 1.0, 1.0}, -1.0) == 0.0);
+  KIMIA_REQUIRE(kimia::boxMassFromSize(Vec3{1e308, 1.0, 1.0}, 1000.0) == 0.0);
+}
+
+KIMIA_TEST(physics_volume_mass_smaller_ball_reacts_more_and_conserves_momentum) {
+  PhysicsWorld world;
+  SphereBody small;
+  small.radius = 0.25;
+  small.mass = 0.0;
+  small.density = 100.0;
+  small.position = Vec3{-0.25, 10.0, 0.0};
+  small.velocity = Vec3{1.0, 0.0, 0.0};
+  small.restitution = 1.0;
+  SphereBody big = small;
+  big.radius = 0.5;
+  big.position.x = 0.5;
+  big.velocity.x = -1.0;
+  const u32 a = world.addSphere(small);
+  const u32 b = world.addSphere(big);
+  world.step();
+  const f64 av = world.sphere(a)->velocity.x;
+  const f64 bv = world.sphere(b)->velocity.x;
+  KIMIA_REQUIRE(near(av, -23.0 / 9.0));
+  KIMIA_REQUIRE(near(bv, -5.0 / 9.0));
+  KIMIA_REQUIRE(std::abs(av - 1.0) > std::abs(bv + 1.0));
+  KIMIA_REQUIRE(near(small.massKg() * av + big.massKg() * bv, small.massKg() - big.massKg()));
+}
+
+KIMIA_TEST(physics_volume_mass_matches_explicit_mass_in_mixed_contacts) {
+  PhysicsWorld automatic;
+  PhysicsWorld manual;
+  automatic.addPlane(0.0);
+  manual.addPlane(0.0);
+  SphereBody ball;
+  ball.mass = 0.0;
+  ball.density = 100.0;
+  ball.radius = 0.25;
+  ball.position = Vec3{-1.0, 0.25, 0.0};
+  ball.velocity.x = 4.0;
+  DynamicBox box;
+  box.mass = 0.0;
+  box.density = 30.0;
+  box.position = Vec3{0.0, 0.5, 0.0};
+  const u32 a = automatic.addSphere(ball);
+  const u32 b = automatic.addDynamicBox(box);
+  ball.mass = ball.massKg();
+  box.mass = box.massKg();
+  const u32 c = manual.addSphere(ball);
+  const u32 d = manual.addDynamicBox(box);
+  for (u32 i = 0; i < 240U; ++i) {
+    automatic.step();
+    manual.step();
+    KIMIA_REQUIRE(automatic.sphere(a)->position.x == manual.sphere(c)->position.x);
+    KIMIA_REQUIRE(automatic.sphere(a)->velocity.x == manual.sphere(c)->velocity.x);
+    KIMIA_REQUIRE(automatic.dynamicBox(b)->position.x == manual.dynamicBox(d)->position.x);
+    KIMIA_REQUIRE(automatic.dynamicBox(b)->velocity.x == manual.dynamicBox(d)->velocity.x);
+  }
+  KIMIA_REQUIRE(automatic.dynamicBox(b)->position.x > 0.0);
+}
+
+KIMIA_TEST(physics_volume_mass_box_contacts_use_the_derived_ratio) {
+  PhysicsWorld world;
+  DynamicBox small;
+  small.halfExtents = Vec3{0.25, 0.25, 0.25};
+  small.position = Vec3{-0.25, 10.0, 0.0};
+  small.velocity.x = 1.0;
+  small.mass = 0.0;
+  small.density = 100.0;
+  small.restitution = 1.0;
+  DynamicBox big = small;
+  big.halfExtents = Vec3{0.5, 0.5, 0.5};
+  big.position.x = 0.5;
+  big.velocity.x = -1.0;
+  const u32 a = world.addDynamicBox(small);
+  const u32 b = world.addDynamicBox(big);
+  world.step();
+  KIMIA_REQUIRE(near(world.dynamicBox(a)->velocity.x, -23.0 / 9.0));
+  KIMIA_REQUIRE(near(world.dynamicBox(b)->velocity.x, -5.0 / 9.0));
+}

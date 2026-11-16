@@ -272,6 +272,9 @@ struct GameProfile {
   f64 range = 60.0;      // how far a shot carries, meters
   f64 reloadTime = 1.8;  // seconds
 
+  f64 ballDensity = 0.0;   // kg/m^3; 0 keeps the legacy manually tuned ball mass
+  f64 crateDensity = 0.0;  // kg/m^3; 0 keeps the legacy crate mass
+
   f64 halfLength() const { return fieldLength * 0.5; }
   f64 halfWidth() const { return fieldWidth * 0.5; }
 };

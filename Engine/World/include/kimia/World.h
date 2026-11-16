@@ -238,6 +238,8 @@ class WorldEditor {
   // A crate's position: the physics body while playing, the placed entity
   // position while building (crates reset to their placed spots on PLAY).
   Vec3 cratePosition(const std::string& name) const;
+  f64 ballMassKg() const;
+  f64 crateMassKg(const std::string& name) const;
 
   // --- Play simulation ---
   void update(f64 hostSeconds);

@@ -38,6 +38,7 @@ namespace kimia {
 //   It is a version of its own because an engine that predates it would load
 //   the file, drop the motor and then walk the character at the world's speed
 //   without saying so — the exact silent loss the version rule exists to stop.
+// - v4 adds optional body density (kg/m^3) and the opt-in volume-mass law.
 // - The writer emits the OLDEST version that can express the scene, so a
 //   scene that does not need ids still saves byte-identically to v1 and an
 //   older engine can still read it.
@@ -46,7 +47,8 @@ namespace kimia {
 class SceneIO {
  public:
   // The version this build writes, and the newest it can read.
-  static constexpr i32 kVersion = 3;
+  static constexpr i32 kVersion = 4;
+  static constexpr i32 kDensityVersion = 4;  // explicit volume-mass metadata
   // The version that introduced each feature, so a writer can declare the
   // oldest one that can express the scene in front of it.
   static constexpr i32 kIdVersion = 2;     // `id <n>` per entity

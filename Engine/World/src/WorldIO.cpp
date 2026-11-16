@@ -96,9 +96,15 @@ bool WorldIO::save(const WorldData& world, std::string& out) {
   // reader that trusted the header.) A scene without ids still says v1, so
   // every world on disk today stays byte-identical.
   const usize sceneHeaderEnd = sceneText.find('\n');
-  stream << (sceneHeaderEnd == std::string::npos ? std::string("# KIMIA scene v1")
-                                                 : sceneText.substr(0U, sceneHeaderEnd))
-         << '\n';
+  if (world.profile.ballDensity > 0.0 || world.profile.crateDensity > 0.0) {
+    // Old readers must refuse a world whose profile changes the mass law,
+    // even when none of its individual entities carries a density field.
+    stream << "# KIMIA scene v" << SceneIO::kDensityVersion << '\n';
+  } else {
+    stream << (sceneHeaderEnd == std::string::npos ? std::string("# KIMIA scene v1")
+                                                   : sceneText.substr(0U, sceneHeaderEnd))
+           << '\n';
+  }
   stream << "# world name " << escapeLineText(world.name) << '\n';
   for (const std::string& line : ProfileIO::lines(world.profile)) stream << kProfilePrefix << line << '\n';
   stream << "# player speed " << formatFixed6(world.player.speed) << " color "

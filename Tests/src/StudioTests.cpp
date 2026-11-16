@@ -1619,3 +1619,22 @@ KIMIA_TEST(studio_contact_endpoint_reports_and_switches_contact_play) {
   // A value that is not 0 or 1 is refused, not guessed at.
   KIMIA_REQUIRE(ask(editor, "/api/contact", {{"on", "sometimes"}}).find("\"error\"") != std::string::npos);
 }
+
+KIMIA_TEST(studio_density_fits_an_auto_mass_body_and_reports_its_metadata) {
+  WorldEditor editor;
+  streetWorld(editor);
+  ask(editor, "/api/bring-in", {{"file", "Tests/assets/spider.obj"}, {"size", "1"}});
+  KIMIA_REQUIRE(has(ask(editor, "/api/fit-body",
+                        {{"name", "Model_1"}, {"kind", "dynamic"}, {"mass", "0"}, {"density", "600"}}),
+                    "\"ok\":true"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/dossier", {{"name", "Model_1"}}), "\"density\":600"));
+  KIMIA_REQUIRE(editor.crateMassKg("Model_1") > 0.0);
+  const kimia::f64 mass = editor.crateMassKg("Model_1");
+  for (const std::string& invalid : {std::string("-1"), std::string("nan"), std::string("inf"),
+                                     std::string("600junk"), std::string("1000001")}) {
+    KIMIA_REQUIRE(has(ask(editor, "/api/fit-body",
+                          {{"name", "Model_1"}, {"kind", "dynamic"}, {"mass", "0"}, {"density", invalid}}),
+                      "\"ok\":false"));
+    KIMIA_REQUIRE(editor.crateMassKg("Model_1") == mass);
+  }
+}

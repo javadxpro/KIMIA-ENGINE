@@ -77,7 +77,7 @@ cmake --preset linux-deb              # build-deb/، با -Werror، FHS و SDL2
 cmake --build --preset linux-deb
 cpack -G DEB -C build-deb/CPackConfig.cmake   # یا: cpack --preset deb
 # خروجی: build-deb/kimia_<version>_amd64.deb
-sudo apt install ./build-deb/kimia_0.42.2_amd64.deb     # یا: sudo dpkg -i …
+sudo apt install ./build-deb/kimia_0.43.0_amd64.deb     # یا: sudo dpkg -i …
 ```
 
 در بسته چه هست: خودِ برنامه در `/usr/bin/kimia_world`، پروفایل‌های بازی در
