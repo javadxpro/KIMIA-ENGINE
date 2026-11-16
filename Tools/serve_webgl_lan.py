@@ -26,6 +26,23 @@ class NoCacheHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+def resolve_output_dir(build_dir: Path) -> Path:
+    """Accept either the CMake build dir or the `bin/` folder inside it.
+
+    Every preset sets `CMAKE_RUNTIME_OUTPUT_DIRECTORY` to `<binaryDir>/bin`, so
+    the person who passes the directory they typed for `--preset` is one folder
+    short of the page. Stepping down happens ONLY when the page really is in
+    `bin/`: a genuinely wrong path must still fail with the name it looked for
+    instead of silently serving a directory that was chosen for the user.
+    """
+    if (build_dir / "kimia_webgl.html").is_file():
+        return build_dir
+    nested = build_dir / "bin"
+    if (nested / "kimia_webgl.html").is_file():
+        return nested
+    return build_dir
+
+
 def discover_local_ipv4() -> str:
     """Return the IPv4 address selected for outbound traffic without sending data."""
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -85,7 +102,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         "--build-dir",
         type=Path,
         default=Path("out/build/webgl-release"),
-        help="Emscripten output directory (default: out/build/webgl-release)",
+        help="folder holding kimia_webgl.html (default: out/build/webgl-release; "
+        "the bin/ inside a CMake build dir is picked up automatically)",
     )
     parser.add_argument("--host", default="0.0.0.0", help="bind address (default: all interfaces)")
     parser.add_argument("--port", type=int, default=8443, help="HTTPS port (default: 8443)")
@@ -104,7 +122,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
 def run(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
-    build_dir = args.build_dir.resolve()
+    build_dir = resolve_output_dir(args.build_dir.resolve())
     if not (build_dir / "kimia_webgl.html").is_file():
         print(
             f"WebGL output not found: {build_dir / 'kimia_webgl.html'}\n"

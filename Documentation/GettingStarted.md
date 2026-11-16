@@ -4,16 +4,27 @@
 
 ---
 
-## خروجی‌های آماده (بدون ابزار محلی)
+## خروجی‌های آماده
 
-هر دو خروجی روی **GitHub Actions** ساخته می‌شوند و از تب **Actions** قابل دانلودند:
+**Actions خاموش است** — به تصمیم مالک از `0.30`، و فایل‌های workflow با پسوند
+`.disabled` بایگانی شده‌اند. یعنی «تب Actions → Artifacts» دیگر روش گرفتن خروجی
+نیست و هر خروجی روی ماشین خودش ساخته می‌شود. «بدون ابزار محلی» هم دیگر صادقانه
+نیست: تنها چیزی که بدون ابزار لازم می‌آید بستۀ آفلاین لینوکس است (باینری +
+دارایی‌ها داخل همان پوشه).
 
-| آرتیفکت | محتوا |
-| --- | --- |
-| `kimia-world-windows-x64` | `kimia_world.exe` تک‌فایلی (D3D11 + fallback نرم‌افزاری) |
-| `kimia-world-debug-apk` | `app-debug.apk` بومی (GLES3 + fallback نرم‌افزاری) |
+| خروجی | دستور | وضعیت (۲۰۲۶-۱۱-۱۵) |
+| --- | --- | --- |
+| بستۀ آفلاین لینوکس (`.tar.gz`) | `bash Tools/package_release.sh` | اسکریپت خودش بیلد + کل تست + دودتست بستۀ چیده‌شده را انجام می‌دهد و بعد آرشیو می‌سازد؛ اگر درخت قرمز باشد بسته‌ای بیرون نمی‌آید |
+| بستۀ سیستمی لینوکس (`.deb`) | `cmake --preset linux-deb && cmake --build --preset linux-deb && cpack --preset deb` | ساخته و باینری‌اش روی این باکس اجرا شده؛ **پنجرۀ بومی روی X11/Wayland تأیید نشده** (باکس نمایشگر ندارد) |
+| وب (`html` + `wasm`) | `cmake --preset webgl-release` با Emscripten فعال | مسیر ساخت مستند است؛ **اجرای مرورگر از این محیط تأیید نشده** |
+| اندروید (`.apk`) | `cd Android && gradle assembleDebug --no-daemon` | JDK 17 + SDK/NDK می‌خواهد؛ **اینجا ساخته نمی‌شود و روی گوشی تأیید نشده** |
+| ویندوز (`.exe`) | `pwsh Tools/package_pc_release.ps1` (فقط روی ویندوز) | **اینجا ساخته نمی‌شود؛ روی ویندوز تأیید نشده** |
 
-مسیر: ریپو `javadxpro/KIMIA-ENGINE` → تب **Actions** → اجرای `Build Windows EXE` یا `Build Android APK` → بخش **Artifacts**.
+تاریخچۀ همان دو آرتیفکت، وقتی Actions روشن بود: `kimia-world-windows-x64`
+(`kimia_world.exe` تک‌فایلی، D3D11 + fallback نرم‌افزاری) و
+`kimia-world-debug-apk` (`app-debug.apk` بومی، GLES3 + fallback نرم‌افزاری).
+فعال‌کردن دوبلۀ کار خودکار، تصمیم مالک است — گام ۷
+[KimiaRoadmap](KimiaRoadmap.md) — نه کاری که یک نشستِ مستندات بگیرد.
 
 جزئیات jobها، گزینه‌های بیلد و اجرای محلی همان تست‌ها: [CI](CI.md).
 

@@ -2,7 +2,7 @@
 # KIMIA — build an offline release package (the "نسخهٔ آفلاین" of a game).
 #
 #   bash Tools/package_release.sh                 # package every game
-#   bash Tools/package_release.sh --game golf     # just the golf release
+#   bash Tools/package_release.sh --game=golf     # just the golf release (= required)
 #   bash Tools/package_release.sh --out /tmp/rel  # where to put the archive
 #
 # What it produces: a self-contained folder + .tar.gz that a player can copy

@@ -205,3 +205,52 @@
 
 - `Documentation/KimiaRoadmap.md` نوشته شد: ستونش همان فهرستِ خودِ `LifeRoadmap.md` است (قابل‌بازی، فیزیک فانتزی، و شش قابلیت پیشرفته)، با وضعیت امروزِ هر سطر، هفت گامِ ترتیب‌دار، و ستون «ضرورت» که هر گام باید یک خط از نقشۀ زندگی را نقل کند. بخش «وارد این نقشه نشده» هم دلیلِ ردّ هر گزینه را می‌نویسد (کلید revision تکسچر: بردِ اندازه‌گیریشدهٔ صفر؛ KTX2 و KTS؛ ragdoll؛ درگ ماوس؛ cross-build ویندوز؛ روشن‌کردن Actions).
 - `ROADMAP.md` دست‌نخورده ماند و در `AgentContext.md` و `README.md` نوشته شد که مرجع ترتیب، دو سندِ بالاست.
+
+
+## یک‌دست‌سازی مستندات با کد — 2026-11-15
+
+- دامنه: **تصحیح ادعا**، نه افزودن قابلیت. هیچ خط موتور عوض نشد؛ تنها تغییر کد،
+  یک تحملِ مسیر در `Tools/serve_webgl_lan.py` بود (+ دو case در
+  `Tests/test_serve_webgl_lan.py`) و **بump نسخه انجام نشد** — تصمیمش با مالک است.
+- `GameTutorial.md` بازنویسی شد: `kimia-publish` / `kimia-editor` /
+  `kimia-cli --validate-*` که در آموزش بود **در مخزن وجود ندارند**؛ جایش مسیرهای
+  واقعی آمد (`kimia_world` + `/api/publish` + `Tools/package_release.sh` +
+  `Tools/kwg_wasm.sh`/`kimia_kwg` + `kimia build --format kng`)، و جدول کلیدهای
+  پروفایل از خودِ `ProfileIO::parseLine` نوشته شد (`weather` = باران/خیسی، `wind`
+  کلید جدا، `camera` فقط `orbit|chase|broadcast`، `jump` = ارتفاع اوج، `team` ۱..۱۶).
+  «HTML تک‌فایلی» هم فقط برای KWG راست است، نه برای صفحۀ Emscripten.
+- استنادِ غلطِ انیمیشن برداشته شد: `physics_animated_players_are_still_walls`
+  برخورد و حالت حرکت را می‌سنجد، نه پخش کلیپ. `Animation.md` حالا شاهدش را
+  «کد» می‌گذارد (`updateGait()` از جابه‌جایی واقعی می‌خواند) و **نبودِ تستِ
+  اختصاصی را صریح می‌نویسد**. همان قید به ردیف ۳ `KimiaRoadmap.md` هم اضافه شد.
+- `Rendering.md` و `Pbr.h`: رستر نرم‌افزاری `cookTorrance` است (نه Lambert)، flat
+  sample در مرکز مثلث و بدون shadow map؛ جمله‌های «فریم در هر مسیر بیت‌به‌بیت
+  یکسان» برداشته شد — هیچ تستی پیکسل‌ها را بین backendها مقایسه نمی‌کند.
+- `SceneIO` در `README.md`/`Architecture.md` از «v1» به «خواندن v1..v3، نوشتن
+  کهنه‌ترین نسخۀ بیان‌کننده» رسید؛ `CharacterMotor.md` هم «گام نیست» را پس گرفت
+  (`kCharacterStepHeight = 0.35`؛ فقط «روی شیب راه رفتن» نیست).
+- مسیرهای وب یکدست شد: `bin/` در `WebGL.md` همه‌جا (خروجی، `http.server`،
+  `serve_webgl_lan.py`)؛ checker و packager از اول `.../bin` می‌گرفتند.
+- CI: `.github/workflows/README.md` بازنویسی شد («بایگانی، نه گیت امروز»، جدول به
+  زمان گذشته، توضیح `wasm-smoke`)؛ تناقض advisory/gate در `CI.md` §۷ رفع شد؛
+  `GettingStarted.md` و `Android.md` دیگر Actions را «روش پیشنهادی» نمی‌دانند.
+  **Actions روشن نشد** (گام ۷ نقشه).
+- دارایی‌ها: `KoocheAbuzar.md` می‌گفت «تکسچر لازم نیست» — فایل ۶ ارجاع به سه PNG
+  دارد که tracked‌اند (بی‌آنها صحنه رنگ‌خطی می‌ماند، بازی نمی‌خوابد)؛ عددِ
+  «جمعاً زیر ۱ مگابایت» در `Assets.md` با شمارشِ همین checkout عوض شد
+  (`assets/` ۳۷ فایل / ۲۱٫۶۳ MiB، `Tests/assets/` ۲۱ فایل / ۰٫۲۷ MiB) و واحدِ
+  حجم (دیسک / decoded / GPU) از هم جدا شد؛ «variant موبایل تولید نشده» با بخش
+  تولید variantها آشتی کرد (تولید شده و تست ایستا دارد؛ مقایسۀ دیداری روی گوشی
+  نه). `IFS.md` هم حق بازتوزیع همان سه فایل را صریح «پروندۀ باز» خواند.
+- نقشه‌ها: `ROADMAP.md` فقط در بلاک سرمشک «مرجع ترتیب نیست» شد و متنش (و عدد
+  `0.41.2`) به‌عنوان سابقه ماند؛ `RoadmapProposal.md` یادداشت کرد که فایل
+  `/tmp/arena-coding-uploads/roadmap.md` موقتی بوده؛ ردیف ۰ `KimiaRoadmap.md`
+  حالا می‌گوید ✅ چه چیزی را تأیید می‌کند و چه چیزی را نه؛ §۶ به هر سطر تاریخِ
+  اندازه‌گیری چسباند.
+- **سنجشِ همین نشست:** `bash Tools/run_tests.sh -j 8` ⇒ exit 0، `kimia_tests`
+  **720/720**، `KTests` **26 pass / 0 fail / 1 skip**، `grep -c 'warning:'
+  build/build.log` = **0**؛ `check_release_versions.py` **46/46**؛
+  `check_world_assets.py` **63 ارجاع در 6 دنیا**؛ `check_obj_materials.py
+  assets/street` **8 OBJ**؛ `bash -n` روی پنج اسکریپت سبز؛ `git diff --check`
+  تمیز. `--sanitize` / `--tsan` / `--debug` **اجرا نشدند**؛ هیچ WASM/APK/EXE ای
+  ساخته نشد؛ پنجرۀ بومی روی نمایشگر واقعی دیده نشد.

@@ -43,11 +43,15 @@
 
 ## گرفتن APK
 
-### GitHub Actions (پیشنهادی)
+### ساخت محلی (روش امروز)
 
-تب **Actions** → اجرای `Build Android APK` → **Artifacts** → `kimia-world-debug-apk` → نصب `app-debug.apk` (با اجازهٔ «نصب از منابع ناشناس»).
+Actions خاموش است، پس ساخت محلی تنها مسیر زنده است؛ روش پیشنهادیِ قبلی (پایین
+همین بخش، برای تاریخ) دیگر آرتیفکتی نمی‌دهد.
 
-### ساخت محلی
+**روش بایگانی‌شده (از `0.30` اجرا نمی‌شود):** تب **Actions** → اجرای
+`Build Android APK` → **Artifacts** → `kimia-world-debug-apk` → نصب `app-debug.apk`
+(با اجازهٔ «نصب از منابع ناشناس»). فایلش `.github/workflows/android-apk.yml.disabled`
+است و روشن‌کردنش تصمیم مالک است (گام ۷ `KimiaRoadmap.md`).
 
 ```sh
 # پیش‌نیاز: JDK 17، Android SDK (platform 34، build-tools 34، NDK 26.3، CMake 3.22)

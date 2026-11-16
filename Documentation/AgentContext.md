@@ -5,11 +5,11 @@
 ## قرارداد همکاری
 
 - پاسخ و مستندات تعاملی با کاربر فارسی باشند.
-- فقط روی شاخهٔ ثابت `arena/76a3226d-kimia-engine` کار کنید؛ تغییر شاخه، rename، یا push به شاخهٔ دیگر ممنوع است.
+- **شاخه همان چیزی است که محیط نشست تعیین می‌کند.** پیش از هر کاری `git rev-parse --abbrev-ref HEAD` را بخوان و همان را مرجع بگیر؛ نام شاخه در اسناد قدیمی (مثلاً `arena/76a3226d-kimia-engine`) برای *تاریخ* نوشته شده، نه برای دستور. تغییر شاخه، rename، checkout به شاخهٔ دیگر و push به شاخهٔ دیگر ممنوع است؛ اگر شاخهٔ جاری با انتظار کاربر فرق داشت، سؤال شود نه اینکه خودسرانه جابه‌جا شوی.
 - ورک‌تری ممکن است از قبل تغییرات گستردهٔ کاربر داشته باشد. پیش از اقدام، `git status --short` را بررسی کنید؛ reset/clean/stash، بازنویسی کور، force push و حذف فایل‌های نامرتبط ممنوع. محتوای tracked و untracked را حفظ کنید.
-- milestone فقط پس از رسیدن به معیار پذیرش و اعتبارسنجی واقعی commit/push می‌شود. در حال حاضر فاز WebGL بسته نشده و build/run واقعی WASM ثابت نشده است.
+- milestone فقط پس از رسیدن به معیار پذیرش و اعتبارسنجی واقعی commit/push می‌شود. در حال حاضر فاز WebGL بسته نشده و build/run واقعی WASM ثابت نشده است؛ ترتیب و معیارها در `Documentation/KimiaRoadmap.md` است.
 - تستی که اجرا نشده را موفق گزارش نکنید. «سورس وجود دارد»، «تست بومی سبز است» و «روی WebGL/دستگاه هدف اجرا شد» ادعاهای جدا هستند.
-- خروجی موردنظر کاربر: بستهٔ وب static (HTML/JS/WASM/data) برای مرورگر WebGL2 تا روی Android و Windows بدون APK/EXE اجرا شود. build بسته یک‌باره با Emscripten است؛ بازیکن مرورگر + HTTP(S)/localhost نیاز دارد. ZIP ساخته نشود؛ پوشه و tar.gz قابل تحویل است.
+- **هدف تاریخیِ فاز وب (مربوط به همان فاز است، نه دامنهٔ امروزِ موتور):** «بستهٔ وب static (HTML/JS/WASM/data) برای مرورگر WebGL2 تا روی Android و Windows بدون APK/EXE اجرا شود». آن فاز هنوز بسته نشده، ولی موتور امروز چهار خروجی را *معیار* می‌گیرد (`deb`، `apk`، `html`، `exe` — گام ۷ `KimiaRoadmap.md`)، پس این خط را بهانهٔ کوچک‌کردن دامنه یا سبزکردن «وب» نکن. ZIP ساخته نشود؛ پوشه و `tar.gz` قابل تحویل است.
 - ZIP خروجی نهایی نسازید. پک کامل IFS را با `Tools/fetch_ifs_assets.py` در پوشه‌ای جدا و خارج از مخزن موتور دریافت کنید؛ نسخهٔ `/tmp/kimia-ifs-verified` موقتی است و پایداری ندارد. دارایی‌های منتخب موجود در repo را حفظ کنید.
 - طبق تصمیم کاربر، KIMIA: Game Space در همین پروژه به‌عنوان فضای اجرای مجزا ساخته شود؛ جوی‌استیک/دکمه‌ها متعلق به فضای بازی هستند، نه Play ویرایشگر. ساخت آن و مونتاژ نسخهٔ کامل IFS هنوز باز است.
 - کاربر می‌گوید دارایی‌ها را خودش ساخته یا از منابع رایگان گرفته و FBXها Mixamo هستند. این گفته را لحاظ کنید، اما هنگام بازتوزیع، فایل‌ها/مجوزهای هر منبع را با دقت ثبت کنید؛ ادعای کلی مجوز رسمی هر فایل را ثابت نمی‌کند.
@@ -28,6 +28,8 @@
 
 - خط پایه و سپس دروازهٔ کامل پس از اصلاح AssetManager اجرا شد:
   `PATH=/tmp/kimia-toolchain-venv/bin:$PATH bash Tools/run_tests.sh -j 2`
+
+  (آن `PATH` مربوط به **همان** نشست و همان سندباکس بود؛ `/tmp` و `~/.local` در snapshot نمی‌مانند. هر نشست اول `command -v cmake ninja` را بزند و اگر نبود، ابزار را تازه نصب کند — مسیر یک نشست را دائمی فرض نکن.)
 - پس از جداسازی ابزار KTests: Release، `-Werror`, صفر warning، C++ suite **644/644** و KTests suite **8/8**. CTest registration حذف شده است. سه variant موبایل تکسچر IFS اکنون ساخته شده و به preload کوی ابوذر نگاشت شده‌اند؛ build واقعی WebGL هنوز تأیید نشده است.
 - KGL زبان manifest/suite است؛ ابزار جداگانهٔ `KTests` فایل `.kgltest` را اجرا می‌کند. Suite پروژه شامل آزمون‌های engine و ابزارهای مرتبط است و KGL/KTests را subject تحت آزمون خود قرار نمی‌دهد.
 - Touch joystick Node tests، package fixture و artifact checker هم از طریق KTests اجرا می‌شوند.
@@ -110,3 +112,38 @@
 - قابلیت تازه: **تماس فیزیکی نفر‌به‌نفر** (`contact on` در پروفایل، `CharacterMotion::Physics`، جرم از جثه، `knock`/`stagger`)؛ سند: `Physics.md` (بخش «تماس بازیکن با بازیکن»). قرار داد مهم: `velocity` مال caller، `knock` مال solver، و «نزدیک شدن» از `intended` خوانده می‌شود.
 - چهار خروجی: `bash Tools/package_release.sh` ⇒ `release/*.tar.gz`؛ `cmake --preset linux-deb && cmake --build --preset linux-deb && cpack --preset deb` ⇒ `build-deb/kimia_0.42.2_amd64.deb` (پنجرۀ بومی با `--desktop`، `Depends: libstdc++6, libsdl2-2.0-0`). `exe` فقط روی ویندوز با `Tools/package_pc_release.ps1`؛ `html` با `cmake --preset webgl-release` (Emscripten 3.1.61)؛ `apk` با `gradle 8.7` + NDK 26.3.11579264. **هیچ‌کدام از سه تای آخر روی دستگاه تأیید نشده‌اند** و Actions هم خاموش است.
 - `Documentation/KimiaRoadmap.md` = ترتیب کار داخل موتور (ضرورت + معیار خروج برای هر گام). مرجع ترتیب فازها همان `LifeRoadmap.md`؛ `ROADMAP.md` قدیمی است و مرجع نیست.
+
+## وضعیت ثبت‌شده — 2026-11-15 (یک‌دست‌سازی مستندات با کد)
+
+- **چرخش اسناد:** ادعاها به وضعیت `0.42.2` رسیدند و **هیچ قابلیتی به موتور اضافه نشد** (جز یک
+  تحملِ مسیر در ابزار، بند آخر). `GameTutorial.md` بازنویسی شد چون دستورش
+  (`kimia-publish`، `kimia-editor`، `kimia-cli --validate-*`) وجود نداشت؛ حالا همان
+  مسیرهای واقعی را می‌نویسد: `kimia_world` + `/api/publish` + `Tools/package_release.sh`
+  + `Tools/kwg_wasm.sh`/`kimia_kwg` (صفحۀ **تک‌فایلی فقط KWG است**؛ صفحۀ Emscripten
+  چندفایلی) + `kimia build --format kng`.
+- **راستی‌آزمایی‌هایی که سند را عوض کرد، نه کد را:** `SceneIO` v1 تا v3 را می‌خواند و
+  کهنه‌ترین نسخۀ بیان‌کننده را می‌نویسد (نه «v1»)؛ `kCharacterStepHeight = 0.35` هست و
+  فقط «راه رفتن روی شیب» نیست؛ رستر نرم‌افزاری `cookTorrance` است (نه Lambert)، flat
+  سایه می‌زند و shadow map ندارد — پس «فریم بیت‌به‌بیت یکسان در همهٔ backend» ادعای
+  اندازه‌گیری‌نشده بود و از `Pbr.h` هم برداشته شد؛ `weather` = باران/خیسی است و `wind`
+  کلید جدا دارد؛ `camera` فقط `orbit|chase|broadcast`؛ `jump` ارتفاعِ اوج است نه شتاب؛
+  منطق فایلِ جدا ندارد (`# rule`/`# if`/`# do` داخل فایل دنیا) و `SHOW`/`END` وجود ندارد؛
+  در صفحۀ ویرایشگر **دکمهٔ Publish نیست** (فقط `/api/publish`، قفل‌شده با دو تست در
+  `StudioTests.cpp`)؛ `kooche_abuzar.kimia` بی‌تکسچر نیست (۶ ارجاع به سه PNG که tracked‌اند).
+- **CI:** `.github/workflows/README.md` بازنویسی شد تا «بایگانی، نه گیتِ امروز» باشد؛
+  `GettingStarted.md`/`Android.md` دیگر Actions را «روش پیشنهادی» معرفی نمی‌کنند؛
+  تناقض `wasm-smoke` (advisory در برابر gate) در `CI.md` رفع شد — در `ci.yml.disabled`
+  هیچ `continue-on-error`ی نیست، ولی هیچ‌چیز اجرا هم نمی‌شود. **Actions روشن نشد.**
+- **تغییر رفتاریِ تنها و مستقل:** `Tools/serve_webgl_lan.py` اگر `--build-dir` را همان
+  پوشۀ بیلد بدهی، خودش به `bin/` پایین می‌رود (فقط اگر صفحه آنجا باشد). دو case تازه در
+  `Tests/test_serve_webgl_lan.py`. **پشت هیچ شمارۀ نسخه‌ای منتشر نشده** — تصمیم bump با
+  مالک است. `WebGL.md` هم همه‌جا `out/build/webgl-release/bin/` شد؛ `--build-dir` checker
+  و packager از اول همان را می‌دادند.
+- **دروازۀ همین نشست (نه عددِ سندِ قبلی):** `bash Tools/run_tests.sh -j 8` ⇒ exit 0،
+  `kimia_tests` **۷۲۰/۷۲۰**، `KTests` **۲۶ سبز / ۰ قرمز / ۱ پرش**، `0` خط `warning:`؛
+  `check_release_versions.py` **۴۶/۴۶**، `check_world_assets.py` **۶۳ ارجاع در ۶ دنیا**،
+  `check_obj_materials.py assets/street` **۸ OBJ**. `asan/tsan/debug` **اجرا نشدند**.
+- **باز مانده (تصمیم/کار مالک):** تستِ اختصاصیِ «کلیپ روی بدنۀ فیزیکی پخش می‌ماند»
+  نوشته نشده؛ تکلیف حق بازتوزیع سه تکسچر IFS قبل از انتشار عمومی؛ گام ۱ نقشه (جرم
+  توپ/جعبه — با تنشِ «پیش‌فرض ۱٫۰» که در گام نوشته شده)؛ اجرای دستگاه‌ها؛ و نسخۀ
+  درایوِ «اسناد/».
