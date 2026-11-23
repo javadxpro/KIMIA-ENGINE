@@ -163,3 +163,50 @@ cmake --build --preset webgl-release --parallel 2
 ```
 
 خروجی مورد انتظار `out/build/webgl-release/bin/kimia_webgl.html` است (همان مسیری که workflow بایگانی‌شده هم `test -f` می‌کند؛ `bin/` را جا نینداز). این دستورالعمل هنوز روی دستگاه کاربر آزمایش نشده؛ اگر CMake Debian قدیمی‌تر از 3.25 بود یا build با کمبود حافظه شکست خورد، نسخه و متن کامل خطا را ثبت کنید.
+
+## Source-built Linux x64 toolchain (verified 2026-11-15)
+
+The actual `kimia_webgl` target now builds using the pinned LLVM tools and
+Emscripten source, with wasm32 libc/libc++ compiled locally. No Android SDK/APK
+is involved. Node, npm, Python, CMake and Ninja are build-machine requirements;
+the player only downloads static browser files.
+
+```sh
+python3 Tools/fetch_wasm_probe_toolchain.py --out build/wasm-probe-tools
+python3 -m pip install ziglang==0.15.2
+python3 Tools/prepare_web_toolchain.py --out build/web-toolchain
+. build/web-toolchain/env.sh
+cmake -S . -B build-web-repro -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$PWD/build/web-toolchain/emscripten/cmake/Modules/Platform/Emscripten.cmake" \
+  -DCMAKE_BUILD_TYPE=Release -DKIMIA_RENDER_BACKEND=OPENGL \
+  -DKIMIA_ENABLE_SDL2=OFF -DKIMIA_BUILD_PC=OFF -DKIMIA_ENABLE_D3D11=OFF \
+  -DKIMIA_BUILD_TESTS=OFF -DKIMIA_BUILD_TOOLS=OFF -DKIMIA_WERROR=ON
+cmake --build build-web-repro --target kimia_webgl -j2
+python3 Tools/check_webgl_artifacts.py --build-dir build-web-repro/bin --target webgl
+python3 -m http.server 18087 --bind 0.0.0.0 --directory build-web-repro/bin
+```
+
+Open `/kimia_webgl.html`. Deploy the entire `bin` directory together on a static
+HTTP(S) host, not just the HTML or WASM. The first build compiles system libraries.
+The bootstrap verifies the Emscripten source SHA256 and requires Zig 0.15.2;
+LLVM integrity is checked by the preceding fetch step. npm transitives are resolved
+by npm (the generated local package lock is not a repository-wide frozen lock).
+
+Browser regression harness (test-only dependency directory):
+
+```sh
+npm install --prefix build/wasm-browser playwright-core@1.65.1 @sparticuz/chromium@153.0.0
+node Tools/check_web_engine_browser.cjs build/wasm-browser \
+  http://127.0.0.1:18087/kimia_webgl.html build/web-engine-repro-proof.png
+```
+
+Verified: clean bootstrap, all 75 engine build steps, packaging 7,055,361 bytes,
+Chromium 153/WebGL2 initialization, actual World player movement, continued
+movement after network disconnection, seven local static requests, zero page
+errors. The test uses software rendering, not a physical GPU. Read-only exported
+player coordinates make the movement checks observable without relying on pixels.
+The test requires neither disabled web security nor a frame-streaming backend.
+
+This is **not** full IFS-pack integration, finished football, a native KNG payload,
+a physical-device/performance certification, or offline cold-start/PWA support.
+The package tested here includes the current WebGL target's assets, not all IFS.

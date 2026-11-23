@@ -264,3 +264,15 @@ X را به 0.11666666666666665 رساند. پس از offline کردن context،
 بسته‌بندی دارایی نیاز دارد؛ موفقیت نمونهٔ ۷۰۷بایتی را جای آن نگذارید. راهنمای
 بازتولید در README نمونه است. دروازهٔ native در این گام دوباره اجرا نشد؛ کد
 runtime موتور تغییر نکرد. فایل‌های تولیدی/مرورگر/SDK در build/ موقت و ignoredند.
+
+### 2026-11-15 — actual WebGL engine, beyond the small WASM probe
+Pinned source-based bootstrap `Tools/prepare_web_toolchain.py` was executed cleanly;
+wasm32 libc/libc++ and the actual 75-step `kimia_webgl` build passed. Browser testing
+found/fixed GLSL ES shadow-sampler precision and integer textureSize conversion.
+`Tools/check_web_engine_browser.cjs` verifies engine-ready, WebGL2, actual World
+player movement and continued movement with network disconnected (zero page
+errors; seven static local requests). Independent bootstrap build passed the same
+browser test; artifacts total 7,055,361 bytes. Instructions/limits: WebGL.md.
+No APK, no roadmap edits. Not full IFS integration or finished football, not a
+physical-device test, not KNG-native payload and not offline cold start. Native
+test gate was not rerun in this step. Generated SDK/build/browser outputs ignored.

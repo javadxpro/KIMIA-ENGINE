@@ -209,6 +209,15 @@ void frame() {
 
 }  // namespace
 
+// Read-only runtime observations for browser smoke tests and diagnostics.
+extern "C" EMSCRIPTEN_KEEPALIVE double kimiaWebPlayerX() {
+  return gEditor != nullptr ? gEditor->playerPosition().x : 0.0;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE double kimiaWebPlayerZ() {
+  return gEditor != nullptr ? gEditor->playerPosition().z : 0.0;
+}
+
 extern "C" EMSCRIPTEN_KEEPALIVE void kimiaWebKey(int id, int down) { setVirtualKey(id, down != 0); }
 
 extern "C" EMSCRIPTEN_KEEPALIVE void kimiaWebMove(float x, float y) {

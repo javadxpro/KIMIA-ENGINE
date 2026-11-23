@@ -8,7 +8,7 @@ namespace shaders {
 // differ. Emscripten and Android compile GLSL ES 3.00, native desktop GL
 // wants 330 core.
 #if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
-#define KIMIA_GLSL_VERSION "#version 300 es\nprecision highp float;\nprecision highp int;\n"
+#define KIMIA_GLSL_VERSION "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2DShadow;\n"
 #else
 #define KIMIA_GLSL_VERSION "#version 330 core\n"
 #endif
@@ -132,7 +132,7 @@ void main() {
   vec3 shadowProj = vShadowCoord.xyz / vShadowCoord.w;
   shadowProj = shadowProj * 0.5 + 0.5;
   if (shadowProj.x >= 0.0 && shadowProj.x <= 1.0 && shadowProj.y >= 0.0 && shadowProj.y <= 1.0) {
-    vec2 texel = 1.0 / textureSize(uShadowMap, 0);
+    vec2 texel = 1.0 / vec2(textureSize(uShadowMap, 0));
     shadow = 0.0;
     for (int x = -1; x <= 1; ++x) {
       for (int y = -1; y <= 1; ++y) {
