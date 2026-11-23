@@ -23,6 +23,62 @@ namespace kimia {
 
 using namespace worldinternal;  // the World module's own toolbox (see the header)
 
+u32 WorldEditor::characterAiKey(u32 id) const { return squadTeam(id) * 65536U + squadIndexFor(id); }
+
+f64 WorldEditor::challengeCharacter(u32 attacker, u32 victim) {
+  if (!contactPlay() || attacker == victim) return 0.0;
+  const CharacterBody* a = physics_.characterById(attacker);
+  const CharacterBody* b = physics_.characterById(victim);
+  if (a == nullptr || b == nullptr || a->team == b->team) return 0.0;
+  const f64 dx = b->position.x - a->position.x;
+  const f64 dz = b->position.z - a->position.z;
+  const f64 length = std::sqrt(dx * dx + dz * dz);
+  if (length <= 1e-9 || length > kWorldPlayerRadius * 2.0 + 0.25) return 0.0;
+  const f64 impulse = 300.0 * characterAiPower(attacker);
+  const f64 gained = physics_.nudgeCharacter(victim, Vec3{dx / length * impulse, 0.0, dz / length * impulse});
+  if (gained > 0.0 && victim == kPrimaryCharacter) {
+    dribbling_ = false;
+    trick_ = Trick::None;
+    trickTimer_ = 0.0;
+    trickLength_ = 0.0;
+  }
+  return gained;
+}
+
+bool WorldEditor::setCharacterAiPower(u32 id, f64 power) {
+  if (physics_.characterById(id) == nullptr || !std::isfinite(power) || power < 0.0 || power > 1.0)
+    return false;
+  world_.characterAiPowers[characterAiKey(id)] = power;
+  return true;
+}
+
+f64 WorldEditor::characterAiPower(u32 id) const {
+  if (physics_.characterById(id) == nullptr) return 0.0;
+  const auto authored = world_.characterAiPowers.find(characterAiKey(id));
+  if (authored != world_.characterAiPowers.end()) return authored->second;
+  const auto found = aiPower_.find(id);
+  if (found != aiPower_.end()) return found->second;
+  const EntityData* role = characterRoleEntity(id);
+  return role != nullptr && role->ai.has_value() ? role->ai->power : 1.0;
+}
+
+void WorldEditor::randomizeCharacterAiPower(u32 seed) {
+  world_.profile.aiSeed = seed;
+  aiPower_.clear();
+  for (const u32 id : physics_.characterIds()) {
+    const EntityData* role = characterRoleEntity(id);
+    if (role != nullptr && role->ai.has_value()) continue;  // authored power wins
+    // Hash each stable ID independently: adding a player does not reroll others.
+    u32 bits = seed ^ (characterAiKey(id) * 0x9e3779b9U);
+    bits ^= bits >> 16U;
+    bits *= 0x85ebca6bU;
+    bits ^= bits >> 13U;
+    bits *= 0xc2b2ae35U;
+    bits ^= bits >> 16U;
+    // Exact binary fraction in [0.5,1); independent of C++ library RNGs.
+    aiPower_[id] = 0.5 + static_cast<f64>(bits >> 8U) / 33554432.0;
+  }
+}
 
 u32 WorldEditor::aiChaser(u32 team) const {
   if (!aiActive()) return 0U;
@@ -253,7 +309,7 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
                 (ball->position.z - body->position.z) * (ball->position.z - body->position.z));
   if (ballDistance >= world_.ball.radius + kAiTackleReach + kAiApproachOffset) return decision;
   const u32 team = body->team;
-  const f64 skill = world_.profile.aiSkill;
+  const f64 skill = world_.profile.aiSkill * characterAiPower(id);
   const f64 forward = attackDirectionZ(team);
   const Vec3 mouth = aiGoalMouth(team, id);
 
@@ -574,10 +630,6 @@ Vec3 WorldEditor::aiTargetFor(u32 id) const {
 void WorldEditor::updateAi(f64 seconds) {
   if (!aiActive() || seconds <= 0.0) return;
   SphereBody* ball = physics_.sphere(ballId_);
-  const f64 skill = world_.profile.aiSkill;
-  // Skill scales how fast they close you down. Even a perfect one is a
-  // shade slower than the human, so a good player can still beat them.
-  const f64 speed = world_.player.speed * kAiMaxSpeedFactor * skill;
   const f64 boundX = world_.halfWidth() - kPlayerMargin;
   const f64 boundZ = world_.halfLength() - kPlayerMargin;
 
@@ -593,6 +645,8 @@ void WorldEditor::updateAi(f64 seconds) {
     if (netDriven_.count(id) > 0U) continue;
     CharacterBody* body = physics_.characterById(id);
     if (body == nullptr) continue;
+    const f64 skill = world_.profile.aiSkill * characterAiPower(id);
+    const f64 speed = world_.player.speed * kAiMaxSpeedFactor * skill;
     // A keeper reading a shot on target dives: a shot crosses the line in a
     // third of a second, so the shuffle that is enough to hold a mouth is not
     // enough to reach a corner. The dive is the same read the waypoint uses,
@@ -852,6 +906,15 @@ void WorldEditor::updateAi(f64 seconds) {
     // A challenge is a touch too: the clearance repeats while the defender
     // stays in reach, but the tackle is one event, not one per frame.
     if (aiTouchCooldown_[id] <= 0.0) {
+      // One physical impulse per touch event, not one per simulation frame.
+      for (const u32 victim : physics_.characterIds()) {
+        const CharacterBody* other = physics_.characterById(victim);
+        if (other != nullptr && other->team != body->team &&
+            (other->position - ball->position).length() < world_.ball.radius + kAiTackleReach) {
+          challengeCharacter(id, victim);
+          break;
+        }
+      }
       events_.push_back(GameEvent::Tackle);
       queueCharacterAction(id, "tackle");
       aiTouchCooldown_[id] = kAiTouchCooldown;

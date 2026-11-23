@@ -58,7 +58,7 @@ bash Tools/termux_build.sh
 2. هر ابزاری که نصب نبود را با `pkg install` نصب می‌کند (و cmake خراب را تعمیر می‌کند).
 3. `cmake -B build -DKIMIA_WERROR=ON -DCMAKE_BUILD_TYPE=Release` با Ninja.
 4. `cmake --build build -jN` — روی Termux حداکثر ۴ کامپایل هم‌زمان، تا گوشی از RAM خالی نشود.
-5. `build/bin/kimia_tests` را اجرا می‌کند؛ باید سبز بگوید (نسخهٔ 0.35.0: **641/641**).
+5. `build/bin/kimia_tests` را اجرا می‌کند؛ باید سبز بگوید (نسخهٔ 0.42.2: **720/720**).
 
 زمان: روی یک گوشی میان‌رده حدود ۱۰ تا ۳۰ دقیقه. اگر وسط کار قطع شد، همان دستور را دوباره بزن — `build/` می‌ماند و از همان‌جا ادامه می‌دهد.
 
@@ -249,3 +249,20 @@ cd KIMIA-ENGINE && git checkout arena/76a3226d-kimia-engine
 bash Tools/termux_build.sh --run          # RAM کم؟  bash Tools/termux_build.sh --jobs=2 --run
 # سپس در مرورگر گوشی: http://127.0.0.1:8080   (ویرایشگر: /bench)
 ```
+
+
+---
+
+## Droidian (لینوکسِ دبیان‌مانند روی گوشی)
+
+اگر روی گوشی به‌جای Termux یک ریشۀ دبیانی داری (Droidian و مانند آن)، لازم نیست
+مسیر Termux را بروی: همان **مسیر لینوکس** کار می‌کند — `bash Tools/run_tests.sh`
+برای تست، و `cmake --preset linux-deb` + `cpack --preset deb` برای بستۀ سیستمی
+(`GettingStarted.md`). دو تفاوتِ واقعی را یادت باشد:
+
+- `-j2`، نه `$(nproc)`. روی بردی که تاریخچۀ حرارتی دارد (مثل `vayu`/Poco X3 Pro —
+  پروندۀ `DeviceVayu.md`) این انتخابِ سلیقه‌ای نیست.
+- `tmux` روی خیلی از تصویرها نصب نیست؛ لازم هم نیست: کار را با `nohup … &` و
+  `2>&1 | tee` به یک فایل بفرست، تا بستۀ پنجره هم کار را نکشد و هم متنش گم نشود.
+  اگر ابزار ساخت را با `pip --user` نصب کرده‌ای، به کارِ پس‌زمینه `bash -lc` بده —
+  PATHِ اضافه‌شدۀ دستی به پوستۀ غیرورودی نمی‌رسد.

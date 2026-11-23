@@ -214,7 +214,7 @@ void WorldEditor::updateArena(f64 seconds) {
     // Skill spoils the aim: a perfect AI would be a dead shot at any range
     // and no human could ever win. The wobble is deterministic — derived
     // from the ids — so a replay of the same match plays out the same way.
-    const f64 spread = kArenaAiSpread * (1.0 - world_.profile.aiSkill);
+    const f64 spread = kArenaAiSpread * (1.0 - world_.profile.aiSkill * characterAiPower(id));
     const f64 wobble = spread * (static_cast<f64>((id * 7U + target * 13U) % 11U) / 5.0 - 1.0);
     const f64 sin = std::sin(wobble);
     const f64 cos = std::cos(wobble);

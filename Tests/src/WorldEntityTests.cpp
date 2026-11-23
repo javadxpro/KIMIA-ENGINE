@@ -446,3 +446,54 @@ KIMIA_TEST(world_enter_play_mode_starts_running) {
   KIMIA_REQUIRE(editor.playing());
   KIMIA_REQUIRE(!editor.paused());  // Play always starts running
 }
+
+KIMIA_TEST(world_profile_density_reaches_live_ball_crates_and_world_file) {
+  WorldEditor editor = editorWithWorld();
+  addCrate(editor, Vec3{2.0, 0.5, 0.0});
+  exitPlace(editor);
+  KIMIA_REQUIRE(near(editor.crateMassKg("Crate_1"), 1.0));
+  KIMIA_REQUIRE(near(editor.ballMassKg(), kimia::kWorldBallMass));
+  editor.profileRef().ballDensity = 28.0;
+  editor.profileRef().crateDensity = 600.0;
+  editor.rebuildPhysicsForProfile();
+  KIMIA_REQUIRE(near(editor.ballMassKg(), kimia::sphereMassFromSize(editor.world().ball.radius, 28.0)));
+  KIMIA_REQUIRE(near(editor.crateMassKg("Crate_1"), 600.0));
+  std::string text;
+  KIMIA_REQUIRE(WorldIO::save(editor.world(), text));
+  WorldData loaded;
+  std::string error;
+  KIMIA_REQUIRE(WorldIO::load(text, loaded, error));
+  KIMIA_REQUIRE(text.find("# KIMIA scene v4\n") == 0U);
+  KIMIA_REQUIRE(loaded.profile.ballDensity == 28.0);
+  KIMIA_REQUIRE(loaded.profile.crateDensity == 600.0);
+  kimia::BodyComponent body;
+  body.kind = kimia::BodyKind::Dynamic;
+  body.mass = 7.0;
+  body.density = 500.0;
+  KIMIA_REQUIRE(editor.setEntityBody("Crate_1", body));
+  KIMIA_REQUIRE(editor.crateMassKg("Crate_1") == 7.0);
+  body.mass = 0.0;
+  KIMIA_REQUIRE(editor.setEntityBody("Crate_1", body));
+  KIMIA_REQUIRE(near(editor.crateMassKg("Crate_1"), 500.0));
+}
+
+KIMIA_TEST(world_density_component_reloads_into_the_live_solver) {
+  WorldEditor editor = editorWithWorld();
+  addCrate(editor, Vec3{2.0, 0.5, 0.0});
+  exitPlace(editor);
+  kimia::BodyComponent body;
+  body.kind = kimia::BodyKind::Dynamic;
+  body.mass = 0.0;
+  body.density = 500.0;
+  KIMIA_REQUIRE(editor.setEntityBody("Crate_1", body));
+  const std::string path = kimia::test::tmpPath("volume-mass-world.kimia");
+  std::string error;
+  KIMIA_REQUIRE(editor.saveWorld(path, error));
+  WorldEditor loaded;
+  KIMIA_REQUIRE(loaded.loadWorld(path, error));
+  KIMIA_REQUIRE(loaded.crateMassKg("Crate_1") == editor.crateMassKg("Crate_1"));
+  KIMIA_REQUIRE(near(loaded.crateMassKg("Crate_1"), 500.0));
+  body.density = std::nan("");
+  KIMIA_REQUIRE(!loaded.setEntityBody("Crate_1", body));
+  KIMIA_REQUIRE(near(loaded.crateMassKg("Crate_1"), 500.0));
+}

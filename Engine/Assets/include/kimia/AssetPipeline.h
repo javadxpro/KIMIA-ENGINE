@@ -67,7 +67,7 @@ bool splitsByMaterial(const MeshAsset& asset);
 
 // --- Skeletons and animation (stage 25) ---
 //
-// Loads the first skinned mesh in an FBX plus its skeleton and every
+// Loads all skinned mesh parts in an FBX plus their shared skeleton and every
 // animation stack in the file. An FBX with no skin deformer is not an
 // error here — it simply has no skeleton — so callers should check
 // `skinned.skeleton.isEmpty()`.

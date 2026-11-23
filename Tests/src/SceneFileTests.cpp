@@ -478,3 +478,79 @@ KIMIA_TEST(sceneio_shipped_worlds_roundtrip_byte_identical) {
     KIMIA_REQUIRE(report.assignedIds == scene.count());
   }
 }
+
+KIMIA_TEST(sceneio_density_is_v4_and_roundtrips_without_renumbering_old_scenes) {
+  Scene scene;
+  EntityData box = makeCube("Weighted");
+  kimia::BodyComponent body;
+  body.kind = kimia::BodyKind::Dynamic;
+  body.mass = 0.0;
+  body.density = 600.0;
+  box.body = body;
+  scene.create(box);
+  const std::string text = save(scene);
+  KIMIA_REQUIRE(contains(text, "# KIMIA scene v4\n"));
+  KIMIA_REQUIRE(contains(text, " density 600"));
+  KIMIA_REQUIRE(!contains(text, " id "));
+  Scene loaded;
+  std::string error;
+  KIMIA_REQUIRE(SceneIO::load(text, loaded, error));
+  KIMIA_REQUIRE(loaded.get(loaded.find("Weighted"))->body->density == 600.0);
+  KIMIA_REQUIRE(save(loaded) == text);
+  box.body->density = 0.0;
+  Scene legacy;
+  legacy.create(box);
+  KIMIA_REQUIRE(contains(save(legacy), "# KIMIA scene v1\n"));
+  KIMIA_REQUIRE(!contains(save(legacy), "density"));
+}
+
+KIMIA_TEST(sceneio_density_refuses_invalid_numbers_and_missing_body) {
+  for (const std::string& suffix :
+       {std::string("body dynamic 0 0.4 0.3 0 density nan"),
+        std::string("body dynamic 0 0.4 0.3 0 density -1"),
+                                   std::string("body dynamic 0 0.4 0.3 0 density 1000001"), std::string("body dynamic 0 0.4 0.3 0 density"),
+        std::string("density 500")}) {
+    Scene scene;
+    std::string error;
+    SceneIO::LoadReport report;
+    KIMIA_REQUIRE(
+        SceneIO::load("# KIMIA scene v4\ne \"Bad\" mesh cube " + suffix + "\n", scene, error, report));
+    KIMIA_REQUIRE(scene.count() == 0U);
+    KIMIA_REQUIRE(!report.warnings.empty());
+  }
+}
+
+KIMIA_TEST(scene_ai_power_uses_v5_and_round_trips_exactly) {
+  kimia::Scene scene;
+  kimia::EntityData player;
+  player.name = "Squad";
+  player.ai = kimia::CharacterAiComponent{0.375};
+  scene.create(player);
+  std::string text;
+  KIMIA_REQUIRE(kimia::SceneIO::save(scene, text));
+  KIMIA_REQUIRE(text.find("# KIMIA scene v5\n") == 0U);
+  kimia::Scene loaded;
+  std::string error;
+  KIMIA_REQUIRE(kimia::SceneIO::load(text, loaded, error));
+  KIMIA_REQUIRE(loaded.get(loaded.find("Squad"))->ai->power == 0.375);
+  std::string again;
+  KIMIA_REQUIRE(kimia::SceneIO::save(loaded, again));
+  KIMIA_REQUIRE(again == text);
+  kimia::WorldData world;
+  world.scene.create(player);
+  world.profile.ballDensity = 28.0;
+  KIMIA_REQUIRE(kimia::WorldIO::save(world, text));
+  KIMIA_REQUIRE(text.find("# KIMIA scene v5\n") == 0U);
+}
+
+KIMIA_TEST(scene_ai_power_rejects_invalid_components_without_partial_entities) {
+  for (const std::string value : {"nan", "inf", "-0.01", "1.01", "junk", ""}) {
+    kimia::Scene scene;
+    std::string error;
+    kimia::SceneIO::LoadReport report;
+    KIMIA_REQUIRE(kimia::SceneIO::load("# KIMIA scene v5\ne Squad mesh cube ai-power " + value + "\n",
+                                     scene, error, report));
+    KIMIA_REQUIRE(scene.find("Squad") == kimia::kNullEntity);
+    KIMIA_REQUIRE(!report.warnings.empty());
+  }
+}

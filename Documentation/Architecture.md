@@ -13,10 +13,10 @@
 | `Engine/Math` | بردار، ماتریس، کواترنیون، دوربین، `Pbr.h` (ریاضی سایه‌زنی مشترک رستر/ردیاب) — header-only، بدون وابستگی |
 | `Engine/Graphics` | `MeshData` و پریمیتیوها، بیت‌مپ‌فونت، اسکلت/انیمیشن، `Image` |
 | `Engine/Assets` | خط لولهٔ دارایی: OBJ/FBX، تصویر PNG/JPG، صدا WAV/MP3/OGG/FLAC |
-| `Engine/Scene` | موجودیت‌ها (هندل ۱‌مبنا) و `SceneIO` (فرمت متنی v1) |
-| `Engine/Physics` | فیزیک گام‌ثابت + کنترل‌گر کاراکتر |
+| `Engine/Scene` | موجودیت‌ها (هندل ۱‌مبنا) و `SceneIO` (خوانندهٔ v1–v4؛ نویسندهٔ قدیمی‌ترین نسخهٔ لازم) |
+| `Engine/Physics` | فیزیک گام‌ثابت + کنترل‌گر کاراکتر + تماس نفر‌به‌نفر (جرم از ابعاد، `knock`/`stagger`) — [Physics.md](Physics.md) |
 | `Engine/Renderer` | GL/GLES3/WebGL2/D3D11 + رسترایزر نرم‌افزاری |
-| `Engine/Platform` | ورودی (LEVEL/EDGE) + پنجرهٔ اختیاری SDL2 |
+| `Engine/Platform` | ورودی (LEVEL/EDGE) + پنجرهٔ `Window` روی SDL2؛ برای بیلد توسعه «اختیاری» است (بی‌آن فقط WebViewer)، ولی برای بستۀ سیستمی لینوکس **الزامی** است: `KIMIA_INSTALL_FHS` بی‌SDL2 اجازهٔ configure نمی‌دهد |
 | `Engine/App` | بوت‌استرپ `Engine`، WebViewer، دارایی‌های جاسازی‌شده |
 | `Engine/View` | نیمهٔ موتوریِ حلقهٔ فریم: `RenderSceneBuilder`، `CameraController`، `InputRouter`، `GameplayEvents` ([View.md](View.md)) |
 | `Engine/Golf` | بازی مرجع گلف (`GolfGame` + سازندهٔ زمین) |
@@ -92,3 +92,11 @@ poll ورودی (پنجره/وب/لمس) → editor.update(گام ثابت) → 
 - هر زیرسیستم پیش از رفتن به مرحلهٔ بعد، تست مستقل دارد.
 
 ---
+
+## جرم حجمی (0.43.0)
+
+دادهٔ اختیاری چگالی از `GameProfile` یا `BodyComponent` وارد `World` می‌شود؛
+`World` آن را بدون فرمول دوم به بدنهٔ فیزیکی می‌دهد. فرمول‌های حجم و `massKg()`
+فقط در `Engine/Physics` هستند. `SceneIO v4` و `WorldIO` قرارداد ذخیره و ردشدن
+فایل در موتورهای قدیمی را نگه می‌دارند؛ جزئیات در [Physics](Physics.md) و
+[Scene](Scene.md) است. پیش‌فرض‌های قدیمی برای حفظ رفتار بازی‌ها عوض نشده‌اند.

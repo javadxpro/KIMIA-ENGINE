@@ -188,6 +188,7 @@ std::string dossierJson(AssetManager& assets, const EntityData& entity, const Ve
     const BodyComponent& body = *entity.body;
     out += "{\"kind\":" + quoted(bodyKindText(body.kind));
     out += ",\"mass\":" + number(body.mass);
+    out += ",\"density\":" + number(body.density);
     out += ",\"friction\":" + number(body.friction);
     out += ",\"bounce\":" + number(body.restitution);
     out += ",\"radius\":" + number(body.radius) + "}";
@@ -976,6 +977,10 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     BodyComponent body;
     body.kind = bodyKindFrom(kind);
     body.mass = numberParam(params, "mass", 1.0);
+    const auto density = params.find("density");
+    if (density != params.end() &&
+        (!parseF64Token(density->second, body.density) || body.density < 0.0 || body.density > 1000000.0))
+      return errorJson("invalid density");
     body.friction = numberParam(params, "friction", 0.4);
     body.restitution = numberParam(params, "bounce", 0.3);
     body.radius = numberParam(params, "radius", 0.0);

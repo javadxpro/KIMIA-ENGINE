@@ -2,6 +2,7 @@
 
 #include <kimia/Types.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -227,6 +228,7 @@ struct GameProfile {
   // exactly how every squad behaved until now, so an old profile plays
   // unchanged. 1 = they chase hard and hold their shape.
   f64 aiSkill = 0.0;
+  std::optional<u32> aiSeed;  // omission preserves legacy uniform power; zero is a valid seed
   // Camera style (stage 28). A golf round wants the aim-following chase it
   // has always had; a match wants a broadcast camera that pulls back to
   // keep the play in frame. Sandbox keeps the plain editor orbit.
@@ -271,6 +273,9 @@ struct GameProfile {
   u32 damage = 17U;
   f64 range = 60.0;      // how far a shot carries, meters
   f64 reloadTime = 1.8;  // seconds
+
+  f64 ballDensity = 0.0;   // kg/m^3; 0 keeps the legacy manually tuned ball mass
+  f64 crateDensity = 0.0;  // kg/m^3; 0 keeps the legacy crate mass
 
   f64 halfLength() const { return fieldLength * 0.5; }
   f64 halfWidth() const { return fieldWidth * 0.5; }

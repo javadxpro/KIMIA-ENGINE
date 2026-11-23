@@ -1325,3 +1325,174 @@ KIMIA_TEST(world_offside_only_fires_when_the_player_plays_the_ball) {
   // whistled to a standstill.
   KIMIA_REQUIRE(stopped < 600);  // under a sixth of the time
 }
+
+KIMIA_TEST(world_ai_power_is_validated_and_preserves_legacy_default) {
+  WorldEditor editor;
+  streetAtTheFeet(editor);
+  KIMIA_REQUIRE(editor.characterAiPower(2U) == 1.0);
+  KIMIA_REQUIRE(editor.setCharacterAiPower(2U, 0.25));
+  KIMIA_REQUIRE(!editor.setCharacterAiPower(2U, std::nan("")));
+  KIMIA_REQUIRE(!editor.setCharacterAiPower(2U, 1.01));
+  KIMIA_REQUIRE(!editor.setCharacterAiPower(0U, 0.5));
+  KIMIA_REQUIRE(editor.characterAiPower(2U) == 0.25);
+  editor.clearCharacterAiPower();
+  KIMIA_REQUIRE(editor.characterAiPower(2U) == 1.0);
+}
+
+KIMIA_TEST(world_ai_power_seed_replays_the_same_drill_exactly) {
+  WorldEditor a;
+  WorldEditor b;
+  streetAtTheFeet(a);
+  streetAtTheFeet(b);
+  a.randomizeCharacterAiPower(123U);
+  b.randomizeCharacterAiPower(123U);
+  KIMIA_REQUIRE(a.characterAiPower(2U) == b.characterAiPower(2U));
+  KIMIA_REQUIRE(a.characterAiPower(2U) != a.characterAiPower(3U));
+  for (u32 tick = 0; tick < 240U; ++tick) {
+    a.update(1.0 / 120.0);
+    b.update(1.0 / 120.0);
+    for (u32 id = 1U; id <= a.squadCount(); ++id) {
+      const Vec3 x = a.squadPosition(id);
+      const Vec3 y = b.squadPosition(id);
+      KIMIA_REQUIRE(x.x == y.x && x.y == y.y && x.z == y.z);
+    }
+  }
+  b.randomizeCharacterAiPower(124U);
+  KIMIA_REQUIRE(a.characterAiPower(2U) != b.characterAiPower(2U));
+}
+
+KIMIA_TEST(world_ai_power_changes_actual_player_motion) {
+  WorldEditor strong;
+  WorldEditor weak;
+  streetAtTheFeet(strong);
+  streetAtTheFeet(weak);
+  KIMIA_REQUIRE(weak.setCharacterAiPower(2U, 0.1));
+  const Vec3 initial = strong.squadPosition(2U);
+  for (u32 tick = 0; tick < 12U; ++tick) {
+    strong.update(1.0 / 120.0);
+    weak.update(1.0 / 120.0);
+  }
+  const Vec3 a = strong.squadPosition(2U) - initial;
+  const Vec3 b = weak.squadPosition(2U) - initial;
+  KIMIA_REQUIRE(a.x * a.x + a.z * a.z > b.x * b.x + b.z * b.z);
+}
+
+KIMIA_TEST(world_ai_power_seed_survives_world_save_and_load) {
+  WorldEditor editor;
+  streetAtTheFeet(editor);
+  editor.randomizeCharacterAiPower(0U);
+  const f64 power = editor.characterAiPower(2U);
+  const std::string path = tmpPath("ai-seed-world.kimia");
+  std::string error;
+  KIMIA_REQUIRE(editor.saveWorld(path, error));
+  WorldEditor loaded;
+  KIMIA_REQUIRE(loaded.loadWorld(path, error));
+  KIMIA_REQUIRE(loaded.profile().aiSeed.has_value());
+  KIMIA_REQUIRE(*loaded.profile().aiSeed == 0U);
+  loaded.choose(3);  // PLAY creates the actual squad; builder has no characters
+  KIMIA_REQUIRE(loaded.characterAiPower(2U) == power);
+}
+
+KIMIA_TEST(world_ai_power_authored_role_wins_over_seed_and_runtime_can_override_it) {
+  WorldEditor source;
+  streetAtTheFeet(source);
+  std::string text;
+  KIMIA_REQUIRE(WorldIO::save(source.world(), text));
+  kimia::WorldData data;
+  std::string error;
+  KIMIA_REQUIRE(WorldIO::load(text, data, error));
+  EntityData role;
+  role.name = "Squad";
+  role.ai = kimia::CharacterAiComponent{0.25};
+  data.scene.create(role);
+  data.profile.aiSeed = 73U;
+  const std::string path = tmpPath("ai-authored-role.kimia");
+  KIMIA_REQUIRE(WorldIO::saveToFile(data, path, error));
+  WorldEditor editor;
+  KIMIA_REQUIRE(editor.loadWorld(path, error));
+  editor.choose(3);
+  KIMIA_REQUIRE(editor.characterAiPower(2U) == 0.25);
+  KIMIA_REQUIRE(editor.setCharacterAiPower(2U, 0.75));
+  KIMIA_REQUIRE(editor.characterAiPower(2U) == 0.75);
+  editor.clearCharacterAiPower();
+  KIMIA_REQUIRE(editor.characterAiPower(2U) == 0.25);
+}
+
+KIMIA_TEST(world_ai_power_override_survives_save_and_new_runtime_ids) {
+  WorldEditor editor;
+  streetAtTheFeet(editor);
+  KIMIA_REQUIRE(editor.setCharacterAiPower(2U, 0.3125));
+  editor.randomizeCharacterAiPower(19U);
+  KIMIA_REQUIRE(editor.characterAiPower(2U) == 0.3125);
+  const std::string path = tmpPath("ai-individual-world.kimia");
+  std::string error;
+  KIMIA_REQUIRE(editor.saveWorld(path, error));
+  WorldEditor loaded;
+  KIMIA_REQUIRE(loaded.loadWorld(path, error));
+  loaded.choose(3);
+  KIMIA_REQUIRE(loaded.characterAiPower(2U) == 0.3125);
+}
+
+KIMIA_TEST(world_ai_contact_challenge_displaces_and_dispossesses_the_carrier) {
+  WorldEditor reference;
+  streetAtTheFeet(reference);
+  auto profile = reference.profile();
+  profile.contactPhysics = true;
+  profile.aiSkill = 0.0;
+  WorldEditor editor;
+  editor.createWorld(profile);
+  editor.choose(3);
+  u32 attacker = 0U;
+  for (const u32 id : editor.characterIds()) {
+    if (editor.squadTeam(id) == 2U) {
+      attacker = id;
+      break;
+    }
+  }
+  KIMIA_REQUIRE(attacker != 0U);
+  for (const u32 id : editor.characterIds()) {
+    if (id != kimia::kPrimaryCharacter && id != attacker) editor.setSquadPosition(id, Vec3{5.0, 0.5, 5.0});
+  }
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 0.0});
+  editor.setSquadPosition(attacker, Vec3{-0.65, 0.5, 0.0});
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, -0.25});
+  editor.setDribbleHeld(true);
+  editor.setMoveInput(0.0, -1.0);
+  editor.update(1.0 / 120.0);
+  KIMIA_REQUIRE(editor.dribbling());
+  KIMIA_REQUIRE(editor.challengeCharacter(attacker, kimia::kPrimaryCharacter) > 4.0);
+  KIMIA_REQUIRE(editor.characterStaggered(kimia::kPrimaryCharacter));
+  for (u32 tick = 0; tick < 24U; ++tick) editor.update(1.0 / 120.0);
+  KIMIA_REQUIRE(editor.playerPosition().x > 0.1);
+  KIMIA_REQUIRE(!editor.dribbling());
+  KIMIA_REQUIRE(near(editor.playerPosition().x, 0.74555311310944161, 1e-12));
+  KIMIA_REQUIRE(near(editor.playerPosition().z, -0.23945853289163085, 1e-12));
+  KIMIA_REQUIRE(near(editor.ballPosition().z, -1.7395833333333344, 1e-12));
+  KIMIA_REQUIRE(editor.challengeCharacter(attacker, attacker) == 0.0);
+  editor.setSquadPosition(attacker, Vec3{-5.0, 0.5, -5.0});
+  KIMIA_REQUIRE(editor.challengeCharacter(attacker, kimia::kPrimaryCharacter) == 0.0);
+}
+
+KIMIA_TEST(world_ai_power_identity_survives_goal_and_kickoff) {
+  WorldEditor editor;
+  createWorldFor(editor, "street");
+  addGolfBall(editor, Vec3{0.0, 0.0, 0.0});
+  exitPlace(editor);
+  addGoal(editor, 1, Vec3{0.0, 0.0, -2.0});
+  exitPlace(editor);
+  editor.choose(3);
+  editor.randomizeCharacterAiPower(123U);
+  KIMIA_REQUIRE(editor.setCharacterAiPower(2U, 0.3125));
+  std::vector<f64> powers;
+  for (const u32 id : editor.characterIds()) powers.push_back(editor.characterAiPower(id));
+  editor.setAiSkill(0.0);
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 0.6});
+  editor.setMoveInput(0.0, -1.0);
+  editor.update(0.0);
+  for (u32 tick = 0; tick < 600U && !editor.celebrating(); ++tick) editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(editor.celebrating());
+  editor.update(2.5);
+  KIMIA_REQUIRE(!editor.celebrating());
+  kimia::usize index = 0U;
+  for (const u32 id : editor.characterIds()) KIMIA_REQUIRE(editor.characterAiPower(id) == powers[index++]);
+}

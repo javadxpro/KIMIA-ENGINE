@@ -200,7 +200,30 @@ bool Animator::sampleState(const State& state, std::vector<Transform3D>& out) co
     }
     if (targetIndex < 0 || static_cast<usize>(targetIndex) >= out.size() || sourceIndex >= sourcePose.size())
       continue;
-    out[static_cast<usize>(targetIndex)] = sourcePose[sourceIndex];
+    const usize targetAt = static_cast<usize>(targetIndex);
+    const Transform3D& fromRest = state.clip.skeleton->bones[sourceIndex].restPose;
+    const Transform3D& toRest = target_->bones[targetAt].restPose;
+    const Transform3D& sampled = sourcePose[sourceIndex];
+    // Transfer motion relative to the source rest, not the source bone lengths
+    // and joint orientation. Copying absolute locals deforms a different rig.
+    Transform3D result = toRest;
+    const f64 sourceLength = fromRest.position.length();
+    const f64 targetLength = toRest.position.length();
+    const f64 translationScale =
+        sourceLength > kEpsilon && targetLength > kEpsilon ? targetLength / sourceLength : 1.0;
+    result.position = toRest.position + (sampled.position - fromRest.position) * translationScale;
+    result.rotation =
+        (toRest.rotation * fromRest.rotation.normalized().conjugated() * sampled.rotation).normalized();
+    result.scale.x = std::abs(fromRest.scale.x) > kEpsilon
+                         ? toRest.scale.x * sampled.scale.x / fromRest.scale.x
+                         : toRest.scale.x;
+    result.scale.y = std::abs(fromRest.scale.y) > kEpsilon
+                         ? toRest.scale.y * sampled.scale.y / fromRest.scale.y
+                         : toRest.scale.y;
+    result.scale.z = std::abs(fromRest.scale.z) > kEpsilon
+                         ? toRest.scale.z * sampled.scale.z / fromRest.scale.z
+                         : toRest.scale.z;
+    out[targetAt] = result;
     matched = true;
   }
   return matched;

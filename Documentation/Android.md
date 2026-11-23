@@ -43,11 +43,15 @@
 
 ## گرفتن APK
 
-### GitHub Actions (پیشنهادی)
+### ساخت محلی (روش امروز)
 
-تب **Actions** → اجرای `Build Android APK` → **Artifacts** → `kimia-world-debug-apk` → نصب `app-debug.apk` (با اجازهٔ «نصب از منابع ناشناس»).
+Actions خاموش است، پس ساخت محلی تنها مسیر زنده است؛ روش پیشنهادیِ قبلی (پایین
+همین بخش، برای تاریخ) دیگر آرتیفکتی نمی‌دهد.
 
-### ساخت محلی
+**روش بایگانی‌شده (از `0.30` اجرا نمی‌شود):** تب **Actions** → اجرای
+`Build Android APK` → **Artifacts** → `kimia-world-debug-apk` → نصب `app-debug.apk`
+(با اجازهٔ «نصب از منابع ناشناس»). فایلش `.github/workflows/android-apk.yml.disabled`
+است و روشن‌کردنش تصمیم مالک است (گام ۷ `KimiaRoadmap.md`).
 
 ```sh
 # پیش‌نیاز: JDK 17، Android SDK (platform 34، build-tools 34، NDK 26.3، CMake 3.22)
@@ -57,6 +61,15 @@ gradle assembleDebug
 ```
 
 - ABIها: `arm64-v8a`، `armeabi-v7a`، `x86_64` (شبیه‌ساز).
+- `versionName` و `versionCode` در `Android/app/build.gradle` **خوانده می‌شوند**: از
+  `KIMIA_ENGINE_VERSION` در سرآمد موتور (`Engine/Core/include/kimia/Version.h`)، و
+  `versionCode` از همان سه‌عدد ساخته می‌شود. شمارهٔ دستی در فایل نبود و نبودن
+  می‌ماند — `Tools/check_release_versions.py` (در همان `Tests/engine.kgltest`) اگر
+  روزی عددِ ثابت بنویسی، ساخت را قرمز می‌کند. `versionCode` هم از همین‌جا می‌آید:
+  پیش از 0.42.1 روی ۱ نوشته مانده بود و با آن، نصب نسخۀ جدید روی نسخۀ قبلیِ گوشی
+  رد می‌شد؛ اگر سرآمد خوانده نشود، خودِ ساخت gradle می‌ایستد (نه نسخۀ 0.0.0).
+- روی خودِ گوشی (Termux یا Droidian) `-j2`، نه `$(nproc)` — دلیلش در `Termux.md` و
+  در پروندۀ دستگاه نوشته شده (بار حرارتیِ همه‌هسته‌ای).
 - بیلد debug با کلید debug امضا می‌شود؛ برای انتشار رسمی signing لازم است.
 
 ## مهندسی (برای توسعه‌دهنده)

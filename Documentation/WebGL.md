@@ -41,7 +41,7 @@ cmake --preset webgl-release
 cmake --build --preset webgl-release --parallel
 ```
 
-Preset target اصلی مرورگر `kimia_webgl` و وابستگی‌هایش را می‌سازد. خروجی در `out/build/webgl-release/` شامل `kimia_webgl.html`, فایل‌های `.js` و `.wasm`، `webrtc-peer.js`, `qrcode-generator.js`, `touch-stick.js` و فایل دادهٔ preload است. فایل داده نقشه را در مسیر مجازی `/worlds/kooche_abuzar.kimia` قرار می‌دهد؛ این مسیر آزمون نقشهٔ کامل کوی ابوذر است.
+Preset target اصلی مرورگر `kimia_webgl` و وابستگی‌هایش را می‌سازد. چون `CMAKE_RUNTIME_OUTPUT_DIRECTORY` روی `<binaryDir>/bin` است، خروجی در `out/build/webgl-release/bin/` شامل `kimia_webgl.html`, فایل‌های `.js` و `.wasm`، `webrtc-peer.js`, `qrcode-generator.js`, `touch-stick.js` و فایل دادهٔ preload است. فایل داده نقشه را در مسیر مجازی `/worlds/kooche_abuzar.kimia` قرار می‌دهد؛ این مسیر آزمون نقشهٔ کامل کوی ابوذر است.
 
 ### نسخهٔ سبک دمو
 
@@ -69,15 +69,17 @@ bash Tools/package_street_web_release.sh
 برای smoke test تک‌دستگاهی، فایل‌ها را از HTTP سرو کنید؛ بازکردن مستقیم `file://` برای WASM/فایل داده معتبر نیست:
 
 ```sh
-cd out/build/webgl-release
+cd out/build/webgl-release/bin
 python3 -m http.server 8000
 ```
 
 سپس همان دستگاه را با `http://localhost:8000/kimia_webgl.html` باز کنید. برای آزمون چنددستگاهی و WebRTC از HTTPS استفاده کنید:
 
 ```sh
-python3 Tools/serve_webgl_lan.py --build-dir out/build/webgl-release
+python3 Tools/serve_webgl_lan.py --build-dir out/build/webgl-release/bin
 ```
+
+`--build-dir` همان `bin/` را مستقیم می‌خواهد؛ اگر پوشۀ بیلد را بدهی (`out/build/webgl-release`) و صفحه داخل `bin/`ش باشد، ابزار خودش پایین می‌رود — مسیر پیش‌فرض هم همان پوشۀ بیلد است (این تحملِ مسیر، همین هفته به اسکریپت اضافه شد و هنوز پشت هیچ شمارۀ نسخه‌ای منتشر نشده؛ قفلش در `Tests/test_serve_webgl_lan.py`). پوشه‌ای که هیچ‌جا صفحه ندارد رد می‌شود (کد خروج ۲) و همان مسیری را چاپ می‌کند که دنبالش گشته، پس «درب‌رفتۀ اشتباه» به یک سرو شدنِ اشتباه ترجمه نمی‌شود.
 
 ابزار یک گواهی self-signed کوتاه‌عمر با SAN برای IP انتخاب‌شده می‌سازد و فقط فایل‌های ثابت بازی را سرو می‌کند؛ game server/signaling/relay نیست. در هر گوشی URL چاپ‌شده را باز کنید؛ ممکن است مرورگر هشدار گواهی بدهد یا نیاز باشد گواهی معتبر مورد اعتماد دستگاه ارائه کنید (`--cert` و `--key`). صفحهٔ HTTPS است که secure context فراهم می‌کند؛ `localhost` در گوشی دوم به دستگاه میزبان اشاره نمی‌کند.
 
@@ -142,7 +144,7 @@ apt update
 apt install -y git python3 cmake ninja-build build-essential
 cmake --version
 
-git clone --branch arena/76a3226d-kimia-engine --single-branch \
+git clone --single-branch --branch <شاخه‌ای که نشست تعیین کرده> \
   https://github.com/javadxpro/KIMIA-ENGINE.git ~/KIMIA-ENGINE
 git clone https://github.com/emscripten-core/emsdk.git ~/emsdk
 cd ~/emsdk
@@ -160,4 +162,4 @@ cmake --preset webgl-release
 cmake --build --preset webgl-release --parallel 2
 ```
 
-خروجی مورد انتظار `out/build/webgl-release/kimia_webgl.html` است. این دستورالعمل هنوز روی دستگاه کاربر آزمایش نشده؛ اگر CMake Debian قدیمی‌تر از 3.25 بود یا build با کمبود حافظه شکست خورد، نسخه و متن کامل خطا را ثبت کنید.
+خروجی مورد انتظار `out/build/webgl-release/bin/kimia_webgl.html` است (همان مسیری که workflow بایگانی‌شده هم `test -f` می‌کند؛ `bin/` را جا نینداز). این دستورالعمل هنوز روی دستگاه کاربر آزمایش نشده؛ اگر CMake Debian قدیمی‌تر از 3.25 بود یا build با کمبود حافظه شکست خورد، نسخه و متن کامل خطا را ثبت کنید.

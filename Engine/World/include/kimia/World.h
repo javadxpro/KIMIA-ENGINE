@@ -89,6 +89,7 @@ struct WorldData {
   EmitterBook emitters;
   // The game's controls: actions and how they are triggered.
   InputMap input;
+  std::map<u32, f64> characterAiPowers;  // stable team/formation-slot keys, authored overrides
   GameProfile profile;  // the game this world belongs to (copied on create)
   PlayerConfig player;
   BallConfig ball;
@@ -238,6 +239,8 @@ class WorldEditor {
   // A crate's position: the physics body while playing, the placed entity
   // position while building (crates reset to their placed spots on PLAY).
   Vec3 cratePosition(const std::string& name) const;
+  f64 ballMassKg() const;
+  f64 crateMassKg(const std::string& name) const;
 
   // --- Play simulation ---
   void update(f64 hostSeconds);
@@ -449,6 +452,19 @@ class WorldEditor {
   // are checking (an offside line, a challenge) instead of waiting for the
   // computer players to wander into one.
   void setSquadPosition(u32 id, const Vec3& position);
+  // Persistent team/formation-slot overrides; omitted players use authored role power
+  // or 1.0. The resulting factor multiplies the profile skill.
+  // Randomization uses integer arithmetic, never std::uniform_real_distribution.
+  // Saves the seed in the profile; explicitly authored roles are not randomized.
+  bool setCharacterAiPower(u32 id, f64 power);
+  f64 characterAiPower(u32 id) const;
+  void randomizeCharacterAiPower(u32 seed);
+  void clearCharacterAiPower() {
+    aiPower_.clear();
+    world_.characterAiPowers.clear();
+  }
+  // Physical challenge: refuses teammates, distant players and animated worlds.
+  f64 challengeCharacter(u32 attacker, u32 victim);
   void setAiSkill(f64 skill) { world_.profile.aiSkill = skill < 0.0 ? 0.0 : (skill > 1.0 ? 1.0 : skill); }
 
   // --- Ball control (stage 23) ---
@@ -1220,6 +1236,8 @@ class WorldEditor {
   bool lastShotHit_ = false;
   // Per-character jam detection: where it was, how long it has failed to
   // get anywhere, and how long it should keep sidestepping.
+  u32 characterAiKey(u32 id) const;
+  std::map<u32, f64> aiPower_;          // runtime factors in [0,1], multiplied by profile skill
   std::map<u32, f64> aiTouchCooldown_;  // per player: seconds until the next touch event
   // Gait bookkeeping (phase 5): last state, the blend ramp, and last frame's
   // horizontal speed (Stopping is a deceleration, which needs a previous).

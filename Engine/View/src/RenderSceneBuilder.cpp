@@ -29,7 +29,10 @@ const Vec3 kSelectionColor{1.0, 0.9, 0.25};
 // The entities a match's computer players are authored on — the same names
 // WorldEditor::characterRoleEntity reads. "Player" is not one of them: that
 // entity IS the human's figure and is drawn, posed, in its place.
-bool isRoleTemplateName(const std::string& name) { return name == "Squad" || name == "Keeper"; }
+bool isRoleTemplateName(const std::string& name) {
+  return name == "Squad" || name == "Keeper" || name.rfind("Team1Slot", 0U) == 0U ||
+         name.rfind("Team2Slot", 0U) == 0U;
+}
 
 }  // namespace
 
@@ -286,6 +289,10 @@ void RenderSceneBuilder::addSquads(RenderScene& scene, WorldEditor& editor) {
       const std::string key = "char:" + std::to_string(id);
       const MeshData* stored = &posedMeshes_.insert_or_assign(key, std::move(posed)).first->second;
       RenderObject object{stored, model, color, 0.5};
+      if (role != nullptr && !role->meshFile.empty()) {
+        const std::string& path = modelTexturePath(role->meshFile);
+        if (!path.empty()) object.texture = assets_.texture(path).image;
+      }
       object.dynamic = true;  // a new pose at the same address every frame
       scene.objects.push_back(object);
       ++report_.posedCharacters;

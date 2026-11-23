@@ -170,3 +170,9 @@ test "local HTTPS hosting helper" {
   exec "{python}" Tests/test_serve_webgl_lan.py
   expect-exit 0
 }
+
+test "complete IFS game assembly contract" {
+  requires python
+  exec "{python}" Tests/test_build_ifs_game.py
+  expect-exit 0
+}

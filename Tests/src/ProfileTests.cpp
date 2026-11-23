@@ -566,3 +566,50 @@ KIMIA_TEST(profile_contact_play_is_off_until_a_world_asks_for_it) {
   KIMIA_REQUIRE(ProfileIO::load("name t\ncontact maybe", nonsense, error));
   KIMIA_REQUIRE(!nonsense.contactPhysics);
 }
+
+KIMIA_TEST(profile_density_is_opt_in_atomic_and_roundtrips) {
+  GameProfile profile;
+  const std::string legacy = ProfileIO::save(profile);
+  KIMIA_REQUIRE(legacy.find("density") == std::string::npos);
+  KIMIA_REQUIRE(ProfileIO::parseLine("density 28 600", profile));
+  KIMIA_REQUIRE(profile.ballDensity == 28.0);
+  KIMIA_REQUIRE(profile.crateDensity == 600.0);
+  for (const std::string& bad : {std::string("density -1 600"), std::string("density 30 nan"),
+                                 std::string("density 30"), std::string("density 30 1000001")}) {
+    KIMIA_REQUIRE(!ProfileIO::parseLine(bad, profile));
+    KIMIA_REQUIRE(profile.ballDensity == 28.0);
+    KIMIA_REQUIRE(profile.crateDensity == 600.0);
+  }
+  GameProfile loaded;
+  std::string error;
+  KIMIA_REQUIRE(ProfileIO::load(ProfileIO::save(profile), loaded, error));
+  KIMIA_REQUIRE(loaded.ballDensity == 28.0);
+  KIMIA_REQUIRE(loaded.crateDensity == 600.0);
+  KIMIA_REQUIRE(ProfileIO::save(loaded) == ProfileIO::save(profile));
+  KIMIA_REQUIRE(ProfileIO::parseLine("density 0 0", profile));
+  KIMIA_REQUIRE(ProfileIO::save(profile) == legacy);
+}
+
+KIMIA_TEST(profile_density_keeps_small_positive_values_when_saved) {
+  GameProfile profile;
+  profile.ballDensity = 1e-9;
+  GameProfile loaded;
+  std::string error;
+  KIMIA_REQUIRE(ProfileIO::load(ProfileIO::save(profile), loaded, error));
+  KIMIA_REQUIRE(loaded.ballDensity == profile.ballDensity);
+}
+
+KIMIA_TEST(profile_ai_seed_is_optional_and_parses_atomically) {
+  kimia::GameProfile profile;
+  KIMIA_REQUIRE(!profile.aiSeed.has_value());
+  KIMIA_REQUIRE(kimia::ProfileIO::parseLine("ai-seed 4294967295", profile));
+  KIMIA_REQUIRE(*profile.aiSeed == 4294967295U);
+  for (const std::string token : {"-1", "4294967296", "nan", "2junk", ""}) {
+    KIMIA_REQUIRE(!kimia::ProfileIO::parseLine("ai-seed " + token, profile));
+    KIMIA_REQUIRE(*profile.aiSeed == 4294967295U);
+  }
+  kimia::GameProfile loaded;
+  std::string error;
+  KIMIA_REQUIRE(kimia::ProfileIO::load(kimia::ProfileIO::save(profile), loaded, error));
+  KIMIA_REQUIRE(loaded.aiSeed == profile.aiSeed);
+}

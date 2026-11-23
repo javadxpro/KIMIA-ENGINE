@@ -610,9 +610,9 @@ KIMIA_TEST(fbx_animation_only_file_loads_its_bare_rig) {
       span = std::max(span, std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z));
     }
   }
-  // Centimetres, not metres: Mixamo authors at ~194 units tall, and the
-  // import fit (size / span) is what brings the figure down to size.
-  KIMIA_REQUIRE(span > 100.0 && span < 300.0);
+  // The loader normalizes bones AND geometry to metres. Leaving the units
+  // on an omitted FBX root used to create 100x exploding animation pivots.
+  KIMIA_REQUIRE(span > 1.0 && span < 3.0);
 }
 
 KIMIA_TEST(stick_figure_draws_a_rig_and_moves_with_it) {
@@ -725,4 +725,33 @@ KIMIA_TEST(animator_retargets_by_bone_name_and_crossfades_actions) {
   KIMIA_REQUIRE(near(pose[0].position.y, 0.4));
   animator.update(1.0);
   KIMIA_REQUIRE(!animator.playing());
+}
+
+KIMIA_TEST(animator_retarget_preserves_target_rest_lengths_and_scale) {
+  Skeleton source;
+  Bone root;
+  root.name = "mixamorig:Hips";
+  root.restPose.position = Vec3{0.0, 100.0, 0.0};
+  root.restPose.scale = Vec3{2.0, 2.0, 2.0};
+  source.bones.push_back(root);
+  Skeleton target = source;
+  target.bones[0].name = "mixamorig6:Hips";
+  target.bones[0].restPose.position.y = 80.0;
+  target.bones[0].restPose.scale = Vec3{1.0, 1.0, 1.0};
+  AnimationClip clip;
+  clip.name = "Idle";
+  clip.duration = 1.0;
+  BoneTrack track;
+  track.bone = 0;
+  BoneKey key;
+  key.pose = root.restPose;
+  key.pose.position.y += 3.0;
+  track.keys.push_back(key);
+  clip.tracks.push_back(track);
+  kimia::Animator animator(&target);
+  KIMIA_REQUIRE(animator.playClip(kimia::AnimatorClip{&source, &clip, "rest-delta"}));
+  std::vector<Transform3D> pose;
+  KIMIA_REQUIRE(animator.samplePose(pose));
+  KIMIA_REQUIRE(near(pose[0].position.y, 82.4));
+  KIMIA_REQUIRE(near(pose[0].scale.x, 1.0));
 }

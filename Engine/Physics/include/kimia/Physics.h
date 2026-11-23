@@ -1,9 +1,11 @@
 #pragma once
 
 #include <kimia/Time.h>
+#include <kimia/MathUtils.h>
 #include <kimia/Types.h>
 #include <kimia/Vec.h>
 
+#include <cmath>
 #include <map>
 #include <utility>
 #include <vector>
@@ -27,12 +29,28 @@ inline constexpr f64 kContactRestitutionThreshold = 0.5;
 // simulation resolves but far above the rounding noise it has to absorb.
 inline constexpr f64 kContactSlop = 1e-4;
 
+// Opt-in volume mass (kg, metres, kg/m^3). Zero density keeps the legacy
+// zero-mass/immovable contract. Positive authored mass always wins.
+inline f64 sphereMassFromSize(f64 radius, f64 density) {
+  if (!std::isfinite(radius) || !std::isfinite(density) || radius <= 0.0 || density <= 0.0) return 0.0;
+  const f64 mass = (4.0 / 3.0) * kPi * radius * radius * radius * density;
+  return std::isfinite(mass) ? mass : 0.0;
+}
+
+inline f64 boxMassFromSize(const Vec3& half, f64 density) {
+  if (!std::isfinite(half.x) || !std::isfinite(half.y) || !std::isfinite(half.z) || !std::isfinite(density) ||
+      half.x <= 0.0 || half.y <= 0.0 || half.z <= 0.0 || density <= 0.0)
+    return 0.0;
+  const f64 mass = 8.0 * half.x * half.y * half.z * density;
+  return std::isfinite(mass) ? mass : 0.0;
+}
+
 // Dynamic sphere body. Semi-implicit (symplectic) Euler integration.
 struct SphereBody {
   Vec3 position{0.0, 0.0, 0.0};
   Vec3 velocity{0.0, 0.0, 0.0};
   f64 radius = 0.12;
-  f64 mass = 1.0;  // two-way impacts (e.g. ball vs dynamic box) use mass ratio
+  f64 mass = 1.0;  // positive manual mass wins; unchanged for existing callers
   f64 restitution = 0.40;
   f64 friction = 0.40;
   f64 rollingFriction = 0.22;
@@ -47,6 +65,8 @@ struct SphereBody {
   // curls less than a light fantasy one.
   f64 magnusFactor = 1.0;
   u32 collisionCount = 0U;  // contacts resolved during the last step
+  f64 density = 0.0;        // mass == 0 and density > 0 opts into volume mass
+  f64 massKg() const { return mass > 0.0 ? mass : (mass == 0.0 ? sphereMassFromSize(radius, density) : 0.0); }
 };
 
 // Magnus: F/m = kMagnusCoefficient * (spin x velocity). Tuned so a 6 m/s
@@ -75,6 +95,10 @@ struct DynamicBox {
   f64 friction = 0.50;
   f64 rollingFriction = 0.05;  // extra tangential deceleration while sliding
   u32 collisionCount = 0U;     // contacts resolved during the last step
+  f64 density = 0.0;
+  f64 massKg() const {
+    return mass > 0.0 ? mass : (mass == 0.0 ? boxMassFromSize(halfExtents, density) : 0.0);
+  }
 };
 
 // Static plane: every point p with dot(normal, p) == offset. `normal` is unit and

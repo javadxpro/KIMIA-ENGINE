@@ -49,6 +49,8 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <map>
+#include <iostream>
 #include <mutex>
 #include <random>
 #include <string>
@@ -880,7 +882,21 @@ int runWorldServer(const WorldServerOptions& opts) {
     // each event comes back from the engine's own table.
     for (const char* cue : kimia::pumpGameplayEvents(editor)) engine.server()->playSound(cue);
     // Sounds queued by those components.
-    for (const std::string& sound : editor.drainTriggeredSounds()) engine.server()->playSound(sound);
+    for (const std::string& sound : editor.drainTriggeredSounds()) {
+      // File-backed component cues are decoded lazily, not silently dropped
+      // because only the procedural bank happened to be registered at boot.
+      static std::map<std::string, bool> fileSounds;
+      if (fileSounds.find(sound) == fileSounds.end()) {
+        std::string error;
+        const auto audio = kimia::assets::loadAudio(editor.assetManager().resolve(sound), error);
+        fileSounds[sound] = audio.has_value();
+        if (audio.has_value())
+          engine.server()->registerSound(sound, audio->encodeWAV());
+        else
+          std::cerr << "Sound " << sound << ": " << error << '\n';
+      }
+      engine.server()->playSound(sound);
+    }
 
     // --- Build the frame ---
     // The frame's clear colour, then the draw list from the engine's scene

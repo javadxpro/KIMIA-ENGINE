@@ -12,7 +12,7 @@ ASSET_SUFFIXES = {
     ".png", ".jpg", ".jpeg", ".tga", ".bmp",
     ".wav", ".ogg", ".mp3", ".flac",
 }
-ASSET_PREFIXES = ("assets/", "Worlds/")
+ASSET_PREFIXES = ("assets/", "Worlds/", "IFS-source/", "derived/")
 
 
 def referenced_assets(world: Path) -> list[tuple[int, str]]:

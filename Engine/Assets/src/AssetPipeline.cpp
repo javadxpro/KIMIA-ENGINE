@@ -527,6 +527,9 @@ std::optional<SkinnedAsset> loadFBXSkinned(const std::string& path, std::string&
   ufbx_load_opts opts{};
   opts.target_axes = ufbx_axes_right_handed_y_up;
   opts.target_unit_meters = 1.0;
+  // The implicit scene root is not imported into Skeleton. Bake unit/axis
+  // conversion into locals and geometry instead of leaving it on that root.
+  opts.space_conversion = UFBX_SPACE_CONVERSION_MODIFY_GEOMETRY;
   opts.generate_missing_normals = true;
   ufbx_error fbxError;
   ufbx_scene* scene = ufbx_load_file(path.c_str(), &opts, &fbxError);
@@ -538,20 +541,20 @@ std::optional<SkinnedAsset> loadFBXSkinned(const std::string& path, std::string&
     return std::nullopt;
   }
 
-  // The first mesh that actually carries a skin deformer.
-  const ufbx_mesh* mesh = nullptr;
-  const ufbx_skin_deformer* skin = nullptr;
-  for (usize i = 0; i < scene->meshes.count && skin == nullptr; ++i) {
+  // A character may split skin across body, clothes, shoes and hair.
+  // Import every skinned part, sharing one bone table rather than dropping
+  // everything except whichever part the exporter happened to list first.
+  std::vector<std::pair<const ufbx_mesh*, const ufbx_skin_deformer*>> parts;
+  for (usize i = 0; i < scene->meshes.count; ++i) {
     const ufbx_mesh* candidate = scene->meshes.data[i];
-    if (candidate->skin_deformers.count == 0U) continue;
-    mesh = candidate;
-    skin = candidate->skin_deformers.data[0];
+    if (candidate->skin_deformers.count > 0U)
+      parts.emplace_back(candidate, candidate->skin_deformers.data[0]);
   }
   SkinnedAsset asset;
   std::vector<const ufbx_node*> boneNodes;
   std::map<const ufbx_node*, i32> boneIndex;
-  if (mesh != nullptr && skin != nullptr) {
-    collectBones(skin, boneNodes, boneIndex);
+  if (!parts.empty()) {
+    for (const auto& part : parts) collectBones(part.second, boneNodes, boneIndex);
   } else {
     // An animation-only file (a bare Mixamo-style rig): the skeleton comes
     // from the bone nodes and the bind mesh stays empty.
@@ -575,18 +578,11 @@ std::optional<SkinnedAsset> loadFBXSkinned(const std::string& path, std::string&
     bone.inverseBindPose = toMat4(node->node_to_world).inverse();
     asset.skinned.skeleton.bones.push_back(std::move(bone));
   }
-  // The clusters carry the authoritative bind matrices (skinned meshes only).
-  for (usize i = 0; skin != nullptr && i < skin->clusters.count; ++i) {
-    const ufbx_skin_cluster* cluster = skin->clusters.data[i];
-    if (cluster->bone_node == nullptr) continue;
-    const auto found = boneIndex.find(cluster->bone_node);
-    if (found == boneIndex.end()) continue;
-    asset.skinned.skeleton.bones[static_cast<usize>(found->second)].inverseBindPose =
-        toMat4(cluster->geometry_to_bone);
-  }
-
-  // Skinned meshes only: an animation-only file keeps an empty bind mesh.
-  if (mesh != nullptr && skin != nullptr) {
+  // bindMesh positions below are already in world metres, so the inverse
+  // bind must consume world positions too, not local mesh coordinates.
+  for (const auto& part : parts) {
+    const ufbx_mesh* mesh = part.first;
+    const ufbx_skin_deformer* skin = part.second;
     // --- The mesh itself, with one skin entry per emitted vertex ---
     const ufbx_node* meshNode = mesh->instances.count > 0U ? mesh->instances.data[0] : nullptr;
     const ufbx_matrix geometryToWorld =

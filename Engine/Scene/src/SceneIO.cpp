@@ -18,9 +18,12 @@ namespace {
 constexpr const char* kHeaderV1 = "# KIMIA scene v1";
 constexpr const char* kHeaderV2 = "# KIMIA scene v2";
 constexpr const char* kHeaderV3 = "# KIMIA scene v3";
+constexpr const char* kHeaderV4 = "# KIMIA scene v4";
 constexpr const char* kHeaderPrefix = "# KIMIA scene v";
 
 const char* headerFor(i32 version) {
+  if (version >= 5) return "# KIMIA scene v5";
+  if (version >= 4) return kHeaderV4;
   if (version >= 3) return kHeaderV3;
   if (version >= 2) return kHeaderV2;
   return kHeaderV1;
@@ -67,7 +70,10 @@ i32 versionFor(const Scene& scene, bool withIds) {
   // One line per feature of the format: adding a field below must not renumber
   // every file that never uses it.
   scene.forEach([&version](EntityHandle, const EntityData& entity) {
+    if (entity.ai.has_value()) version = std::max(version, SceneIO::kAiVersion);
     if (entity.motor.has_value()) version = std::max(version, SceneIO::kMotorVersion);
+    if (entity.body.has_value() && entity.body->density > 0.0)
+      version = std::max(version, SceneIO::kDensityVersion);
   });
   return version;
 }
@@ -236,7 +242,9 @@ bool SceneIO::save(const Scene& scene, std::string& out) {
       const BodyComponent& b = *entity.body;
       stream << " body " << bodyKindName(b.kind) << ' ' << format(b.mass) << ' ' << format(b.friction) << ' '
              << format(b.restitution) << ' ' << format(b.radius);
+      if (b.density > 0.0) stream << " density " << format(b.density);
     }
+    if (entity.ai.has_value()) stream << " ai-power " << format(entity.ai->power);
     // Character motor (scene v3): how this entity walks.
     if (entity.motor.has_value()) {
       const CharacterMotorComponent& motor = *entity.motor;
@@ -404,6 +412,28 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
         component.radius = radius;
         entity.body = component;
         i += 6U;
+        continue;
+      }
+      if (keyword == "density") {
+        f64 density = 0.0;
+        if (!entity.body.has_value() || i + 1U >= tokens.size() || !parseF64Token(tokens[i + 1U], density) ||
+            density <= 0.0 || density > 1000000.0) {
+          complete = false;
+          break;
+        }
+        entity.body->density = density;
+        i += 2U;
+        continue;
+      }
+      if (keyword == "ai-power") {
+        CharacterAiComponent ai;
+        if (i + 1U >= tokens.size() || !parseF64Token(tokens[i + 1U], ai.power) ||
+            ai.power < 0.0 || ai.power > 1.0) {
+          complete = false;
+          break;
+        }
+        entity.ai = ai;
+        i += 2U;
         continue;
       }
       if (keyword == "motor") {

@@ -257,6 +257,7 @@ void WorldEditor::updateRules(f64 seconds) {
     // Only a charge INTO them counts: running away from somebody is not a
     // foul however fast you do it.
     if (dx * playerVelocity.x + dz * playerVelocity.z <= 0.0) continue;
+    challengeCharacter(kPrimaryCharacter, id);
     awardRestart(Stoppage::Foul, 2U, Vec3{other->position.x, 0.0, other->position.z});
     return;
   }

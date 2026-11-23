@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 
 namespace kimia {
@@ -96,9 +97,21 @@ bool WorldIO::save(const WorldData& world, std::string& out) {
   // reader that trusted the header.) A scene without ids still says v1, so
   // every world on disk today stays byte-identical.
   const usize sceneHeaderEnd = sceneText.find('\n');
-  stream << (sceneHeaderEnd == std::string::npos ? std::string("# KIMIA scene v1")
-                                                 : sceneText.substr(0U, sceneHeaderEnd))
-         << '\n';
+  if (world.profile.aiSeed.has_value() || !world.characterAiPowers.empty()) {
+    stream << "# KIMIA scene v" << SceneIO::kAiVersion << '\n';
+  } else if ((world.profile.ballDensity > 0.0 || world.profile.crateDensity > 0.0) &&
+             sceneText.rfind("# KIMIA scene v5", 0U) != 0U) {
+    // Old readers must refuse a world whose profile changes the mass law,
+    // even when none of its individual entities carries a density field.
+    stream << "# KIMIA scene v" << SceneIO::kDensityVersion << '\n';
+  } else {
+    stream << (sceneHeaderEnd == std::string::npos ? std::string("# KIMIA scene v1")
+                                                   : sceneText.substr(0U, sceneHeaderEnd))
+           << '\n';
+  }
+  for (const auto& power : world.characterAiPowers) {
+    stream << "# ai-power " << power.first << ' ' << std::setprecision(17) << power.second << '\n';
+  }
   stream << "# world name " << escapeLineText(world.name) << '\n';
   for (const std::string& line : ProfileIO::lines(world.profile)) stream << kProfilePrefix << line << '\n';
   stream << "# player speed " << formatFixed6(world.player.speed) << " color "
@@ -225,6 +238,22 @@ bool WorldIO::load(const std::string& text, WorldData& out, std::string& error) 
       // specific in a world file can only mean the world's name, so it is
       // read now (and a file saved back uses the current spelling).
       out.name = unescapeLineText(line.substr(7U));
+    } else if (line.rfind("# ai-power ", 0) == 0) {
+      std::istringstream values(line.substr(11U));
+      std::string keyToken, powerToken, extra;
+      f64 power = 0.0;
+      if (!(values >> keyToken >> powerToken) || values >> extra || keyToken.size() > 10U ||
+          keyToken.find_first_not_of("0123456789") != std::string::npos ||
+          !parseF64Token(powerToken, power) || power < 0.0 || power > 1.0) {
+        error = "invalid character AI power";
+        return false;
+      }
+      const auto key = std::stoull(keyToken);
+      if (key > 0xffffffffULL) {
+        error = "invalid character AI identity";
+        return false;
+      }
+      out.characterAiPowers[static_cast<u32>(key)] = power;
     } else if (line.rfind(kProfilePrefix, 0) == 0) {
       const std::string body = line.substr(10U);
       if (ProfileIO::parseLine(body, out.profile) && body.rfind("field ", 0) == 0) hasField = true;

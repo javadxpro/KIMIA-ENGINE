@@ -5,11 +5,11 @@
 ## قرارداد همکاری
 
 - پاسخ و مستندات تعاملی با کاربر فارسی باشند.
-- فقط روی شاخهٔ ثابت `arena/76a3226d-kimia-engine` کار کنید؛ تغییر شاخه، rename، یا push به شاخهٔ دیگر ممنوع است.
+- **شاخه همان چیزی است که محیط نشست تعیین می‌کند.** پیش از هر کاری `git rev-parse --abbrev-ref HEAD` را بخوان و همان را مرجع بگیر؛ نام شاخه در اسناد قدیمی (مثلاً `arena/76a3226d-kimia-engine`) برای *تاریخ* نوشته شده، نه برای دستور. تغییر شاخه، rename، checkout به شاخهٔ دیگر و push به شاخهٔ دیگر ممنوع است؛ اگر شاخهٔ جاری با انتظار کاربر فرق داشت، سؤال شود نه اینکه خودسرانه جابه‌جا شوی.
 - ورک‌تری ممکن است از قبل تغییرات گستردهٔ کاربر داشته باشد. پیش از اقدام، `git status --short` را بررسی کنید؛ reset/clean/stash، بازنویسی کور، force push و حذف فایل‌های نامرتبط ممنوع. محتوای tracked و untracked را حفظ کنید.
-- milestone فقط پس از رسیدن به معیار پذیرش و اعتبارسنجی واقعی commit/push می‌شود. در حال حاضر فاز WebGL بسته نشده و build/run واقعی WASM ثابت نشده است.
+- milestone فقط پس از رسیدن به معیار پذیرش و اعتبارسنجی واقعی commit/push می‌شود. در حال حاضر فاز WebGL بسته نشده و build/run واقعی WASM ثابت نشده است؛ ترتیب و معیارها در `Documentation/KimiaRoadmap.md` است.
 - تستی که اجرا نشده را موفق گزارش نکنید. «سورس وجود دارد»، «تست بومی سبز است» و «روی WebGL/دستگاه هدف اجرا شد» ادعاهای جدا هستند.
-- خروجی موردنظر کاربر: بستهٔ وب static (HTML/JS/WASM/data) برای مرورگر WebGL2 تا روی Android و Windows بدون APK/EXE اجرا شود. build بسته یک‌باره با Emscripten است؛ بازیکن مرورگر + HTTP(S)/localhost نیاز دارد. ZIP ساخته نشود؛ پوشه و tar.gz قابل تحویل است.
+- **هدف تاریخیِ فاز وب (مربوط به همان فاز است، نه دامنهٔ امروزِ موتور):** «بستهٔ وب static (HTML/JS/WASM/data) برای مرورگر WebGL2 تا روی Android و Windows بدون APK/EXE اجرا شود». آن فاز هنوز بسته نشده، ولی موتور امروز چهار خروجی را *معیار* می‌گیرد (`deb`، `apk`، `html`، `exe` — گام ۷ `KimiaRoadmap.md`)، پس این خط را بهانهٔ کوچک‌کردن دامنه یا سبزکردن «وب» نکن. ZIP ساخته نشود؛ پوشه و `tar.gz` قابل تحویل است.
 - ZIP خروجی نهایی نسازید. پک کامل IFS را با `Tools/fetch_ifs_assets.py` در پوشه‌ای جدا و خارج از مخزن موتور دریافت کنید؛ نسخهٔ `/tmp/kimia-ifs-verified` موقتی است و پایداری ندارد. دارایی‌های منتخب موجود در repo را حفظ کنید.
 - طبق تصمیم کاربر، KIMIA: Game Space در همین پروژه به‌عنوان فضای اجرای مجزا ساخته شود؛ جوی‌استیک/دکمه‌ها متعلق به فضای بازی هستند، نه Play ویرایشگر. ساخت آن و مونتاژ نسخهٔ کامل IFS هنوز باز است.
 - کاربر می‌گوید دارایی‌ها را خودش ساخته یا از منابع رایگان گرفته و FBXها Mixamo هستند. این گفته را لحاظ کنید، اما هنگام بازتوزیع، فایل‌ها/مجوزهای هر منبع را با دقت ثبت کنید؛ ادعای کلی مجوز رسمی هر فایل را ثابت نمی‌کند.
@@ -28,6 +28,8 @@
 
 - خط پایه و سپس دروازهٔ کامل پس از اصلاح AssetManager اجرا شد:
   `PATH=/tmp/kimia-toolchain-venv/bin:$PATH bash Tools/run_tests.sh -j 2`
+
+  (آن `PATH` مربوط به **همان** نشست و همان سندباکس بود؛ `/tmp` و `~/.local` در snapshot نمی‌مانند. هر نشست اول `command -v cmake ninja` را بزند و اگر نبود، ابزار را تازه نصب کند — مسیر یک نشست را دائمی فرض نکن.)
 - پس از جداسازی ابزار KTests: Release، `-Werror`, صفر warning، C++ suite **644/644** و KTests suite **8/8**. CTest registration حذف شده است. سه variant موبایل تکسچر IFS اکنون ساخته شده و به preload کوی ابوذر نگاشت شده‌اند؛ build واقعی WebGL هنوز تأیید نشده است.
 - KGL زبان manifest/suite است؛ ابزار جداگانهٔ `KTests` فایل `.kgltest` را اجرا می‌کند. Suite پروژه شامل آزمون‌های engine و ابزارهای مرتبط است و KGL/KTests را subject تحت آزمون خود قرار نمی‌دهد.
 - Touch joystick Node tests، package fixture و artifact checker هم از طریق KTests اجرا می‌شوند.
@@ -91,6 +93,9 @@
 - `Worlds/street_iran.kimia`: world دمو؛ environment آن با `# env asphalt` مشخص شده.
 - `Tests/src/StudioTests.cpp`, `Tests/src/InputTests.cpp`, `Tests/src/WorldAiTests.cpp`: تست‌های setup مدل، undo، asset scanning و environment world.
 - `CMakePresets.json`, `CMakeLists.txt`, `Examples/WebGLApp.cpp`: preset و entry pointهای مرورگر/دموی سبک.
+- `CMakeLists.txt` (بخش install/CPack) + `cmake/kimia.desktop.in`: چیدمان نصب. `KIMIA_INSTALL_FHS=OFF` چیدمان کنار-باینری (مسیر دو بستۀ‌بند و تست‌ها) و `ON` چیدمان `/usr/bin` + `/usr/share/kimia` + ورودی منو؛ درخت دوم بی‌SDL2 configure نمی‌شود. presetها: `linux-deb` (configure/build) و `deb` (package).
+- `Tools/check_release_versions.py`: هم‌خوانی شمارۀ نسخه در چهار جا + قرارداد بستۀ‌بندی؛ از `Tests/engine.kgltest` اجرا می‌شود، پس هر دروازۀ محلی هم آن را می‌بیند.
+- `Tools/run_tests.sh`, `Tools/package_release.sh`, `Tools/package_pc_release.ps1`: به‌ترتیب دروازۀ لینوکسی/ترماکس، بستۀ آفلاین `tar.gz`، و بستۀ ویندوز (فقط روی ویندوز). لاگ هر درخت داخل همان درخت: `<build>/configure.log` و `<build>/build.log`.
 - `Engine/KGL/`, `Tools/src/kimia_kgl.cpp`, `Tools/src/kimia_ktests.cpp`, `Tests/engine.kgltest`: native KGL manifest validator, separate KTests process runner, and project suite in KGL syntax. CTest is removed.
 - `Tools/check_world_assets.py`: standalone Python gate, called from KTests suite; checks 30 world-file references. `kimia_kgl validate` uses WorldIO and checks parsed file assets in C++.
 - `Tools/check_webgl_artifacts.py`, `Tools/package_street_web_release.sh`, `Tests/test_webgl_artifact_checker.py`, `Tests/test_package_street_web_release.py`: checker and folder + `.tar.gz` packager for static web; KTests runs fixture checks, not Emscripten/browser runtime.
@@ -99,3 +104,136 @@
 ## یادداشت حفاظت از زمینه
 
 پیش از افزودن جزئیات جدید، این سند و فایل‌های تخصصی را جستجو کنید تا اطلاعات تکراری نشود. نتیجهٔ جدید را با تاریخ و برچسب «آزموده»، «مشاهده‌شده»، «پیاده‌سازی‌شده ولی آزمون‌نشده» یا «مانع محیطی» نگه دارید. هیچ credential، token یا دادهٔ شخصی را در اسناد مخزن ننویسید.
+
+
+## وضعیت ثبت‌شده — 2026-11-14 (موتور 0.42.2)
+
+- دروازۀ آخر، همین باکس: `cmake --preset linux-release` و `cmake --preset linux-deb` هر دو با صفر warningِ configure، ساخت `-Werror` با **صفر warning**، `kimia_tests` **720/720**، `KTests run Tests/engine.kgltest` **26 سبز / 1 پرش** (پرید: مسیر GL روی باکس بی‌GL). `Tools/run_tests.sh --debug/--sanitize/--tsan` همان روز نصفه‌کاره ماند (ریستِ سندباکس) — سبز گزارش نشده‌اند.
+- قابلیت تازه: **تماس فیزیکی نفر‌به‌نفر** (`contact on` در پروفایل، `CharacterMotion::Physics`، جرم از جثه، `knock`/`stagger`)؛ سند: `Physics.md` (بخش «تماس بازیکن با بازیکن»). قرار داد مهم: `velocity` مال caller، `knock` مال solver، و «نزدیک شدن» از `intended` خوانده می‌شود.
+- چهار خروجی: `bash Tools/package_release.sh` ⇒ `release/*.tar.gz`؛ `cmake --preset linux-deb && cmake --build --preset linux-deb && cpack --preset deb` ⇒ `build-deb/kimia_0.42.2_amd64.deb` (پنجرۀ بومی با `--desktop`، `Depends: libstdc++6, libsdl2-2.0-0`). `exe` فقط روی ویندوز با `Tools/package_pc_release.ps1`؛ `html` با `cmake --preset webgl-release` (Emscripten 3.1.61)؛ `apk` با `gradle 8.7` + NDK 26.3.11579264. **هیچ‌کدام از سه تای آخر روی دستگاه تأیید نشده‌اند** و Actions هم خاموش است.
+- `Documentation/KimiaRoadmap.md` = ترتیب کار داخل موتور (ضرورت + معیار خروج برای هر گام). مرجع ترتیب فازها همان `LifeRoadmap.md`؛ `ROADMAP.md` قدیمی است و مرجع نیست.
+
+## وضعیت ثبت‌شده — 2026-11-15 (یک‌دست‌سازی مستندات با کد)
+
+- **چرخش اسناد:** ادعاها به وضعیت `0.42.2` رسیدند و **هیچ قابلیتی به موتور اضافه نشد** (جز یک
+  تحملِ مسیر در ابزار، بند آخر). `GameTutorial.md` بازنویسی شد چون دستورش
+  (`kimia-publish`، `kimia-editor`، `kimia-cli --validate-*`) وجود نداشت؛ حالا همان
+  مسیرهای واقعی را می‌نویسد: `kimia_world` + `/api/publish` + `Tools/package_release.sh`
+  + `Tools/kwg_wasm.sh`/`kimia_kwg` (صفحۀ **تک‌فایلی فقط KWG است**؛ صفحۀ Emscripten
+  چندفایلی) + `kimia build --format kng`.
+- **راستی‌آزمایی‌هایی که سند را عوض کرد، نه کد را:** `SceneIO` v1 تا v3 را می‌خواند و
+  کهنه‌ترین نسخۀ بیان‌کننده را می‌نویسد (نه «v1»)؛ `kCharacterStepHeight = 0.35` هست و
+  فقط «راه رفتن روی شیب» نیست؛ رستر نرم‌افزاری `cookTorrance` است (نه Lambert)، flat
+  سایه می‌زند و shadow map ندارد — پس «فریم بیت‌به‌بیت یکسان در همهٔ backend» ادعای
+  اندازه‌گیری‌نشده بود و از `Pbr.h` هم برداشته شد؛ `weather` = باران/خیسی است و `wind`
+  کلید جدا دارد؛ `camera` فقط `orbit|chase|broadcast`؛ `jump` ارتفاعِ اوج است نه شتاب؛
+  منطق فایلِ جدا ندارد (`# rule`/`# if`/`# do` داخل فایل دنیا) و `SHOW`/`END` وجود ندارد؛
+  در صفحۀ ویرایشگر **دکمهٔ Publish نیست** (فقط `/api/publish`، قفل‌شده با دو تست در
+  `StudioTests.cpp`)؛ `kooche_abuzar.kimia` بی‌تکسچر نیست (۶ ارجاع به سه PNG که tracked‌اند).
+- **CI:** `.github/workflows/README.md` بازنویسی شد تا «بایگانی، نه گیتِ امروز» باشد؛
+  `GettingStarted.md`/`Android.md` دیگر Actions را «روش پیشنهادی» معرفی نمی‌کنند؛
+  تناقض `wasm-smoke` (advisory در برابر gate) در `CI.md` رفع شد — در `ci.yml.disabled`
+  هیچ `continue-on-error`ی نیست، ولی هیچ‌چیز اجرا هم نمی‌شود. **Actions روشن نشد.**
+- **تغییر رفتاریِ تنها و مستقل:** `Tools/serve_webgl_lan.py` اگر `--build-dir` را همان
+  پوشۀ بیلد بدهی، خودش به `bin/` پایین می‌رود (فقط اگر صفحه آنجا باشد). دو case تازه در
+  `Tests/test_serve_webgl_lan.py`. **پشت هیچ شمارۀ نسخه‌ای منتشر نشده** — تصمیم bump با
+  مالک است. `WebGL.md` هم همه‌جا `out/build/webgl-release/bin/` شد؛ `--build-dir` checker
+  و packager از اول همان را می‌دادند.
+- **دروازۀ همین نشست (نه عددِ سندِ قبلی):** `bash Tools/run_tests.sh -j 8` ⇒ exit 0،
+  `kimia_tests` **۷۲۰/۷۲۰**، `KTests` **۲۶ سبز / ۰ قرمز / ۱ پرش**، `0` خط `warning:`؛
+  `check_release_versions.py` **۴۶/۴۶**، `check_world_assets.py` **۶۳ ارجاع در ۶ دنیا**،
+  `check_obj_materials.py assets/street` **۸ OBJ**. `asan/tsan/debug` **اجرا نشدند**.
+- **باز مانده (تصمیم/کار مالک):** تستِ اختصاصیِ «کلیپ روی بدنۀ فیزیکی پخش می‌ماند»
+  نوشته نشده؛ تکلیف حق بازتوزیع سه تکسچر IFS قبل از انتشار عمومی؛ گام ۱ نقشه (جرم
+  توپ/جعبه — با تنشِ «پیش‌فرض ۱٫۰» که در گام نوشته شده)؛ اجرای دستگاه‌ها؛ و نسخۀ
+  درایوِ «اسناد/».
+
+
+## وضعیت تازه — 2026-11-15، موتور 0.43.0
+
+- شاخهٔ مبدأ تا `b29ed39` دریافت و کامل ادغام شد؛ نام شاخهٔ کار همچنان از محیط
+  نشست خوانده می‌شود. گام ۱ `KimiaRoadmap.md` در سطح بومی پذیرفته شد؛ گام بعد
+  همان گام ۲ (قدرت اختصاصی AI و خواندن تماس) است، نه تغییر مسیر پروژه.
+- `massKg()` توپ و جعبه با فرمول حجم و چگالی، تقدم جرم مثبت دستی و فعال‌سازی
+  صریح `mass=0, density>0` وجود دارد. چگالی حذف‌شده صفر، پس فایل‌ها و جرم‌های
+  قبلی حفظ شده‌اند. `density <ball> <crate>` روی پروفایل فقط بدنه‌های نام‌محور را
+  تنظیم می‌کند؛ کامپوننت مستقل است. `density` روی BodyComponent نیز ذخیره می‌شود.
+- SceneIO تا v4 می‌خواند. تنها صحنه/دنیای استفاده‌کننده از چگالی v4 می‌نویسد؛
+  دنیای دارای چگالی پروفایل هم نسخه را بالا می‌برد تا موتور قدیمی آن را رد کند.
+- دروازهٔ Release این نشست: ۷۳۳/۷۳۳ در شمارندهٔ C++ (۳ skip داخلی GL به‌علت
+  نبود driver)، KTests برابر ۲۷ موفق، صفر شکست و صفر skip در سطح runner، صفر
+  warning ساخت. قبل از تغییر ۷۲۰/۷۲۰ و همان ۲۷ case بود. FFmpeg موقت در PATH بود.
+- شوت مرجع گلف عوض نشد (ورود گام ۲۱۴، یک ضربه)؛ اعداد و روش در `Perf.md`.
+  این نتیجه تأیید Windows/APK/WASM یا نمایشگر واقعی نیست.
+
+اعتبارسنجی تکمیلی همان گام: `bash Tools/run_tests.sh --sanitize -j 2` نیز
+با ASan+UBSan موفق شد: شمارندهٔ C++ برابر ۷۳۳/۷۳۳ (۳ skip داخلی GL)، KTests
+۲۷ موفق، صفر شکست، صفر warning ساخت و بدون گزارش sanitizer. TSan اجرا نشد.
+
+## کارِ باز گام ۲ — 2026-11-15
+
+زیرساخت runtime قدرت اختصاصی AI اضافه شده، ولی گام ۲ هنوز پذیرفته نشده است:
+`setCharacterAiPower(id,power)` ضریب محدود [0,1] را اعتبارسنجی می‌کند؛ مقدار
+حذف‌شده ۱ است و در مهارت پروفایل ضرب می‌شود. حرکت و تصمیم پاس/شوت و لمس توپ
+در Ai.cpp آن را می‌خوانند. `randomizeCharacterAiPower(seed)` با hash عدد صحیح
+روی seed و ID، مقدار دقیق دودویی [0.5,1) می‌سازد؛ توزیع استاندارد کتابخانه‌ای
+و ساعت سیستم استفاده نمی‌شود. create/load دنیا ضرایب runtime را پاک می‌کند.
+این API هنوز persistence ندارد و اجرای آن خودکار نیست؛ Arena.cpp نیز هنوز
+مهارت جهانی دارد. کامپوننت شخصیت، seed ذخیره‌شونده و اتصال داور/تکل به
+`nudgeCharacter()` و دریل رهاشدن توپ برای بستن این گام باقی‌اند.
+
+اعتبارسنجی همین زیرگام: `bash Tools/run_tests.sh -j 2`، Release با -Werror،
+صفر warning، ۷۳۶/۷۳۶ در شمارنده C++ (۳ skip داخلی GL)، KTests برابر ۲۶ موفق،
+صفر شکست و ۱ skip صوت به‌علت FFmpeg غایب. سه تست `world_ai_power` اعتبارسنجی،
+تفاوت حرکت واقعی و برابری دقیق مختصات دو اجرای seed یکسان در ۲۴۰ گام را
+می‌سنجند. این نتیجه تضمین دترمینیسم میان معماری‌های متفاوت نیست.
+نسخه و milestone تا تکمیل معیار خروج گام ۲ تغییر نکرده‌اند.
+
+
+### ادامهٔ گام ۲ — کامپوننت و seed (2026-11-15، هنوز باز)
+
+- `CharacterAiComponent::power` و توکن `ai-power` در SceneIO v5 اضافه شدند.
+  این داده پایهٔ نقش Player/Keeper/Squad است؛ override اختصاصی runtime مقدم
+  است. مقدار حذف‌شده ۱ و بازه [0,1] است. دخالت در Arena نیز به دقت نشانه‌گیری وصل شد.
+- `ai-seed <u32>` اختیاری در پروفایل/دنیا ذخیره می‌شود؛ در آغاز PLAY و **پس از
+  spawnSquads** قدرت‌های بدون مقدار صریح بازتولید می‌شوند. seed صفر تست شده؛
+  seed نامعتبر به‌صورت اتمی رد می‌شود. نسخهٔ world دارای seed حتماً v5 است و
+  چگالی پروفایل اجازهٔ downgrade آن به v4 ندارد.
+- پنج تست تازه برای roundtrip، دادهٔ خراب، حفظ header، seed صفر و نقش صریح/
+  تقدم override اضافه شد. دروازهٔ Release با -j2 و -Werror موفق: ۷۴۱/۷۴۱ در
+  شمارنده C++ (۳ skip داخلی GL)، KTests ۲۶ موفق/صفر شکست/۱ skip صوت به‌علت
+  نبود FFmpeg، صفر warning. ASan و دستگاه‌ها این نوبت اجرا نشدند.
+- گام ۲ هنوز پذیرفته نشده: اتصال داور/تکل به nudgeCharacter و دریل عدددار
+  رهاشدن توپ، ذخیرهٔ overrideهای اختصاصی و پایداری هویت در kickoffهای بعدی
+  باقی‌اند (hash فعلی بر ID runtime است). نسخهٔ موتور و milestone تا پذیرش
+  کامل تغییر نکرده‌اند؛ دادهٔ فرمت v5 بخشی از کارِ باز است، نه انتشار نهایی.
+
+
+## جمع‌بندی تازه — 2026-11-15، 0.44.0
+
+- گام ۲ AI در سطح بومی بسته شد: قدرت اختصاصی/پایهٔ نقش، seed، persistence و
+  شناسهٔ تیم/جایگاه به‌جای ID solver؛ ثبات پس از گل/kickoff تست شده است.
+  داور و AI به مسیر challengeCharacter → nudgeCharacter متصل‌اند؛ دریبل در
+  stagger قطع می‌شود. دریل با حمل واقعی توپ و عددهای دقیق در Perf.md ثبت شد.
+- Release: ۷۴۵/۷۴۵ در شمارندهٔ C++ (۳ skip داخلی GL)، KTests: ۲۷ موفق، صفر شکست،
+  ۱ skip صوت به‌علت FFmpeg غایب؛ صفر warning. پنج تست مونتاژ IFS در suite اضافه شد.
+- دستور تازهٔ مالک، اولویت بعدی را نسخهٔ کامل فوتبال با **تمام** IFS تعیین کرد.
+  کل ۴۳۸ فایل/۹۷۹٬۲۱۳٬۸۵۵ بایت دریافت و پیش/پس از کپی hash-check شد؛ فایل بزرگ
+  وارد Git نشد. ساخت تکرارپذیر و محدودیت‌ها در Games/street_iran_full/README.md.
+- مونتاژ بومی ۶v۶ با ۱۲ مدل، انیمیشن، نقشهٔ اول، دروازه، تکسچر توپ و صدای رویداد
+  ساخته و به PLAY رسید؛ ۱۳۱ ارجاع asset موجودند. این **بازی نهایی کامل نیست**:
+  منوی نقشه/موسیقی، چرخهٔ موسیقی، داور/کلیپ‌های جایگزین، برخورد دقیق اسکن، بازبینی
+  دیداری/شنیداری و دستگاه‌ها هنوز بازند. همهٔ فایل‌های خام حاضرند، اما همهٔ مصرف‌ها
+  نهایی نیستند. این نکته را در گزارش بعدی پنهان نکنید.
+- اشکال واقعی FBX شناسایی و اصلاح شد: واحد اسکلت روی rootِ حذف‌شده مانده بود؛
+  واحدها اکنون مترند. همهٔ meshهای skinned یک شخصیت وارد می‌شوند، نه تنها کفش/سر.
+  retarget نسبت به rest و texture شخصیت‌های posed نیز اصلاح شد.
+- کد و دارایی خروجی زیر build/ مشتق‌شده و موقت‌اند؛ source pack در
+  /home/user/IFS-assets-complete نیز ممکن است در محیط تازه نماند. ابزارهای tracked
+  و manifest راه بازسازی‌اند. هیچ APK/WASM/EXE یا دستگاه واقعی تأیید نشده است.
+
+
+اعتبارسنجی تکمیلی 0.44.0: دروازهٔ `--sanitize -j 2` نیز با ASan+UBSan موفق
+شد؛ ۷۴۵/۷۴۵ در شمارندهٔ C++ (۳ skip داخلی GL)، KTests: ۲۷ موفق، صفر شکست،
+۱ skip صوت به‌علت نبود FFmpeg، صفر warning ساخت و بدون گزارش sanitizer.
+TSan و WASM/APK/EXE و دستگاه واقعی اجرا نشدند.

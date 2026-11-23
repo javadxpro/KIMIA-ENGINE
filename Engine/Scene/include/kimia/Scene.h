@@ -49,6 +49,7 @@ struct BodyComponent {
   f64 friction = 0.4;
   f64 restitution = 0.3;  // bounciness, 0 = dead, 1 = perfectly elastic
   f64 radius = 0.0;       // Sphere only; 0 = derive from the transform
+  f64 density = 0.0;      // scene v4: kg/m^3, opt-in with mass == 0
 };
 
 // Animation component: a clip from the entity's model, and the input that
@@ -148,6 +149,12 @@ struct SoundComponent {
   f64 volume = 1.0;
 };
 
+// Authored baseline for characters instantiated from this role entity.
+// Runtime individual overrides take precedence; omission means full profile skill.
+struct CharacterAiComponent {
+  f64 power = 1.0;
+};
+
 struct EntityData {
   std::string name;
   Transform transform;
@@ -177,6 +184,7 @@ struct EntityData {
   // Optional components. Absent means "this entity does not do that".
   std::optional<BodyComponent> body;
   std::optional<CharacterMotorComponent> motor;
+  std::optional<CharacterAiComponent> ai;
   std::optional<CameraTargetComponent> cameraTarget;
   std::vector<AnimationComponent> animations;
   std::vector<SoundComponent> sounds;
