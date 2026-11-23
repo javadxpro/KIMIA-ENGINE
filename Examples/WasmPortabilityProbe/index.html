@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KIMIA — Local WASM portability probe</title>
+<style>body{margin:0;background:#10211f;color:#edf5ef;font:18px system-ui;text-align:center}main{max-width:850px;margin:auto;padding:24px}canvas{width:100%;max-height:65vh;background:#183c32;border:1px solid #68a48a;touch-action:none}button{font:inherit;padding:12px 22px;margin:5px;background:#245d4e;color:white;border:1px solid #77b49c;border-radius:8px;touch-action:none}p{line-height:1.8}#status{direction:ltr;font:14px monospace}</style>
+<main><h1>آزمون اجرای محلی KIMIA</h1><p>حرکت با کلیدهای جهت یا دکمه‌ها — شبیه‌سازی C++ در WASM و رندر WebGL2 روی همین مرورگر، بدون ارسال تصویر از سرور.</p>
+<canvas id="view" width="800" height="480"></canvas>
+<div dir="ltr"><button data-x="-1" data-y="0">←</button><button data-x="0" data-y="1">↑</button><button data-x="0" data-y="-1">↓</button><button data-x="1" data-y="0">→</button><button id="reset">Reset</button></div>
+<p id="status">Loading local WASM…</p><p>این یک آزمون فنی کوچک است، نه نسخهٔ وب موتور کامل یا بازی فوتبال.</p></main>
+<script type="module">
+const status = document.querySelector('#status');
+try {
+ const bytes = await (await fetch('./probe.wasm')).arrayBuffer();
+ const {instance} = await WebAssembly.instantiate(bytes, {});
+ const api = instance.exports;
+ const gl = document.querySelector('canvas').getContext('webgl2');
+ if (!gl) throw new Error('WebGL2 unavailable');
+ const shader = (type, source) => {const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s};
+ const program = gl.createProgram();
+ gl.attachShader(program,shader(gl.VERTEX_SHADER,`#version 300 es
+ in vec2 point; uniform vec2 center; void main(){gl_Position=vec4(point*0.045+center,0,1);}`));
+ gl.attachShader(program,shader(gl.FRAGMENT_SHADER,`#version 300 es
+ precision highp float; out vec4 color; void main(){color=vec4(0.95,0.73,0.23,1);}`));
+ gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));gl.useProgram(program);
+ const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);
+ const point=gl.getAttribLocation(program,'point');gl.enableVertexAttribArray(point);gl.vertexAttribPointer(point,2,gl.FLOAT,false,0,0);
+ const center=gl.getUniformLocation(program,'center');
+ const keys = new Set();let pointerX=0,pointerY=0;
+ addEventListener('keydown',e=>{if(e.key.startsWith('Arrow')){e.preventDefault();keys.add(e.key)}});
+ addEventListener('keyup',e=>keys.delete(e.key));
+ addEventListener('blur',()=>{keys.clear();pointerX=pointerY=0});
+ for(const button of document.querySelectorAll('[data-x]')) {
+  button.onpointerdown=e=>{button.setPointerCapture(e.pointerId);pointerX=+button.dataset.x;pointerY=+button.dataset.y};
+  button.onpointerup=button.onpointercancel=()=>{pointerX=pointerY=0};
+ }
+ document.querySelector('#reset').onclick=()=>api.reset();
+ let previous=performance.now(),accumulator=0;
+ function render(now){accumulator+=Math.min((now-previous)/1000,.1);previous=now;
+  while(accumulator>=1/120){api.step(pointerX+(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0),pointerY+(keys.has('ArrowUp')?1:0)-(keys.has('ArrowDown')?1:0));accumulator-=1/120}
+  gl.viewport(0,0,gl.canvas.width,gl.canvas.height);gl.clearColor(.06,.19,.15,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform2f(center,api.position_x(),api.position_y());gl.drawArrays(gl.TRIANGLES,0,6);
+  status.textContent=`C++ → wasm32 | WebGL2 | ticks=${api.tick_count()} | x=${api.position_x().toFixed(3)} y=${api.position_y().toFixed(3)}`;
+  requestAnimationFrame(render);
+ }
+ window.kimiaProbe={api,gl};requestAnimationFrame(render);
+} catch(error) {status.textContent='FAILED: '+error.message;window.kimiaProbeError=String(error)}
+</script></html>

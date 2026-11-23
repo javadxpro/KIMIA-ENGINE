@@ -1,0 +1,21 @@
+{
+  "purpose": "Linux x64 minimal wasm32 probe only; not a complete Emscripten SDK",
+  "packages": [
+    {
+      "name": "@lasm/emscripten-linux-x64",
+      "version": "6.0.9-lasm.1",
+      "url": "https://registry.npmjs.org/@lasm/emscripten-linux-x64/-/emscripten-linux-x64-6.0.9-lasm.1.tgz",
+      "integrity": "sha512-SlVgcMl3FXmpKtX+DwS+rjIQONrXnQ1mONPgbA8tdDkRMSWx1Ti7A2Nr4ItIlDKcILzYKT8SnKpsbRjm80Jp+A==",
+      "archive": "emscripten-6.0.9-linux-x64-tools.tar.zst",
+      "sha256": "e3f417bc9d5525c303a35fe8c4ab2d6229f8b45a44f2edd40b3c191fb0e67de7"
+    },
+    {
+      "name": "@lasm/emscripten-shared",
+      "version": "6.0.9-lasm.1",
+      "url": "https://registry.npmjs.org/@lasm/emscripten-shared/-/emscripten-shared-6.0.9-lasm.1.tgz",
+      "integrity": "sha512-f6ZnqqQ87piZHvatoH0r1NqfbaUPzEdCyBnJ9jNCpf1UX5L4x40967zwzV76Rr07gSD5zPNtly7jsVVWWJBeKw==",
+      "archive": "emscripten-6.0.9-lasm-shared.tar.zst",
+      "sha256": "e09719566086f42818ea7c11230ccbfa23c717d22862effa3e233ff4dc2bbee2"
+    }
+  ]
+}
