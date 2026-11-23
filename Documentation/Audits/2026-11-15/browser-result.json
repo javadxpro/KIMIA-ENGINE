@@ -1,0 +1,29 @@
+{
+  "before": {
+    "x": 0,
+    "z": 7.2
+  },
+  "afterInput": {
+    "x": 0.6392200095251203,
+    "z": 7.2
+  },
+  "afterOffline": {
+    "x": 0.6392200095251203,
+    "z": 6.241709985720367,
+    "status": "MA 0 - 0 ANHA  5:00",
+    "webgl2": true
+  },
+  "requests": [
+    "http://127.0.0.1:18087/kimia_webgl.html",
+    "http://127.0.0.1:18087/touch-stick.js",
+    "http://127.0.0.1:18087/qrcode-generator.js",
+    "http://127.0.0.1:18087/webrtc-peer.js",
+    "http://127.0.0.1:18087/kimia_webgl.js",
+    "http://127.0.0.1:18087/kimia_webgl.data",
+    "http://127.0.0.1:18087/kimia_webgl.wasm"
+  ],
+  "errors": [],
+  "ready": [
+    "[kimia] Kooche Abuzar world loaded; WebGL2 renderer ready"
+  ]
+}

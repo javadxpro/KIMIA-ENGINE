@@ -1,0 +1,7 @@
+scene duplicate restored 9 then 2: find=9 (expected 2)
+scene wrap: old=1 new=1 stored name=old
+FixedTimeStep(NaN) accepted, steps=0
+runtime .25 sec at 60Hz: executed=8 droppedSteps=0
+decoded hostile axis=-1.00787 (expected >= -1)
+KNG altered same-size entry survives extraction=1 skipped=2
+KNG run(dryRun) accepts altered extracted cache=1
