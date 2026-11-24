@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import os
+import shlex
 from pathlib import Path
 import shutil
 import tempfile
@@ -103,6 +104,12 @@ def world_text() -> str:
     return '\n'.join(lines) + '\n'
 
 
+def launcher_text(binary_name: str) -> str:
+    executable = shlex.quote('./bin/' + binary_name)
+    return ('#!/usr/bin/env bash\nset -euo pipefail\ncd "$(dirname "$0")"\nexec ' + executable +
+            ' --play Worlds/ifs_full.kimia --assets . --music-dir IFS-source/assets/musics --no-intro "$@"\n')
+
+
 def assemble(source: Path, destination: Path, binary: Path) -> dict:
     manifest = json.loads((ROOT / 'Tools/ifs_source_manifest.json').read_text())
     files = verify(source, manifest)
@@ -129,7 +136,7 @@ def assemble(source: Path, destination: Path, binary: Path) -> dict:
                    'status': 'full-source-pack; native development integration; device validation pending'}
         (stage / 'asset-catalog.json').write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + '\n')
         launcher = stage / 'play.sh'
-        launcher.write_text('#!/usr/bin/env bash\nset -euo pipefail\ncd "$(dirname "$0")"\nexec ./bin/' + binary.name + ' --play Worlds/ifs_full.kimia --assets . --no-intro "$@"\n')
+        launcher.write_text(launcher_text(binary.name))
         launcher.chmod(0o755)
         (stage / 'README.md').write_text('''# فوتبال خیابونی ایران — پروژهٔ کامل IFS
 
@@ -142,7 +149,9 @@ asset-catalog.json فهرست کامل، موسیقی‌ها و hash منبع ر
 این یک مونتاژ توسعه است، نه نسخهٔ نهایی تأییدشده روی گوشی یا Windows/WASM.
 دارایی‌های نقشهٔ اول، دروازه، تکسچر توپ، ۱۲ کاراکتر و انیمیشن‌ها/صداهای رویداد
 به صحنه وصل‌اند. نقشه‌های جایگزین، مدل توپ FBX، داور و همهٔ موسیقی‌ها نیز
-در پک و کاتالوگ حاضرند؛ انتخاب‌گر و چرخهٔ موسیقی هنوز به UI بازی متصل نیست.
+در پک و کاتالوگ حاضرند؛ انتخاب و پخش حلقه‌ای موسیقی در صفحهٔ مرورگر انجام می‌شود.
+پخش با لمس/کلیک آغاز می‌شود؛ تعویض خودکار بر اساس مرحلهٔ مسابقه هنوز وصل نیست.
+صدا در پنجرهٔ مستقل --desktop با این مسیر تأیید نشده و پخش از مرورگر است.
 هیچ فایلِ حاضر در کاتالوگ را به‌معنی بارگذاری همزمان همهٔ دارایی‌ها نگیرید.
 ''')
         # Recheck the actual copied bytes, not merely the downloaded source.

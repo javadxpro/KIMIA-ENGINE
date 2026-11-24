@@ -42,6 +42,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <csignal>
 #include <cstdio>
@@ -431,6 +432,7 @@ void printUsage() {
       "  --play FILE       open FILE as a published game: straight into play,\n"
       "                    with no editor page and no editing API\n"
       "  --assets DIR      OBJ/FBX files you can place in a scene (default assets)\n"
+      "  --music-dir DIR  music files for the browser viewer (optional)\n"
       "  --profiles DIR    *.kimiaprofile game files (default profiles, or the\n"
       "                    source tree's Profiles/ when that is the one present;\n"
       "                    the built-in games always work without this)\n"
@@ -460,6 +462,7 @@ int main(int argc, char** argv) {
   std::string worldPath = "my_world.kimia";
   std::string assetsDir = "assets";
   std::string profilesDir = "profiles";
+  std::string musicDir;
   std::string brandingDir;  // empty = look in Branding, ../Branding, ../../Branding
   std::string playWorld;    // non-empty = a published game, not the editor
   bool desktopMode = false;
@@ -492,6 +495,8 @@ int main(int argc, char** argv) {
       worldPath = argv[++i];
     } else if (arg == "--assets" && i + 1 < argc) {
       assetsDir = argv[++i];
+    } else if (arg == "--music-dir" && i + 1 < argc) {
+      musicDir = argv[++i];
     } else if (arg == "--profiles" && i + 1 < argc) {
       profilesDir = argv[++i];
     } else if (arg == "--branding" && i + 1 < argc) {
@@ -539,6 +544,7 @@ int main(int argc, char** argv) {
   opts.worldPath = worldPath;
   opts.assetsDir = assetsDir;
   opts.profilesDir = profilesDir;
+  opts.musicDir = musicDir;
   opts.brandingDir = brandingDir;
   opts.playWorld = playWorld;
   opts.desktopMode = desktopMode;
@@ -561,6 +567,7 @@ int runWorldServer(const WorldServerOptions& opts) {
   const std::string worldPath = opts.worldPath;
   std::string assetsDir = opts.assetsDir;
   std::string profilesDir = opts.profilesDir;
+  const std::string musicDir = opts.musicDir;
   std::string brandingDir = opts.brandingDir;
   const std::string playWorld = opts.playWorld;
   const bool desktopMode = opts.desktopMode;
@@ -729,12 +736,30 @@ int runWorldServer(const WorldServerOptions& opts) {
       "'r':'t:r','b':'t:b','j':'t:j',' ':'h:space','ArrowUp':'h:up','ArrowDown':'h:down','ArrowLeft':'h:left',"
       "'ArrowRight':'h:right','Shift':'h:shift',"
       "'c':'h:c','q':'h:q','e':'h:e','p':'t:p'};\n"
-      "function kmd(e,down){var m=km[e.key];if(!m)return;e.preventDefault();"
+      "function kmd(e,down){if(down&&e.target&&e.target.closest&&e.target.closest('#music-control'))return;var m=km[e.key];if(!m)return;e.preventDefault();"
       "if(m[0]==='h')post('key='+m.slice(2)+'&down='+(down?1:0));else if(down)post('tap='+m.slice(2));}\n"
       "window.addEventListener('keydown',function(e){kmd(e,true);});\n"
       "window.addEventListener('keyup',function(e){kmd(e,false);});";
 
   engine.server()->stop();
+  if (!musicDir.empty()) {
+    std::vector<kimia::web::MusicTrack> music;
+    const std::filesystem::path root = std::filesystem::u8path(musicDir);
+    std::error_code ec;
+    std::filesystem::recursive_directory_iterator it(root, std::filesystem::directory_options::skip_permission_denied, ec), end;
+    for (; !ec && it != end && music.size() < 128U; it.increment(ec)) {
+      std::error_code entryError;
+      if (it->is_symlink(entryError) || !it->is_regular_file(entryError) || entryError) continue;
+      std::string ext = it->path().extension().u8string();
+      std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      if (ext != ".mp3") continue;
+      const auto label = it->path().lexically_relative(root).generic_u8string();
+      music.push_back({label, it->path().u8string()});
+    }
+    std::sort(music.begin(), music.end(), [](const auto& a, const auto& b) { return a.label < b.label; });
+    std::printf("Music: %zu MP3 tracks for the browser viewer%s\n", music.size(), ec ? " (scan interrupted)" : "");
+    engine.server()->setMusicTracks(std::move(music));
+  }
   if (!engine.server()->start(
           options.webPort,
           kimia::web::makePageHtml(
@@ -777,6 +802,8 @@ int runWorldServer(const WorldServerOptions& opts) {
     std::printf("renderer init failed: %s\n", rendererError.c_str());
   }
   registerSounds(*engine.server());
+
+
 
   // --- KIMIA Workbench (stage 32) ---
   // The editor page and the API behind it. The server hands requests to

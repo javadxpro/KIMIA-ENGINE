@@ -18,6 +18,7 @@ struct WorldServerOptions {
   std::string worldPath = "my_world.kimia";
   std::string assetsDir = "assets";
   std::string profilesDir = "profiles";
+  std::string musicDir;  // optional MP3 directory for the browser viewer
   std::string brandingDir;      // empty = auto-detect Branding/; "-" = skip intro
   std::string playWorld;        // non-empty = a published game, not the editor
   std::string unpackDir;        // embedded-asset unpack root (empty = system temp)

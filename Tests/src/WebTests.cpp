@@ -772,3 +772,33 @@ KIMIA_TEST(web_game_page_links_to_the_editor) {
   KIMIA_REQUIRE(page.find("/bench") != std::string::npos);
   KIMIA_REQUIRE(page.find("Editor") != std::string::npos);
 }
+
+KIMIA_TEST(web_music_streams_only_registered_files_and_ranges) {
+  const std::string path = kimia::test::tmpPath("music-stream-test.mp3");
+  { std::ofstream file(path, std::ios::binary); file << "0123456789"; }
+  kimia::web::Server server;
+  server.setMusicTracks({{"قهرمان \"خیابان\"", path}});
+  kimia::web::ServerOptions options;
+  options.authToken = "secret";
+  KIMIA_REQUIRE(server.start(0, makeTestPage(), options));
+  KIMIA_REQUIRE(request(server.port(), "GET", "/music/list").status == 401);
+  const std::string auth = "Host: 127.0.0.1\r\nAuthorization: Bearer secret\r\n";
+  auto list = requestWithHeaders(server.port(), "GET", "/music/list", auth);
+  KIMIA_REQUIRE(list.status == 200);
+  KIMIA_REQUIRE(list.body == "[\"قهرمان \\\"خیابان\\\"\"]");
+  auto track = requestWithHeaders(server.port(), "GET", "/music/0", auth);
+  KIMIA_REQUIRE(track.status == 200);
+  KIMIA_REQUIRE(track.headers.at("content-type") == "audio/mpeg");
+  KIMIA_REQUIRE(track.body == "0123456789");
+  auto range = requestWithHeaders(server.port(), "GET", "/music/0", auth + "Range: bytes=2-5\r\n");
+  KIMIA_REQUIRE(range.status == 206);
+  KIMIA_REQUIRE(range.headers.at("content-range") == "bytes 2-5/10");
+  KIMIA_REQUIRE(range.body == "2345");
+  auto suffix = requestWithHeaders(server.port(), "GET", "/music/0", auth + "Range: bytes=-3\r\n");
+  KIMIA_REQUIRE(suffix.status == 206 && suffix.body == "789");
+  KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/music/0", auth + "Range: bytes=100-\r\n").status == 416);
+  KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/music/0", auth + "Range: bytes=1-2,4-5\r\n").status == 416);
+  KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/music/../../secret", auth).status == 404);
+  KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/music/1", auth).status == 404);
+  server.stop();
+}

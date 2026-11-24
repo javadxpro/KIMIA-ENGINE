@@ -57,6 +57,12 @@ class FullIFSGameTests(unittest.TestCase):
             self.assertIn('vt 0 0', text)
             self.assertNotIn('absent.mtl', text)
 
+    def test_launcher_passes_music_directory_and_quotes_binary(self):
+        launcher = game.launcher_text('kimia world')
+        self.assertIn("'./bin/kimia world'", launcher)
+        self.assertIn('--music-dir IFS-source/assets/musics', launcher)
+        self.assertIn('"$@"', launcher)
+
     def test_zero_width_mesh_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / 'source.obj'

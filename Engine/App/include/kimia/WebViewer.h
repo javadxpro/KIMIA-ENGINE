@@ -42,6 +42,11 @@ struct DrainedInput {
 std::string makePageHtml(const std::string& title, const std::vector<PadButton>& padButtons,
                          const std::string& keymapJs, const std::string& hint, bool showEditorLink = true);
 
+struct MusicTrack {
+  std::string label;
+  std::string path;  // trusted, locally configured MP3; never supplied by HTTP clients
+};
+
 struct ServerOptions {
   // Loopback is intentional: the editor API can mutate files and a project, so
   // it must not be exposed to a LAN by default. Use 0.0.0.0 only together with
@@ -61,6 +66,8 @@ struct ServerOptions {
 //   GET  /sound     -> 200 text/plain "<seq> <name>" (the latest sound cue; seq
 //                      grows by one per playSound, so the page plays each cue once)
 //   GET  /sfx/<n>   -> 200 audio/wav (a registered sound) or 404
+//   GET  /music/list -> JSON list of explicitly registered music tracks
+//   GET  /music/<index> -> registered MP3 with byte-range support or 404
 //   GET  /intro.mp4 -> 200 video/mp4 (the intro film) or 404 if none was set
 //   GET  /logo.png  -> 200 image/png (the splash logo) or 404 if none was set
 //   anything else   -> 404
@@ -130,6 +137,7 @@ class Server {
   // Extra pages served alongside the main one, e.g. "/studio".
   void setPage(const std::string& path, const std::string& html);
 
+  void setMusicTracks(std::vector<MusicTrack> tracks);
   void registerSound(const std::string& name, std::vector<u8> wavBytes);
   void playSound(const std::string& name);
   u64 soundSequence() const;

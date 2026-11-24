@@ -24,6 +24,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <filesystem>
+#include <limits>
 #include <mutex>
 #include <sstream>
 #include <system_error>
@@ -148,7 +150,11 @@ bool sendAll(SocketHandle socket, const std::string& data) {
 #ifdef _WIN32
     const int n = ::send(socket, data.data() + sent, static_cast<int>(chunk), 0);
 #else
+#ifdef MSG_NOSIGNAL
+    const ssize_t n = ::send(socket, data.data() + sent, chunk, MSG_NOSIGNAL);
+#else
     const ssize_t n = ::send(socket, data.data() + sent, chunk, 0);
+#endif
 #endif
     if (n <= 0) return false;
     sent += static_cast<usize>(n);
@@ -216,37 +222,39 @@ bool parseContentLength(const std::string& request, usize& length) {
 // Parses "Range: bytes=<first>-<last>" out of the raw request. `last` is
 // inclusive and may be absent ("bytes=500-"), which means "to the end".
 // Returns false when there is no usable range header.
+std::string headerValue(const std::string& request, const std::string& name);
+
 bool parseRangeHeader(const std::string& request, usize size, usize& first, usize& last) {
   if (size == 0U) return false;
-  usize headerAt = std::string::npos;
-  for (const char* name : {"\r\nRange:", "\r\nrange:"}) {
-    const usize found = request.find(name);
-    if (found != std::string::npos) {
-      headerAt = found + std::strlen(name);
-      break;
-    }
-  }
-  if (headerAt == std::string::npos) return false;
-  const usize lineEnd = request.find("\r\n", headerAt);
-  std::string value =
-      request.substr(headerAt, lineEnd == std::string::npos ? std::string::npos : lineEnd - headerAt);
-  const usize equals = value.find('=');
-  if (equals == std::string::npos) return false;
-  if (value.find("bytes") == std::string::npos) return false;
-  value = value.substr(equals + 1U);
+  std::string value = headerValue(request, "Range");
+  if (value.rfind("bytes=", 0U) != 0U) return false;
+  value = value.substr(6U);
   const usize dash = value.find('-');
   if (dash == std::string::npos) return false;
   const std::string firstText = value.substr(0, dash);
   const std::string lastText = value.substr(dash + 1U);
-  // Multi-range ("0-1,5-9") is legal but nobody needs it here: serve whole.
-  if (lastText.find(',') != std::string::npos) return false;
-  try {
-    first = firstText.empty() ? 0U : static_cast<usize>(std::stoull(firstText));
-    last = lastText.empty() ? size - 1U : static_cast<usize>(std::stoull(lastText));
-  } catch (...) {
-    return false;
+  const auto number = [](const std::string& text, usize& out) {
+    if (text.empty()) return false;
+    out = 0U;
+    for (const char c : text) {
+      if (c < '0' || c > '9') return false;
+      const usize digit = static_cast<usize>(c - '0');
+      if (out > (std::numeric_limits<usize>::max() - digit) / 10U) return false;
+      out = out * 10U + digit;
+    }
+    return true;
+  };
+  if (firstText.empty()) {
+    usize suffix = 0U;
+    if (!number(lastText, suffix) || suffix == 0U) return false;
+    first = size - std::min(size, suffix);
+    last = size - 1U;
+    return true;
   }
-  if (last >= size) last = size - 1U;
+  if (!number(firstText, first) || first >= size) return false;
+  if (lastText.empty()) last = size - 1U;
+  else if (!number(lastText, last)) return false;
+  last = std::min(last, size - 1U);
   return first <= last;
 }
 
@@ -452,6 +460,7 @@ struct Server::Impl {
   Server::UploadHandler upload;                   // POST body handler, may be null
   Menu menu;
   std::map<std::string, std::vector<u8>> sounds;
+  std::vector<MusicTrack> music;
   std::vector<u8> intro;  // the mp4 film, empty = no intro
   std::vector<u8> logo;   // the png poster, empty = no logo
   std::string lastSound;
@@ -685,6 +694,62 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
     std::lock_guard<std::mutex> lock(impl->mutex);
     response = httpResponse(statusLine(200), "text/plain; charset=utf-8",
                             std::to_string(impl->soundSequence) + " " + impl->lastSound);
+  } else if (path == "/music/list" && method == "GET") {
+    std::lock_guard<std::mutex> lock(impl->mutex);
+    std::string body = "[";
+    for (usize i = 0; i < impl->music.size(); ++i) {
+      if (i != 0U) body += ",";
+      body += "\"" + escapeJsonString(impl->music[i].label) + "\"";
+    }
+    response = httpResponse(statusLine(200), "application/json; charset=utf-8", body + "]");
+  } else if (path.rfind("/music/", 0) == 0 && method == "GET") {
+    // The URL carries only a numeric index into a trusted server-side list,
+    // never a file path. Do not hold the server mutex while streaming.
+    const std::string id = path.substr(7U);
+    usize index = 0U;
+    bool valid = !id.empty() && id.size() <= 6U;
+    for (const char c : id) {
+      if (c < '0' || c > '9') { valid = false; break; }
+      index = index * 10U + static_cast<usize>(c - '0');
+    }
+    std::string musicPath;
+    if (valid) {
+      std::lock_guard<std::mutex> lock(impl->mutex);
+      if (index < impl->music.size()) musicPath = impl->music[index].path;
+    }
+    std::ifstream file(std::filesystem::u8path(musicPath), std::ios::binary | std::ios::ate);
+    if (!file || file.tellg() <= 0 || file.tellg() > static_cast<std::streamoff>(512ULL * 1024ULL * 1024ULL)) {
+      response = httpResponse(statusLine(404), "text/plain; charset=utf-8", "no such track");
+    } else {
+      const auto length = file.tellg();
+      const usize size = static_cast<usize>(length);
+      usize first = 0U, last = size - 1U;
+      const bool hasRange = !headerValue(request, "Range").empty();
+      if (hasRange && !parseRangeHeader(request, size, first, last)) {
+        response = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */" +
+                   std::to_string(size) + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+      } else {
+        std::ostringstream headers;
+        headers << "HTTP/1.1 " << (hasRange ? "206 Partial Content" : "200 OK") << "\r\n";
+        headers << "Content-Type: audio/mpeg\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\n";
+        if (hasRange) headers << "Content-Range: bytes " << first << '-' << last << '/' << size << "\r\n";
+        headers << "Content-Length: " << (last - first + 1U) << "\r\nConnection: close\r\n\r\n";
+        file.seekg(static_cast<std::streamoff>(first));
+        bool sent = sendAll(socket, headers.str());
+        usize remaining = last - first + 1U;
+        char chunk[65536];
+        while (sent && remaining > 0U && file) {
+          const usize want = std::min(remaining, sizeof(chunk));
+          file.read(chunk, static_cast<std::streamsize>(want));
+          const usize got = static_cast<usize>(file.gcount());
+          if (got == 0U) break;
+          sent = sendAll(socket, std::string(chunk, got));
+          remaining -= got;
+        }
+        closeSocket(socket);
+        return;
+      }
+    }
   } else if (path == "/intro.mp4" || path == "/logo.png") {
     std::lock_guard<std::mutex> lock(impl->mutex);
     const bool wantsFilm = path == "/intro.mp4";
@@ -925,6 +990,11 @@ void Server::setPage(const std::string& path, const std::string& html) {
   impl_->extraPages[path] = html;
 }
 
+void Server::setMusicTracks(std::vector<MusicTrack> tracks) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->music = std::move(tracks);
+}
+
 void Server::registerSound(const std::string& name, std::vector<u8> wavBytes) {
   std::lock_guard<std::mutex> lock(impl_->mutex);
   impl_->sounds[name] = std::move(wavBytes);
@@ -1004,6 +1074,9 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
   }
   if (!hint.empty()) out << "<div class=\"hint\">" << htmlEscape(hint) << "</div>\n";
   out << "<img id=\"frame\" alt=\"engine frame\">\n<div id=\"stats\">waiting for first frame...</div>\n";
+  out << "<div id=\"music-control\" hidden><label for=\"music-track\">موسیقی / Music: </label>"
+         "<select id=\"music-track\"></select> <button id=\"music-toggle\">پخش / Play</button>"
+         " <span id=\"music-status\"></span></div>\n";
   out << "<div id=\"menutitle\"></div>\n";
   out << "<div id=\"pad\"></div>\n";  // dynamic menu buttons (from GET /menu)
   out << "<div id=\"staticpad\">\n";
@@ -1144,6 +1217,22 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
   out << "  if(sfxSeq<0){sfxSeq=seq;return;}\n";  // first poll: sync, do not replay old cues
   out << "  if(seq!==sfxSeq){sfxSeq=seq;if(name)playSfx(name);}\n";
   out << "}).catch(function(){});},150);\n";
+  // Music is played by the viewer, from a bounded, server-side MP3 list.
+  // The explicit Play gesture satisfies browser autoplay restrictions.
+  out << "(function(){var box=document.getElementById('music-control'),sel=document.getElementById('music-track'),"
+         "btn=document.getElementById('music-toggle'),status=document.getElementById('music-status'),"
+         "audio=new Audio(),tracks=[];audio.preload='none';window.kimiaMusic=audio;"
+         "function start(){audio.src='/music/'+sel.value;audio.play().then(function(){"
+         "btn.textContent='توقف / Pause';status.textContent='';}).catch(function(){status.textContent='پخش صدا ممکن نشد';});}"
+         "btn.addEventListener('click',function(){if(audio.paused){if(!audio.src)start();else audio.play().then(function(){"
+         "btn.textContent='توقف / Pause';}).catch(function(){status.textContent='پخش صدا ممکن نشد';});}"
+         "else{audio.pause();btn.textContent='پخش / Play';}});"
+         "sel.addEventListener('change',function(){if(audio.paused){audio.removeAttribute('src');audio.load();}else start();});"
+         "audio.addEventListener('ended',function(){if(!tracks.length)return;sel.value=String((Number(sel.value)+1)%tracks.length);start();});"
+         "audio.addEventListener('error',function(){status.textContent='فایل موسیقی قابل پخش نیست';btn.textContent='پخش / Play';});"
+         "fetch('/music/list').then(function(r){return r.json();}).then(function(items){if(!Array.isArray(items)||!items.length)return;"
+         "tracks=items;items.forEach(function(label,i){var option=document.createElement('option');option.value=String(i);"
+         "option.textContent=label;sel.appendChild(option);});box.hidden=false;}).catch(function(){});})();\n";
   if (!keymapJs.empty()) out << keymapJs << '\n';
   out << "</script>\n</body>\n</html>\n";
   return out.str();
