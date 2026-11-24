@@ -3,6 +3,8 @@
 // replaced the pile of ifs.
 #include <world_test_helpers.h>
 #include <kimia/AssetPipeline.h>
+#include <kimia/GameplayEvents.h>
+#include <kimia/InputRouter.h>
 #include <kimia/WorldIO.h>
 
 #include <algorithm>
@@ -1529,4 +1531,62 @@ KIMIA_TEST(ifs_full_pack_character_animation_optional) {
   KIMIA_REQUIRE(std::isfinite(moved) && moved > 0.001);
   std::printf("IFS real-pack: %zu characters, primary clip %s, %zu vertices animated\n",
               ids.size(), editor.characterClip(kimia::kPrimaryCharacter).c_str(), before.positions.size());
+}
+
+KIMIA_TEST(ifs_full_pack_actions_retarget_all_characters_optional) {
+  const char* game = std::getenv("KIMIA_IFS_GAME_DIR");
+  if (game == nullptr || *game == '\0') {
+    std::printf("SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions\n");
+    return;
+  }
+  WorldEditor editor;
+  editor.setImportDirectory(game);
+  std::string error;
+  KIMIA_REQUIRE(editor.startPublished(std::string(game) + "/Worlds/ifs_full.kimia", error));
+  editor.setAiSkill(0.0);
+  const auto ids = editor.squadIds();
+  KIMIA_REQUIRE(ids.size() == 12U);
+  // Test the actual human input path, not just a directly queued clip.
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 0.0});
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 0.0});
+  editor.setAimYaw(3.14159265358979323846);
+  KIMIA_REQUIRE(editor.passTarget() != 0U);
+  editor.drainEvents();
+  kimia::InputState input;
+  input.setKeyDown(kimia::Key::P, true);
+  kimia::routeEditorInput(editor, input, 1.0 / 60.0);
+  const auto cues = kimia::pumpGameplayEvents(editor);
+  KIMIA_REQUIRE(cues.size() == 1U && std::string(cues[0]) == "pass");
+  const auto sounds = editor.drainTriggeredSounds();
+  KIMIA_REQUIRE(sounds.size() == 1U && sounds[0] == "IFS-source/assets/SoundEffects/Kick_03.wav");
+  editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(editor.characterClip(kimia::kPrimaryCharacter) == "Soccer Pass");
+  struct Action { const char* trigger; const char* clip; };
+  const Action actions[] = {{"shoot", "Soccer Penalty Kick"}, {"pass", "Soccer Pass"},
+                            {"tackle", "Soccer Tackle"}, {"save", "Goalkeeper Diving Save"},
+                            {"victory", "Victory"}, {"defeat", "Defeated"}};
+  for (const Action& action : actions) {
+    for (const u32 id : ids) editor.queueCharacterAction(id, action.trigger);
+    editor.update(1.0 / 60.0);
+    std::vector<kimia::MeshData> before(ids.size());
+    for (kimia::usize n = 0; n < ids.size(); ++n) {
+      KIMIA_REQUIRE(editor.characterClip(ids[n]) == action.clip);
+      KIMIA_REQUIRE(editor.posedCharacterMesh(ids[n], before[n]));
+    }
+    for (i32 frame = 0; frame < 12; ++frame) editor.update(1.0 / 60.0);
+    for (kimia::usize n = 0; n < ids.size(); ++n) {
+      kimia::MeshData after;
+      KIMIA_REQUIRE(editor.posedCharacterMesh(ids[n], after));
+      KIMIA_REQUIRE(!after.positions.empty() && before[n].positions.size() == after.positions.size());
+      f64 moved = 0.0;
+      for (kimia::usize v = 0; v < after.positions.size(); ++v) {
+        const auto d = after.positions[v] - before[n].positions[v];
+        moved += std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+      }
+      if (!std::isfinite(moved) || moved <= 0.001)
+        std::printf("IFS action failed: %s character %u displacement %.6f\n", action.clip, ids[n], moved);
+      KIMIA_REQUIRE(std::isfinite(moved) && moved > 0.001);
+    }
+  }
+  std::printf("IFS real-pack: 6 actions retargeted and deformed all 12 characters\n");
 }

@@ -1586,9 +1586,15 @@ u32 WorldEditor::passTarget() const {
 bool WorldEditor::pass() {
   // A pass is a sim action with no ticket in the ledger yet; in a networked
   // match the boots on the ball do the passing.
-  if (netPlay_) return false;
+  if (netPlay_ || screen_ != Screen::Play || paused_ || matchOver() || playStopped() || trickActive()) return false;
   SphereBody* ball = physics_.sphere(ballId_);
   if (ball == nullptr) return false;
+  // Like the walking kick, passing needs the ball within the player's reach.
+  // Otherwise pressing P can change a ball on the other side of the pitch.
+  const f64 ballX = ball->position.x - playerPos_.x;
+  const f64 ballZ = ball->position.z - playerPos_.z;
+  const f64 reach = world_.ball.radius + kWorldKickReach;
+  if (ballX * ballX + ballZ * ballZ >= reach * reach) return false;
   const u32 target = passTarget();
   if (target == 0U) return false;
   const CharacterBody* mate = physics_.characterById(target);
@@ -1607,8 +1613,8 @@ bool WorldEditor::pass() {
   ball->spin = takeCurlSpin();
   // The linesman only watches balls the player actually plays.
   humanPassedBall_ = true;
-  events_.push_back(GameEvent::Kick);
-  queueCharacterAction(kPrimaryCharacter, "shoot");
+  events_.push_back(GameEvent::Pass);
+  queueCharacterAction(kPrimaryCharacter, "pass");
   return true;
 }
 

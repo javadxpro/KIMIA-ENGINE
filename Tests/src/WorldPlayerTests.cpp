@@ -381,7 +381,22 @@ KIMIA_TEST(world_pass_finds_a_team_mate_ahead_and_reaches_their_feet) {
   KIMIA_REQUIRE(editor.squadTeam(target) == 1U);  // never to the opposition
   const Vec3 mate = editor.squadPosition(target);
   KIMIA_REQUIRE(mate.z > 0.0);
+  // A distant ball cannot be controlled remotely, even with a valid receiver.
+  editor.setBallPosition(Vec3{5.0, kWorldFantasyRadius, 0.0});
+  const Vec3 distantVelocity = editor.ballVelocity();
+  editor.drainEvents();
+  KIMIA_REQUIRE(!editor.pass());
+  KIMIA_REQUIRE(near3(editor.ballVelocity(), distantVelocity));
+  KIMIA_REQUIRE(editor.drainEvents().empty());
+  editor.setBallPosition(Vec3{0.0, kWorldFantasyRadius, 0.0});
+  editor.setPaused(true);
+  KIMIA_REQUIRE(!editor.pass());
+  KIMIA_REQUIRE(editor.drainEvents().empty());
+  editor.setPaused(false);
+  editor.drainEvents();
   KIMIA_REQUIRE(editor.pass());
+  const auto passEvents = editor.drainEvents();
+  KIMIA_REQUIRE(passEvents.size() == 1U && passEvents[0] == WorldEditor::GameEvent::Pass);
   // A ground pass: along the floor, no lofting.
   KIMIA_REQUIRE(editor.ballVelocity().y == 0.0);
   KIMIA_REQUIRE(editor.ballVelocity().length() > 0.0);

@@ -569,8 +569,9 @@ class WorldEditor {
   // for tests and for drawing debug markers.
   Vec3 aiTargetFor(u32 id) const;
 
-  // Pass the ball to a team-mate: the nearest one in front of the aim, at
-  // the speed that arrives at their feet. False when nobody is available.
+  // Pass a nearby ball to the closest team-mate in front of the aim, at
+  // the speed that arrives at their feet. False if unavailable, out of reach,
+  // paused/stopped, or during a trick or a network match.
   bool pass();
   // The team-mate a pass would find right now, 0 when there is nobody.
   u32 passTarget() const;
