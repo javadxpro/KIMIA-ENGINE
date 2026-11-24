@@ -71,6 +71,10 @@ class RenderSceneBuilder {
   void addGhostShape(RenderScene& scene, const WorldEditor& editor) const;
   void addAimIndicator(RenderScene& scene, const WorldEditor& editor) const;
   void addSquads(RenderScene& scene, WorldEditor& editor);
+  // Render a pose with its imported per-face material groups. Returns false
+  // when the rig has no compatible material metadata (caller draws whole).
+  bool addPosedMaterials(RenderScene& scene, const std::string& key, const EntityData& role,
+                         const MeshData& pose, const RenderObject& prototype);
   void addCurrentCupFlag(RenderScene& scene, const WorldEditor& editor) const;
   void addLimbs(RenderScene& scene, const std::vector<FigureLimb>& limbs, const Vec3& color) const;
   void addFigure(RenderScene& scene, const Skeleton& rig, const FigureMotion& motion, const Vec3& at,
@@ -102,6 +106,7 @@ class RenderSceneBuilder {
   std::vector<CustomBone> boneScratch_;
   // This frame's posed meshes, keyed by entity name (map: stable addresses).
   std::map<std::string, MeshData> posedMeshes_;
+  std::map<std::string, std::vector<MeshData>> posedMaterialMeshes_;
   std::map<std::string, std::string> modelTexturePaths_;  // mesh file -> map_Kd
   // Models this frame could not show at all: the file, and why. Refilled
   // every build (it describes the frame, not the session).

@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -805,4 +806,124 @@ KIMIA_TEST(view_scene_builder_draws_the_ghost_the_markers_and_the_ball) {
     }
   }
   KIMIA_REQUIRE(ballDrawn);
+}
+
+KIMIA_TEST(view_animated_materials_follow_player_and_squad_pose) {
+  const std::string text =
+      "# KIMIA scene v1\n# name SkinMaterials\n# profile name sandbox\n# profile team 3\n# profile ai 0.6\n"
+      "e \"Ground\" mesh plane pos 0 0 0 scale 12 1 12\n"
+      "e \"Player\" mesh cube pos 0 0.5 4 scale 1 1 1 color 1 1 1 "
+      "meshfile \"Tests/assets/skinned_materials.fbx\" texture \"Tests/assets/2x3.png\" "
+      "anim \"Idle\" \"idle\" loop 1 anim \"Stride\" \"walk\" loop 1 anim \"Stride\" \"run\" loop 1\n"
+      "e \"Squad\" mesh cube pos 0 0 0 scale 1 1 1 color 1 1 1 "
+      "meshfile \"Tests/assets/skinned_materials.fbx\" anim \"Idle\" \"idle\" loop 1 "
+      "anim \"Stride\" \"walk\" loop 1 anim \"Stride\" \"run\" loop 1\n"
+      "e \"Team1Slot0\" mesh cube pos 0 0 0 scale 1 1 1 color 1 1 1 "
+      "meshfile \"Tests/assets/skinned_materials.fbx\" anim \"Idle\" \"idle\" loop 1 "
+      "anim \"Stride\" \"walk\" loop 1 anim \"Stride\" \"run\" loop 1\n";
+  const std::string path = tmpPath("view_skinned_materials.kimia");
+  std::FILE* file = std::fopen(path.c_str(), "wb");
+  KIMIA_REQUIRE(file != nullptr);
+  KIMIA_REQUIRE(std::fwrite(text.data(), 1U, text.size(), file) == text.size());
+  std::fclose(file);
+  WorldEditor editor;
+  editor.setImportDirectory(KIMIA_ASSET_DIR);
+  std::string error;
+  KIMIA_REQUIRE(editor.loadWorld(path, error));
+  KIMIA_REQUIRE(editor.enterPlayMode());
+  for (kimia::i32 i = 0; i < 30; ++i) editor.update(1.0 / 60.0);
+  RenderSceneBuilder builder(editor.assetManager());
+  RenderScene scene;
+  builder.build(editor, scene);
+  KIMIA_REQUIRE(builder.report().posedCharacters == editor.squadCount());
+  kimia::usize red = 0U, blue = 0U, overrides = 0U, fullRed = 0U, fullBlue = 0U;
+  for (const auto& object : scene.objects) {
+    if (!object.dynamic) continue;
+    KIMIA_REQUIRE(object.mesh != nullptr && object.mesh->isValid());
+    if (object.mesh->materialName == "Red") {
+      ++red; KIMIA_REQUIRE(object.color.x > 0.0 && object.color.z == 0.0);
+      if (near(object.color.x, 1.0)) ++fullRed;
+    } else if (object.mesh->materialName == "Blue") {
+      ++blue; KIMIA_REQUIRE(object.color.z > 0.0 && object.color.x == 0.0);
+      if (near(object.color.z, 1.0)) ++fullBlue;
+    }
+    else KIMIA_REQUIRE(false);
+    if (object.texture != nullptr) ++overrides;
+  }
+  KIMIA_REQUIRE(red == editor.squadCount() && blue == editor.squadCount());
+  KIMIA_REQUIRE(fullRed >= 2U && fullBlue >= 2U);  // human + individually authored slot
+  KIMIA_REQUIRE(overrides == 2U);  // explicit texture on the human only, on both parts
+  editor.update(1.0 / 60.0);
+  builder.build(editor, scene);
+  kimia::usize dynamic = 0U;
+  for (const auto& object : scene.objects) if (object.dynamic) ++dynamic;
+  KIMIA_REQUIRE(dynamic == editor.squadCount() * 2U);
+}
+
+
+KIMIA_TEST(view_ifs_full_pack_animated_materials_optional) {
+  const char* game = std::getenv("KIMIA_IFS_GAME_DIR");
+  if (game == nullptr || *game == '\0') {
+    std::printf("SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials\n");
+    return;
+  }
+  WorldEditor editor;
+  editor.setImportDirectory(game);
+  std::string error;
+  KIMIA_REQUIRE(editor.startPublished(std::string(game) + "/Worlds/ifs_full.kimia", error));
+  editor.setAiSkill(0.0);
+  editor.update(1.0 / 60.0);
+  const auto ids = editor.squadIds();
+  KIMIA_REQUIRE(ids.size() == 12U);
+  kimia::usize expectedVertices = 0U, expectedDraws = 0U, multiMaterial = 0U;
+  for (const auto id : ids) {
+    const auto* role = editor.characterRoleEntity(id);
+    KIMIA_REQUIRE(role != nullptr);
+    const auto* asset = editor.assetManager().skinned(role->meshFile);
+    KIMIA_REQUIRE(asset != nullptr);
+    kimia::MeshData pose;
+    KIMIA_REQUIRE(editor.posedCharacterMesh(id, pose));
+    std::vector<kimia::MeshData> parts;
+    KIMIA_REQUIRE(kimia::assets::splitSkinnedMaterialGroups(pose, asset->materialGroups, parts));
+    if (parts.size() > 1U) ++multiMaterial;
+    std::printf("IFS material model %s: %zu groups\n", role->meshFile.c_str(), parts.size());
+    expectedVertices += pose.positions.size();
+    expectedDraws += parts.size();
+  }
+  KIMIA_REQUIRE(multiMaterial > 0U);
+  RenderSceneBuilder builder(editor.assetManager());
+  RenderScene scene;
+  builder.build(editor, scene);
+  KIMIA_REQUIRE(builder.report().posedCharacters == ids.size());
+  kimia::usize draws = 0U, vertices = 0U, textures = 0U;
+  for (const auto& object : scene.objects) if (object.dynamic) {
+    KIMIA_REQUIRE(object.mesh != nullptr && object.mesh->isValid());
+    ++draws;
+    vertices += object.mesh->positions.size();
+    if (object.texture != nullptr) ++textures;
+  }
+  KIMIA_REQUIRE(draws == expectedDraws);
+  KIMIA_REQUIRE(vertices == expectedVertices);
+  KIMIA_REQUIRE(textures > 0U);
+  std::printf("IFS real-pack: %zu material draws, %zu textured, %zu posed vertices across 12 models\n",
+              draws, textures, vertices);
+}
+
+KIMIA_TEST(view_animated_prop_uses_materials_and_stays_dynamic) {
+  WorldEditor editor = editorWithWorld();
+  editor.setImportDirectory(KIMIA_ASSET_DIR);
+  std::string error;
+  const std::string prop = editor.importModel("Tests/assets/skinned_materials.fbx", 1.0, error);
+  KIMIA_REQUIRE(!prop.empty());
+  editor.playClip("Tests/assets/skinned_materials.fbx", "Idle", prop);
+  RenderSceneBuilder builder(editor.assetManager());
+  RenderScene scene;
+  builder.build(editor, scene);
+  KIMIA_REQUIRE(builder.report().posedEntities == 1U);
+  kimia::usize red = 0U, blue = 0U;
+  for (const auto& object : scene.objects) if (object.dynamic) {
+    if (object.mesh->materialName == "Red") ++red;
+    if (object.mesh->materialName == "Blue") ++blue;
+  }
+  KIMIA_REQUIRE(red == 1U && blue == 1U);
 }

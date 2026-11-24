@@ -71,8 +71,16 @@ bool splitsByMaterial(const MeshAsset& asset);
 // animation stack in the file. An FBX with no skin deformer is not an
 // error here — it simply has no skeleton — so callers should check
 // `skinned.skeleton.isEmpty()`.
+// Each group indexes the emitted (not control-point) vertices of bindMesh.
+// Skinning preserves that topology, so the same groups partition any pose.
+struct SkinnedMaterialGroup {
+  std::string materialName;
+  std::vector<u32> vertices;
+};
+
 struct SkinnedAsset {
   SkinnedMesh skinned;
+  std::vector<SkinnedMaterialGroup> materialGroups;
   std::vector<AnimationClip> clips;
 
   bool hasSkeleton() const { return !skinned.skeleton.isEmpty(); }
@@ -80,6 +88,10 @@ struct SkinnedAsset {
 };
 
 std::optional<SkinnedAsset> loadFBXSkinned(const std::string& path, std::string& error);
+// Split a posed mesh without losing faces or skinning data. False leaves out
+// empty when groups/topology are incompatible; caller can draw the whole pose.
+bool splitSkinnedMaterialGroups(const MeshData& pose, const std::vector<SkinnedMaterialGroup>& groups,
+                                std::vector<MeshData>& out);
 
 // --- Images: .png / .jpg / .jpeg ---
 std::optional<Image> loadImage(const std::string& path, std::string& error);

@@ -8,6 +8,7 @@ bone must visibly move the top vertices and leave the bottom ones alone.
 Usage:
     python3 Tools/make_skinned_fbx.py out.fbx
     python3 Tools/make_skinned_fbx.py out.fbx --clips Idle:1.0:10,Stride:0.5:60
+    python3 Tools/make_skinned_fbx.py out.fbx --materials
 
 --clips takes `name:seconds:degrees` entries, comma separated. Several clips
 live in one file as separate FBX animation stacks, which is what the engine
@@ -57,9 +58,14 @@ def parse_args(argv):
     """out.fbx [--clips name:seconds:degrees,...] — no third-party argparse needed."""
     out_path = None
     clips = [("Bend", 1.0, 90.0)]
+    materials = False
     index = 1
     while index < len(argv):
         arg = argv[index]
+        if arg == "--materials":
+            materials = True
+            index += 1
+            continue
         if arg == "--clips":
             index += 1
             if index >= len(argv):
@@ -77,11 +83,11 @@ def parse_args(argv):
         raise SystemExit(__doc__)
     if not clips:
         raise SystemExit("at least one clip is required")
-    return out_path, clips
+    return out_path, clips, materials
 
 
 def main(argv):
-    out_path, clips = parse_args(argv)
+    out_path, clips, materials = parse_args(argv)
 
     out = []
     w = out.append
@@ -127,7 +133,34 @@ def main(argv):
     w("\t\t\ta: %s" % ",".join(str(i) for i in pvi))
     w("\t\t} ")
     w("\t\tGeometryVersion: 124")
+    if materials:
+        w('\t\tLayerElementMaterial: 0 {')
+        w('\t\t\tVersion: 101')
+        w('\t\t\tName: ""')
+        w('\t\t\tMappingInformationType: "ByPolygon"')
+        w('\t\t\tReferenceInformationType: "IndexToDirect"')
+        w('\t\t\tMaterials: *6 {')
+        w('\t\t\t\ta: 0,1,0,1,0,1')
+        w('\t\t\t}')
+        w('\t\t}')
+        w('\t\tLayer: 0 {')
+        w('\t\t\tVersion: 100')
+        w('\t\t\tLayerElement:  {')
+        w('\t\t\t\tType: "LayerElementMaterial"')
+        w('\t\t\t\tTypedIndex: 0')
+        w('\t\t\t}')
+        w('\t\t}')
     w("\t}")
+
+    if materials:
+        for material_id, name, color in [(7000, "Red", "1,0,0"), (7001, "Blue", "0,0,1")]:
+            w('\tMaterial: %d, "Material::%s", "" {' % (material_id, name))
+            w('\t\tVersion: 102')
+            w('\t\tShadingModel: "phong"')
+            w('\t\tProperties70:  {')
+            w('\t\t\tP: "DiffuseColor", "Color", "", "A",' + color)
+            w('\t\t}')
+            w('\t}')
 
     # --- models ---
     w("\tModel: %d, \"Model::Bar\", \"Mesh\" {" % MODEL)
@@ -243,6 +276,9 @@ def main(argv):
     w("\tC: \"OO\",%d,0" % BONE_ROOT)
     w("\tC: \"OO\",%d,%d" % (BONE_TIP, BONE_ROOT))
     w("\tC: \"OO\",%d,%d" % (GEOM, MODEL))
+    if materials:
+        w('\tC: "OO",7000,%d' % MODEL)
+        w('\tC: "OO",7001,%d' % MODEL)
     w("\tC: \"OO\",%d,%d" % (DEFORMER, GEOM))
     w("\tC: \"OO\",%d,%d" % (CLUSTER_ROOT, DEFORMER))
     w("\tC: \"OO\",%d,%d" % (CLUSTER_TIP, DEFORMER))

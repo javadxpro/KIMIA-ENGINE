@@ -519,6 +519,45 @@ void collectBoneNodes(const ufbx_scene* scene, std::vector<const ufbx_node*>& or
 
 }  // namespace
 
+bool splitSkinnedMaterialGroups(const MeshData& pose, const std::vector<SkinnedMaterialGroup>& groups,
+                                std::vector<MeshData>& out) {
+  out.clear();
+  // Imported skinned geometry emits one unique vertex per triangle corner.
+  // Reject a mismatched or duplicate partition rather than dropping faces.
+  if (!pose.isValid() || groups.empty() || pose.indices.size() != pose.positions.size()) return false;
+  std::vector<bool> seen(pose.positions.size(), false);
+  usize total = 0U;
+  for (const auto& group : groups) {
+    if (group.vertices.size() % 3U != 0U) return false;
+    total += group.vertices.size();
+    for (const u32 index : group.vertices) {
+      if (static_cast<usize>(index) >= pose.positions.size() || pose.indices[index] != index || seen[index])
+        return false;
+      seen[index] = true;
+    }
+  }
+  if (total != pose.indices.size()) return false;
+  out.reserve(groups.size());
+  for (const auto& group : groups) {
+    if (group.vertices.empty()) continue;
+    MeshData part;
+    part.name = pose.name;
+    part.materialName = group.materialName;
+    part.positions.reserve(group.vertices.size());
+    part.normals.reserve(group.vertices.size());
+    if (!pose.uvs.empty()) part.uvs.reserve(group.vertices.size());
+    part.indices.reserve(group.vertices.size());
+    for (const u32 index : group.vertices) {
+      part.indices.push_back(static_cast<u32>(part.positions.size()));
+      part.positions.push_back(pose.positions[index]);
+      part.normals.push_back(pose.normals[index]);
+      if (!pose.uvs.empty()) part.uvs.push_back(pose.uvs[index]);
+    }
+    out.push_back(std::move(part));
+  }
+  return !out.empty();
+}
+
 std::optional<SkinnedAsset> loadFBXSkinned(const std::string& path, std::string& error) {
   if (extension(path) != ".fbx") {
     error = "not an FBX file: " + path;
@@ -580,6 +619,7 @@ std::optional<SkinnedAsset> loadFBXSkinned(const std::string& path, std::string&
   }
   // bindMesh positions below are already in world metres, so the inverse
   // bind must consume world positions too, not local mesh coordinates.
+  std::map<std::string, usize> materialGroups;
   for (const auto& part : parts) {
     const ufbx_mesh* mesh = part.first;
     const ufbx_skin_deformer* skin = part.second;
@@ -595,6 +635,21 @@ std::optional<SkinnedAsset> loadFBXSkinned(const std::string& path, std::string&
 
     std::vector<u32> triangleBuffer(static_cast<usize>(mesh->max_face_triangles) * 3U + 3U);
     for (usize faceIndex = 0; faceIndex < mesh->faces.count; ++faceIndex) {
+      // Material assignment is per FACE, and node instances can override the
+      // mesh table. Keep unnamed faces too, rather than silently dropping them.
+      std::string materialName;
+      const usize materialIndex = faceIndex < mesh->face_material.count
+                                      ? static_cast<usize>(mesh->face_material.data[faceIndex]) : 0U;
+      const ufbx_material_list& materials = meshNode != nullptr && meshNode->materials.count > 0U
+                                                ? meshNode->materials : mesh->materials;
+      if (materialIndex < materials.count && materials.data[materialIndex] != nullptr)
+        materialName = ufbxString(materials.data[materialIndex]->name);
+      auto group = materialGroups.find(materialName);
+      if (group == materialGroups.end()) {
+        const usize index = asset.materialGroups.size();
+        asset.materialGroups.push_back(SkinnedMaterialGroup{materialName, {}});
+        group = materialGroups.emplace(materialName, index).first;
+      }
       const ufbx_face face = mesh->faces.data[faceIndex];
       const u32 numTris = ufbx_triangulate_face(triangleBuffer.data(), triangleBuffer.size(), mesh, face);
       for (u32 t = 0; t < numTris; ++t) {
@@ -618,7 +673,9 @@ std::optional<SkinnedAsset> loadFBXSkinned(const std::string& path, std::string&
             uv = Vec2{static_cast<f64>(localUV.x), 1.0 - static_cast<f64>(localUV.y)};
           }
           out.uvs.push_back(uv);
-          out.indices.push_back(static_cast<u32>(out.positions.size() - 1U));
+          const u32 emitted = static_cast<u32>(out.positions.size() - 1U);
+          out.indices.push_back(emitted);
+          asset.materialGroups[group->second].vertices.push_back(emitted);
 
           // The weights belong to the CONTROL POINT, which several emitted
           // vertices can share.

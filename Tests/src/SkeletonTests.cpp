@@ -755,3 +755,41 @@ KIMIA_TEST(animator_retarget_preserves_target_rest_lengths_and_scale) {
   KIMIA_REQUIRE(near(pose[0].position.y, 82.4));
   KIMIA_REQUIRE(near(pose[0].scale.x, 1.0));
 }
+
+KIMIA_TEST(fbx_skinned_face_materials_follow_the_pose_without_losing_triangles) {
+  std::string error;
+  auto asset = kimia::assets::loadFBXSkinned("Tests/assets/skinned_materials.fbx", error);
+  KIMIA_REQUIRE(asset.has_value());
+  KIMIA_REQUIRE(asset->materialGroups.size() == 2U);
+  KIMIA_REQUIRE(asset->materialGroups[0].materialName == "Red");
+  KIMIA_REQUIRE(asset->materialGroups[1].materialName == "Blue");
+  KIMIA_REQUIRE(asset->materialGroups[0].vertices.size() == 18U);
+  KIMIA_REQUIRE(asset->materialGroups[1].vertices.size() == 18U);
+  KIMIA_REQUIRE(!asset->clips.empty());
+  kimia::MeshData pose;
+  KIMIA_REQUIRE(kimia::poseMesh(asset->skinned, asset->clips[0], 0.5, pose));
+  std::vector<kimia::MeshData> parts;
+  KIMIA_REQUIRE(kimia::assets::splitSkinnedMaterialGroups(pose, asset->materialGroups, parts));
+  KIMIA_REQUIRE(parts.size() == 2U);
+  kimia::usize vertices = 0U;
+  for (kimia::usize i = 0; i < parts.size(); ++i) {
+    KIMIA_REQUIRE(parts[i].isValid());
+    KIMIA_REQUIRE(parts[i].materialName == asset->materialGroups[i].materialName);
+    vertices += parts[i].positions.size();
+    for (kimia::usize v = 0; v < parts[i].positions.size(); ++v) {
+      const kimia::u32 original = asset->materialGroups[i].vertices[v];
+      KIMIA_REQUIRE(kimia::test::near3(parts[i].positions[v], pose.positions[original]));
+      KIMIA_REQUIRE(parts[i].indices[v] == v);
+    }
+  }
+  KIMIA_REQUIRE(vertices == pose.positions.size());
+  // Corrupt metadata is never allowed to produce a partial draw.
+  auto invalid = asset->materialGroups;
+  invalid[0].vertices[0] = static_cast<kimia::u32>(pose.positions.size());
+  KIMIA_REQUIRE(!kimia::assets::splitSkinnedMaterialGroups(pose, invalid, parts));
+  KIMIA_REQUIRE(parts.empty());
+  invalid = asset->materialGroups;
+  invalid[0].vertices[0] = invalid[1].vertices[0];
+  KIMIA_REQUIRE(!kimia::assets::splitSkinnedMaterialGroups(pose, invalid, parts));
+  KIMIA_REQUIRE(parts.empty());
+}

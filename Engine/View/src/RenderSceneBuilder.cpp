@@ -167,6 +167,43 @@ void RenderSceneBuilder::addAimIndicator(RenderScene& scene, const WorldEditor& 
   }
 }
 
+bool RenderSceneBuilder::addPosedMaterials(RenderScene& scene, const std::string& key,
+                                            const EntityData& role, const MeshData& pose,
+                                            const RenderObject& prototype) {
+  if (role.meshFile.empty()) return false;
+  const assets::SkinnedAsset* skin = assets_.skinned(role.meshFile);
+  if (skin == nullptr) return false;
+  bool named = false;
+  for (const auto& group : skin->materialGroups) if (!group.materialName.empty()) named = true;
+  if (!named) return false;
+  const assets::MeshAsset* asset = assets_.meshAsset(role.meshFile);
+  if (asset == nullptr) return false;
+  std::vector<MeshData> parts;
+  if (!assets::splitSkinnedMaterialGroups(pose, skin->materialGroups, parts)) return false;
+  auto& stored = posedMaterialMeshes_.insert_or_assign(key, std::move(parts)).first->second;
+  for (const MeshData& part : stored) {
+    RenderObject object = prototype;
+    object.mesh = &part;
+    object.dynamic = true;
+    // A missing or unnamed material must not inherit a different part's map.
+    object.texture = nullptr;
+    for (const MaterialData& material : asset->materials) {
+      if (material.name != part.materialName || part.materialName.empty()) continue;
+      object.color = Vec3{prototype.color.x * material.color.x, prototype.color.y * material.color.y,
+                          prototype.color.z * material.color.z};
+      if (!material.texturePath.empty()) object.texture = assets_.texture(material.texturePath).image;
+      break;
+    }
+    // An explicitly painted texture overrides all materials, as for static models.
+    if (!role.texture.empty()) {
+      const AssetManager::Texture overrideTexture = assets_.texture(role.texture);
+      if (!overrideTexture.empty()) object.texture = overrideTexture.image;
+    }
+    scene.objects.push_back(object);
+  }
+  return true;
+}
+
 // Lays a set of limb segments into the scene as stretched cubes: a cube
 // rotated onto the segment's axis, which is all the software rasteriser needs
 // and reads far better than the single box characters used to be.
@@ -287,14 +324,21 @@ void RenderSceneBuilder::addSquads(RenderScene& scene, WorldEditor& editor) {
                          Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, editor.squadFacing(id)).toMat4() *
                          Mat4::scaling(modelScale);
       const std::string key = "char:" + std::to_string(id);
-      const MeshData* stored = &posedMeshes_.insert_or_assign(key, std::move(posed)).first->second;
-      RenderObject object{stored, model, color, 0.5};
+      // Individually authored squad models carry their own clothing and skin
+      // colors; the generic blue/red tint is for shared or fallback figures.
+      const bool individual = role != nullptr &&
+          (role->name.rfind("Team1Slot", 0U) == 0U || role->name.rfind("Team2Slot", 0U) == 0U);
+      const Vec3 modelColor = individual && !down ? role->color : color;
+      RenderObject object{&posed, model, modelColor, 0.5};
       if (role != nullptr && !role->meshFile.empty()) {
         const std::string& path = modelTexturePath(role->meshFile);
         if (!path.empty()) object.texture = assets_.texture(path).image;
       }
       object.dynamic = true;  // a new pose at the same address every frame
-      scene.objects.push_back(object);
+      if (role == nullptr || !addPosedMaterials(scene, key, *role, posed, object)) {
+        object.mesh = &posedMeshes_.insert_or_assign(key, std::move(posed)).first->second;
+        scene.objects.push_back(object);
+      }
       ++report_.posedCharacters;
       continue;
     }
@@ -378,6 +422,7 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
   // Last frame's posed meshes: the world may have changed, and a stale pose
   // must never be drawn for an entity that stopped animating.
   posedMeshes_.clear();
+  posedMaterialMeshes_.clear();
   failedModels_.clear();
 
   // The scene itself: the ground and everything the user placed. A goal is
@@ -498,9 +543,18 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
       ++report_.posedCharacters;
     }
     const Mat4 model = Mat4::translation(position) * facing.toMat4() * Mat4::scaling(scale);
+    if (isPosed) {
+      const RenderObject prototype{mesh, model, entity.color, entity.roughness, entity.metallic,
+                                   texture, entity.emissive, entity.alpha};
+      if (addPosedMaterials(scene, "entity:" + entity.name, entity, *mesh, prototype)) {
+        // Parts own their own geometry; don't retain a redundant whole pose.
+        posedMeshes_.erase(posedCharacter ? "@player" : entity.name);
+        return;
+      }
+    }
     // A model whose file brings its own materials draws one tinted piece per
-    // material; anything posed (or without materials) draws whole in the
-    // entity color, exactly as before.
+    // material; an unpartitionable pose (or a model without materials) draws
+    // whole in the entity color as a safe fallback.
     struct DrawCall {
       const MeshData* mesh = nullptr;
       Vec3 color{1.0, 1.0, 1.0};

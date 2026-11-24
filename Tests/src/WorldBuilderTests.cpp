@@ -945,16 +945,14 @@ KIMIA_TEST(world_model_placement_fits_mesh_to_chosen_size) {
   editor.setImportDirectory(std::string(KIMIA_ASSET_DIR));
   editor.choose(0);  // catalog
   editor.choose(6);  // مدل از فایل
-  // Page 1 shows the first 5 OBJ/FBX files; spider.obj is on page 2.
-  editor.choose(5);                                     // بیشتر…
-  kimia::usize spiderIndex = editor.importFileCount();  // sentinel, replaced below
+  // Locate it in the sorted catalog without assuming how many fixtures exist.
+  kimia::usize spiderIndex = editor.importFileCount();
   for (kimia::usize i = 0; i < editor.importFileCount(); ++i) {
     if (editor.importFileAt(i) == "spider.obj") spiderIndex = i;
   }
-  // spider.obj is listed on page 2: index within the page.
-  const kimia::usize pageBegin = 5U;
-  KIMIA_REQUIRE(spiderIndex >= pageBegin);
-  editor.choose(static_cast<i32>(spiderIndex - pageBegin));
+  KIMIA_REQUIRE(spiderIndex < editor.importFileCount());
+  for (kimia::usize page = 0; page < spiderIndex / 5U; ++page) editor.choose(5);  // بیشتر…
+  editor.choose(static_cast<i32>(spiderIndex % 5U));
   editor.choose(1);  // متوسط (1.0)
   editor.setGhostPosition(Vec3{3.0, 0.0, 0.0});
   editor.choose(0);  // place
