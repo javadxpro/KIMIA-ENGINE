@@ -777,12 +777,18 @@ KIMIA_TEST(web_music_streams_only_registered_files_and_ranges) {
   const std::string path = kimia::test::tmpPath("music-stream-test.mp3");
   { std::ofstream file(path, std::ios::binary); file << "0123456789"; }
   kimia::web::Server server;
-  server.setMusicTracks({{"قهرمان \"خیابان\"", path}});
+  server.setMusicTracks({{"قهرمان \"خیابان\"", path, "first"}});
   kimia::web::ServerOptions options;
   options.authToken = "secret";
   KIMIA_REQUIRE(server.start(0, makeTestPage(), options));
   KIMIA_REQUIRE(request(server.port(), "GET", "/music/list").status == 401);
+  KIMIA_REQUIRE(request(server.port(), "GET", "/music/state").status == 401);
   const std::string auth = "Host: 127.0.0.1\r\nAuthorization: Bearer secret\r\n";
+  server.setMusicPhase("second");
+  auto state = requestWithHeaders(server.port(), "GET", "/music/state", auth);
+  KIMIA_REQUIRE(state.status == 200);
+  KIMIA_REQUIRE(state.body == "{\"phase\":\"second\",\"groups\":[\"first\"]}");
+  KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/music/controller.js", auth).status == 200);
   auto list = requestWithHeaders(server.port(), "GET", "/music/list", auth);
   KIMIA_REQUIRE(list.status == 200);
   KIMIA_REQUIRE(list.body == "[\"قهرمان \\\"خیابان\\\"\"]");

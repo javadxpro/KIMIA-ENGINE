@@ -62,6 +62,12 @@ std::vector<const char*> pumpGameplayEvents(WorldEditor& editor) {
   return cues;
 }
 
+const char* musicPhaseFor(const WorldEditor& editor) {
+  if (!editor.playing() || !editor.matchMode() || editor.matchOver()) return "menu";
+  if (editor.goldenGoalActive()) return "overtime";
+  return editor.matchClock() > editor.world().profile.matchSeconds * 0.5 ? "first" : "second";
+}
+
 std::vector<std::pair<std::string, std::vector<u8>>> gameplaySoundBank() {
   std::vector<std::pair<std::string, std::vector<u8>>> bank;
   // Procedural cues: no asset files, so a published game has sound with

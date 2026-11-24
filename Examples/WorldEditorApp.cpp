@@ -754,11 +754,18 @@ int runWorldServer(const WorldServerOptions& opts) {
       std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
       if (ext != ".mp3") continue;
       const auto label = it->path().lexically_relative(root).generic_u8string();
-      music.push_back({label, it->path().u8string()});
+      const auto groupName = it->path().lexically_relative(root).begin()->u8string();
+      std::string group;
+      if (groupName == "First half time") group = "first";
+      else if (groupName == "Second half time") group = "second";
+      else if (groupName == "Overtime") group = "overtime";
+      else if (groupName == "menu") group = "menu";
+      music.push_back({label, it->path().u8string(), group});
     }
     std::sort(music.begin(), music.end(), [](const auto& a, const auto& b) { return a.label < b.label; });
     std::printf("Music: %zu MP3 tracks for the browser viewer%s\n", music.size(), ec ? " (scan interrupted)" : "");
     engine.server()->setMusicTracks(std::move(music));
+    engine.server()->setMusicPhase(kimia::musicPhaseFor(editor));
   }
   if (!engine.server()->start(
           options.webPort,
@@ -998,7 +1005,9 @@ int runWorldServer(const WorldServerOptions& opts) {
     for (const auto& pad : editor.tapPad()) menu.taps.push_back({pad.first, pad.second});
 
     const std::string stats = editor.statsLine();
+    const std::string musicPhase = musicDir.empty() ? "" : kimia::musicPhaseFor(editor);
     editorLock.unlock();  // never hold the world lock while calling the server
+    if (!musicPhase.empty()) engine.server()->setMusicPhase(musicPhase);
     engine.server()->publishFrame(std::move(jpg), stats);
     engine.server()->setMenu(menu);
     engine.endFrame();

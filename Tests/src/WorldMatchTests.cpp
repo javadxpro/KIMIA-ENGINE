@@ -1,3 +1,4 @@
+#include <kimia/GameplayEvents.h>
 // World suite: the match. Squads from the profile, the clock and the score,
 // the street duel (1v1) and the laws of the game on grass.
 #include <world_test_helpers.h>
@@ -143,8 +144,10 @@ KIMIA_TEST(world_match_clock_counts_down_and_blows_full_time) {
   editor.createWorld(quick);
   addGolfBall(editor, Vec3{0.0, 0.0, 0.0});
   exitPlace(editor);
+  KIMIA_REQUIRE(std::string(kimia::musicPhaseFor(editor)) == "menu");
   editor.choose(3);  // PLAY
   KIMIA_REQUIRE(editor.matchMode());
+  KIMIA_REQUIRE(std::string(kimia::musicPhaseFor(editor)) == "first");
   KIMIA_REQUIRE(near(editor.matchClock(), 10.0));
   KIMIA_REQUIRE(editor.matchClockText() == "0:10");
   KIMIA_REQUIRE(!editor.matchOver());
@@ -155,9 +158,12 @@ KIMIA_TEST(world_match_clock_counts_down_and_blows_full_time) {
   KIMIA_REQUIRE(editor.matchClockText() == "0:06");
   editor.update(0.5);
   KIMIA_REQUIRE(editor.matchClockText() == "0:06");
+  for (i32 i = 0; i < 40; ++i) editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(std::string(kimia::musicPhaseFor(editor)) == "second");
   // Run it out: full time, the clock reads 0:00 and PLAY is over.
   for (i32 i = 0; i < 600; ++i) editor.update(1.0 / 60.0);
   KIMIA_REQUIRE(editor.matchOver());
+  KIMIA_REQUIRE(std::string(kimia::musicPhaseFor(editor)) == "menu");
   KIMIA_REQUIRE(near(editor.matchClock(), 0.0));
   KIMIA_REQUIRE(editor.matchClockText() == "0:00");
   const std::vector<std::string> hud = editor.hudLines();

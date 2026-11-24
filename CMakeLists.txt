@@ -515,7 +515,18 @@ endif()
 kimia_strict_warnings(kimia_platform)
 
 # --- App (WebViewer + engine bootstrap) ---
+# Embed the browser music controller so native builds need no loose JS file.
+set(KIMIA_MUSIC_JS ${CMAKE_CURRENT_SOURCE_DIR}/Engine/App/web/music-controller.js)
+set(KIMIA_MUSIC_JS_CPP ${CMAKE_BINARY_DIR}/generated/MusicControllerData.cpp)
+add_custom_command(
+    OUTPUT ${KIMIA_MUSIC_JS_CPP}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/generated
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${KIMIA_MUSIC_JS} -DOUTPUT=${KIMIA_MUSIC_JS_CPP}
+            -DSYMBOL=MusicController -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+    DEPENDS ${KIMIA_MUSIC_JS} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+    VERBATIM)
 add_library(kimia_app STATIC
+    ${KIMIA_MUSIC_JS_CPP}
     Engine/App/src/WebViewer.cpp
     Engine/App/src/Engine.cpp
 )

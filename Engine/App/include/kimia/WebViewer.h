@@ -45,6 +45,7 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
 struct MusicTrack {
   std::string label;
   std::string path;  // trusted, locally configured MP3; never supplied by HTTP clients
+  std::string group; // optional presentation phase; empty means manual-only
 };
 
 struct ServerOptions {
@@ -67,6 +68,8 @@ struct ServerOptions {
 //                      grows by one per playSound, so the page plays each cue once)
 //   GET  /sfx/<n>   -> 200 audio/wav (a registered sound) or 404
 //   GET  /music/list -> JSON list of explicitly registered music tracks
+//   GET  /music/state -> current phase and per-track groups
+//   GET  /music/controller.js -> embedded music UI controller
 //   GET  /music/<index> -> registered MP3 with byte-range support or 404
 //   GET  /intro.mp4 -> 200 video/mp4 (the intro film) or 404 if none was set
 //   GET  /logo.png  -> 200 image/png (the splash logo) or 404 if none was set
@@ -138,6 +141,7 @@ class Server {
   void setPage(const std::string& path, const std::string& html);
 
   void setMusicTracks(std::vector<MusicTrack> tracks);
+  void setMusicPhase(const std::string& phase);
   void registerSound(const std::string& name, std::vector<u8> wavBytes);
   void playSound(const std::string& name);
   u64 soundSequence() const;

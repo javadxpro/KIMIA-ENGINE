@@ -20,6 +20,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -32,6 +33,10 @@
 #include <thread>
 
 namespace kimia {
+namespace embedded {
+extern const unsigned char kMusicControllerData[];
+extern const std::size_t kMusicControllerSize;
+}
 namespace web {
 
 namespace {
@@ -461,6 +466,7 @@ struct Server::Impl {
   Menu menu;
   std::map<std::string, std::vector<u8>> sounds;
   std::vector<MusicTrack> music;
+  std::string musicPhase = "menu";
   std::vector<u8> intro;  // the mp4 film, empty = no intro
   std::vector<u8> logo;   // the png poster, empty = no logo
   std::string lastSound;
@@ -702,6 +708,17 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
       body += "\"" + escapeJsonString(impl->music[i].label) + "\"";
     }
     response = httpResponse(statusLine(200), "application/json; charset=utf-8", body + "]");
+  } else if (path == "/music/controller.js" && method == "GET") {
+    const std::string body(reinterpret_cast<const char*>(embedded::kMusicControllerData), embedded::kMusicControllerSize);
+    response = httpResponse(statusLine(200), "application/javascript; charset=utf-8", body);
+  } else if (path == "/music/state" && method == "GET") {
+    std::lock_guard<std::mutex> lock(impl->mutex);
+    std::string body = "{\"phase\":\"" + escapeJsonString(impl->musicPhase) + "\",\"groups\":[";
+    for (usize i = 0; i < impl->music.size(); ++i) {
+      if (i != 0U) body += ",";
+      body += "\"" + escapeJsonString(impl->music[i].group) + "\"";
+    }
+    response = httpResponse(statusLine(200), "application/json; charset=utf-8", body + "]}");
   } else if (path.rfind("/music/", 0) == 0 && method == "GET") {
     // The URL carries only a numeric index into a trusted server-side list,
     // never a file path. Do not hold the server mutex while streaming.
@@ -995,6 +1012,11 @@ void Server::setMusicTracks(std::vector<MusicTrack> tracks) {
   impl_->music = std::move(tracks);
 }
 
+void Server::setMusicPhase(const std::string& phase) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->musicPhase = phase;
+}
+
 void Server::registerSound(const std::string& name, std::vector<u8> wavBytes) {
   std::lock_guard<std::mutex> lock(impl_->mutex);
   impl_->sounds[name] = std::move(wavBytes);
@@ -1075,7 +1097,9 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
   if (!hint.empty()) out << "<div class=\"hint\">" << htmlEscape(hint) << "</div>\n";
   out << "<img id=\"frame\" alt=\"engine frame\">\n<div id=\"stats\">waiting for first frame...</div>\n";
   out << "<div id=\"music-control\" hidden><label for=\"music-track\">موسیقی / Music: </label>"
-         "<select id=\"music-track\"></select> <button id=\"music-toggle\">پخش / Play</button>"
+         "<select id=\"music-mode\" aria-label=\"حالت موسیقی\"><option value=\"auto\">خودکار</option>"
+         "<option value=\"manual\">دستی</option></select> <select id=\"music-track\"></select> "
+         "<button id=\"music-toggle\">پخش / Play</button>"
          " <span id=\"music-status\"></span></div>\n";
   out << "<div id=\"menutitle\"></div>\n";
   out << "<div id=\"pad\"></div>\n";  // dynamic menu buttons (from GET /menu)
@@ -1217,24 +1241,8 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
   out << "  if(sfxSeq<0){sfxSeq=seq;return;}\n";  // first poll: sync, do not replay old cues
   out << "  if(seq!==sfxSeq){sfxSeq=seq;if(name)playSfx(name);}\n";
   out << "}).catch(function(){});},150);\n";
-  // Music is played by the viewer, from a bounded, server-side MP3 list.
-  // The explicit Play gesture satisfies browser autoplay restrictions.
-  out << "(function(){var box=document.getElementById('music-control'),sel=document.getElementById('music-track'),"
-         "btn=document.getElementById('music-toggle'),status=document.getElementById('music-status'),"
-         "audio=new Audio(),tracks=[];audio.preload='none';window.kimiaMusic=audio;"
-         "function start(){audio.src='/music/'+sel.value;audio.play().then(function(){"
-         "btn.textContent='توقف / Pause';status.textContent='';}).catch(function(){status.textContent='پخش صدا ممکن نشد';});}"
-         "btn.addEventListener('click',function(){if(audio.paused){if(!audio.src)start();else audio.play().then(function(){"
-         "btn.textContent='توقف / Pause';}).catch(function(){status.textContent='پخش صدا ممکن نشد';});}"
-         "else{audio.pause();btn.textContent='پخش / Play';}});"
-         "sel.addEventListener('change',function(){if(audio.paused){audio.removeAttribute('src');audio.load();}else start();});"
-         "audio.addEventListener('ended',function(){if(!tracks.length)return;sel.value=String((Number(sel.value)+1)%tracks.length);start();});"
-         "audio.addEventListener('error',function(){status.textContent='فایل موسیقی قابل پخش نیست';btn.textContent='پخش / Play';});"
-         "fetch('/music/list').then(function(r){return r.json();}).then(function(items){if(!Array.isArray(items)||!items.length)return;"
-         "tracks=items;items.forEach(function(label,i){var option=document.createElement('option');option.value=String(i);"
-         "option.textContent=label;sel.appendChild(option);});box.hidden=false;}).catch(function(){});})();\n";
   if (!keymapJs.empty()) out << keymapJs << '\n';
-  out << "</script>\n</body>\n</html>\n";
+  out << "</script>\n<script src=\"/music/controller.js\"></script>\n</body>\n</html>\n";
   return out.str();
 }
 

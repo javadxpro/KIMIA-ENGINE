@@ -183,6 +183,7 @@ KIMIA_TEST(kooche_a_draw_at_full_time_goes_to_the_golden_goal) {
   // Full time with the score level: sudden death, not the final whistle.
   for (i32 i = 0; i < 90; ++i) editor.update(1.0 / 60.0);
   KIMIA_REQUIRE(editor.goldenGoalActive());
+  KIMIA_REQUIRE(std::string(kimia::musicPhaseFor(editor)) == "overtime");
   KIMIA_REQUIRE(editor.playing());
   KIMIA_REQUIRE(!editor.roundOver());
   KIMIA_REQUIRE(contains(editor.matchClockText(), "GOLDEN"));
@@ -195,6 +196,7 @@ KIMIA_TEST(kooche_a_draw_at_full_time_goes_to_the_golden_goal) {
   KIMIA_REQUIRE(editor.matchOver() || editor.roundOver());
   for (i32 i = 0; i < 180; ++i) editor.update(1.0 / 60.0);
   KIMIA_REQUIRE(editor.roundOver());
+  KIMIA_REQUIRE(std::string(kimia::musicPhaseFor(editor)) == "menu");
   KIMIA_REQUIRE(editor.matchWinner() == 2U);
 }
 

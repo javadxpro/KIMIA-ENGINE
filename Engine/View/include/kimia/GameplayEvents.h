@@ -37,6 +37,10 @@ const char* triggerFor(WorldEditor::GameEvent event);
 // happened. The caller plays the cues it has.
 std::vector<const char*> pumpGameplayEvents(WorldEditor& editor);
 
+// Presentation phase only: the match uses one continuous clock, not a
+// halftime break. "first"/"second" split that clock for music selection.
+const char* musicPhaseFor(const WorldEditor& editor);
+
 // The procedural sound bank: one entry per cue, so the app registers what the
 // engine actually raises and cannot drift. The bytes are a small WAV.
 std::vector<std::pair<std::string, std::vector<u8>>> gameplaySoundBank();
