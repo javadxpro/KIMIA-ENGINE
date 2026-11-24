@@ -20,6 +20,7 @@ struct SceneBuildReport {
   usize objects = 0U;          // draw calls pushed into the scene
   usize posedEntities = 0U;    // entities re-posed from an animation this frame
   usize posedCharacters = 0U;  // match characters drawn from a gait-clip pose
+  usize reusedMaterialPoses = 0U; // single-material poses drawn without splitting
   usize missingAssets = 0U;
   AssetManager::Stats assets{};
 };
@@ -73,8 +74,9 @@ class RenderSceneBuilder {
   void addSquads(RenderScene& scene, WorldEditor& editor);
   // Render a pose with its imported per-face material groups. Returns false
   // when the rig has no compatible material metadata (caller draws whole).
-  bool addPosedMaterials(RenderScene& scene, const std::string& key, const EntityData& role,
-                         const MeshData& pose, const RenderObject& prototype);
+  // 0 = fallback, 1 = split parts own geometry, 2 = whole pose reused.
+  int addPosedMaterials(RenderScene& scene, const std::string& key, const EntityData& role,
+                        MeshData& pose, const RenderObject& prototype);
   void addCurrentCupFlag(RenderScene& scene, const WorldEditor& editor) const;
   void addLimbs(RenderScene& scene, const std::vector<FigureLimb>& limbs, const Vec3& color) const;
   void addFigure(RenderScene& scene, const Skeleton& rig, const FigureMotion& motion, const Vec3& at,

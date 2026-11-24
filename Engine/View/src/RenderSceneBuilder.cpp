@@ -167,21 +167,18 @@ void RenderSceneBuilder::addAimIndicator(RenderScene& scene, const WorldEditor& 
   }
 }
 
-bool RenderSceneBuilder::addPosedMaterials(RenderScene& scene, const std::string& key,
-                                            const EntityData& role, const MeshData& pose,
-                                            const RenderObject& prototype) {
-  if (role.meshFile.empty()) return false;
+int RenderSceneBuilder::addPosedMaterials(RenderScene& scene, const std::string& key,
+                                           const EntityData& role, MeshData& pose,
+                                           const RenderObject& prototype) {
+  if (role.meshFile.empty()) return 0;
   const assets::SkinnedAsset* skin = assets_.skinned(role.meshFile);
-  if (skin == nullptr) return false;
+  if (skin == nullptr) return 0;
   bool named = false;
   for (const auto& group : skin->materialGroups) if (!group.materialName.empty()) named = true;
-  if (!named) return false;
+  if (!named) return 0;
   const assets::MeshAsset* asset = assets_.meshAsset(role.meshFile);
-  if (asset == nullptr) return false;
-  std::vector<MeshData> parts;
-  if (!assets::splitSkinnedMaterialGroups(pose, skin->materialGroups, parts)) return false;
-  auto& stored = posedMaterialMeshes_.insert_or_assign(key, std::move(parts)).first->second;
-  for (const MeshData& part : stored) {
+  if (asset == nullptr) return 0;
+  const auto append = [&](const MeshData& part) {
     RenderObject object = prototype;
     object.mesh = &part;
     object.dynamic = true;
@@ -194,14 +191,33 @@ bool RenderSceneBuilder::addPosedMaterials(RenderScene& scene, const std::string
       if (!material.texturePath.empty()) object.texture = assets_.texture(material.texturePath).image;
       break;
     }
-    // An explicitly painted texture overrides all materials, as for static models.
     if (!role.texture.empty()) {
       const AssetManager::Texture overrideTexture = assets_.texture(role.texture);
       if (!overrideTexture.empty()) object.texture = overrideTexture.image;
     }
     scene.objects.push_back(object);
+  };
+  // One material needs no second copy of every posed vertex. Verify that the
+  // group covers the unchanged emitted topology before reusing the pose.
+  if (skin->materialGroups.size() == 1U && pose.isValid() &&
+      pose.positions.size() == pose.indices.size() &&
+      skin->materialGroups[0].vertices.size() == pose.indices.size()) {
+    bool same = true;
+    for (usize i = 0; i < pose.indices.size(); ++i) {
+      if (pose.indices[i] != i || skin->materialGroups[0].vertices[i] != i) { same = false; break; }
+    }
+    if (same) {
+      pose.materialName = skin->materialGroups[0].materialName;
+      append(pose);
+      ++report_.reusedMaterialPoses;
+      return 2;
+    }
   }
-  return true;
+  std::vector<MeshData> parts;
+  if (!assets::splitSkinnedMaterialGroups(pose, skin->materialGroups, parts)) return 0;
+  auto& stored = posedMaterialMeshes_.insert_or_assign(key, std::move(parts)).first->second;
+  for (const MeshData& part : stored) append(part);
+  return 1;
 }
 
 // Lays a set of limb segments into the scene as stretched cubes: a cube
@@ -329,16 +345,16 @@ void RenderSceneBuilder::addSquads(RenderScene& scene, WorldEditor& editor) {
       const bool individual = role != nullptr &&
           (role->name.rfind("Team1Slot", 0U) == 0U || role->name.rfind("Team2Slot", 0U) == 0U);
       const Vec3 modelColor = individual && !down ? role->color : color;
-      RenderObject object{&posed, model, modelColor, 0.5};
+      MeshData& whole = posedMeshes_.insert_or_assign(key, std::move(posed)).first->second;
+      RenderObject object{&whole, model, modelColor, 0.5};
       if (role != nullptr && !role->meshFile.empty()) {
         const std::string& path = modelTexturePath(role->meshFile);
         if (!path.empty()) object.texture = assets_.texture(path).image;
       }
       object.dynamic = true;  // a new pose at the same address every frame
-      if (role == nullptr || !addPosedMaterials(scene, key, *role, posed, object)) {
-        object.mesh = &posedMeshes_.insert_or_assign(key, std::move(posed)).first->second;
-        scene.objects.push_back(object);
-      }
+      const int materials = role == nullptr ? 0 : addPosedMaterials(scene, key, *role, whole, object);
+      if (materials == 0) scene.objects.push_back(object);
+      else if (materials == 1) posedMeshes_.erase(key);
       ++report_.posedCharacters;
       continue;
     }
@@ -546,9 +562,11 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
     if (isPosed) {
       const RenderObject prototype{mesh, model, entity.color, entity.roughness, entity.metallic,
                                    texture, entity.emissive, entity.alpha};
-      if (addPosedMaterials(scene, "entity:" + entity.name, entity, *mesh, prototype)) {
-        // Parts own their own geometry; don't retain a redundant whole pose.
-        posedMeshes_.erase(posedCharacter ? "@player" : entity.name);
+      // `mesh` is one of our mutable per-frame pose entries.
+      MeshData& whole = posedMeshes_.at(posedCharacter ? "@player" : entity.name);
+      const int materials = addPosedMaterials(scene, "entity:" + entity.name, entity, whole, prototype);
+      if (materials != 0) {
+        if (materials == 1) posedMeshes_.erase(posedCharacter ? "@player" : entity.name);
         return;
       }
     }

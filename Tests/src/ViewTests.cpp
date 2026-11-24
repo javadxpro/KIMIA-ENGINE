@@ -22,6 +22,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -895,6 +897,7 @@ KIMIA_TEST(view_ifs_full_pack_animated_materials_optional) {
   RenderScene scene;
   builder.build(editor, scene);
   KIMIA_REQUIRE(builder.report().posedCharacters == ids.size());
+  KIMIA_REQUIRE(builder.report().reusedMaterialPoses == ids.size() - multiMaterial);
   kimia::usize draws = 0U, vertices = 0U, textures = 0U;
   for (const auto& object : scene.objects) if (object.dynamic) {
     KIMIA_REQUIRE(object.mesh != nullptr && object.mesh->isValid());
@@ -926,4 +929,38 @@ KIMIA_TEST(view_animated_prop_uses_materials_and_stays_dynamic) {
     if (object.mesh->materialName == "Blue") ++blue;
   }
   KIMIA_REQUIRE(red == 1U && blue == 1U);
+}
+
+
+KIMIA_TEST(view_one_material_pose_reuses_geometry) {
+  // Use the reproducible two-material fixture but assign all faces to Red.
+  std::ifstream input("Tests/assets/skinned_materials.fbx");
+  KIMIA_REQUIRE(static_cast<bool>(input));
+  std::ostringstream buffer;
+  buffer << input.rdbuf();
+  std::string text = buffer.str();
+  const std::string original = "a: 0,1,0,1,0,1";
+  const auto where = text.find(original);
+  KIMIA_REQUIRE(where != std::string::npos);
+  text.replace(where, original.size(), "a: 0,0,0,0,0,0");
+  const std::string path = tmpPath("skinned_one_material.fbx");
+  { std::ofstream file(path, std::ios::binary); file << text; }
+  WorldEditor editor = editorWithWorld();
+  std::string error;
+  const std::string prop = editor.importModel(path, 1.0, error);
+  KIMIA_REQUIRE(!prop.empty());
+  editor.playClip(path, "Idle", prop);
+  RenderSceneBuilder builder(editor.assetManager());
+  RenderScene scene;
+  builder.build(editor, scene);
+  KIMIA_REQUIRE(builder.report().posedEntities == 1U);
+  KIMIA_REQUIRE(builder.report().reusedMaterialPoses == 1U);
+  kimia::usize dynamic = 0U;
+  for (const auto& object : scene.objects) if (object.dynamic) {
+    ++dynamic;
+    KIMIA_REQUIRE(object.mesh->materialName == "Red" && object.mesh->isValid());
+  }
+  KIMIA_REQUIRE(dynamic == 1U);
+  builder.build(editor, scene);
+  KIMIA_REQUIRE(builder.report().reusedMaterialPoses == 1U);
 }
