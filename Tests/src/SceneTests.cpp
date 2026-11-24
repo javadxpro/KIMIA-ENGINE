@@ -459,3 +459,22 @@ KIMIA_TEST(scene_clone_keeps_handles_and_names) {
   KIMIA_REQUIRE(copy.find("B") == kimia::kNullEntity);
   KIMIA_REQUIRE(copy.get(2U) == nullptr);
 }
+
+KIMIA_TEST(scene_restore_duplicate_names_uses_lowest_id_regression) {
+  Scene scene;
+  kimia::EntityData entity; entity.name = "duplicate";
+  KIMIA_REQUIRE(scene.restore(9U, entity));
+  KIMIA_REQUIRE(scene.restore(2U, entity));
+  KIMIA_REQUIRE(scene.find("duplicate") == 2U);
+}
+
+KIMIA_TEST(scene_id_exhaustion_never_reuses_live_handles_regression) {
+  Scene scene;
+  const auto first = scene.create("old");
+  kimia::EntityData entity; entity.name = "last";
+  KIMIA_REQUIRE(scene.restore(static_cast<kimia::u32>(~kimia::u32{0}), entity));
+  KIMIA_REQUIRE(scene.create("new") == kimia::kNullEntity);
+  KIMIA_REQUIRE(scene.get(first)->name == "old");
+  scene.clear();
+  KIMIA_REQUIRE(scene.create("still exhausted") == kimia::kNullEntity);
+}

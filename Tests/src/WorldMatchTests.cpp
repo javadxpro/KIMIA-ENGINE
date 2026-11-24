@@ -634,3 +634,29 @@ KIMIA_TEST(world_a_stoppage_shows_on_the_match_hud) {
   KIMIA_REQUIRE(hasDecision);
   KIMIA_REQUIRE(hasScore);  // the score and clock stay up too
 }
+
+KIMIA_TEST(world_logic_consumes_undrained_events_once_regression) {
+  WorldEditor editor; std::string error;
+  KIMIA_REQUIRE(editor.startPublished("Worlds/kooche_abuzar.kimia", error));
+  editor.drainEvents();
+  kimia::Rule rule; rule.name = "audit-whistle";
+  rule.trigger = kimia::Trigger::Event; rule.subject = "whistle";
+  kimia::Action action; action.act = kimia::Act::AddVariable;
+  action.text = "audit-count"; action.number = 1.0;
+  rule.actions.push_back(action); editor.addRule(rule);
+  editor.resetBall();
+  editor.update(1.0/60.0); editor.update(1.0/60.0);
+  KIMIA_REQUIRE(editor.world().logic.numberOf("audit-count") == 1.0);
+  editor.drainEvents(); editor.resetBall(); editor.update(1.0/60.0);
+  KIMIA_REQUIRE(editor.world().logic.numberOf("audit-count") == 2.0);
+}
+
+KIMIA_TEST(world_network_reset_does_not_mutate_match_regression) {
+  WorldEditor editor; std::string error;
+  KIMIA_REQUIRE(editor.startPublished("Worlds/kooche_abuzar.kimia", error));
+  editor.setNetSeat(1); editor.setBallPosition({2.0, 1.0, 2.0});
+  editor.resetBall();
+  KIMIA_REQUIRE(near3(editor.ballPosition(), Vec3{2.0, 1.0, 2.0}));
+  editor.backToMenu();
+  KIMIA_REQUIRE(editor.playing());
+}

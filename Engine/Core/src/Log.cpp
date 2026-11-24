@@ -16,9 +16,11 @@ void Logger::setSink(LogSink sink) {
 }
 
 void Logger::write(LogLevel level, const std::string& message) {
-  std::lock_guard<std::mutex> lock(mutex_);
-  if (sink_) {
-    sink_(level, message);
+  std::unique_lock<std::mutex> lock(mutex_);
+  const LogSink sink = sink_;
+  if (sink) {
+    lock.unlock();
+    sink(level, message);
     return;
   }
   std::ostream& stream = level == LogLevel::Error ? std::cerr : std::clog;

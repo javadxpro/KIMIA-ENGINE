@@ -42,7 +42,7 @@ u64 fnv1a(u64 hash, const u8* data, usize size) {
 }
 
 i8 quantizeAxis(f32 value) {
-  const f32 clamped = std::clamp(value, -1.0F, 1.0F);
+  const f32 clamped = std::isfinite(value) ? std::clamp(value, -1.0F, 1.0F) : 0.0F;
   return static_cast<i8>(std::lround(clamped * 127.0F));
 }
 
@@ -55,8 +55,8 @@ std::vector<u8> encodeInput(const PlayerInput& input) {
 
 bool decodeInput(const u8* data, usize size, PlayerInput& out) {
   if (data == nullptr || size < 3U) return false;
-  out.moveX = static_cast<f32>(static_cast<i8>(data[0])) / 127.0F;
-  out.moveY = static_cast<f32>(static_cast<i8>(data[1])) / 127.0F;
+  out.moveX = std::max(-1.0F, static_cast<f32>(static_cast<i8>(data[0])) / 127.0F);
+  out.moveY = std::max(-1.0F, static_cast<f32>(static_cast<i8>(data[1])) / 127.0F);
   out.buttons = data[2];
   return true;
 }
@@ -163,6 +163,14 @@ void NetSession::settleClaim(u32 tick, u64 hash) {
     }
     return;  // before my time or hashing off — nothing to compare.
   }
+  if (tick - execTick_ > 512U || config_.hashEveryTicks == 0U ||
+      tick % config_.hashEveryTicks != 0U) return;
+  for (const auto& claim : peerClaims_) {
+    if (claim.first == tick) {
+      if (claim.second != hash) desynced_ = true;
+      return;
+    }
+  }
   peerClaims_.emplace_back(tick, hash);
 }
 
@@ -199,6 +207,7 @@ void NetSession::receive(const std::vector<u8>& packet) {
   if (kind == static_cast<u8>('I')) {
     if (!host_ || size < 8U) return;
     const u32 tick = read32(bytes + 1);
+    if (tick < execTick_ || static_cast<u64>(tick - execTick_) > static_cast<u64>(config_.inputDelayTicks) + 64U) return;
     const u8 seat = bytes[5];
     if (seat >= config_.seatCount) return;
     PlayerInput input;
@@ -208,11 +217,9 @@ void NetSession::receive(const std::vector<u8>& packet) {
       lastInputTick_[seat] = tick;
       hasInput_[seat] = true;
     }
-    if (tick >= execTick_ && tick <= execTick_ + config_.inputDelayTicks + 64U) {
-      std::vector<Slot>& row = table_[tick];
-      if (row.size() < config_.seatCount) row.resize(config_.seatCount);
-      row[seat] = {input, true};
-    }
+    std::vector<Slot>& row = table_[tick];
+    if (row.size() < config_.seatCount) row.resize(config_.seatCount);
+    row[seat] = {input, true};
     return;
   }
 
@@ -221,7 +228,7 @@ void NetSession::receive(const std::vector<u8>& packet) {
     const u32 tick = read32(bytes + 1);
     const u8 count = bytes[5];
     if (count != config_.seatCount || size != 6U + static_cast<usize>(count) * 4U) return;
-    if (tick < execTick_ || tick > execTick_ + 512U) return;
+    if (tick < execTick_ || tick - execTick_ > 512U) return;
     PendingTick pending;
     pending.body = packet;
     pending.frame.tick = tick;

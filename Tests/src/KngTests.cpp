@@ -699,3 +699,55 @@ KIMIA_TEST(kng_frontend_table_cannot_claim_more_than_the_code_does) {
   KIMIA_REQUIRE(kimia::kng::frontendFor("cobol") == nullptr);
   KIMIA_REQUIRE(std::string(kimia::kng::frontendStateName(kimia::kng::FrontendState::Partial)) == "partial");
 }
+
+KIMIA_TEST(kng_cache_same_size_mutation_is_repaired_regression) {
+  const auto payload = elfFor(62U);
+  std::string error, path;
+  KIMIA_REQUIRE(writePackage("kng-cache-regression.kng", Target::LinuxX64,
+      {{entry("game", FileKind::Payload, payload), payload}}, error, path));
+  kimia::kng::runtime::ExtractOptions options;
+  options.package = path; options.dest = kimia::test::tmpPath("kng-cache-regression");
+  options.skipSameSize = false;
+  std::vector<std::string> written; usize skipped = 0U;
+  KIMIA_REQUIRE(kimia::kng::runtime::extract(options, written, skipped, error));
+  const auto target = (options.dest / "game").string();
+  writeAll(target, std::string(payload.size(), 'x'));
+  options.skipSameSize = true;
+  KIMIA_REQUIRE(kimia::kng::runtime::extract(options, written, skipped, error));
+  KIMIA_REQUIRE(skipped == 0U);
+  KIMIA_REQUIRE(readAll(target) == std::string(payload.begin(), payload.end()));
+}
+
+KIMIA_TEST(kng_inspect_rejects_checksum_valid_non_native_payload_regression) {
+  const auto payload = elfFor(62U);
+  std::string error, path;
+  KIMIA_REQUIRE(writePackage("kng-image-regression.kng", Target::LinuxX64,
+      {{entry("game", FileKind::Payload, payload), payload}}, error, path));
+  Package package; Layout layout;
+  KIMIA_REQUIRE(kimia::kng::readHeader(path, package, layout, error));
+  std::string raw = readAll(path);
+  const std::vector<u8> text(payload.size(), static_cast<u8>('x'));
+  package.entries[0].sum = checksum(text.data(), text.size());
+  const auto index = kimia::kng::buildIndexText(package);
+  KIMIA_REQUIRE(index.size() == layout.indexSize);
+  raw.replace(static_cast<usize>(layout.indexOffset), index.size(), index);
+  raw.replace(static_cast<usize>(layout.blobOffset), text.size(), std::string(text.begin(), text.end()));
+  const auto sum = checksum(index.data(), index.size());
+  for (u32 i = 0U; i < 8U; ++i) raw[40U+i] = static_cast<char>((sum >> (i*8U)) & 255U);
+  writeAll(path, raw);
+  kimia::kng::runtime::Report report; std::vector<std::string> problems;
+  KIMIA_REQUIRE(!kimia::kng::runtime::inspect(path, report, problems));
+  KIMIA_REQUIRE(!problems.empty());
+}
+
+KIMIA_TEST(kng_header_rejects_overflowing_blob_geometry_regression) {
+  const auto payload = elfFor(62U);
+  std::string error, path;
+  KIMIA_REQUIRE(writePackage("kng-overflow-regression.kng", Target::LinuxX64,
+      {{entry("game", FileKind::Payload, payload), payload}}, error, path));
+  auto raw = readAll(path);
+  for (usize i = 32U; i < 40U; ++i) raw[i] = static_cast<char>(255U);
+  writeAll(path, raw);
+  Package package; Layout layout;
+  KIMIA_REQUIRE(!kimia::kng::readHeader(path, package, layout, error));
+}

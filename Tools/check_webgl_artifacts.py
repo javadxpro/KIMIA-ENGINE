@@ -14,7 +14,7 @@ TARGETS = {
     "webgl": "kimia_webgl",
     "street": "kimia_street_demo",
 }
-COMMON_FILES = ("webrtc-peer.js", "qrcode-generator.js", "touch-stick.js")
+COMMON_FILES = ("webrtc-peer.js", "qrcode-generator.js", "touch-stick.js", "game-audio.js")
 
 
 def check_target(build_dir: Path, target: str) -> list[str]:
@@ -25,6 +25,11 @@ def check_target(build_dir: Path, target: str) -> list[str]:
             errors.append(f"missing: {path.name}")
         elif path.stat().st_size == 0:
             errors.append(f"empty: {path.name}")
+
+    for name in COMMON_FILES:
+        path = build_dir / name
+        if not path.is_file() or path.stat().st_size == 0:
+            errors.append(f"missing or empty: {name}")
 
     html_path = build_dir / f"{target}.html"
     js_path = build_dir / f"{target}.js"

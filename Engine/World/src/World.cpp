@@ -920,6 +920,7 @@ void WorldEditor::enterPlay() {
   strokes_ = 0U;
   startRound();
   events_.clear();
+  logicEventCursor_ = 0U;
   // Rebuild the physics world: the ball and every crate reset to their
   // placed spots and velocities.
   rebuildPhysics();
@@ -1492,6 +1493,7 @@ void WorldEditor::update(f64 hostSeconds) {
 }
 
 void WorldEditor::resetBall() {
+  if (netMode() || netPlay_) return;  // Simulation commands must come from the canonical ledger.
   resetBallToCenter();
   goalTimer_ = 0.0;
   charging_ = false;
@@ -2075,7 +2077,7 @@ void WorldEditor::setLogicKeys(const std::vector<std::string>& pressed,
 }
 
 void WorldEditor::runLogic(f64 seconds) {
-  if (world_.logic.rules.empty()) return;
+  if (world_.logic.rules.empty()) { logicEventCursor_ = events_.size(); return; }
 
   LogicInput input;
   input.seconds = seconds;
@@ -2084,7 +2086,9 @@ void WorldEditor::runLogic(f64 seconds) {
 
   // Built-in game events are logic events too, so a rule can listen for
   // "goal" without the engine knowing that rule exists.
-  for (const GameEvent event : events_) input.events.push_back(eventTriggerName(event));
+  for (usize i = logicEventCursor_; i < events_.size(); ++i)
+    input.events.push_back(eventTriggerName(events_[i]));
+  logicEventCursor_ = events_.size();
   // So are HUD button presses: tapping a button the user drew is exactly
   // as good a trigger as pressing a key.
   for (const std::string& pressed : hudEvents_) input.events.push_back(pressed);
@@ -2849,6 +2853,7 @@ usize WorldEditor::holeCount() const {
 }
 
 void WorldEditor::backToMenu() {
+  if (netMode() || netPlay_) return;
   if (playing()) {
     resetBallToCenter();
     goalTimer_ = 0.0;
@@ -3007,6 +3012,7 @@ const char* WorldEditor::eventTriggerName(GameEvent event) {
 std::vector<WorldEditor::GameEvent> WorldEditor::drainEvents() {
   std::vector<GameEvent> drained;
   drained.swap(events_);
+  logicEventCursor_ = 0U;
   return drained;
 }
 

@@ -2,7 +2,7 @@
 
 هدف این مسیر اجرای خود بازی در مرورگر است، نه استریم تصویر از سرور و نه صحنهٔ نمایشی مستقل. برنامهٔ WebAssembly باید `WorldEditor` را راه‌اندازی کند، فایل `Worlds/kooche_abuzar.kimia` را از فایل‌سیستم مجازی Emscripten بار کند و با `RenderSceneBuilder`، `CameraController`، `InputRouter` و Renderer واقعی موتور بازی را اجرا کند.
 
-**وضعیت:** runner بازی و نمونهٔ اتصال محلی WebRTC پیاده‌سازی شده‌اند، اما build با Emscripten و اجرای واقعی مرورگر هنوز تأیید نشده‌اند. Multiplayer آنلاین/signaling مدیریت‌شده هم پیاده‌سازی نشده است. APK بومی خارج از محدودهٔ این فاز است.
+**وضعیت:** ساخت Emscripten و اجرای تک‌دستگاهی هر دو صفحه در Chromium/WebGL2 آزموده شده است. آزمون روی گوشی واقعی و دو دستگاه، و Multiplayer آنلاین/signaling مدیریت‌شده همچنان باز هستند. APK بومی خارج از محدوده است.
 
 ## پیش‌نیازها
 
@@ -41,7 +41,7 @@ cmake --preset webgl-release
 cmake --build --preset webgl-release --parallel
 ```
 
-Preset target اصلی مرورگر `kimia_webgl` و وابستگی‌هایش را می‌سازد. چون `CMAKE_RUNTIME_OUTPUT_DIRECTORY` روی `<binaryDir>/bin` است، خروجی در `out/build/webgl-release/bin/` شامل `kimia_webgl.html`, فایل‌های `.js` و `.wasm`، `webrtc-peer.js`, `qrcode-generator.js`, `touch-stick.js` و فایل دادهٔ preload است. فایل داده نقشه را در مسیر مجازی `/worlds/kooche_abuzar.kimia` قرار می‌دهد؛ این مسیر آزمون نقشهٔ کامل کوی ابوذر است.
+Preset target اصلی مرورگر `kimia_webgl` و وابستگی‌هایش را می‌سازد. چون `CMAKE_RUNTIME_OUTPUT_DIRECTORY` روی `<binaryDir>/bin` است، خروجی در `out/build/webgl-release/bin/` شامل `kimia_webgl.html`, فایل‌های `.js` و `.wasm`، `webrtc-peer.js`, `qrcode-generator.js`, `touch-stick.js`, `game-audio.js` و فایل دادهٔ preload است. فایل داده نقشه را در مسیر مجازی `/worlds/kooche_abuzar.kimia` قرار می‌دهد؛ این مسیر آزمون نقشهٔ کامل کوی ابوذر است.
 
 ### نسخهٔ سبک دمو
 
@@ -62,7 +62,7 @@ python3 Tools/check_webgl_artifacts.py --build-dir out/build/webgl-release/bin -
 bash Tools/package_street_web_release.sh
 ```
 
-نتیجه یک پوشه و فایل `.tar.gz` در `release/` است؛ ZIP تولید نمی‌شود. بسته شامل HTML/JS/WASM/data و helperهای `webrtc-peer.js`, `qrcode-generator.js`, `touch-stick.js`، `serve.cmd` برای Windows، `serve.sh` برای Android/Termux، README و SHA-256 manifest است. کاربر به compiler احتیاج ندارد، ولی برای اجرای محلی باید Python 3 داشته باشد و صفحه را از localhost باز کند؛ یا پوشه را روی HTTPS static hosting بگذارید. `file://` پشتیبانی نمی‌شود.
+نتیجه یک پوشه و فایل `.tar.gz` در `release/` است؛ ZIP تولید نمی‌شود. بسته شامل HTML/JS/WASM/data و helperهای `webrtc-peer.js`, `qrcode-generator.js`, `touch-stick.js`, `game-audio.js`، `serve.cmd` برای Windows، `serve.sh` برای Android/Termux، README و SHA-256 manifest است. کاربر به compiler احتیاج ندارد، ولی برای اجرای محلی باید Python 3 داشته باشد و صفحه را از localhost باز کند؛ یا پوشه را روی HTTPS static hosting بگذارید. `file://` پشتیبانی نمی‌شود.
 
 ## اجرا
 
@@ -88,6 +88,7 @@ python3 Tools/serve_webgl_lan.py --build-dir out/build/webgl-release/bin
 - صفحه‌کلید: کلیدهای جهت برای حرکت، `Space` یا `J` برای پرش؛ `Shift` برای دویدن؛ `C` دریبل؛ `P` پاس؛ `N`/`O` حرکات نمایشی.
 - موبایل: joystick آنالوگ دایره‌ای با dead zone و clamp شعاعی برای حرکت، به‌علاوهٔ دکمه‌های لمسی پرش/دویدن/دریبل/پاس/حرکت نمایشی؛ ورودی joystick از همان محورهای gamepad موتور عبور می‌کند. در صفحه‌های کوتاه، اندازهٔ کنترل‌ها کاهش می‌یابد. هنوز روی گوشی واقعی smoke-test نشده است.
 - شبیه‌سازی با گام ثابت موتور اجرا می‌شود؛ render loop مرورگر به‌تنهایی زمان فیزیک را تعیین نمی‌کند.
+- صداهای رویدادی موتور از Web Audio پخش می‌شوند. به دلیل محدودیت مرورگر، ابتدا باید صفحه را لمس یا کلیدی فشار دهید؛ صداهای قبل از این حرکت نگه‌داری و با تأخیر پخش نمی‌شوند. فایل‌های صدای متصل به صحنه فقط در صورت وجود در فایل‌سیستم بسته پخش می‌شوند؛ این به‌معنای همراه‌بودن موسیقی و همهٔ صدای پک کامل IFS در دو خروجی فعلی وب نیست.
 
 ## چندنفرهٔ محلی آزمایشی
 

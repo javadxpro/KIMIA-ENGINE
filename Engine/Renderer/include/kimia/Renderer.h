@@ -105,15 +105,8 @@ class Renderer {
 
   // --- Texture-cache counters (measurement only) ---------------------------
   //
-  // Nothing in the renderer reads these, so they cannot change a pixel. They
-  // exist because `textureFor` walks every pixel of an image to decide whether
-  // it may reuse a cached texture, once per textured object per frame, and no
-  // timing on a machine without a GL context can see that cost — this
-  // sandbox's own `kimia_bench_frame` prints `gl: no`, for example. With the
-  // counters here the cost is a number on every machine, and the fix that
-  // removes it (keying the cache on the asset manager's texture revision
-  // instead of on a full-image signature) has to move the numbers to be
-  // believed. `Documentation/Perf.md` carries the baseline.
+  // A texture is signed at most once per frame, even when shared by many
+  // objects. It is signed again on the next frame so edits remain visible.
   struct TextureStats {
     u64 lookups = 0U;        // textureFor() calls with a usable image
     u64 hits = 0U;           // answered from the cache, no upload
@@ -155,7 +148,8 @@ class Renderer {
   std::vector<GpuMesh> dynamicMeshes_;
   usize dynamicCursor_ = 0U;
   std::map<const Image*, TextureGpu> gpuTextures_;
-  // Stage 0 instrumentation for the cache above; see TextureStats.
+  std::map<const Image*, GLuint> frameTextures_;
+  // Instrumentation for the cache above; see TextureStats.
   TextureStats textureStats_;
   GLuint shadowFbo_ = 0;
   GLuint shadowTexture_ = 0;

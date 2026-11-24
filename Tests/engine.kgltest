@@ -25,6 +25,12 @@ test "WebGL touch joystick" {
   expect-exit 0
 }
 
+test "WebGL audio bridge" {
+  requires node
+  exec "{node}" Tests/WebGLAudioTests.cjs
+  expect-exit 0
+}
+
 test "KWG web loader" {
   requires node
   exec "{node}" Tests/KwgLoaderTests.cjs

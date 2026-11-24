@@ -32,7 +32,7 @@ bool inspect(const std::filesystem::path& path, Report& out, std::vector<std::st
 struct ExtractOptions {
   std::filesystem::path package;
   std::filesystem::path dest;
-  bool skipSameSize = true;  // a package is immutable, so size is enough to skip re-writing
+  bool skipSameSize = true;  // skip only when both the size and checksum match
   bool onlyPayload = false;  // `--payload-only` for a device that already has its assets
 };
 

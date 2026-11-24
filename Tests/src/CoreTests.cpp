@@ -118,3 +118,27 @@ KIMIA_TEST(text_format_string_helpers_are_the_one_copy_every_loader_uses) {
   KIMIA_REQUIRE(kimia::escapeJsonString(std::string("\x01")) == "\\u0001");
   KIMIA_REQUIRE(kimia::escapeJsonString("توپ") == "توپ");
 }
+
+KIMIA_TEST(fixed_step_rejects_nonfinite_and_ignores_bad_frames_regression) {
+  for (double value : {NAN, INFINITY}) {
+    bool rejected = false;
+    try { kimia::FixedTimeStep clock(value); } catch (const std::invalid_argument&) { rejected = true; }
+    KIMIA_REQUIRE(rejected);
+  }
+  kimia::FixedTimeStep clock(0.1);
+  for (double value : {NAN, INFINITY, -1.0F}) {
+    KIMIA_REQUIRE(clock.advance(value, [](double) {}) == 0U);
+  }
+  KIMIA_REQUIRE(clock.advance(0.1, [](double) {}) == 1U);
+}
+
+KIMIA_TEST(logger_sink_can_reenter_logger_regression) {
+  unsigned calls = 0U;
+  kimia::Logger::instance().setSink([&calls](kimia::LogLevel, const std::string&) {
+    ++calls;
+    if (calls == 1U) kimia::log(kimia::LogLevel::Info, "nested");
+  });
+  kimia::log(kimia::LogLevel::Info, "outer");
+  kimia::Logger::instance().setSink({});
+  KIMIA_REQUIRE(calls == 2U);
+}

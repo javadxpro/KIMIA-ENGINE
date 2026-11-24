@@ -36,6 +36,7 @@ struct Vertex {
 struct FrameConstants {
   f32 viewProjection[16]{};
   f32 model[16]{};
+  f32 normalMatrix[16]{};
   f32 color[4]{};
   f32 lightDirection[4]{};
   f32 lightColor[4]{};  // key-light irradiance; the world's clock dims it
@@ -59,6 +60,7 @@ constexpr char kVertexShader[] = R"HLSL(
 cbuffer Frame : register(b0) {
   column_major float4x4 viewProjection;
   column_major float4x4 model;
+  column_major float4x4 normalMatrix;
   float4 color;
   float4 lightDirection;
   float4 lightColor;
@@ -79,7 +81,7 @@ VSOut main(VSIn input) {
   VSOut output;
   float4 world = mul(model, float4(input.position, 1.0));
   output.position = mul(viewProjection, world);
-  output.normal = normalize(mul((float3x3)model, input.normal));
+  output.normal = normalize(mul((float3x3)normalMatrix, input.normal));
   output.uv = input.uv;
   return output;
 }
@@ -89,6 +91,7 @@ constexpr char kPixelShader[] = R"HLSL(
 cbuffer Frame : register(b0) {
   column_major float4x4 viewProjection;
   column_major float4x4 model;
+  column_major float4x4 normalMatrix;
   float4 color;
   float4 lightDirection;
   float4 lightColor;
@@ -610,6 +613,7 @@ bool D3D11Renderer::render(const RenderScene& scene, i32 width, i32 height, std:
     FrameConstants constants{};
     copyMatrix(constants.viewProjection, viewProjection);
     copyMatrix(constants.model, object.model);
+    copyMatrix(constants.normalMatrix, object.model.inverseTranspose());
     constants.color[0] = static_cast<f32>(object.color.x);
     constants.color[1] = static_cast<f32>(object.color.y);
     constants.color[2] = static_cast<f32>(object.color.z);

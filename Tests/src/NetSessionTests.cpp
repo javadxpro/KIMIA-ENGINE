@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <memory>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -507,4 +508,32 @@ KIMIA_TEST(net_worlds_driven_by_identical_frames_stay_bit_identical) {
   }
   KIMIA_REQUIRE(hostWorld.stateHash() == guestWorld.stateHash());
   KIMIA_REQUIRE(hostWorld.stateHash() != strayWorld.stateHash());
+}
+
+KIMIA_TEST(net_decode_axis_stays_in_contract_regression) {
+  const u8 encoded[] = {128U, 128U, 0U};
+  PlayerInput input;
+  KIMIA_REQUIRE(decodeInput(encoded, 3U, input));
+  KIMIA_REQUIRE(input.moveX == -1.0F && input.moveY == -1.0F);
+}
+
+KIMIA_TEST(net_far_future_input_cannot_bypass_start_barrier_regression) {
+  NetSessionConfig config;
+  config.role = SessionRole::Host; config.seat = 0U; config.seatCount = 2U;
+  NetSession host(config);
+  // I packet for seat 1, tick 10000: invalid input must not mark the seat ready.
+  const std::vector<u8> packet = {'I', 16U, 39U, 0U, 0U, 1U, 0U, 0U, 0U};
+  host.receive(packet);
+  TickFrame frame;
+  KIMIA_REQUIRE(!host.step(PlayerInput{}, frame));
+  KIMIA_REQUIRE(host.nextTick() == 0U);
+}
+
+KIMIA_TEST(net_nonfinite_axes_are_neutral_regression) {
+  PlayerInput input;
+  input.moveX = std::numeric_limits<f32>::quiet_NaN();
+  input.moveY = std::numeric_limits<f32>::infinity();
+  const auto quantized = quantizeInput(input);
+  KIMIA_REQUIRE(quantized.moveX == 0.0F);
+  KIMIA_REQUIRE(quantized.moveY == 0.0F);
 }

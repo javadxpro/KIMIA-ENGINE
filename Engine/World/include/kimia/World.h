@@ -1289,6 +1289,7 @@ class WorldEditor {
   std::vector<u32> scorecard_;
   bool bestIsNew_ = false;  // the round on screen just set the record
   std::vector<GameEvent> events_;
+  usize logicEventCursor_ = 0U;  // Presentation may drain later; logic consumes each event once.
 
   // Pending object (place flow).
   ObjectKind pendingKind_ = ObjectKind::Block;

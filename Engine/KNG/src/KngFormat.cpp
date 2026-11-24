@@ -99,21 +99,6 @@ std::vector<std::string> splitTabs(const std::string& line) {
   return fields;
 }
 
-bool readWholeFile(const std::filesystem::path& path, std::string& out, std::string& error) {
-  std::ifstream input(path, std::ios::binary);
-  if (!input) {
-    error = "cannot open " + path.string();
-    return false;
-  }
-  std::ostringstream text;
-  text << input.rdbuf();
-  if (input.bad()) {
-    error = "read error on " + path.string();
-    return false;
-  }
-  out = text.str();
-  return true;
-}
 
 }  // namespace
 
@@ -627,12 +612,21 @@ bool packFile(const std::filesystem::path& path, const Package& packageIn,
 }
 
 bool readHeader(const std::filesystem::path& path, Package& out, Layout& layout, std::string& error) {
-  std::string raw;
-  if (!readWholeFile(path, raw, error)) return false;
   layout = Layout{};
-  layout.fileSize = static_cast<u64>(raw.size());
-  if (raw.size() < kHeaderBytes) {
-    error = "shorter than a KNG header (" + std::to_string(raw.size()) + " bytes)";
+  std::ifstream input(path, std::ios::binary | std::ios::ate);
+  if (!input || input.tellg() < 0) {
+    error = "cannot open or size " + path.string();
+    return false;
+  }
+  layout.fileSize = static_cast<u64>(input.tellg());
+  if (layout.fileSize < kHeaderBytes) {
+    error = "shorter than a KNG header";
+    return false;
+  }
+  input.seekg(0, std::ios::beg);
+  std::string raw(kHeaderBytes, '\0');
+  if (!input.read(raw.data(), static_cast<std::streamsize>(raw.size()))) {
+    error = "truncated header";
     return false;
   }
   if (std::memcmp(raw.data(), kMagic, 4U) != 0) {
@@ -662,11 +656,15 @@ bool readHeader(const std::filesystem::path& path, Package& out, Layout& layout,
   layout.indexSize = indexSize;
   layout.blobOffset = blobOffset;
   layout.blobSize = blobSize;
-  if (blobOffset != kHeaderBytes + indexSize || blobOffset + blobSize > raw.size()) {
+  if (blobOffset != kHeaderBytes + indexSize || blobOffset > layout.fileSize || blobSize > layout.fileSize - blobOffset) {
     error = "the index or the blob region does not fit the file — a package that stopped halfway is not a package";
     return false;
   }
-  const std::string index = raw.substr(static_cast<usize>(layout.indexOffset), static_cast<usize>(indexSize));
+  std::string index(static_cast<usize>(indexSize), '\0');
+  if (!input.read(index.data(), static_cast<std::streamsize>(index.size()))) {
+    error = "truncated index";
+    return false;
+  }
   if (checksum(index.data(), index.size()) != indexSum) {
     error = "the index is corrupt: its checksum does not match (a truncated copy, or an edited file)";
     return false;
@@ -681,7 +679,7 @@ bool readHeader(const std::filesystem::path& path, Package& out, Layout& layout,
   // a deduplicated asset looks like, and anything else is a corrupt index.
   u64 regionEnd = 0U;
   for (const PackageEntry& entry : out.entries) {
-    if (entry.offset + entry.size > blobSize) {
+    if (entry.size > kMaxEntryBytes || entry.offset > blobSize || entry.size > blobSize - entry.offset) {
       error = "'" + entry.path + "' runs past the end of the blob region";
       return false;
     }
@@ -706,7 +704,8 @@ bool readHeader(const std::filesystem::path& path, Package& out, Layout& layout,
 
 bool readEntry(const std::filesystem::path& path, const Layout& layout, const PackageEntry& entry,
                std::vector<u8>& out, std::string& error) {
-  if (entry.offset + entry.size > layout.blobSize) {
+  if (entry.size > kMaxEntryBytes || entry.offset > layout.blobSize ||
+      entry.size > layout.blobSize - entry.offset) {
     error = "'" + entry.path + "' points outside the blob region";
     return false;
   }

@@ -4,10 +4,12 @@
 #include <emscripten.h>
 #include <emscripten/html5.h>
 
+#include <kimia/AssetPipeline.h>
 #include <kimia/CameraController.h>
 #include <kimia/EGL.h>
 #include <kimia/GLFunctions.h>
 #include <kimia/InputRouter.h>
+#include <kimia/GameplayEvents.h>
 #include <kimia/InputState.h>
 #include <kimia/RenderSceneBuilder.h>
 #include <kimia/Renderer.h>
@@ -18,6 +20,7 @@
 #include <cstdio>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -46,9 +49,18 @@ std::vector<std::vector<kimia::u8>> gNetInbox;
 bool gNetJumpPending = false;
 double gLastFrame = 0.0;
 double gStatusTime = 0.0;
+std::set<std::string> gFileSounds;
 
 EM_JS(void, sendPeerPacket, (const unsigned char* data, int size), {
   if (window.KimiaPeer) window.KimiaPeer.send(HEAPU8.slice(data, data + size));
+});
+
+EM_JS(void, registerAudio, (const char* name, const unsigned char* data, int size), {
+  if (window.KimiaAudio) window.KimiaAudio.register(UTF8ToString(name), HEAPU8.subarray(data, data + size));
+});
+
+EM_JS(void, playAudio, (const char* name), {
+  if (window.KimiaAudio) window.KimiaAudio.play(UTF8ToString(name));
 });
 
 EM_JS(void, setStatusText, (const char* text), {
@@ -125,6 +137,9 @@ bool boot() {
     return false;
   }
 
+  for (const auto& cue : kimia::gameplaySoundBank()) {
+    registerAudio(cue.first.c_str(), cue.second.data(), static_cast<int>(cue.second.size()));
+  }
   gSceneBuilder = std::make_unique<kimia::RenderSceneBuilder>(gEditor->assetManager());
   emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, nullptr, true, onKeyboard);
   emscripten_set_keyup_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, nullptr, true, onKeyboard);
@@ -185,6 +200,20 @@ void frame() {
       sendPeerPacket(packet.data(), static_cast<int>(packet.size()));
     }
   });
+  for (const char* cue : kimia::pumpGameplayEvents(*gEditor)) playAudio(cue);
+  for (const std::string& sound : gEditor->drainTriggeredSounds()) {
+    if (gFileSounds.insert(sound).second) {
+      std::string error;
+      const auto audio = kimia::assets::loadAudio(gEditor->assetManager().resolve(sound), error);
+      if (audio.has_value()) {
+        const auto wav = audio->encodeWAV();
+        registerAudio(sound.c_str(), wav.data(), static_cast<int>(wav.size()));
+      } else {
+        std::printf("[kimia] Sound %s: %s\n", sound.c_str(), error.c_str());
+      }
+    }
+    playAudio(sound.c_str());
+  }
   gRuntime.beginRenderFrame();
 
   kimia::RenderScene scene;
@@ -216,6 +245,27 @@ extern "C" EMSCRIPTEN_KEEPALIVE double kimiaWebPlayerX() {
 
 extern "C" EMSCRIPTEN_KEEPALIVE double kimiaWebPlayerZ() {
   return gEditor != nullptr ? gEditor->playerPosition().z : 0.0;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE double kimiaWebTextureLookups() {
+  return static_cast<double>(gRenderer.textureStats().lookups);
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE double kimiaWebTextureHashes() {
+  return static_cast<double>(gRenderer.textureStats().hashes);
+}
+
+// Sample the local skinned pose, not the world-space player position.
+extern "C" EMSCRIPTEN_KEEPALIVE double kimiaWebPoseSample() {
+  if (gEditor == nullptr) return 0.0;
+  kimia::MeshData pose;
+  if (!gEditor->posedCharacterMesh(kimia::kPrimaryCharacter, pose)) return 0.0;
+  double sample = 0.0;
+  for (kimia::usize i = 0; i < pose.positions.size(); i += 17U) {
+    const auto& v = pose.positions[i];
+    sample += (v.x + 2.0 * v.y + 3.0 * v.z) * static_cast<double>(i + 1U);
+  }
+  return sample;
 }
 
 extern "C" EMSCRIPTEN_KEEPALIVE void kimiaWebKey(int id, int down) { setVirtualKey(id, down != 0); }

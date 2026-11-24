@@ -7,9 +7,9 @@ namespace {
 // Keeps the handle counter above a handle that came from a file. Skipping null
 // matters: kNullEntity is not an entity, so it must never be handed out.
 void raiseNextHandle(u32& next, EntityHandle handle) {
-  if (handle < next) return;
+  if (next == kNullEntity || handle < next) return;
   next = handle + 1U;
-  if (next == kNullEntity) ++next;
+  // Zero is an exhausted counter, never a reusable generation.
 }
 
 }  // namespace
@@ -33,10 +33,10 @@ EntityHandle Scene::create(const std::string& name) {
 }
 
 EntityHandle Scene::create(const EntityData& data) {
+  if (nextHandle_ == kNullEntity) return kNullEntity;
   const EntityHandle handle = nextHandle_;
   ++nextHandle_;
-  if (nextHandle_ == kNullEntity) ++nextHandle_;  // never wrap onto null
-  entities_.emplace(handle, data);
+  if (!entities_.emplace(handle, data).second) return kNullEntity;
   indexName(data, handle);
   return handle;
 }
@@ -126,7 +126,8 @@ void Scene::indexName(const EntityData& entity, EntityHandle handle) const {
   // First one wins (the map iterates in ascending handle order, so a rebuild
   // lands on the same answer). Empty names are not indexed.
   if (entity.name.empty()) return;
-  names_.emplace(entity.name, handle);
+  auto inserted = names_.emplace(entity.name, handle);
+  if (handle < inserted.first->second) inserted.first->second = handle;
 }
 
 void Scene::reindex() const {

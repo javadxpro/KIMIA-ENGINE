@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -1495,4 +1496,37 @@ KIMIA_TEST(world_ai_power_identity_survives_goal_and_kickoff) {
   KIMIA_REQUIRE(!editor.celebrating());
   kimia::usize index = 0U;
   for (const u32 id : editor.characterIds()) KIMIA_REQUIRE(editor.characterAiPower(id) == powers[index++]);
+}
+
+// Optional real-pack integration: the proprietary/source assets are not part
+// of the repository. Point KIMIA_IFS_GAME_DIR at an assembled IFS game to run
+// this check explicitly; the ordinary fixture suite remains self-contained.
+KIMIA_TEST(ifs_full_pack_character_animation_optional) {
+  const char* game = std::getenv("KIMIA_IFS_GAME_DIR");
+  if (game == nullptr || *game == '\0') {
+    std::printf("SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation\n");
+    return;
+  }
+  WorldEditor editor;
+  editor.setImportDirectory(game);
+  std::string error;
+  KIMIA_REQUIRE(editor.startPublished(std::string(game) + "/Worlds/ifs_full.kimia", error));
+  editor.setMoveInput(1.0, 0.0);
+  for (i32 i = 0; i < 20; ++i) editor.update(1.0 / 60.0);
+  const auto ids = editor.squadIds();
+  KIMIA_REQUIRE(ids.size() == 12U);
+  for (const u32 id : ids) KIMIA_REQUIRE(!editor.characterClip(id).empty());
+  kimia::MeshData before, after;
+  KIMIA_REQUIRE(editor.posedCharacterMesh(kimia::kPrimaryCharacter, before));
+  for (i32 i = 0; i < 12; ++i) editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(editor.posedCharacterMesh(kimia::kPrimaryCharacter, after));
+  KIMIA_REQUIRE(!before.positions.empty() && before.positions.size() == after.positions.size());
+  f64 moved = 0.0;
+  for (kimia::usize i = 0; i < before.positions.size(); ++i) {
+    const auto d = before.positions[i] - after.positions[i];
+    moved += std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+  }
+  KIMIA_REQUIRE(std::isfinite(moved) && moved > 0.001);
+  std::printf("IFS real-pack: %zu characters, primary clip %s, %zu vertices animated\n",
+              ids.size(), editor.characterClip(kimia::kPrimaryCharacter).c_str(), before.positions.size());
 }

@@ -133,6 +133,7 @@ void Renderer::shutdown() {
     if (entry.second.texture != 0U) gl.deleteTextures(1, &entry.second.texture);
   }
   gpuTextures_.clear();
+  frameTextures_.clear();
   gpuMeshes_.clear();
   dynamicMeshes_.clear();
   dynamicCursor_ = 0U;
@@ -152,6 +153,7 @@ void Renderer::shutdown() {
 void Renderer::render(const RenderScene& scene, i32 width, i32 height) {
   if (!ready_ || width <= 0 || height <= 0) return;
   GLFunctions& gl = GLFunctions::instance();
+  frameTextures_.clear();
   const Mat4 viewProjection = scene.projection * scene.view;
   const Mat4 lightViewProjection = shadowViewProjection(scene);
   const Vec3 lightDirection = scene.lightDirection.normalized();
@@ -160,6 +162,11 @@ void Renderer::render(const RenderScene& scene, i32 width, i32 height) {
   // and the colour pass. A dynamic mesh is re-uploaded on this resolve (and
   // only here), so both passes draw the same, current, vertices.
   dynamicCursor_ = 0U;
+  // Reserve BEFORE storing slot addresses: later growth would dangle uploads.
+  const usize dynamicCount = static_cast<usize>(std::count_if(
+      scene.objects.begin(), scene.objects.end(),
+      [](const RenderObject& object) { return object.mesh != nullptr && object.dynamic; }));
+  dynamicMeshes_.reserve(dynamicCount);
   std::vector<const GpuMesh*> uploads;
   uploads.reserve(scene.objects.size());
   for (const RenderObject& object : scene.objects) {
@@ -292,11 +299,12 @@ GLuint Renderer::textureFor(const Image* image) {
   const usize required = pixelCount * static_cast<usize>(image->channels);
   if (image->pixels.size() < required) return 0U;
 
-  // Stage 0 counters: written here, read by nobody. Note what they make
-  // visible — the signature is computed BEFORE the cache is consulted, so a
-  // hundred objects sharing one texture hash that texture a hundred times per
-  // frame. Fixing it is not this function's business yet.
   ++textureStats_.lookups;
+  const auto current = frameTextures_.find(image);
+  if (current != frameTextures_.end()) {
+    ++textureStats_.hits;
+    return current->second;
+  }
 
   GLFunctions& gl = GLFunctions::instance();
   const u64 signature = textureSignature(*image);
@@ -305,6 +313,7 @@ GLuint Renderer::textureFor(const Image* image) {
   auto found = gpuTextures_.find(image);
   if (found != gpuTextures_.end() && found->second.signature == signature) {
     ++textureStats_.hits;
+    frameTextures_[image] = found->second.texture;
     return found->second.texture;
   }
   if (found != gpuTextures_.end() && found->second.texture != 0U) {
@@ -342,6 +351,7 @@ GLuint Renderer::textureFor(const Image* image) {
   TextureGpu& stored = gpuTextures_[image];
   stored.texture = texture;
   stored.signature = signature;
+  frameTextures_[image] = texture;
   return texture;
 }
 

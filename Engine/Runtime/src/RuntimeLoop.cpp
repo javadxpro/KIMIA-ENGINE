@@ -1,6 +1,7 @@
 #include <kimia/RuntimeLoop.h>
 
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 
 namespace kimia {
@@ -26,9 +27,14 @@ u32 RuntimeLoop::tick(f64 hostSeconds, const std::function<void(f64)>& update) {
     update(step);
     ++stats_.simulationSteps;
   });
-  // FixedTimeStep deliberately discards excess accumulator time at its step
-  // cap. Count it as a dropped frame budget, not as a physics error.
-  if (steps == 0U && hostSeconds >= fixedStep_) ++stats_.droppedSteps;
+  // Count whole simulation steps discarded at the per-frame cap. Time
+  // removed by maxFrameSeconds is tracked separately as a clamped frame.
+  if (clock_.discardedSeconds() > 0.0) {
+    const f64 dropped = std::floor(clock_.discardedSeconds() / fixedStep_);
+    const u64 remaining = std::numeric_limits<u64>::max() - stats_.droppedSteps;
+    if (dropped >= static_cast<f64>(remaining)) stats_.droppedSteps = std::numeric_limits<u64>::max();
+    else stats_.droppedSteps += static_cast<u64>(dropped);
+  }
   return steps;
 }
 

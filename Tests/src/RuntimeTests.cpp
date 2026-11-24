@@ -45,3 +45,11 @@ KIMIA_TEST(runtime_loop_reset_clears_clock_and_stats) {
   KIMIA_REQUIRE(loop.stats().renderedFrames == 0U);
   KIMIA_REQUIRE(loop.tick(1.0 / 120.0, [](kimia::f64) {}) == 0U);
 }
+
+KIMIA_TEST(runtime_loop_reports_discarded_budget_regression) {
+  kimia::RuntimeLoop loop;
+  KIMIA_REQUIRE(loop.tick(0.25, [](double) {}) == 8U);
+  KIMIA_REQUIRE(loop.stats().droppedSteps == 7U);
+  KIMIA_REQUIRE(loop.tick(0.001, [](double) {}) == 0U);
+  KIMIA_REQUIRE(loop.stats().droppedSteps == 7U);
+}

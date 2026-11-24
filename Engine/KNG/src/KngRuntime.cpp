@@ -92,7 +92,11 @@ bool inspect(const std::filesystem::path& path, Report& out, std::vector<std::st
         continue;
       }
       out.totalBytes += entry.size;
-      if (entry.kind == FileKind::Payload) ++payloadCount;
+      if (entry.kind == FileKind::Payload) {
+        ++payloadCount;
+        std::string reason;
+        if (!payloadMatchesTarget(bytes, out.package.target, reason)) problems.push_back(reason);
+      }
       char size[32];
       std::snprintf(size, sizeof(size), "%llu B", static_cast<unsigned long long>(entry.size));
       std::string line = "  ";
@@ -131,8 +135,14 @@ bool extract(const ExtractOptions& options, std::vector<std::string>& written, u
     const std::filesystem::path target = options.dest / entry.path;
     if (!insideDest(options.dest, target, error)) return false;
     if (options.skipSameSize && fileSizeOf(target) == entry.size && entry.size > 0U) {
-      skipped += 1U;
-      continue;
+      std::ifstream cached(target, std::ios::binary);
+      std::vector<u8> content(static_cast<usize>(entry.size));
+      cached.read(reinterpret_cast<char*>(content.data()), static_cast<std::streamsize>(content.size()));
+      if (cached && checksum(content.data(), content.size()) == entry.sum) {
+        if (entry.kind == FileKind::Payload && !markExecutable(target, error)) return false;
+        skipped += 1U;
+        continue;
+      }
     }
     std::vector<u8> bytes;
     if (!readEntry(options.package, layout, entry, bytes, error)) return false;
@@ -259,7 +269,7 @@ bool run(const RunOptions& options, RunResult& out, std::string& error) {
   argv.push_back(program.c_str());
   for (const std::string& arg : options.args) argv.push_back(arg.c_str());
   argv.push_back(nullptr);
-  const int status = _spawnvp(_P_WAIT, program.c_str(), const_cast<char* const*>(argv.data() + 1));
+  const int status = _spawnvp(_P_WAIT, program.c_str(), const_cast<char* const*>(argv.data()));
   out.ran = true;
   out.exitCode = status;  // _P_WAIT returns the child's exit code, or -1 with errno set
   return status >= 0;

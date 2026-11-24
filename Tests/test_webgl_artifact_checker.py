@@ -18,7 +18,8 @@ class WebGLArtifactCheckerTests(unittest.TestCase):
             f'<script src="{target}.js"></script>'
             '<script src="qrcode-generator.js"></script>'
             '<script src="webrtc-peer.js"></script>'
-            '<script src="touch-stick.js"></script>',
+            '<script src="touch-stick.js"></script>'
+            '<script src="game-audio.js"></script>',
             encoding="utf-8",
         )
         (directory / f"{target}.js").write_text(
@@ -27,7 +28,7 @@ class WebGLArtifactCheckerTests(unittest.TestCase):
         )
         for suffix in (".wasm", ".data"):
             (directory / f"{target}{suffix}").write_bytes(b"fixture")
-        for name in ("qrcode-generator.js", "webrtc-peer.js", "touch-stick.js"):
+        for name in ("qrcode-generator.js", "webrtc-peer.js", "touch-stick.js", "game-audio.js"):
             (directory / name).write_text("// fixture", encoding="utf-8")
 
     def run_checker(self, directory: Path, target: str = "all") -> subprocess.CompletedProcess[str]:
@@ -46,6 +47,15 @@ class WebGLArtifactCheckerTests(unittest.TestCase):
             result = self.run_checker(directory)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("packaging only", result.stdout)
+
+    def test_rejects_missing_audio_bridge(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            self.make_fixture(directory, "kimia_webgl")
+            (directory / "game-audio.js").unlink()
+            result = self.run_checker(directory, "webgl")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("missing or empty: game-audio.js", result.stderr)
 
     def test_rejects_missing_artifacts(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

@@ -23,9 +23,23 @@ const url = process.argv[3] || 'http://127.0.0.1:18086/kimia_webgl.html';
     await page.waitForFunction(() => typeof Module !== 'undefined' && Module._kimiaWebPlayerX &&
       document.querySelector('#overlay')?.classList.contains('hidden'), null, {timeout: 90000});
     await page.waitForFunction(() => document.querySelector('#game-status').textContent.includes('MA'), null, {timeout: 90000});
+    // A real keyboard gesture unlocks Web Audio and R requests a match reset,
+    // whose whistle must travel World -> gameplay event -> browser playback.
+    await page.keyboard.press('r');
+    await page.waitForFunction(() => window.KimiaAudio?.status().state === 'running' &&
+      window.KimiaAudio.status().started > 0, null, {timeout: 30000});
+    const audio = await page.evaluate(() => window.KimiaAudio.status());
     const before = await page.evaluate(() => ({x: Module._kimiaWebPlayerX(), z: Module._kimiaWebPlayerZ()}));
     await page.evaluate(() => Module._kimiaWebMove(0.8, 0));
     await page.waitForFunction(x => Math.abs(Module._kimiaWebPlayerX() - x) > 0.05, before.x, {timeout: 30000});
+    let pose = null;
+    if (new URL(url).pathname.endsWith('/kimia_street_demo.html')) {
+      await page.waitForFunction(() => Module._kimiaWebPoseSample() !== 0, null, {timeout: 30000});
+      const first = await page.evaluate(() => Module._kimiaWebPoseSample());
+      await page.waitForFunction(previous => Math.abs(Module._kimiaWebPoseSample() - previous) > 0.001,
+        first, {timeout: 30000});
+      pose = { before: first, after: await page.evaluate(() => Module._kimiaWebPoseSample()) };
+    }
     await page.evaluate(() => Module._kimiaWebMove(0, 0));
     const afterInput = await page.evaluate(() => ({x: Module._kimiaWebPlayerX(), z: Module._kimiaWebPlayerZ()}));
     // Cut all network, then require actual World player movement to continue.
@@ -38,12 +52,18 @@ const url = process.argv[3] || 'http://127.0.0.1:18086/kimia_webgl.html';
       webgl2: document.querySelector('canvas').getContext('webgl2') instanceof WebGL2RenderingContext}));
     await page.screenshot({path: process.argv[4] || 'build/web-engine-browser-proof.png'});
     assert.equal(afterOffline.webgl2, true);
+    const textures = await page.evaluate(() => ({ lookups: Module._kimiaWebTextureLookups(),
+      hashes: Module._kimiaWebTextureHashes() }));
+    if (new URL(url).pathname.endsWith('/kimia_webgl.html')) {
+      assert.ok(textures.hashes > 0 && textures.lookups > textures.hashes,
+        'shared textures should be hashed once per frame rather than once per draw');
+    }
     assert.deepEqual(errors, []);
-    assert.ok(messages.some(m => m.includes('world loaded; WebGL2 renderer ready')));
+    assert.ok(messages.some(m => /(?:world loaded|light demo loaded); WebGL2 renderer ready/.test(m)));
     const origin = new URL(url).origin;
     assert.ok(requests.every(r => r.startsWith(origin + '/') || r.startsWith('data:') || r.startsWith('blob:')), 'unexpected remote dependency');
     assert.ok(!requests.some(r => /\/frame\.(jpg|png)|\/stats(?:\?|$)/.test(r)), 'streaming is not a client-side engine test');
-    console.log(JSON.stringify({before, afterInput, afterOffline, requests, errors,
+    console.log(JSON.stringify({before, afterInput, afterOffline, audio, textures, pose, requests, errors,
       ready: messages.filter(m => m.includes('[kimia]'))}, null, 2));
   } finally {
     await browser.close();

@@ -460,6 +460,16 @@ KIMIA_TEST(gl_dynamic_mesh_is_reuploaded_when_its_vertices_change) {
   KIMIA_REQUIRE(redOnSide(frame, true) > 0);
   KIMIA_REQUIRE(redOnSide(frame, false) > 0);
 
+  // A fresh renderer starts with no capacity: both slots must remain valid
+  // while resolving this very first frame, including shadow/color passes.
+  kimia::Renderer fresh;
+  KIMIA_REQUIRE(fresh.initialize(error));
+  fresh.setShadowEnabled(false);
+  fresh.render(scene, 128, 128);
+  KIMIA_REQUIRE(fresh.captureImage(128, 128, frame));
+  KIMIA_REQUIRE(redOnSide(frame, true) > 0);
+  KIMIA_REQUIRE(redOnSide(frame, false) > 0);
+  fresh.shutdown();
   renderer.shutdown();
   context.destroy();
 }
@@ -518,15 +528,9 @@ kimia::usize distinctGreys(const kimia::Image& image) {
 
 }  // namespace
 
-KIMIA_TEST(texture_stats_count_one_signature_per_textured_object) {
-  // The characterization test for the texture cache as it works today, and
-  // the place a future change has to announce itself. `textureFor` signs every
-  // pixel of an image once per textured object per frame BEFORE it consults the
-  // cache, so three objects sharing one 8x8 checker cost three hashes (576
-  // bytes walked) and one upload (256 bytes of RGBA). A cache keyed on the
-  // asset manager's texture revision must leave `hashes` at 0 for an image that
-  // came from a file — which is exactly why this test pins the number now,
-  // while the only evidence would otherwise be a benchmark nobody reruns.
+KIMIA_TEST(texture_stats_hash_shared_texture_once_per_frame) {
+  // Shared images are hashed once in a frame, but edits between frames must
+  // still invalidate the GPU upload.
   kimia::EGLContext context;
   if (!context.create(64, 64)) {
     std::printf("SKIP: no EGL/OpenGL driver on this machine\n");
@@ -539,7 +543,7 @@ KIMIA_TEST(texture_stats_count_one_signature_per_textured_object) {
   renderer.setShadowEnabled(false);
 
   const kimia::MeshData quad = kimia::makePlane(4.0, 4.0);
-  const kimia::Image texture = checkerTexture();
+  kimia::Image texture = checkerTexture();
   kimia::RenderScene scene = quadScene(quad, &texture);
   const kimia::RenderObject first = scene.objects[0];
   scene.objects.push_back(first);
@@ -547,17 +551,21 @@ KIMIA_TEST(texture_stats_count_one_signature_per_textured_object) {
 
   renderer.render(scene, 64, 64);
   KIMIA_REQUIRE(renderer.textureStats().lookups == 3U);
-  KIMIA_REQUIRE(renderer.textureStats().hashes == 3U);
-  KIMIA_REQUIRE(renderer.textureStats().bytesHashed == 3U * 8U * 8U * 3U);
+  KIMIA_REQUIRE(renderer.textureStats().hashes == 1U);
+  KIMIA_REQUIRE(renderer.textureStats().bytesHashed == 8U * 8U * 3U);
   KIMIA_REQUIRE(renderer.textureStats().uploads == 1U);
   KIMIA_REQUIRE(renderer.textureStats().bytesUploaded == 64U * 4U);
 
-  // The second frame proves the cache works: same answers, no new upload, but
-  // the same three signatures paid again.
+  // The next frame checks the content once more but avoids a GPU upload.
   renderer.render(scene, 64, 64);
-  KIMIA_REQUIRE(renderer.textureStats().hits == 3U);
-  KIMIA_REQUIRE(renderer.textureStats().hashes == 6U);
+  KIMIA_REQUIRE(renderer.textureStats().hits == 5U);
+  KIMIA_REQUIRE(renderer.textureStats().hashes == 2U);
   KIMIA_REQUIRE(renderer.textureStats().uploads == 1U);
+
+  texture.pixels[0] ^= 0xffU;
+  renderer.render(scene, 64, 64);
+  KIMIA_REQUIRE(renderer.textureStats().hashes == 3U);
+  KIMIA_REQUIRE(renderer.textureStats().uploads == 2U);
 
   renderer.resetTextureStats();
   KIMIA_REQUIRE(renderer.textureStats().lookups == 0U);
