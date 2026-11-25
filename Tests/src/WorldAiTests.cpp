@@ -201,6 +201,29 @@ KIMIA_TEST(world_ai_defender_tackles_the_ball_away) {
   }
   KIMIA_REQUIRE(tackled);
   KIMIA_REQUIRE(editor.ballVelocity().z > 0.0);
+
+  // A cooldown must gate the physical clearance too, not merely its event:
+  // otherwise this same boot rewrites the ball velocity every frame.
+  for (i32 i = 0; i < 25; ++i) {
+    editor.setPlayerPosition(Vec3{0.0, 0.5, 0.6});
+    editor.setSquadPosition(defender, Vec3{0.0, 0.5, -0.8});
+    editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 0.0});
+    editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+    editor.update(1.0 / 60.0);
+    KIMIA_REQUIRE(std::abs(editor.ballVelocity().z) < 0.1);
+    for (const auto event : editor.drainEvents()) KIMIA_REQUIRE(event != WorldEditor::GameEvent::Tackle);
+  }
+  bool tackledAgain = false;
+  for (i32 i = 0; i < 30 && !tackledAgain; ++i) {
+    editor.setPlayerPosition(Vec3{0.0, 0.5, 0.6});
+    editor.setSquadPosition(defender, Vec3{0.0, 0.5, -0.8});
+    editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 0.0});
+    editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+    editor.update(1.0 / 60.0);
+    for (const auto event : editor.drainEvents()) if (event == WorldEditor::GameEvent::Tackle) tackledAgain = true;
+  }
+  KIMIA_REQUIRE(tackledAgain);
+  KIMIA_REQUIRE(editor.ballVelocity().z > 0.0);
 }
 
 KIMIA_TEST(world_ai_makes_showing_off_genuinely_risky) {

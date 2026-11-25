@@ -911,7 +911,7 @@ void WorldEditor::updateAi(f64 seconds) {
     // could hold the ball all game and never be able to win it back or
     // clear it, and finished 0-22.
     if (ball == nullptr) continue;
-    if (aiRole(id) != AiRole::Defend) continue;
+    if (aiRole(id) != AiRole::Defend || aiTouchCooldown_[id] > 0.0) continue;
     const f64 ballDx = ball->position.x - body->position.x;
     const f64 ballDz = ball->position.z - body->position.z;
     if (std::sqrt(ballDx * ballDx + ballDz * ballDz) > world_.ball.radius + kAiTackleReach) continue;
@@ -963,8 +963,8 @@ void WorldEditor::updateAi(f64 seconds) {
       const bool onTheLine = std::abs(ball->position.z) > endWall - kAiWallEscape;
       ball->velocity.z = (onTheLine ? -toward : toward) * kAiTacklePush * skill;
     }
-    // A challenge is a touch too: the clearance repeats while the defender
-    // stays in reach, but the tackle is one event, not one per frame.
+    // A challenge is one physical touch and one event, not a repeated
+    // impulse on every frame while the defender remains in reach.
     if (aiTouchCooldown_[id] <= 0.0) {
       // One physical impulse per touch event, not one per simulation frame.
       for (const u32 victim : physics_.characterIds()) {
