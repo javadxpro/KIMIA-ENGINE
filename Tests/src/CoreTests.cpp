@@ -6,6 +6,7 @@
 #include <kimia_test.h>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -120,13 +121,13 @@ KIMIA_TEST(text_format_string_helpers_are_the_one_copy_every_loader_uses) {
 }
 
 KIMIA_TEST(fixed_step_rejects_nonfinite_and_ignores_bad_frames_regression) {
-  for (double value : {NAN, INFINITY}) {
+  for (double value : {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
     bool rejected = false;
     try { kimia::FixedTimeStep clock(value); } catch (const std::invalid_argument&) { rejected = true; }
     KIMIA_REQUIRE(rejected);
   }
   kimia::FixedTimeStep clock(0.1);
-  for (double value : {NAN, INFINITY, -1.0F}) {
+  for (double value : {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(), -1.0}) {
     KIMIA_REQUIRE(clock.advance(value, [](double) {}) == 0U);
   }
   KIMIA_REQUIRE(clock.advance(0.1, [](double) {}) == 1U);

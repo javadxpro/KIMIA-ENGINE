@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -1997,7 +1998,7 @@ KIMIA_TEST(world_neural_support_position_is_bounded_optional_and_team_scoped) {
   const Vec3 ballPos = editor.ballPosition();
   const auto blockedByBall = editor.aiSupportPositionDecision(support, Vec3{ballPos.x - 1.2, base.y, ballPos.z});
   KIMIA_REQUIRE(!blockedByBall.legal[2] && blockedByBall.probabilities[2] == 0.0);
-  const auto invalid = editor.aiSupportPositionDecision(support, Vec3{NAN, base.y, base.z});
+  const auto invalid = editor.aiSupportPositionDecision(support, Vec3{std::numeric_limits<f64>::quiet_NaN(), base.y, base.z});
   KIMIA_REQUIRE(!invalid.usedNeural && invalid.offsetX == 0.0);
   KIMIA_REQUIRE(!editor.aiSupportPositionDecision(editor.aiKeeper(2U), base).usedNeural);
   KIMIA_REQUIRE(!editor.aiSupportPositionDecision(editor.aiChaser(2U), base).usedNeural);
