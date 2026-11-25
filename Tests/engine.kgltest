@@ -182,3 +182,9 @@ test "complete IFS game assembly contract" {
   exec "{python}" Tests/test_build_ifs_game.py
   expect-exit 0
 }
+
+test "frame benchmark published-match contract" {
+  requires python
+  exec "{python}" Tests/test_bench_frame.py --binary "{build}/bin/kimia_bench_frame"
+  expect-exit 0
+}

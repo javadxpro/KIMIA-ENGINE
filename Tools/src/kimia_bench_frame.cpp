@@ -14,24 +14,26 @@
 // It is a benchmark, not a test: nothing asserts a wall-clock time, so a slow
 // CI machine or a phone under thermal pressure can never fail the build over
 // it. The tests pin the properties (RendererTests, ViewTests); this prints the
-// cost. One thing to read carefully: the bench draws the world as the editor
-// holds it, so `posed characters` is 0 unless a match is running, and the
-// per-frame skinning cost (the dynamic-mesh re-upload) is therefore NOT in the
-// build row here. Start a game in kimia_world and compare, or measure the
-// simulation itself with kimia_bench_physics.
+// cost. By default it measures the editor. --play starts the published
+// match (including CPU skinning), and --move drives the local player. The
+// measured fixed-step loop is not the browser/network or actual device FPS.
 //
 // Usage: kimia_bench_frame [world] [width] [height] [frames] [jpgQuality]
-//   world       *.kimia to load (default Worlds/street_iran.kimia)
-//   width/height  frame size (default 640 480 — what kimia_world defaults to)
-//   frames      frames to average (default 30; the first five are dropped)
-//   jpgQuality  10..100 (default 80)
+//                          [--play] [--move] [--assets directory]
+//   world         *.kimia to load (default Worlds/street_iran.kimia)
+//   width/height  frame size (default 640 480)
+//   frames        total frames including five warm-ups (default 30)
+//   jpgQuality    10..100 (default 80)
+//   --play        run the world as a published match, rather than editor
+//   --move        hold forward during --play
+//   --assets      root for world-relative assets (default assets)
 //
 // The `texture bookkeeping` block is the Stage-0 baseline of the GPU-native
 // texture work. It is measured, not modelled: the bench calls the very inline
 // function `Renderer::textureFor` calls, over the images the world really
-// loaded, and weights them by how many objects share each one. That is what
-// makes the number available on a machine with no GL at all (this box prints
-// `gl: no`), and it is the number the revision-keyed cache has to move.
+// loaded, and reports both the old per-object estimate and the present
+// per-distinct-image estimate. It can be measured even without a GL context;
+// actual GL stats are shown separately when a context exists.
 #include <kimia/CameraController.h>
 #include <kimia/EGL.h>
 #include <kimia/Image.h>
@@ -74,6 +76,7 @@ struct Stages {
   usize bytes = 0U;
   usize objects = 0U;
   usize posed = 0U;
+  usize reused = 0U;
   usize textured = 0U;   // draw objects carrying an image (frame 0)
   usize texBytes = 0U;   // their pixels, counted once per reference
 };
@@ -81,26 +84,56 @@ struct Stages {
 }  // namespace
 
 int main(int argc, char** argv) {
-  const std::string worldPath = argc > 1 ? argv[1] : "Worlds/street_iran.kimia";
-  const i32 width = argc > 2 ? std::atoi(argv[2]) : 640;
-  const i32 height = argc > 3 ? std::atoi(argv[3]) : 480;
-  const i32 frames = argc > 4 ? std::atoi(argv[4]) : 30;
-  const i32 quality = argc > 5 ? std::atoi(argv[5]) : 80;
-  if (width <= 0 || height <= 0 || frames <= 0) {
-    std::printf("width, height and frames must all be positive\n");
+  std::string worldPath = "Worlds/street_iran.kimia";
+  std::string assetRoot = "assets";
+  i32 width = 640, height = 480, frames = 30, quality = 80;
+  bool play = false, move = false;
+  std::vector<std::string> positional;
+  for (i32 i = 1; i < argc; ++i) {
+    const std::string arg = argv[i];
+    if (arg == "--help") {
+      std::printf("Usage: kimia_bench_frame [world] [width] [height] [frames] [quality] "
+                  "[--play] [--move] [--assets directory]\n");
+      return 0;
+    }
+    if (arg == "--play") play = true;
+    else if (arg == "--move") move = true;
+    else if (arg == "--assets" && i + 1 < argc && argv[i + 1][0] != '\0' &&
+             std::string(argv[i + 1]).rfind("--", 0U) != 0U) assetRoot = argv[++i];
+    else if (arg.rfind("--", 0U) == 0U) {
+      std::printf("unknown or incomplete option: %s\n", arg.c_str());
+      return 1;
+    } else positional.push_back(arg);
+  }
+  if (positional.size() > 5U || (move && !play)) {
+    std::printf("too many arguments or --move without --play\n");
+    return 1;
+  }
+  if (!positional.empty()) worldPath = positional[0];
+  const auto number = [](const std::string& text, i32& value) {
+    char* end = nullptr;
+    const long parsed = std::strtol(text.c_str(), &end, 10);
+    if (end == text.c_str() || *end != '\0' || parsed <= 0 || parsed > 1000000L) return false;
+    value = static_cast<i32>(parsed);
+    return true;
+  };
+  if ((positional.size() > 1U && !number(positional[1], width)) ||
+      (positional.size() > 2U && !number(positional[2], height)) ||
+      (positional.size() > 3U && !number(positional[3], frames)) ||
+      (positional.size() > 4U && !number(positional[4], quality)) || width > 4096 || height > 4096) {
+    std::printf("invalid width, height, frames or quality\n");
     return 1;
   }
 
   WorldEditor editor;
+  editor.setImportDirectory(assetRoot);
   std::string error;
-  if (!editor.loadWorld(worldPath, error)) {
+  const bool loaded = play ? editor.startPublished(worldPath, error) : editor.loadWorld(worldPath, error);
+  if (!loaded) {
     std::printf("cannot load %s: %s\n", worldPath.c_str(), error.c_str());
     return 1;
   }
-  // The same directory the app hands the editor: models and textures are read
-  // through the asset manager, so the frame the bench measures is the frame the
-  // app would draw.
-  editor.setImportDirectory("assets");
+  if (move) editor.setMoveInput(0.0, -1.0);
 
   RenderSceneBuilder sceneBuilder(editor.assetManager());
   CameraController camera;
@@ -121,6 +154,8 @@ int main(int argc, char** argv) {
 
   std::printf("frame bench | world=%s | %dx%d | %d frames | jpg quality %d\n", worldPath.c_str(), width, height,
               frames, quality);
+  std::printf("mode: %s | assets=%s | movement=%s\n", play ? "published match" : "editor",
+              assetRoot.c_str(), move ? "forward" : "none");
   std::printf("gl: %s\n", timeGpu ? (glName != nullptr ? glName : "yes") : "no (software rasteriser only)");
 
   Stages stages;
@@ -188,6 +223,7 @@ int main(int argc, char** argv) {
     stages.bytes += jpg.size();
     stages.objects = sceneBuilder.report().objects;
     stages.posed = sceneBuilder.report().posedCharacters;
+    stages.reused = sceneBuilder.report().reusedMaterialPoses;
     ++stages.frames;
   }
 
@@ -198,7 +234,8 @@ int main(int argc, char** argv) {
   const f64 n = static_cast<f64>(stages.frames);
   const f64 total = (stages.update + stages.build + stages.software + stages.encode) / n;
   const f64 share = total > 0.0 ? total : 1e-9;  // never divide a 0 ms run
-  std::printf("scene: %zu draw objects, %zu posed characters\n", stages.objects, stages.posed);
+  std::printf("scene: %zu draw objects, %zu posed characters, %zu single-material poses reused\n",
+              stages.objects, stages.posed, stages.reused);
   std::printf("  per frame    ms      share\n");
   std::printf("  world+camera %6.2f   %5.1f%%\n", stages.update / n, 100.0 * (stages.update / n) / share);
   std::printf("  scene build  %6.2f   %5.1f%%\n", stages.build / n, 100.0 * (stages.build / n) / share);
@@ -210,7 +247,7 @@ int main(int argc, char** argv) {
     std::printf("  gpu+reread   %6.2f   (replaces the software row: %.1fx of it)\n", stages.gpu / n,
                 stages.software > 0.0 ? stages.gpu / stages.software : 0.0);
   }
-  std::printf("  = frame      %6.2f ms  -> %.1f fps ceiling, %.1f kB jpeg\n", total, 1000.0 / total,
+  std::printf("  = frame      %6.2f ms  -> %.1f fps ceiling, %.1f kB jpeg\n", total, 1000.0 / share,
               static_cast<f64>(stages.bytes) / static_cast<f64>(stages.frames) / 1024.0);
 
   // --- Stage 0: what one frame pays for texture bookkeeping ----------------
@@ -226,16 +263,22 @@ int main(int argc, char** argv) {
               static_cast<unsigned long long>(assets.loads), static_cast<unsigned long long>(assets.failures));
   std::printf("  -> %zu image(s) in frame 0, read through the cache; `loads` counts every\n", texImages.size());
   std::printf("     asset kind, and a file that was read once is never decoded twice.\n");
-  std::printf("     failures>0 means the world names an asset this checkout does not have.\n");
-  std::printf("  first-frame build %6.2f ms  (the PNG decode lives in it)\n", stages.firstBuild);
+  const auto missing = editor.assetManager().missingAssets();
+  const auto failedModels = sceneBuilder.failedAssets();
+  std::printf("     failures include unsupported requests; %zu missing paths, %zu failed model paths.\n",
+              missing.size(), failedModels.size());
+  for (const auto& path : missing) std::printf("     missing: %s\n", path.c_str());
+  for (const auto& failed : failedModels)
+    std::printf("     failed model: %s: %s\n", failed.first.c_str(), failed.second.c_str());
+  std::printf("  first-frame build %6.2f ms  (includes cold asset loads and decode)\n", stages.firstBuild);
   if (stages.textured == 0U) {
     std::printf("  draw objects with a texture: 0 of %zu -> this world never reaches the\n", stages.objects);
     std::printf("  GL texture cache at all, so a revision-keyed cache buys 0 ms here.\n");
     std::printf("  Worlds/kooche_abuzar.kimia is the textured case.\n");
   } else {
-    f64 perFrame = 0.0;
+    f64 perFrame = 0.0, uniquePerFrame = 0.0;
     u64 sink = 0U;
-    std::printf("  textured objects: %zu of %zu draw calls, %zu distinct images, %.1f MB hashed\n",
+    std::printf("  textured objects: %zu of %zu draw calls, %zu distinct images, %.1f MB per-reference\n",
                 stages.textured, stages.objects, texImages.size(), static_cast<f64>(stages.texBytes) / 1e6);
     for (usize i = 0; i < texImages.size(); ++i) {
       const Image* image = texImages[i];
@@ -249,13 +292,15 @@ int main(int argc, char** argv) {
       }
       const f64 cost = best * static_cast<f64>(texRefs[i]);
       perFrame += cost;
+      uniquePerFrame += best;
       std::printf("  %4dx%-4d %6.2f MB  one signature %5.2f ms  x%zu objects -> %6.2f ms\n", image->width,
                   image->height, static_cast<f64>(image->pixels.size()) / 1e6, best, texRefs[i], cost);
     }
     if (sink == 0x1ULL) std::printf(" ");  // keeps every signature call live
-    std::printf("  = per frame    %6.2f ms of hashing, to decide nothing changed\n", perFrame);
-    std::printf("    (%.1f%% of the %.2f ms frame above; a revision key makes it 0)\n",
-                total > 0.0 ? 100.0 * perFrame / total : 0.0, total);
+    std::printf("  = legacy per-reference estimate %6.2f ms; per-distinct-image %6.2f ms\n",
+                perFrame, uniquePerFrame);
+    std::printf("    Renderer memoizes each image once per frame, not once per object.\n");
+    std::printf("    These isolated estimates are NOT included in the software frame above.\n");
   }
   if (timeGpu) {
     const Renderer::TextureStats& stats = renderer.textureStats();

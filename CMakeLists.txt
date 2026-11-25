@@ -860,6 +860,9 @@ if(KIMIA_BUILD_TESTS)
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
       USES_TERMINAL
       COMMENT "KIMIA: running the KTests suite")
+  if(KIMIA_BUILD_TOOLS)
+    add_dependencies(check kimia_bench_frame)
+  endif()
 endif()
 
 # CMake 3.31+ normalizes install() destinations, and a layout variable can
