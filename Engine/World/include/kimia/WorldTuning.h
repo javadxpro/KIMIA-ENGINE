@@ -137,6 +137,9 @@ inline constexpr f64 kAiSafePassMinQuality = 0.5;
 inline constexpr f64 kAiPassSpeedPerMeter = 2.2;
 inline constexpr f64 kAiPassMinSpeed = 4.0;
 inline constexpr f64 kAiPassMaxSpeed = 12.0;
+// A receiver can change direction, so limit extrapolation instead of treating
+// its present velocity as certain for a long pass.
+inline constexpr f64 kAiPassLeadMaxSeconds = 0.5;
 // The carrier drives the ball itself when nothing better exists (this is the
 // old dribble-at-goal behaviour, kept as the fallback rather than the default).
 inline constexpr f64 kAiCarryScore = 0.35;

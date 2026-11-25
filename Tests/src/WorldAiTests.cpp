@@ -1783,3 +1783,67 @@ KIMIA_TEST(world_ai_supports_the_human_in_possession_instead_of_stealing) {
   KIMIA_REQUIRE(editor.aiHasPossession(1U));
   KIMIA_REQUIRE(editor.aiRole(chaser) == WorldEditor::AiRole::Attack);
 }
+
+KIMIA_TEST(world_ai_scores_and_plays_the_same_led_pass_lane) {
+  WorldEditor editor;
+  streetWithNets(editor);
+  editor.setAiSkill(1.0);
+  const u32 carrier = editor.aiChaser(1U);
+  KIMIA_REQUIRE(carrier != 0U);
+  u32 marker = 0U;
+  for (const u32 id : editor.squadIds()) {
+    if (id == carrier || id == kimia::kPrimaryCharacter) continue;
+    if (editor.squadTeam(id) == 1U) editor.setSquadPosition(id, Vec3{-3.5, 0.5, 7.0});
+    else {
+      editor.setSquadPosition(id, Vec3{-4.0, 0.5, -7.0});
+      if (marker == 0U) marker = id;
+    }
+  }
+  KIMIA_REQUIRE(marker != 0U);
+  editor.setPlayerPosition(Vec3{0.4, 0.5, -2.0});
+  editor.setMoveInput(1.0, 0.0);
+  // Build real velocity rather than guessing a receiver's movement.
+  for (i32 i = 0; i < 5; ++i) editor.update(1.0 / 60.0);
+  editor.setSquadPosition(carrier, Vec3{0.0, 0.5, 1.0});
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 1.2});
+  editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+  editor.drainEvents();
+  const Vec3 receiver = editor.squadPosition(kimia::kPrimaryCharacter);
+  // Being in the broader AI approach radius is not enough to kick from afar.
+  editor.setSquadPosition(carrier, Vec3{0.0, 0.5, 2.3});
+  KIMIA_REQUIRE(editor.aiDecision(carrier).action == WorldEditor::AiAction::Carry);
+  editor.update(1.0 / 60.0);
+  for (const auto event : editor.drainEvents()) {
+    KIMIA_REQUIRE(event != WorldEditor::GameEvent::Pass);
+    KIMIA_REQUIRE(event != WorldEditor::GameEvent::Kick);
+  }
+  editor.setSquadPosition(carrier, Vec3{0.0, 0.5, 1.0});
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 1.2});
+  editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+  const auto choice = editor.aiDecision(carrier);
+  KIMIA_REQUIRE(choice.action == WorldEditor::AiAction::Pass);
+  KIMIA_REQUIRE(choice.targetId == kimia::kPrimaryCharacter);
+  KIMIA_REQUIRE(choice.target.x > receiver.x + 0.1);
+  const Vec3 longLead = editor.aiPassLeadTarget(kimia::kPrimaryCharacter, 100.0);
+  KIMIA_REQUIRE(std::abs(longLead.x) <= editor.world().halfWidth() - editor.world().ball.radius + 1e-9);
+  KIMIA_REQUIRE(std::abs(longLead.z) <= editor.world().halfLength() - editor.world().ball.radius + 1e-9);
+  KIMIA_REQUIRE(editor.aiPassLaneQuality(kimia::kPrimaryCharacter) > 0.9);
+
+  // Put a defender on the actual led segment, not the old segment ending at
+  // the receiver's current position. The debug lane and choice must agree.
+  editor.setSquadPosition(marker, Vec3{choice.target.x * 0.5, 0.5, (1.2 + choice.target.z) * 0.5});
+  KIMIA_REQUIRE(editor.aiPassLaneQuality(kimia::kPrimaryCharacter) < 0.1);
+  KIMIA_REQUIRE(editor.aiDecision(carrier).targetId != kimia::kPrimaryCharacter);
+
+  editor.setSquadPosition(marker, Vec3{-4.0, 0.5, -7.0});
+  editor.update(1.0 / 60.0);
+  bool passed = false;
+  for (const auto event : editor.drainEvents()) if (event == WorldEditor::GameEvent::Pass) passed = true;
+  KIMIA_REQUIRE(passed);
+  const Vec3 velocity = editor.ballVelocity();
+  // The receiver advances one more simulation step before this touch, so
+  // allow that small change while checking the actual pass direction.
+  const f64 dx = choice.target.x, dz = choice.target.z - 1.2;
+  KIMIA_REQUIRE(velocity.z < 0.0);
+  KIMIA_REQUIRE(std::abs(velocity.x * dz - velocity.z * dx) < 1.0);
+}

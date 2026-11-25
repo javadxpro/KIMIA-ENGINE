@@ -541,13 +541,13 @@ class WorldEditor {
   // calling it twice returns the same numbers, and nothing about it depends on
   // the frame rate or on any hidden state.
   AiDecision aiDecision(u32 id) const;
-  // How hard the pass to `mateId` would be to intercept, 0..1 (1 = a clear
-  // lane). Used by the score above and by the debug view.
+  // How hard a led pass to `mateId` would be to intercept, 0..1 (1 = clear).
+  // Uses the same predicted endpoint as the decision and the executed pass.
   f64 aiPassLaneQuality(u32 mateId) const;
   // Where a team-mate will be in `seconds` if they keep running: the aim point
   // for a pass. Their live velocity (from the physics, which the AI itself
   // drives) is the only honest way to know, and it makes a pass to a running
-  // player arrive in front of them instead of behind.
+  // player arrive in front of them instead of behind. Clamped to the pitch.
   Vec3 aiPassLeadTarget(u32 mateId, f64 seconds) const;
 
   // The middle of the net this team is shooting at. Falls back to the far
@@ -1080,6 +1080,7 @@ class WorldEditor {
   // Closest player in control range, used to recognize a human carrier.
   // Ties use the stable character id.
   u32 aiBallOwner() const;
+  Vec3 aiPassTarget(u32 mateId) const;
   Vec3 ballRest() const;
   Vec3 playerRest() const;
   f64 kickSpeed() const;  // profile.kickBase + playerSpeed * profile.kickSpeedScale

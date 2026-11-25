@@ -290,13 +290,11 @@ f64 WorldEditor::aiPassLaneQuality(u32 mateId) const {
   const SphereBody* ball = physics_.sphere(ballId_);
   const CharacterBody* mate = physics_.characterById(mateId);
   if (ball == nullptr || mate == nullptr) return 0.0;
-  // The lane starts at the CARRIER, not at the ball: a pass is played from the
-  // foot, and measuring from the ball makes the first metre of every lane look
-  // blocked by whoever is on the ball.
-  const CharacterBody* self = physics_.characterById(aiChaser(mate->team));
-  const Vec3 from = self != nullptr ? Vec3{self->position.x, 0.0, self->position.z}
-                                    : Vec3{ball->position.x, 0.0, ball->position.z};
-  const Vec3 to{mate->position.x, 0.0, mate->position.z};
+  // Test the segment the ball will actually travel, not a line from the
+  // carrier's body which can be offset to either side of the ball.
+  const Vec3 from{ball->position.x, 0.0, ball->position.z};
+  const Vec3 predicted = aiPassTarget(mateId);
+  const Vec3 to{predicted.x, 0.0, predicted.z};
   const Vec3 along{to.x - from.x, 0.0, to.z - from.z};
   const f64 length = along.length();
   if (length <= kMoveEpsilon) return 0.0;  // on top of each other: no lane
@@ -319,8 +317,25 @@ Vec3 WorldEditor::aiPassLeadTarget(u32 mateId, f64 seconds) const {
   const CharacterBody* mate = physics_.characterById(mateId);
   if (mate == nullptr) return Vec3{0.0, 0.0, 0.0};
   const f64 lead = std::max(0.0, seconds);
-  return Vec3{mate->position.x + mate->velocity.x * lead, mate->position.y,
-              mate->position.z + mate->velocity.z * lead};
+  const f64 boundX = std::max(0.0, world_.halfWidth() - world_.ball.radius);
+  const f64 boundZ = std::max(0.0, world_.halfLength() - world_.ball.radius);
+  return Vec3{std::min(boundX, std::max(-boundX, mate->position.x + mate->velocity.x * lead)),
+              mate->position.y,
+              std::min(boundZ, std::max(-boundZ, mate->position.z + mate->velocity.z * lead))};
+}
+
+Vec3 WorldEditor::aiPassTarget(u32 mateId) const {
+  const CharacterBody* mate = physics_.characterById(mateId);
+  const SphereBody* ball = physics_.sphere(ballId_);
+  if (mate == nullptr || ball == nullptr) return Vec3{0.0, 0.0, 0.0};
+  const f64 dx = mate->position.x - ball->position.x;
+  const f64 dz = mate->position.z - ball->position.z;
+  const f64 distance = std::sqrt(dx * dx + dz * dz);
+  const f64 speed = std::min(kAiPassMaxSpeed, std::max(kAiPassMinSpeed, distance * kAiPassSpeedPerMeter));
+  const u32 carrier = aiChaser(mate->team);
+  const f64 actualSpeed = speed * world_.profile.aiSkill * characterAiPower(carrier);
+  const f64 flight = actualSpeed > kMoveEpsilon ? distance / actualSpeed : 0.0;
+  return aiPassLeadTarget(mateId, std::min(flight, kAiPassLeadMaxSeconds));
 }
 
 WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
@@ -336,6 +351,9 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
       std::sqrt((ball->position.x - body->position.x) * (ball->position.x - body->position.x) +
                 (ball->position.z - body->position.z) * (ball->position.z - body->position.z));
   if (ballDistance >= world_.ball.radius + kAiTackleReach + kAiApproachOffset) return decision;
+  // A player in the wider control radius may carry while closing, but cannot
+  // pass or shoot until its foot is within the gameplay kick reach.
+  const bool canStrike = ballDistance < world_.ball.radius + kWorldKickReach;
   const u32 team = body->team;
   const f64 skill = world_.profile.aiSkill * characterAiPower(id);
   const f64 forward = attackDirectionZ(team);
@@ -347,7 +365,7 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
   // takes the value down, which is what makes the AI look for the other corner.
   const f64 shotDistance = std::sqrt((mouth.x - ball->position.x) * (mouth.x - ball->position.x) +
                                      (mouth.z - ball->position.z) * (mouth.z - ball->position.z));
-  if (shotDistance <= kAiShootRange) {
+  if (canStrike && shotDistance <= kAiShootRange) {
     decision.shootScore = 1.0 - shotDistance / kAiShootRange * 0.6;
     const u32 keeper = aiKeeper(team == 1U ? 2U : 1U);
     const CharacterBody* goalie = physics_.characterById(keeper);
@@ -380,7 +398,9 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
   // pitch, nobody is standing in the lane, and the team-mate is not himself
   // marked. Skill weights the lane: a weak side only plays the safe ball.
   u32 bestMate = 0U;
+  Vec3 bestPassTarget{};
   for (const u32 other : physics_.characterIds()) {
+    if (!canStrike) break;
     // Human-controlled team-mates are legitimate receivers too. Their input
     // controls their movement, not whether the team can pass to them.
     if (other == id) continue;
@@ -388,9 +408,10 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
     if (mate == nullptr || mate->team != team) continue;
     // The keeper remains a safety anchor, not an outfield receiver.
     if (other == aiKeeper(team)) continue;
-    const f64 gain = (mate->position.z - ball->position.z) * forward;
-    const f64 dx = mate->position.x - ball->position.x;
-    const f64 dz = mate->position.z - ball->position.z;
+    const Vec3 predicted = aiPassTarget(other);
+    const f64 gain = (predicted.z - ball->position.z) * forward;
+    const f64 dx = predicted.x - ball->position.x;
+    const f64 dz = predicted.z - ball->position.z;
     const f64 distance = std::sqrt(dx * dx + dz * dz);
     if (distance < kAiReliefPassMinDistance || gain < -kAiReliefPassMaxBack) continue;
     // How much room the team-mate has: a pass into a crowd is a tackle waiting
@@ -400,8 +421,8 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
       const CharacterBody* opponent = physics_.characterById(rival);
       if (opponent == nullptr || opponent->team == team) continue;
       const f64 gap =
-          std::sqrt((opponent->position.x - mate->position.x) * (opponent->position.x - mate->position.x) +
-                    (opponent->position.z - mate->position.z) * (opponent->position.z - mate->position.z));
+          std::sqrt((opponent->position.x - predicted.x) * (opponent->position.x - predicted.x) +
+                    (opponent->position.z - predicted.z) * (opponent->position.z - predicted.z));
       room = std::min(room, gap);
     }
     const f64 freeSpace = std::min(1.0, room / kAiPassLaneClear);
@@ -418,6 +439,7 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
     if (score > decision.passScore) {
       decision.passScore = score;
       bestMate = other;
+      bestPassTarget = predicted;
     }
   }
 
@@ -433,8 +455,7 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
   if (decision.passScore > decision.score) {
     decision.action = AiAction::Pass;
     decision.targetId = bestMate;
-    const CharacterBody* mate = physics_.characterById(bestMate);
-    if (mate != nullptr) decision.target = Vec3{mate->position.x, 0.0, mate->position.z};
+    decision.target = Vec3{bestPassTarget.x, 0.0, bestPassTarget.z};
     decision.score = decision.passScore;
     decision.runnerUp = std::max(decision.carryScore, decision.shootScore);
   } else {
@@ -863,9 +884,8 @@ void WorldEditor::updateAi(f64 seconds) {
           // is a pass to where the ball was.
           const f64 passSpeed =
               std::min(kAiPassMaxSpeed, std::max(kAiPassMinSpeed, passDistance * kAiPassSpeedPerMeter));
-          const f64 flight = passSpeed > kMoveEpsilon ? passDistance / passSpeed : 0.0;
-          const Vec3 predicted = aiPassLeadTarget(choice.targetId, flight);
-          aimXZ = Vec3{predicted.x, 0.0, predicted.z};
+          // choice.target is the predicted endpoint whose lane and space
+          // were scored above, not a second, potentially different estimate.
           push = passSpeed;
         }
         // The end-wall trap still wins over everything: from the line with no
