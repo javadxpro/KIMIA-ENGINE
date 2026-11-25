@@ -1,0 +1,60 @@
+"""Fast end-to-end tests; no claim that a tiny run produces a good player."""
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser()
+parser.add_argument('--binary', default=str(ROOT / 'build/bin/kimia_train_football'))
+args, remaining = parser.parse_known_args()
+BINARY = Path(args.binary).absolute()
+if not BINARY.is_file() and BINARY.with_suffix('.exe').is_file():
+    BINARY = BINARY.with_suffix('.exe')
+
+
+@unittest.skipUnless(BINARY.is_file(), 'neural trainer not built')
+class NeuralTrainTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+
+    def run_tool(self, *args):
+        return subprocess.run([str(BINARY), *map(str, args)], cwd=ROOT, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
+
+    def test_trains_deterministically_and_never_overwrites(self):
+        first, second = self.root / 'one.kpolicy', self.root / 'two.kpolicy'
+        common = ('--world', ROOT / 'Worlds/street_iran.kimia', '--assets', ROOT,
+                  '--seed', 42, '--seconds', 5, '--episodes', 2, '--epochs', 3,
+                  '--generations', 1, '--candidates', 1)
+        one = self.run_tool(*common, '--out', first)
+        self.assertEqual(one.returncode, 0, one.stdout + one.stderr)
+        self.assertIn('self-play generation 1/1', one.stdout)
+        self.assertIn('held-out paired fitness', one.stdout)
+        loss_before = float(re.search(r'teacher loss before ([0-9.]+)', one.stdout).group(1))
+        loss_after = float(re.search(r'teacher epoch 3/3: loss ([0-9.]+)', one.stdout).group(1))
+        self.assertLess(loss_after, loss_before)  # training set only, not generalisation
+        lines = first.read_text().splitlines()
+        self.assertEqual(lines[0], 'KIMIA_NEURAL_POLICY 1 12 12 3')
+        self.assertEqual(len(lines) - 1, 195)
+        two = self.run_tool(*common, '--out', second)
+        self.assertEqual(two.returncode, 0, two.stdout + two.stderr)
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+        before = first.read_bytes()
+        self.assertNotEqual(self.run_tool(*common, '--out', first).returncode, 0)
+        self.assertEqual(first.read_bytes(), before)
+
+    def test_invalid_arguments_and_missing_world_fail(self):
+        for extra in [(), ('--unknown', 'x'), ('--world', 'missing', '--out', self.root / 'x'),
+                      ('--world', 'x', '--out', self.root / 'x', '--seconds', '0'),
+                      ('--world', 'x', '--out', self.root / 'x', '--seed', '4294967296')]:
+            self.assertNotEqual(self.run_tool(*extra).returncode, 0, extra)
+        self.assertEqual(self.run_tool('--help').returncode, 0)
+
+
+if __name__ == '__main__':
+    unittest.main(argv=[__file__, *remaining])

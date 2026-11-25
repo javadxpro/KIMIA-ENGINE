@@ -455,6 +455,10 @@ if(KIMIA_BUILD_TOOLS)
   target_include_directories(kimia_bench_frame PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Renderer/src)
   kimia_strict_warnings(kimia_bench_frame)
 
+  add_executable(kimia_train_football Tools/src/kimia_train_football.cpp)
+  target_link_libraries(kimia_train_football PRIVATE kimia_world)
+  kimia_strict_warnings(kimia_train_football)
+
   add_executable(kimia_assets_cli Tools/src/kimia_assets.cpp)
   target_link_libraries(kimia_assets_cli PRIVATE kimia_assets)
   kimia_strict_warnings(kimia_assets_cli)
@@ -863,7 +867,7 @@ if(KIMIA_BUILD_TESTS)
       USES_TERMINAL
       COMMENT "KIMIA: running the KTests suite")
   if(KIMIA_BUILD_TOOLS)
-    add_dependencies(check kimia_bench_frame)
+    add_dependencies(check kimia_bench_frame kimia_train_football)
   endif()
 endif()
 

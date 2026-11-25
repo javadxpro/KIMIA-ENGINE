@@ -188,3 +188,10 @@ test "frame benchmark published-match contract" {
   exec "{python}" Tests/test_bench_frame.py --binary "{build}/bin/kimia_bench_frame"
   expect-exit 0
 }
+
+
+test "neural football training contract" {
+  requires python
+  exec "{python}" Tests/test_neural_train.py --binary "{build}/bin/kimia_train_football"
+  expect-exit 0
+}
