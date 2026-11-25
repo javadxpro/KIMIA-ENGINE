@@ -178,17 +178,28 @@ KIMIA_TEST(world_ai_support_players_do_not_all_swarm_the_ball) {
 KIMIA_TEST(world_ai_defender_tackles_the_ball_away) {
   WorldEditor editor;
   streetAtTheFeet(editor);
-  editor.setAiSkill(1.0);  // a sharp defender, so the tackle is decisive
-  editor.setPlayerPosition(Vec3{0.0, 0.5, 7.0});
-  const Vec3 ballSpot{0.0, editor.world().ball.radius, 0.0};
-  editor.setBallPosition(ballSpot);
+  editor.setAiSkill(1.0);
+  const u32 defender = editor.aiChaser(2U);
+  const u32 keeper = editor.aiKeeper(2U);
+  KIMIA_REQUIRE(defender != 0U && keeper != 0U);
+  // The human controls the ball and the defender approaches from its own
+  // goal side. Keep everybody else away: later passes can change direction.
+  for (const u32 id : editor.squadIds()) {
+    if (id != defender && id != kimia::kPrimaryCharacter)
+      editor.setSquadPosition(id, Vec3{-4.0, 0.5, 7.0});
+  }
+  editor.setSquadPosition(keeper, Vec3{-4.0, 0.5, -7.0});
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 0.6});
+  editor.setSquadPosition(defender, Vec3{0.0, 0.5, -0.8});
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 0.0});
   editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
-  // Let a defender arrive and put a boot through it.
-  for (i32 i = 0; i < 120; ++i) editor.update(1.0 / 60.0);
-  // The ball was left completely still, so any motion is the tackle. Team
-  // 2 defends the -Z end and attacks +Z, so a clearance goes UP the pitch,
-  // away from the net they are protecting.
-  KIMIA_REQUIRE(editor.ballPosition().z > ballSpot.z + 0.5);
+  KIMIA_REQUIRE(editor.aiRole(defender) == WorldEditor::AiRole::Defend);
+  bool tackled = false;
+  for (i32 i = 0; i < 30 && !tackled; ++i) {
+    editor.update(1.0 / 60.0);
+    for (const auto event : editor.drainEvents()) if (event == WorldEditor::GameEvent::Tackle) tackled = true;
+  }
+  KIMIA_REQUIRE(tackled);
   KIMIA_REQUIRE(editor.ballVelocity().z > 0.0);
 }
 
@@ -649,9 +660,8 @@ KIMIA_TEST(world_ai_makes_passes_and_scoring_chances_in_a_real_match) {
   KIMIA_REQUIRE(passes > 0);   // the ball moves between team-mates
   KIMIA_REQUIRE(shots > 0);    // and somebody still has a go
   KIMIA_REQUIRE(tackles > 0);  // and the other side challenges for it
-  // And they are TOUCHES, not frames. The push repeats while a player stays on
-  // the ball, so without a cooldown this match reported 687 passes and 3996
-  // tackles — which would machine-gun anything hanging off those events.
+  // And they are TOUCHES, not frames. Without a cooldown this match used to
+  // report 687 passes and 3996 tackles, machine-gunning audio and animation.
   KIMIA_REQUIRE(passes < 200);
   KIMIA_REQUIRE(tackles < 400);
   KIMIA_REQUIRE(saves < 200);  // saves are touches too, not a per-frame firehose
@@ -798,6 +808,10 @@ KIMIA_TEST(world_a_sudden_stop_passes_through_stopping_and_blends) {
   // through the middle scrum would measure the traffic, not the legs.
   WorldEditor editor;
   streetWithNets(editor);
+  editor.setAiSkill(0.0);  // isolate gait from unpredictable match traffic
+  for (const u32 id : editor.squadIds()) {
+    if (id != kimia::kPrimaryCharacter) editor.setSquadPosition(id, Vec3{-4.0, 0.5, -7.0});
+  }
   editor.setPlayerPosition(Vec3{-2.0, 0.0, 3.0});
   editor.setMoveInput(1.0, 0.0);  // sprint across the open lane
   bool runningAtRelease = false;
@@ -1641,4 +1655,61 @@ KIMIA_TEST(world_ai_shot_follows_the_scored_player_specific_target) {
   const f64 dx = choice.target.x - ball.x, dz = choice.target.z - ball.z;
   KIMIA_REQUIRE(velocity.z < -1.0);
   KIMIA_REQUIRE(std::abs(velocity.x * dz - velocity.z * dx) < 0.2);
+}
+
+KIMIA_TEST(world_ai_uses_a_safe_square_pass_only_when_pressured) {
+  WorldEditor editor;
+  streetWithNets(editor);
+  editor.setAiSkill(1.0);
+  const u32 carrier = editor.aiChaser(1U);
+  const u32 enemyKeeper = editor.aiKeeper(2U);
+  u32 marker = 0U;
+  for (const u32 id : editor.squadIds()) {
+    if (id == carrier || id == kimia::kPrimaryCharacter) continue;
+    if (editor.squadTeam(id) == 1U) editor.setSquadPosition(id, Vec3{-3.0, 0.5, 7.0});
+    else {
+      editor.setSquadPosition(id, Vec3{-4.0, 0.5, -7.0});
+      if (id != enemyKeeper && marker == 0U) marker = id;
+    }
+  }
+  KIMIA_REQUIRE(marker != 0U);
+  editor.setSquadPosition(carrier, Vec3{0.0, 0.5, 1.0});
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 1.2});
+  editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+  editor.setPlayerPosition(Vec3{3.0, 0.5, 1.2});
+  KIMIA_REQUIRE(editor.aiDecision(carrier).action == WorldEditor::AiAction::Carry);
+
+  editor.setSquadPosition(marker, Vec3{0.0, 0.5, 2.2});
+  const auto pressured = editor.aiDecision(carrier);
+  KIMIA_REQUIRE(pressured.action == WorldEditor::AiAction::Pass);
+  KIMIA_REQUIRE(pressured.targetId == kimia::kPrimaryCharacter);
+  KIMIA_REQUIRE(pressured.carryScore < kimia::kAiCarryScore);
+
+  // An open square ball is not a good option if the lane is cut out.
+  editor.setSquadPosition(marker, Vec3{1.5, 0.5, 1.1});
+  const auto blocked = editor.aiDecision(carrier);
+  KIMIA_REQUIRE(blocked.action != WorldEditor::AiAction::Pass);
+  editor.setSquadPosition(marker, Vec3{3.0, 0.5, 1.2});
+  const auto marked = editor.aiDecision(carrier);
+  KIMIA_REQUIRE(marked.action != WorldEditor::AiAction::Pass);
+
+  // A short backward outlet is also useful; a very deep one is not.
+  editor.setSquadPosition(marker, Vec3{0.0, 0.5, 2.2});
+  editor.setPlayerPosition(Vec3{3.0, 0.5, 2.2});
+  const auto back = editor.aiDecision(carrier);
+  KIMIA_REQUIRE(back.action == WorldEditor::AiAction::Pass && back.targetId == kimia::kPrimaryCharacter);
+  editor.setPlayerPosition(Vec3{3.0, 0.5, 5.0});
+  KIMIA_REQUIRE(editor.aiDecision(carrier).action != WorldEditor::AiAction::Pass);
+
+  editor.setPlayerPosition(Vec3{3.0, 0.5, 1.2});
+  bool passed = false;
+  for (i32 frame = 0; frame < 5; ++frame) {
+    editor.update(1.0 / 60.0);
+    for (const auto event : editor.drainEvents()) if (event == WorldEditor::GameEvent::Pass) passed = true;
+  }
+  KIMIA_REQUIRE(passed);
+  // The same carrier must not replace the pass with a dribble on the next
+  // frame. A defender can still intercept it later.
+  KIMIA_REQUIRE(editor.ballPosition().x > 0.2);
+  KIMIA_REQUIRE(editor.ballVelocity().x > 3.0);
 }

@@ -335,6 +335,18 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
     }
   }
 
+  // Pressure makes keeping the ball less attractive and can justify recycling
+  // possession sideways or backwards, not just forcing it towards the goal.
+  f64 nearestRival = kAiPressureRadius;
+  for (const u32 other : physics_.characterIds()) {
+    const CharacterBody* rival = physics_.characterById(other);
+    if (rival == nullptr || rival->team == team) continue;
+    const f64 dx = rival->position.x - ball->position.x;
+    const f64 dz = rival->position.z - ball->position.z;
+    nearestRival = std::min(nearestRival, std::sqrt(dx * dx + dz * dz));
+  }
+  const f64 pressure = 1.0 - nearestRival / kAiPressureRadius;
+
   // --- Passing ---
   // A team-mate is worth passing to when the ball would end up further up the
   // pitch, nobody is standing in the lane, and the team-mate is not himself
@@ -346,10 +358,13 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
     if (other == id) continue;
     const CharacterBody* mate = physics_.characterById(other);
     if (mate == nullptr || mate->team != team) continue;
-    // Never pass back to the keeper, and never to someone level with us.
+    // The keeper remains a safety anchor, not an outfield receiver.
     if (other == aiKeeper(team)) continue;
     const f64 gain = (mate->position.z - ball->position.z) * forward;
-    if (gain < kAiPassMinGain) continue;
+    const f64 dx = mate->position.x - ball->position.x;
+    const f64 dz = mate->position.z - ball->position.z;
+    const f64 distance = std::sqrt(dx * dx + dz * dz);
+    if (distance < kAiReliefPassMinDistance || gain < -kAiReliefPassMaxBack) continue;
     // How much room the team-mate has: a pass into a crowd is a tackle waiting
     // to happen. Measured against the nearest opponent.
     f64 room = kAiPassLaneClear;
@@ -363,9 +378,15 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
     }
     const f64 freeSpace = std::min(1.0, room / kAiPassLaneClear);
     const f64 lane = aiPassLaneQuality(other);
+    // Do not deliberately feed a visibly blocked lane or a marked receiver,
+    // even when pressure makes a relief pass valuable.
+    if (lane < kAiSafePassMinQuality || freeSpace < kAiSafePassMinQuality) continue;
     const f64 laneWeight = kAiPassSkillWeight + (1.0 - kAiPassSkillWeight) * skill;
-    const f64 score = (1.0 - laneWeight + laneWeight * lane) * (0.5 + 0.5 * freeSpace) *
-                      std::min(1.0, gain / (world_.halfLength() * 0.5));
+    const f64 safety = (1.0 - laneWeight + laneWeight * lane) * (0.5 + 0.5 * freeSpace);
+    const f64 forwardValue = gain >= kAiPassMinGain
+                                 ? std::min(1.0, gain / (world_.halfLength() * 0.5)) : 0.0;
+    const f64 reliefValue = pressure * kAiReliefPassScore;
+    const f64 score = safety * std::max(forwardValue, reliefValue);
     if (score > decision.passScore) {
       decision.passScore = score;
       bestMate = other;
@@ -375,7 +396,7 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
   // --- Carry (the old dribble-at-goal) ---
   // Worth something, because standing still is worth nothing; but it is the
   // worst option when a shot or a real pass exists.
-  decision.carryScore = kAiCarryScore;
+  decision.carryScore = kAiCarryScore * (1.0 - 0.45 * pressure);
 
   decision.action = AiAction::Carry;
   decision.target = mouth;
@@ -768,6 +789,10 @@ void WorldEditor::updateAi(f64 seconds) {
       const f64 ballDz = ball->position.z - body->position.z;
       if (std::sqrt(ballDx * ballDx + ballDz * ballDz) <
           world_.ball.radius + kAiTackleReach + kAiApproachOffset) {
+        // A pass or shot is one physical touch as well as one event. Without
+        // this the carrier immediately overwrites the pass with a new choice
+        // (often a dribble), before the ball can reach the receiver.
+        if (aiTouchCooldown_[id] > 0.0) continue;
         // Push it at the NET. Pushing it toward the player's own waypoint
         // sent it sideways or backwards, because that waypoint is a spot
         // beside the ball rather than somewhere to take it.

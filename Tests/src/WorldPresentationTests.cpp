@@ -506,7 +506,16 @@ KIMIA_TEST(world_a_tackle_reports_its_own_sound_cue) {
   WorldEditor editor;
   streetAtTheFeet(editor);
   editor.setAiSkill(1.0);
-  editor.setPlayerPosition(Vec3{0.0, 0.5, 7.0});
+  const kimia::u32 defender = editor.aiChaser(2U);
+  const kimia::u32 keeper = editor.aiKeeper(2U);
+  KIMIA_REQUIRE(defender != 0U && keeper != 0U);
+  for (const kimia::u32 id : editor.squadIds()) {
+    if (id != defender && id != kimia::kPrimaryCharacter)
+      editor.setSquadPosition(id, Vec3{-4.0, 0.5, 7.0});
+  }
+  editor.setSquadPosition(keeper, Vec3{-4.0, 0.5, -7.0});
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 0.6});
+  editor.setSquadPosition(defender, Vec3{0.0, 0.5, -0.8});
   editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 0.0});
   editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
   editor.drainEvents();

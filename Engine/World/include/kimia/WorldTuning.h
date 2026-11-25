@@ -123,9 +123,15 @@ inline constexpr f64 kAiShootSpeed = 9.0;
 // chain of ifs, so it can be printed, tested and tuned.
 // How wide a cone down a pass lane must be clear for the pass to count as easy.
 inline constexpr f64 kAiPassLaneClear = 1.4;
-// A team-mate further up the pitch than the carrier by this much is a real
-// option; anything less is a square ball that gains nothing.
+// Minimum forward gain for the normal attacking-pass score. Under pressure a
+// safe square or short backward pass can also be preferable to losing the ball.
 inline constexpr f64 kAiPassMinGain = 1.0;
+// Pressure is local and continuous, rather than a random change of tactics.
+inline constexpr f64 kAiPressureRadius = 3.0;
+inline constexpr f64 kAiReliefPassMaxBack = 3.0;
+inline constexpr f64 kAiReliefPassMinDistance = 1.5;
+inline constexpr f64 kAiReliefPassScore = 0.75;
+inline constexpr f64 kAiSafePassMinQuality = 0.5;
 // Pass speed: proportional to the distance, then clamped. A pass fired at a
 // fixed speed either arrives late or arrives as a rocket, and both look wrong.
 inline constexpr f64 kAiPassSpeedPerMeter = 2.2;
@@ -138,8 +144,8 @@ inline constexpr f64 kAiCarryScore = 0.35;
 // side plays the simple ball, a strong one tries the harder pass.
 inline constexpr f64 kAiPassSkillWeight = 0.6;
 // How long after playing the ball before the same player may fire another
-// pass/kick/tackle EVENT. The push itself repeats while the player stays on the
-// ball (that is how the ball is carried), but an event is a TOUCH, not a frame:
+// pass/kick/tackle EVENT. A carrier cannot overwrite a pass or shot during
+// this cooldown; ordinary carrying still nudges the ball every frame:
 // without this a three-minute match reported 687 passes and 3996 tackles, which
 // would machine-gun any animation, sound or user rule hanging off them.
 inline constexpr f64 kAiTouchCooldown = 0.6;
