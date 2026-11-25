@@ -958,6 +958,7 @@ void WorldEditor::updateAi(f64 seconds) {
       if (inOwnBox && std::sqrt(saveDx * saveDx + saveDz * saveDz) < saveReach) {
         const f64 side = ball->position.x >= 0.0 ? 1.0 : -1.0;
         const f64 clearLength = std::sqrt(1.0 + 0.5 * 0.5);
+        recordBallTouch(BallTouchKind::AiSave, id);
         ball->velocity.x = side * 0.5 / clearLength * kAiKeeperClearSpeed;
         ball->velocity.z = forwardK * 1.0 / clearLength * kAiKeeperClearSpeed;
         events_.push_back(GameEvent::Save);
@@ -1025,6 +1026,12 @@ void WorldEditor::updateAi(f64 seconds) {
         const f64 towardZ = stuck ? -ball->position.z : aimXZ.z - ball->position.z;
         const f64 towardLength = std::sqrt(towardX * towardX + towardZ * towardZ);
         if (towardLength > kMoveEpsilon) {
+          const BallTouchKind kind = stuck ? BallTouchKind::AiClearance :
+              (choice.action == AiAction::Pass ?
+                   (aiTouchCooldown_[id] <= 0.0 ? BallTouchKind::AiPass : BallTouchKind::AiPassPush) :
+               (choice.action == AiAction::Shoot ? BallTouchKind::AiShot : BallTouchKind::AiCarry));
+          recordBallTouch(kind, id, (kind == BallTouchKind::AiPass || kind == BallTouchKind::AiPassPush)
+                                        ? choice.targetId : 0U);
           ball->velocity.x = towardX / towardLength * push * skill;
           ball->velocity.z = towardZ / towardLength * push * skill;
           // A pass is a real event: the animation, the audio and a rule can
@@ -1079,6 +1086,7 @@ void WorldEditor::updateAi(f64 seconds) {
     // every challenge nudged the ball the same way; with one side holding
     // an extra body, that bias piled up until the ball spent 92% of the
     // match in one half and only one team could ever score.
+    recordBallTouch(BallTouchKind::AiTackle, id);
     const f64 awayLength = std::sqrt(ballDx * ballDx + ballDz * ballDz);
     if (awayLength > kMoveEpsilon) {
       // Clear it away, but bend the clearance back INFIELD — on BOTH axes.

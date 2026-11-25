@@ -727,6 +727,26 @@ class WorldEditor {
   }
   std::vector<AiPassTrace> drainAiPassTraces();
   u32 aiPassTraceDropped() const { return aiPassTraceDropped_; }
+
+  // Optional ordered diagnostic stream of explicit player/ball interactions.
+  // These are recorded velocity writes or the human body overlap resolution,
+  // not estimates of possession. World geometry/crate contacts are not player
+  // touches and are not included. Disabled by default and not serialized.
+  enum class BallTouchKind { AiPass, AiPassPush, AiShot, AiCarry, AiClearance, AiTackle, AiSave,
+                             HumanPass, HumanShot, HumanWalkKick, HumanDribble, HumanBody, HumanTrick,
+                             NetworkKick, NetworkDribble };
+  struct BallTouchTrace {
+    BallTouchKind kind = BallTouchKind::AiCarry;
+    u32 actor = 0U, team = 0U, intendedReceiver = 0U;
+    Vec3 ball{0.0, 0.0, 0.0};
+  };
+  void setBallTouchTraceEnabled(bool enabled) {
+    ballTouchTraceEnabled_ = enabled;
+    ballTouchTraces_.clear();
+    ballTouchTraceDropped_ = 0U;
+  }
+  std::vector<BallTouchTrace> drainBallTouchTraces();
+  u32 ballTouchTraceDropped() const { return ballTouchTraceDropped_; }
   // The trigger name a built-in event fires ("goal", "kick", ...), so a
   // component attached in the editor can respond to it with no code.
   static const char* eventTriggerName(GameEvent event);
@@ -1190,6 +1210,10 @@ class WorldEditor {
   bool aiPassTraceEnabled_ = false;
   std::vector<AiPassTrace> aiPassTraces_;
   u32 aiPassTraceDropped_ = 0U;
+  bool ballTouchTraceEnabled_ = false;
+  std::vector<BallTouchTrace> ballTouchTraces_;
+  u32 ballTouchTraceDropped_ = 0U;
+  void recordBallTouch(BallTouchKind kind, u32 actor, u32 intendedReceiver = 0U);
   PhysicsWorld physics_;
   u32 ballId_ = 0U;
   std::map<std::string, u32> crateIds_;  // crate entity name -> dynamic box id

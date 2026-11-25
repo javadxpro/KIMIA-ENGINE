@@ -92,4 +92,39 @@ class PassOutcomes {
   PassCounts counts_;
 };
 
+// First subsequently recorded player action, in execution order, not a
+// completion/possession detector. Same-tick actions are intentionally kept.
+struct TouchCounts {
+  int attempts = 0, passer = 0, intended = 0, teammate = 0, opponent = 0;
+  int expired = 0, restart = 0, censored = 0;
+};
+class PassTouchOutcomes {
+ public:
+  explicit PassTouchOutcomes(kimia::u32 team) : team_(team) {}
+  void step(int frame, const std::vector<kimia::WorldEditor::BallTouchTrace>& touches, bool goal) {
+    if (pending_ && goal) { ++counts_.restart; pending_ = false; }
+    if (pending_ && frame - frame_ >= 120) { ++counts_.expired; pending_ = false; }
+    for (const auto& touch : touches) {
+      if (pending_) {
+        if (touch.actor == passer_) ++counts_.passer;
+        else if (touch.team != team_) ++counts_.opponent;
+        else if (touch.actor == receiver_) ++counts_.intended;
+        else ++counts_.teammate;
+        pending_ = false;
+      }
+      if (touch.kind != kimia::WorldEditor::BallTouchKind::AiPass || touch.team != team_) continue;
+      ++counts_.attempts;
+      if (goal) { ++counts_.restart; continue; }
+      passer_ = touch.actor; receiver_ = touch.intendedReceiver; frame_ = frame; pending_ = true;
+    }
+  }
+  void finish() { if (pending_) { ++counts_.censored; pending_ = false; } }
+  const TouchCounts& counts() const { return counts_; }
+ private:
+  kimia::u32 team_, passer_ = 0U, receiver_ = 0U;
+  int frame_ = 0;
+  bool pending_ = false;
+  TouchCounts counts_;
+};
+
 }  // namespace football_eval

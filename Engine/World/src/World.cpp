@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <map>
 #include <sstream>
 
@@ -922,6 +923,8 @@ void WorldEditor::enterPlay() {
   events_.clear();
   aiPassTraces_.clear();
   aiPassTraceDropped_ = 0U;
+  ballTouchTraces_.clear();
+  ballTouchTraceDropped_ = 0U;
   logicEventCursor_ = 0U;
   // Rebuild the physics world: the ball and every crate reset to their
   // placed spots and velocities.
@@ -1240,6 +1243,7 @@ void WorldEditor::update(f64 hostSeconds) {
         } else if (moving) {
           pushNormal = Vec3{direction.x, 0.0, direction.z};
         }
+        recordBallTouch(BallTouchKind::HumanBody, kPrimaryCharacter);
         ball->position.x = playerPos_.x + pushNormal.x * contact;
         ball->position.z = playerPos_.z + pushNormal.z * contact;
         const f64 velocityNormal = ball->velocity.x * pushNormal.x + ball->velocity.z * pushNormal.z;
@@ -1267,12 +1271,14 @@ void WorldEditor::update(f64 hostSeconds) {
         const f64 toLength = std::sqrt(toX * toX + toZ * toZ);
         if (toLength > kMoveEpsilon) {
           const f64 push = std::min(pace, toLength / std::max(hostSeconds, 1e-4));
+          recordBallTouch(BallTouchKind::HumanDribble, kPrimaryCharacter);
           ball->velocity.x = toX / toLength * push;
           ball->velocity.z = toZ / toLength * push;
         }
       } else if (!trickActive()) {
         const f64 kickDistance = world_.ball.radius + kWorldKickReach;
         if (moving && distance < kickDistance && slowEnough) {
+          recordBallTouch(BallTouchKind::HumanWalkKick, kPrimaryCharacter);
           ball->velocity = direction * kickSpeed() + Vec3{0.0, world_.profile.kickUp, 0.0};
           ball->spin = takeCurlSpin();
           events_.push_back(GameEvent::Kick);
@@ -1554,6 +1560,7 @@ void WorldEditor::shoot(f64 power) {
   SphereBody* ball = physics_.sphere(ballId_);
   charging_ = false;
   if (ball == nullptr) return;
+  recordBallTouch(BallTouchKind::HumanShot, kPrimaryCharacter);
   ball->velocity = aimDirection() * shotSpeed(power) + Vec3{0.0, world_.profile.kickUp, 0.0};
   ball->spin = takeCurlSpin();
   ++strokes_;
@@ -1611,6 +1618,7 @@ bool WorldEditor::pass() {
   // running, so the same pass needs less weight on it.
   const f64 decel = (ball->friction + ball->rollingFriction) * kGravity * physics_.gripFactor();
   const f64 wanted = std::sqrt(std::max(2.0 * decel * distance * 1.15, 1e-6));
+  recordBallTouch(BallTouchKind::HumanPass, kPrimaryCharacter, target);
   ball->velocity = Vec3{dx / distance * wanted, 0.0, dz / distance * wanted};
   ball->spin = takeCurlSpin();
   // The linesman only watches balls the player actually plays.
@@ -1734,6 +1742,7 @@ void WorldEditor::updateTrick(f64 seconds) {
 
   const Vec3 aim = aimDirection();
   if (ball != nullptr) {
+    recordBallTouch(BallTouchKind::HumanTrick, kPrimaryCharacter);
     switch (finished) {
       case Trick::Nutmeg:
         // Knock it through and past them, along the aim, staying on the deck.
@@ -3024,6 +3033,25 @@ std::vector<WorldEditor::GameEvent> WorldEditor::drainEvents() {
   return drained;
 }
 
+void WorldEditor::recordBallTouch(BallTouchKind kind, u32 actor, u32 intendedReceiver) {
+  if (!ballTouchTraceEnabled_) return;
+  constexpr usize maxTouches = 4096U;
+  if (ballTouchTraces_.size() >= maxTouches) {
+    if (ballTouchTraceDropped_ < std::numeric_limits<u32>::max()) ++ballTouchTraceDropped_;
+    return;
+  }
+  const CharacterBody* body = physics_.characterById(actor);
+  const SphereBody* ball = physics_.sphere(ballId_);
+  if (body != nullptr && ball != nullptr)
+    ballTouchTraces_.push_back(BallTouchTrace{kind, actor, body->team, intendedReceiver, ball->position});
+}
+
+std::vector<WorldEditor::BallTouchTrace> WorldEditor::drainBallTouchTraces() {
+  std::vector<BallTouchTrace> drained;
+  drained.swap(ballTouchTraces_);
+  return drained;
+}
+
 std::vector<WorldEditor::AiPassTrace> WorldEditor::drainAiPassTraces() {
   std::vector<AiPassTrace> drained;
   drained.swap(aiPassTraces_);
@@ -3198,10 +3226,12 @@ void WorldEditor::driveNetSeats(f64 seconds) {
       const f64 dzAhead = ahead.z - ball->position.z;
       const f64 aheadLength = std::sqrt(dxAhead * dxAhead + dzAhead * dzAhead);
       if (aheadLength > kMoveEpsilon) {
+        recordBallTouch(BallTouchKind::NetworkDribble, driven.first);
         ball->velocity.x = dxAhead / aheadLength * currentPlayerSpeed();
         ball->velocity.z = dzAhead / aheadLength * currentPlayerSpeed();
       }
     } else if (moving && distance < kickDistance && slowEnough) {
+      recordBallTouch(BallTouchKind::NetworkKick, driven.first);
       ball->velocity = direction * kickSpeed() + Vec3{0.0, world_.profile.kickUp, 0.0};
       events_.push_back(GameEvent::Kick);
       queueCharacterAction(driven.first, "shoot");

@@ -214,6 +214,7 @@ struct EvaluationSummary {
   int wins = 0, draws = 0, losses = 0, goalsFor = 0, goalsAgainst = 0, decisions = 0;
   int positionLeft = 0, positionHold = 0, positionRight = 0;
   football_eval::PassCounts passes;
+  football_eval::TouchCounts touches;
 };
 
 bool evaluate(const Options& opt, const NeuralPolicy& policy, u32 seed, f64& result, std::string& error,
@@ -224,8 +225,9 @@ bool evaluate(const Options& opt, const NeuralPolicy& policy, u32 seed, f64& res
     if (!setup(editor, opt, seed, error) || !editor.setNeuralPolicy(policy) || !editor.setNeuralTeam(team) ||
         !editor.setAiMode(WorldEditor::AiMode::Neural)) { if (error.empty()) error = "cannot enable neural team"; return false; }
     football_eval::PassOutcomes passes(team);
+    football_eval::PassTouchOutcomes touches(team);
     const bool observePasses = summary != nullptr && opt.passOutcomes;
-    if (observePasses) editor.setAiPassTraceEnabled(true);
+    if (observePasses) { editor.setAiPassTraceEnabled(true); editor.setBallTouchTraceEnabled(true); }
     f64 territory = 0.0, possession = 0.0;
     int samples = 0, decisions = 0;
     for (int frame = 0; frame < opt.seconds * 60 && !editor.matchOver(); ++frame) {
@@ -233,12 +235,16 @@ bool evaluate(const Options& opt, const NeuralPolicy& policy, u32 seed, f64& res
       const auto events = editor.drainEvents();
       if (observePasses) {
         const auto traces = editor.drainAiPassTraces();
-        if (editor.aiPassTraceDropped() != 0U) { error = "pass trace overflow"; return false; }
+        const auto touchTraces = editor.drainBallTouchTraces();
+        if (editor.aiPassTraceDropped() != 0U || editor.ballTouchTraceDropped() != 0U) {
+          error = "diagnostic trace overflow"; return false;
+        }
         std::vector<football_eval::Player> players;
         for (const u32 id : editor.squadIds())
           players.push_back({id, editor.squadTeam(id), editor.squadPosition(id)});
         const bool goal = std::find(events.begin(), events.end(), WorldEditor::GameEvent::Goal) != events.end();
         passes.step(frame, editor.ballPosition(), editor.world().ball.radius, players, traces, goal);
+        touches.step(frame, touchTraces, goal);
       }
       if (frame % 10 != 0) continue;
       const auto choice = editor.aiDecision(editor.aiChaser(team));
@@ -261,6 +267,12 @@ bool evaluate(const Options& opt, const NeuralPolicy& policy, u32 seed, f64& res
     }
     if (observePasses) {
       passes.finish();
+      touches.finish();
+      const auto& t = touches.counts();
+      auto& allTouches = summary->touches;
+      allTouches.attempts += t.attempts; allTouches.passer += t.passer; allTouches.intended += t.intended;
+      allTouches.teammate += t.teammate; allTouches.opponent += t.opponent;
+      allTouches.expired += t.expired; allTouches.restart += t.restart; allTouches.censored += t.censored;
       const auto& p = passes.counts();
       auto& all = summary->passes;
       all.attempts += p.attempts; all.intendedNear += p.intendedNear; all.teammateNear += p.teammateNear;
@@ -353,7 +365,12 @@ int main(int argc, char** argv) {
                   p.nextPassByIntended, p.nextPassByMate, p.nextPassByOpponent, p.nextPassByPasser);
       std::printf("same passer: before 1 second %d; net ball displacement under 1m %d\n",
                   p.samePasserBeforeOneSecond, p.samePasserUnderOneMeter);
-      std::printf("Proximity and next recorded pass are not proof of first touch or completed pass.\n");
+      const auto& t = summary.touches;
+      std::printf("first recorded player action after AI pass %d: passer/intended/teammate/opponent "
+                  "%d/%d/%d/%d expired %d goal-reset %d censored %d\n",
+                  t.attempts, t.passer, t.intended, t.teammate, t.opponent, t.expired, t.restart, t.censored);
+      std::printf("Proximity, next pass and recorded actions do not prove possession or completion; "
+                  "world collisions are not recorded.\n");
     }
     std::printf("Seeds must be independent of training for held-out evaluation; proxy is not proof of competitive quality.\n");
     return 0;

@@ -381,6 +381,7 @@ KIMIA_TEST(world_pass_finds_a_team_mate_ahead_and_reaches_their_feet) {
   KIMIA_REQUIRE(editor.squadTeam(target) == 1U);  // never to the opposition
   const Vec3 mate = editor.squadPosition(target);
   KIMIA_REQUIRE(mate.z > 0.0);
+  editor.setBallTouchTraceEnabled(true);
   // A distant ball cannot be controlled remotely, even with a valid receiver.
   editor.setBallPosition(Vec3{5.0, kWorldFantasyRadius, 0.0});
   const Vec3 distantVelocity = editor.ballVelocity();
@@ -388,6 +389,7 @@ KIMIA_TEST(world_pass_finds_a_team_mate_ahead_and_reaches_their_feet) {
   KIMIA_REQUIRE(!editor.pass());
   KIMIA_REQUIRE(near3(editor.ballVelocity(), distantVelocity));
   KIMIA_REQUIRE(editor.drainEvents().empty());
+  KIMIA_REQUIRE(editor.drainBallTouchTraces().empty());
   editor.setBallPosition(Vec3{0.0, kWorldFantasyRadius, 0.0});
   editor.setPaused(true);
   KIMIA_REQUIRE(!editor.pass());
@@ -396,6 +398,9 @@ KIMIA_TEST(world_pass_finds_a_team_mate_ahead_and_reaches_their_feet) {
   editor.drainEvents();
   KIMIA_REQUIRE(editor.pass());
   const auto passEvents = editor.drainEvents();
+  const auto touches = editor.drainBallTouchTraces();
+  KIMIA_REQUIRE(touches.size() == 1U && touches[0].kind == WorldEditor::BallTouchKind::HumanPass);
+  KIMIA_REQUIRE(touches[0].actor == kimia::kPrimaryCharacter && touches[0].intendedReceiver == target);
   KIMIA_REQUIRE(passEvents.size() == 1U && passEvents[0] == WorldEditor::GameEvent::Pass);
   // A ground pass: along the floor, no lofting.
   KIMIA_REQUIRE(editor.ballVelocity().y == 0.0);
@@ -675,4 +680,43 @@ KIMIA_TEST(world_contact_play_switches_every_player_at_once) {
   for (const u32 id : editor.characterIds()) {
     KIMIA_REQUIRE(editor.characterMotion(id) == kimia::CharacterMotion::Animated);
   }
+}
+
+KIMIA_TEST(world_ball_touch_trace_is_bounded_and_can_be_reset) {
+  WorldEditor editor;
+  createWorldFor(editor, "street");
+  addGolfBall(editor, Vec3{0.0, 0.0, 0.0});
+  exitPlace(editor);
+  editor.choose(3);
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 0.0});
+  editor.setBallPosition(Vec3{0.0, kWorldFantasyRadius, 0.0});
+  editor.setAimYaw(3.14159265358979323846);
+  editor.setBallTouchTraceEnabled(true);
+  for (int i = 0; i < 4100; ++i) KIMIA_REQUIRE(editor.pass());
+  KIMIA_REQUIRE(editor.ballTouchTraceDropped() == 4U);
+  KIMIA_REQUIRE(editor.drainBallTouchTraces().size() == 4096U);
+  KIMIA_REQUIRE(editor.ballTouchTraceDropped() == 4U); // draining cannot hide data loss
+  editor.setBallTouchTraceEnabled(false);
+  KIMIA_REQUIRE(editor.ballTouchTraceDropped() == 0U && editor.pass());
+  KIMIA_REQUIRE(editor.drainBallTouchTraces().empty());
+}
+
+KIMIA_TEST(world_ball_touch_trace_keeps_body_before_walk_kick) {
+  WorldEditor editor;
+  createWorldFor(editor, "street");
+  addGolfBall(editor, Vec3{0.0, 0.0, 0.0});
+  exitPlace(editor);
+  editor.choose(3);
+  editor.setAiSkill(0.0);
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 0.0});
+  editor.setBallPosition(Vec3{0.0, kWorldFantasyRadius, 0.0});
+  editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+  editor.setMoveInput(0.0, 1.0);
+  editor.setBallTouchTraceEnabled(true);
+  editor.update(1.0 / 60.0);
+  const auto touches = editor.drainBallTouchTraces();
+  KIMIA_REQUIRE(touches.size() == 2U);
+  KIMIA_REQUIRE(touches[0].kind == WorldEditor::BallTouchKind::HumanBody);
+  KIMIA_REQUIRE(touches[1].kind == WorldEditor::BallTouchKind::HumanWalkKick);
+  KIMIA_REQUIRE(touches[0].actor == kimia::kPrimaryCharacter && touches[1].actor == touches[0].actor);
 }

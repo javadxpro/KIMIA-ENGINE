@@ -110,12 +110,18 @@ class NeuralTrainTests(unittest.TestCase):
         counts = [int(value) for value in expected.groups()]
         self.assertGreater(counts[0], 0)
         self.assertEqual(counts[0], sum(counts[1:]))
-        self.assertIn('not proof of first touch or completed pass', observed.stdout)
+        self.assertIn('do not prove possession or completion', observed.stdout)
+        actions = re.search(r'first recorded player action after AI pass (\d+): passer/intended/teammate/opponent '
+                            r'(\d+)/(\d+)/(\d+)/(\d+) expired (\d+) goal-reset (\d+) censored (\d+)', observed.stdout)
+        self.assertIsNotNone(actions, observed.stdout)
+        action_counts = [int(value) for value in actions.groups()]
+        self.assertEqual(action_counts[0], counts[0])
+        self.assertEqual(action_counts[0], sum(action_counts[1:]))
         breakdown = re.search(r'superseding AI pass by intended/teammate/opponent/passer (\d+)/(\d+)/(\d+)/(\d+)', observed.stdout)
         self.assertIsNotNone(breakdown, observed.stdout)
         self.assertEqual(sum(map(int, breakdown.groups())), counts[5])
         clean = '\n'.join(line for line in observed.stdout.splitlines()
-                          if not line.startswith(('observed AI passes ', 'superseding AI pass ', 'same passer: ', 'Proximity and next '))) + '\n'
+                          if not line.startswith(('observed AI passes ', 'superseding AI pass ', 'same passer: ', 'first recorded player action ', 'Proximity, next pass '))) + '\n'
         self.assertEqual(clean, plain.stdout)
         self.assertNotEqual(self.run_tool('--world', ROOT / 'Worlds/street_iran.kimia',
                                          '--out', self.root / 'x', '--pass-outcomes').returncode, 0)

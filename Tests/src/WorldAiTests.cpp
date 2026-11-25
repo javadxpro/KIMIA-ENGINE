@@ -2027,6 +2027,8 @@ KIMIA_TEST(world_ai_pass_tracing_is_opt_in_and_does_not_change_match) {
   streetWithNets(traced);
   streetWithNets(plain);
   traced.setAiPassTraceEnabled(true);
+  traced.setBallTouchTraceEnabled(true);
+  u32 touches = 0U, touchPasses = 0U;
   u32 tracedPasses = 0U, plainPasses = 0U;
   for (i32 f = 0; f < 3600; ++f) {
     traced.update(1.0 / 60.0);
@@ -2035,11 +2037,27 @@ KIMIA_TEST(world_ai_pass_tracing_is_opt_in_and_does_not_change_match) {
     const auto b = plain.drainEvents();
     KIMIA_REQUIRE(a == b);
     for (const auto event : a) if (event == WorldEditor::GameEvent::Pass) ++plainPasses;
-    tracedPasses += static_cast<u32>(traced.drainAiPassTraces().size());
-    KIMIA_REQUIRE(plain.drainAiPassTraces().empty());
+    const auto aiPasses = traced.drainAiPassTraces();
+    const auto ballTouches = traced.drainBallTouchTraces();
+    tracedPasses += static_cast<u32>(aiPasses.size());
+    touches += static_cast<u32>(ballTouches.size());
+    kimia::usize passIndex = 0U;
+    for (const auto& touch : ballTouches) {
+      KIMIA_REQUIRE(touch.actor != 0U);
+      if (touch.kind == WorldEditor::BallTouchKind::AiPass) {
+        KIMIA_REQUIRE(passIndex < aiPasses.size());
+        const auto& pass = aiPasses[passIndex++];
+        KIMIA_REQUIRE(touch.actor == pass.passer && touch.team == pass.team &&
+                      touch.intendedReceiver == pass.receiver);
+        ++touchPasses;
+      }
+    }
+    KIMIA_REQUIRE(passIndex == aiPasses.size());
+    KIMIA_REQUIRE(plain.drainAiPassTraces().empty() && plain.drainBallTouchTraces().empty());
     if (f % 60 == 0) KIMIA_REQUIRE(traced.stateHash() == plain.stateHash());
   }
   KIMIA_REQUIRE(tracedPasses > 0U && tracedPasses == plainPasses);
-  KIMIA_REQUIRE(traced.aiPassTraceDropped() == 0U);
+  KIMIA_REQUIRE(touches > 0U && touchPasses == tracedPasses);
+  KIMIA_REQUIRE(traced.aiPassTraceDropped() == 0U && traced.ballTouchTraceDropped() == 0U);
   KIMIA_REQUIRE(traced.stateHash() == plain.stateHash());
 }

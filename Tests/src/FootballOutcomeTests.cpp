@@ -77,3 +77,24 @@ KIMIA_TEST(football_pass_outcomes_repeat_metrics_use_net_displacement_and_tick_a
   KIMIA_REQUIRE(tracker.counts().samePasserBeforeOneSecond == 0);
   KIMIA_REQUIRE(tracker.counts().samePasserUnderOneMeter == 0);
 }
+
+KIMIA_TEST(football_pass_touch_outcomes_preserve_action_order_and_boundaries) {
+  using Kind = WorldEditor::BallTouchKind;
+  using Trace = WorldEditor::BallTouchTrace;
+  football_eval::PassTouchOutcomes tracker(1U);
+  const Trace pass{Kind::AiPass, 1U, 1U, 2U, {}};
+  const Trace receiver{Kind::AiCarry, 2U, 1U, 0U, {}};
+  const Trace mate{Kind::AiTackle, 3U, 1U, 0U, {}};
+  const Trace rival{Kind::AiSave, 4U, 2U, 0U, {}};
+  tracker.step(0, {pass, receiver, pass, mate, pass, rival, pass, pass}, false);
+  tracker.step(120, {receiver}, false); // expiry is exclusive at 2 seconds
+  tracker.step(121, {pass}, true);      // goal tick has ambiguous ordering
+  tracker.step(122, {pass}, false);
+  tracker.step(123, {}, true);
+  tracker.step(124, {pass}, false);
+  tracker.finish();
+  const auto& c = tracker.counts();
+  KIMIA_REQUIRE(c.attempts == 8);
+  KIMIA_REQUIRE(c.intended == 1 && c.teammate == 1 && c.opponent == 1 && c.passer == 1);
+  KIMIA_REQUIRE(c.expired == 1 && c.restart == 2 && c.censored == 1);
+}
