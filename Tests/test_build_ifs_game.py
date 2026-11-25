@@ -61,6 +61,7 @@ class FullIFSGameTests(unittest.TestCase):
         launcher = game.launcher_text('kimia world')
         self.assertIn("'./bin/kimia world'", launcher)
         self.assertIn('--music-dir IFS-source/assets/musics', launcher)
+        self.assertIn('--ai-model models/ifs-neural-v1.kpolicy', launcher)
         self.assertIn('"$@"', launcher)
 
     def test_zero_width_mesh_is_rejected(self):

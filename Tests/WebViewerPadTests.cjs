@@ -26,7 +26,10 @@ const context = {window, document, fetch(url) {
   if (url === '/menu') return Promise.resolve({json() { return Promise.resolve(menuResponse); }});
   sent.push(url); return Promise.resolve();
 }};
-vm.runInNewContext(html.slice(start, end), context);
+// Exercise only the pad bridge; unrelated controls may precede it.
+const padStart = html.indexOf('var padPointers=', start);
+assert.ok(padStart > start && padStart < end);
+vm.runInNewContext(html.slice(start, html.indexOf('\n', start) + 1) + html.slice(padStart, end), context);
 const lookStart = html.indexOf("var look=document.getElementById('look')", end);
 const lookEnd = html.indexOf("var img=document.getElementById('frame')", lookStart);
 assert.ok(lookStart >= 0 && lookEnd > lookStart, 'generated look script not found');

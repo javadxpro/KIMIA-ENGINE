@@ -650,6 +650,11 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
       }
     }
   }
+  // Published-game AI changes are POST-only; the state endpoint is GET-only.
+  if (response.empty() && ((path == "/api/game/ai/set" && method != "POST") ||
+                           (path == "/api/game/ai" && method != "GET"))) {
+    response = errorResponse(405, "wrong method");
+  }
   // --- Studio API and extra pages (stage 32) ---
   if (response.empty() && path.rfind("/api/", 0) == 0) {
     // Copy the handler out and release the lock BEFORE calling it. The
@@ -1101,6 +1106,10 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
          "<option value=\"manual\">دستی</option></select> <select id=\"music-track\"></select> "
          "<button id=\"music-toggle\">پخش / Play</button>"
          " <span id=\"music-status\"></span></div>\n";
+  out << "<div id=\"ai-control\" hidden><label for=\"ai-mode\">هوش مصنوعی: </label>"
+         "<select id=\"ai-mode\"><option value=\"code\">کد</option>"
+         "<option value=\"neural\">شبکه عصبی (آزمایشی)</option></select> "
+         "<span id=\"ai-status\" role=\"status\"></span></div>\n";
   out << "<div id=\"menutitle\"></div>\n";
   out << "<div id=\"pad\"></div>\n";  // dynamic menu buttons (from GET /menu)
   out << "<div id=\"staticpad\">\n";
@@ -1112,6 +1121,21 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
   out << "<div id=\"look\">drag here to look around</div>\n";
   out << "<script>\n";
   out << "function post(q){fetch('/input?'+q,{method:'POST'}).catch(function(){});}\n";
+  out << "(function(){var box=document.getElementById('ai-control'),sel=document.getElementById('ai-mode'),"
+         "status=document.getElementById('ai-status'),busy=false,lastMode='code',version=0;"
+         "function show(d){if(!d.ok)return;box.hidden=false;lastMode=d.mode;sel.value=d.mode;"
+         "sel.options[1].disabled=!d.modelLoaded||d.network;"
+         "status.textContent=!d.modelLoaded?'مدل آموزش‌دیده بارگذاری نشده':"
+         "(d.network?'در بازی شبکه‌ای فقط حالت کد فعال است':'');}"
+         "function refresh(){if(busy)return;var v=version;fetch('/api/game/ai',{cache:'no-store'})"
+         ".then(function(r){return r.json();}).then(function(d){if(!busy&&v===version)show(d);}).catch(function(){});}"
+         "sel.addEventListener('change',function(){++version;busy=true;sel.disabled=true;"
+         "fetch('/api/game/ai/set?mode='+encodeURIComponent(sel.value),{method:'POST'})"
+         ".then(function(r){return r.json();}).then(function(d){if(d.ok)show(d);"
+         "else {sel.value=lastMode;status.textContent=d.error||'تغییر حالت ناموفق بود';}})"
+         ".catch(function(){sel.value=lastMode;status.textContent='ارتباط با بازی قطع شد';})"
+         ".finally(function(){busy=false;sel.disabled=false;});});"
+         "refresh();setInterval(refresh,5000);})();\n";
   // A hold belongs to the pointer that pressed it, not the element under a
   // later pointerup. Track ownership across both pads; multiple fingers on
   // the same key must not release it until the last owner releases.

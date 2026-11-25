@@ -862,7 +862,7 @@ if(KIMIA_BUILD_TESTS)
   # KTests reads the KGL-declared suite and replaces CTest in this project.
   add_custom_target(check
       COMMAND $<TARGET_FILE:kimia_ktests_tool> ${KIMIA_KTESTS_SUITE_ARGS}
-      DEPENDS kimia_tests kimia_ktests_tool kimia_first3d
+      DEPENDS kimia_tests kimia_ktests_tool kimia_first3d kimia_world_app
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
       USES_TERMINAL
       COMMENT "KIMIA: running the KTests suite")

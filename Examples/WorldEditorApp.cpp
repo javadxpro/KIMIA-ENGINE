@@ -433,6 +433,8 @@ void printUsage() {
       "                    with no editor page and no editing API\n"
       "  --assets DIR      OBJ/FBX files you can place in a scene (default assets)\n"
       "  --music-dir DIR  music files for the browser viewer (optional)\n"
+      "  --ai code|neural choose football AI mode (default code)\n"
+      "  --ai-model FILE  load an offline-trained neural football policy\n"
       "  --profiles DIR    *.kimiaprofile game files (default profiles, or the\n"
       "                    source tree's Profiles/ when that is the one present;\n"
       "                    the built-in games always work without this)\n"
@@ -463,6 +465,8 @@ int main(int argc, char** argv) {
   std::string assetsDir = "assets";
   std::string profilesDir = "profiles";
   std::string musicDir;
+  std::string aiModel;
+  std::string aiMode = "code";
   std::string brandingDir;  // empty = look in Branding, ../Branding, ../../Branding
   std::string playWorld;    // non-empty = a published game, not the editor
   bool desktopMode = false;
@@ -497,6 +501,10 @@ int main(int argc, char** argv) {
       assetsDir = argv[++i];
     } else if (arg == "--music-dir" && i + 1 < argc) {
       musicDir = argv[++i];
+    } else if (arg == "--ai-model" && i + 1 < argc) {
+      aiModel = argv[++i];
+    } else if (arg == "--ai" && i + 1 < argc) {
+      aiMode = argv[++i];
     } else if (arg == "--profiles" && i + 1 < argc) {
       profilesDir = argv[++i];
     } else if (arg == "--branding" && i + 1 < argc) {
@@ -545,6 +553,8 @@ int main(int argc, char** argv) {
   opts.assetsDir = assetsDir;
   opts.profilesDir = profilesDir;
   opts.musicDir = musicDir;
+  opts.aiModel = aiModel;
+  opts.aiMode = aiMode;
   opts.brandingDir = brandingDir;
   opts.playWorld = playWorld;
   opts.desktopMode = desktopMode;
@@ -682,6 +692,34 @@ int runWorldServer(const WorldServerOptions& opts) {
         editor.createObject("ball", Vec3{0.0, 0.0, 3.0});
         editor.createObject("hole", Vec3{0.0, 0.0, -2.0});
       }
+    }
+  }
+
+  // A model is loaded only from an explicit local path, never from an HTTP
+  // request. Fail closed instead of labeling the code fallback as neural.
+  if (opts.aiMode != "code" && opts.aiMode != "neural") {
+    std::printf("invalid AI mode: use code or neural\n");
+    return 2;
+  }
+  if (!opts.aiModel.empty()) {
+    std::ifstream file(opts.aiModel, std::ios::binary | std::ios::ate);
+    if (!file || file.tellg() < 0 || file.tellg() > 128 * 1024) {
+      std::printf("cannot read neural policy (max 128 KB): %s\n", opts.aiModel.c_str());
+      return 2;
+    }
+    file.seekg(0);
+    const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    kimia::NeuralPolicy policy;
+    std::string error;
+    if (file.bad() || !policy.loadText(text, error) || !editor.setNeuralPolicy(policy)) {
+      std::printf("invalid neural policy: %s\n", error.c_str());
+      return 2;
+    }
+  }
+  if (opts.aiMode == "neural") {
+    if (!opts.broker.empty() || !editor.setAiMode(WorldEditor::AiMode::Neural)) {
+      std::printf("neural AI requires a valid model and a local match; network lockstep is not supported\n");
+      return 2;
     }
   }
 
@@ -826,13 +864,14 @@ int runWorldServer(const WorldServerOptions& opts) {
     engine.server()->setPage("/bench", kimia::studio::benchPage());
   }
   engine.server()->setApiHandler(
-      [&editor, &editorMutex, publishedGame](const std::string& path,
+      [&editor, &editorMutex, publishedGame, onlineRequested = !opts.broker.empty()](const std::string& path,
                                              const std::map<std::string, std::string>& params) {
         // ... and no editing API either, or the page being gone would be
         // cosmetic rather than real.
-        if (publishedGame) return std::string("{\"ok\":false,\"error\":\"published game\"}");
+        const bool gameAi = path == "/api/game/ai" || path == "/api/game/ai/set";
+        if (publishedGame && !gameAi) return std::string("{\"ok\":false,\"error\":\"published game\"}");
         std::lock_guard<std::mutex> lock(editorMutex);
-        return kimia::studio::handleApi(editor, path, params);
+        return kimia::studio::handleApi(editor, path, params, onlineRequested);
       });
   engine.server()->setUploadHandler(
       [&editor, &editorMutex, publishedGame](const std::string& /*path*/,

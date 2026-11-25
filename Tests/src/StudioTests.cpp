@@ -1638,3 +1638,23 @@ KIMIA_TEST(studio_density_fits_an_auto_mass_body_and_reports_its_metadata) {
     KIMIA_REQUIRE(editor.crateMassKg("Model_1") == mass);
   }
 }
+
+KIMIA_TEST(studio_game_ai_mode_requires_model_and_refuses_network_play) {
+  WorldEditor editor;
+  streetWorld(editor);
+  KIMIA_REQUIRE(has(ask(editor, "/api/game/ai"), "\"mode\":\"code\""));
+  KIMIA_REQUIRE(has(ask(editor, "/api/game/ai"), "\"modelLoaded\":false"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/game/ai/set", {{"mode", "neural"}}), "\"ok\":false"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/game/ai/set", {{"mode", "garbage"}}), "\"ok\":false"));
+  kimia::NeuralPolicy policy;
+  KIMIA_REQUIRE(editor.setNeuralPolicy(policy));
+  KIMIA_REQUIRE(has(ask(editor, "/api/game/ai/set", {{"mode", "neural"}}), "\"mode\":\"neural\""));
+  KIMIA_REQUIRE(has(ask(editor, "/api/ai"), "\"mode\":\"neural\""));
+  KIMIA_REQUIRE(has(ask(editor, "/api/ai"), "\"probabilities\":["));
+  KIMIA_REQUIRE(has(kimia::studio::handleApi(editor, "/api/game/ai", {}, true), "\"network\":true"));
+  KIMIA_REQUIRE(has(kimia::studio::handleApi(editor, "/api/game/ai/set", {{"mode", "neural"}}, true), "\"ok\":false"));
+  editor.setNetSeat(0);
+  KIMIA_REQUIRE(has(ask(editor, "/api/game/ai"), "\"network\":true"));
+  KIMIA_REQUIRE(has(ask(editor, "/api/game/ai"), "\"mode\":\"code\""));
+  KIMIA_REQUIRE(has(ask(editor, "/api/game/ai/set", {{"mode", "neural"}}), "\"ok\":false"));
+}

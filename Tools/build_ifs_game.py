@@ -107,7 +107,8 @@ def world_text() -> str:
 def launcher_text(binary_name: str) -> str:
     executable = shlex.quote('./bin/' + binary_name)
     return ('#!/usr/bin/env bash\nset -euo pipefail\ncd "$(dirname "$0")"\nexec ' + executable +
-            ' --play Worlds/ifs_full.kimia --assets . --music-dir IFS-source/assets/musics --no-intro "$@"\n')
+            ' --play Worlds/ifs_full.kimia --assets . --music-dir IFS-source/assets/musics'
+            ' --ai-model models/ifs-neural-v1.kpolicy --no-intro "$@"\n')
 
 
 def assemble(source: Path, destination: Path, binary: Path) -> dict:
@@ -130,6 +131,11 @@ def assemble(source: Path, destination: Path, binary: Path) -> dict:
         (stage / 'Worlds/ifs_full.kimia').write_text(world_text())
         (stage / 'bin').mkdir()
         shutil.copy2(binary, stage / 'bin' / binary.name)
+        (stage / 'models').mkdir()
+        shutil.copy2(ROOT / 'Games/street_iran_full/models/ifs-neural-v1.kpolicy',
+                     stage / 'models/ifs-neural-v1.kpolicy')
+        shutil.copy2(ROOT / 'Games/street_iran_full/models/ifs-neural-v1-training.log',
+                     stage / 'models/ifs-neural-v1-training.log')
         catalog = {'source': manifest['repository'], 'commit': manifest['commit'], 'files': files,
                    'total_bytes': sum(e['size'] for e in files),
                    'music': [e['path'] for e in files if e['path'].startswith('assets/musics/') and e['path'].endswith('.mp3')],
@@ -145,6 +151,11 @@ asset-catalog.json فهرست کامل، موسیقی‌ها و hash منبع ر
 
 اجرا: `bash play.sh --port 8080`؛ سپس صفحهٔ سرویس را باز کنید.
 برای پنجرهٔ مستقل باید binary با SDL2 ساخته شود: `bash play.sh --desktop`.
+مدل آزمایشی با راه‌انداز بارگذاری می‌شود، اما حالت پیش‌فرض کد است؛ از کنترل
+صفحه حالت شبکه را انتخاب کنید یا `bash play.sh --ai neural` اجرا کنید.
+حالت شبکه فقط انتخاب شوت/پاس/حمل قانونی است؛ حرکت، جاگیری و گیرنده همچنان
+قانون‌محورند. آموزش آفلاین است، نه یادگیری زنده؛ کیفیت رقابتی ثابت نشده و
+در بازی شبکه‌ای lockstep این حالت غیرفعال است. انتخاب پس از بستن بازی ذخیره نمی‌شود.
 
 این یک مونتاژ توسعه است، نه نسخهٔ نهایی تأییدشده روی گوشی یا Windows/WASM.
 دارایی‌های نقشهٔ اول، دروازه، تکسچر توپ، ۱۲ کاراکتر و انیمیشن‌ها/صداهای رویداد

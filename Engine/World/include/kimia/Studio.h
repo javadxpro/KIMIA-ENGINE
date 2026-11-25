@@ -29,7 +29,7 @@ namespace studio {
 // already-parsed query string. Unknown paths return an {"error": ...}
 // object rather than throwing, so a stale page can never wedge the server.
 std::string handleApi(WorldEditor& editor, const std::string& path,
-                      const std::map<std::string, std::string>& params);
+                      const std::map<std::string, std::string>& params, bool networkRequested = false);
 
 // Writes an uploaded file into the import folder (the Project panel's
 // Upload button posts the raw bytes; the server hands them over here).

@@ -1,0 +1,100 @@
+teacher episode 1/6: 145 samples
+teacher episode 2/6: 249 samples
+teacher episode 3/6: 369 samples
+teacher episode 4/6: 552 samples
+teacher episode 5/6: 702 samples
+teacher episode 6/6: 862 samples
+teacher choices shoot/pass/carry: 154/705/3
+teacher loss before 0.754205
+teacher epoch 1/20: loss 0.078618
+teacher epoch 2/20: loss 0.073676
+teacher epoch 3/20: loss 0.075529
+teacher epoch 4/20: loss 0.072173
+teacher epoch 5/20: loss 0.071599
+teacher epoch 6/20: loss 0.072775
+teacher epoch 7/20: loss 0.070886
+teacher epoch 8/20: loss 0.070401
+teacher epoch 9/20: loss 0.070197
+teacher epoch 10/20: loss 0.071181
+teacher epoch 11/20: loss 0.067819
+teacher epoch 12/20: loss 0.066529
+teacher epoch 13/20: loss 0.068082
+teacher epoch 14/20: loss 0.062926
+teacher epoch 15/20: loss 0.064110
+teacher epoch 16/20: loss 0.058656
+teacher epoch 17/20: loss 0.055883
+teacher epoch 18/20: loss 0.054761
+teacher epoch 19/20: loss 0.052530
+teacher epoch 20/20: loss 0.053842
+  team 1 score 0-0 territory -0.0526 possession -0.0074 decisions 109 fitness -0.108951
+  team 2 score 0-0 territory 0.0253 possession -0.0481 decisions 105 fitness 0.026614
+  team 1 score 0-0 territory 0.1555 possession 0.0741 decisions 136 fitness 0.348086
+  team 2 score 2-0 territory 0.3217 possession 0.4963 decisions 167 fitness 20.891451
+self-play initial paired fitness 5.289300
+  team 1 score 0-0 territory -0.0526 possession -0.0074 decisions 109 fitness -0.108951
+  team 2 score 0-0 territory 0.0253 possession -0.0481 decisions 105 fitness 0.026614
+  team 1 score 0-0 territory 0.1555 possession 0.0741 decisions 136 fitness 0.348086
+  team 2 score 2-0 territory 0.3217 possession 0.4963 decisions 167 fitness 20.891451
+  team 1 score 0-0 territory -0.0526 possession -0.0074 decisions 109 fitness -0.108951
+  team 2 score 0-0 territory 0.0253 possession -0.0481 decisions 105 fitness 0.026614
+  team 1 score 0-0 territory 0.1555 possession 0.0741 decisions 136 fitness 0.348086
+  team 2 score 2-0 territory 0.3217 possession 0.4963 decisions 167 fitness 20.891451
+  team 1 score 0-0 territory -0.0526 possession -0.0074 decisions 109 fitness -0.108951
+  team 2 score 0-0 territory 0.0253 possession -0.0481 decisions 105 fitness 0.026614
+  team 1 score 0-0 territory 0.1555 possession 0.0741 decisions 136 fitness 0.348086
+  team 2 score 2-0 territory 0.3217 possession 0.4963 decisions 167 fitness 20.891451
+  team 1 score 0-0 territory -0.0526 possession -0.0074 decisions 109 fitness -0.108951
+  team 2 score 0-0 territory 0.0176 possession 0.0259 decisions 115 fitness 0.048179
+  team 1 score 0-0 territory 0.1563 possession 0.0741 decisions 138 fitness 0.349596
+  team 2 score 0-0 territory -0.0941 possession 0.1370 decisions 145 fitness -0.119757
+  team 1 score 1-0 territory 0.1854 possession 0.1148 decisions 130 fitness 10.428291
+  team 2 score 0-0 territory 0.0526 possession 0.0074 decisions 112 fitness 0.108951
+  team 1 score 0-0 territory -0.0109 possession 0.0926 decisions 128 fitness 0.024531
+  team 2 score 0-0 territory -0.0843 possession 0.1296 decisions 147 fitness -0.103688
+self-play generation 1/3 paired fitness 5.289300
+  team 1 score 1-0 territory 0.1630 possession 0.2741 decisions 149 fitness 10.463022
+  team 2 score 0-0 territory 0.0526 possession 0.0074 decisions 112 fitness 0.108951
+  team 1 score 0-0 territory -0.0109 possession 0.0926 decisions 128 fitness 0.024531
+  team 2 score 0-0 territory -0.0843 possession 0.1296 decisions 147 fitness -0.103688
+  team 1 score 0-0 territory -0.0526 possession -0.0074 decisions 109 fitness -0.108951
+  team 2 score 0-0 territory 0.0526 possession 0.0074 decisions 112 fitness 0.108951
+  team 1 score 0-0 territory 0.1563 possession 0.0741 decisions 138 fitness 0.349596
+  team 2 score 2-0 territory 0.3217 possession 0.4963 decisions 167 fitness 20.891451
+  team 1 score 0-0 territory -0.0526 possession -0.0074 decisions 109 fitness -0.108951
+  team 2 score 0-0 territory 0.0253 possession -0.0481 decisions 105 fitness 0.026614
+  team 1 score 0-0 territory 0.1555 possession 0.0741 decisions 136 fitness 0.348086
+  team 2 score 2-0 territory 0.3217 possession 0.4963 decisions 167 fitness 20.891451
+  team 1 score 0-0 territory -0.0526 possession -0.0074 decisions 109 fitness -0.108951
+  team 2 score 0-0 territory 0.0253 possession -0.0481 decisions 105 fitness 0.026614
+  team 1 score 0-0 territory 0.1555 possession 0.0741 decisions 136 fitness 0.348086
+  team 2 score 2-0 territory 0.3217 possession 0.4963 decisions 167 fitness 20.891451
+  team 1 score 0-0 territory -0.0526 possession -0.0074 decisions 109 fitness -0.108951
+  team 2 score 0-0 territory 0.0253 possession -0.0481 decisions 105 fitness 0.026614
+  team 1 score 0-0 territory 0.1555 possession 0.0741 decisions 136 fitness 0.348086
+  team 2 score 2-0 territory 0.3217 possession 0.4963 decisions 167 fitness 20.891451
+self-play generation 2/3 paired fitness 5.310262
+  team 1 score 0-0 territory -0.0526 possession -0.0074 decisions 109 fitness -0.108951
+  team 2 score 0-0 territory 0.0253 possession -0.0481 decisions 105 fitness 0.026614
+  team 1 score 0-0 territory 0.1555 possession 0.0741 decisions 136 fitness 0.348086
+  team 2 score 2-0 territory 0.3217 possession 0.4963 decisions 167 fitness 20.891451
+  team 1 score 0-0 territory -0.0526 possession -0.0074 decisions 109 fitness -0.108951
+  team 2 score 0-0 territory 0.0176 possession 0.0259 decisions 115 fitness 0.048179
+  team 1 score 0-0 territory 0.1555 possession 0.0741 decisions 136 fitness 0.348086
+  team 2 score 0-0 territory -0.0941 possession 0.1370 decisions 145 fitness -0.119757
+  team 1 score 0-0 territory -0.0526 possession -0.0074 decisions 109 fitness -0.108951
+  team 2 score 0-0 territory 0.0253 possession -0.0481 decisions 105 fitness 0.026614
+  team 1 score 0-0 territory 0.1555 possession 0.0741 decisions 136 fitness 0.348086
+  team 2 score 2-0 territory 0.3217 possession 0.4963 decisions 167 fitness 20.891451
+  team 1 score 1-0 territory 0.1854 possession 0.1148 decisions 130 fitness 10.428291
+  team 2 score 0-0 territory 0.0526 possession 0.0074 decisions 112 fitness 0.108951
+  team 1 score 0-0 territory -0.0109 possession 0.0926 decisions 128 fitness 0.024531
+  team 2 score 0-0 territory -0.0843 possession 0.1296 decisions 147 fitness -0.103688
+  team 1 score 1-0 territory 0.1854 possession 0.1148 decisions 130 fitness 10.428291
+  team 2 score 0-0 territory 0.0526 possession 0.0074 decisions 112 fitness 0.108951
+  team 1 score 0-0 territory -0.0109 possession 0.0926 decisions 128 fitness 0.024531
+  team 2 score 0-0 territory -0.0843 possession 0.1296 decisions 147 fitness -0.103688
+self-play generation 3/3 paired fitness 5.310262
+  team 1 score 0-0 territory -0.0048 possession -0.1481 decisions 111 fitness -0.083605
+  team 2 score 1-0 territory -0.0833 possession 0.0778 decisions 131 fitness 9.872290
+held-out paired fitness 4.894342 (not used for selection)
+saved ../ifs-neural-v1.kpolicy (offline model; not validated for competitive play)

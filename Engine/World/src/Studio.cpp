@@ -298,7 +298,7 @@ bool fileExists(const std::string& path) {
 }  // namespace
 
 std::string handleApi(WorldEditor& editor, const std::string& path,
-                      const std::map<std::string, std::string>& params) {
+                      const std::map<std::string, std::string>& params, bool networkRequested) {
   // --- Reading the world ---
 
   // The Rack: everything in the world, with just enough per row to draw a
@@ -776,6 +776,22 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     return out + "}";
   }
 
+  // The only settings endpoint permitted by a published game. The HTTP
+  // layer requires POST for changes; it cannot load files or edit the world.
+  if (path == "/api/game/ai" || path == "/api/game/ai/set") {
+    if (path == "/api/game/ai/set") {
+      const std::string mode = param(params, "mode");
+      if (mode != "code" && mode != "neural") return errorJson("AI mode must be code or neural");
+      if ((mode == "neural" && networkRequested) ||
+          !editor.setAiMode(mode == "neural" ? WorldEditor::AiMode::Neural : WorldEditor::AiMode::Code))
+        return errorJson("neural AI requires a loaded model and local play");
+    }
+    return std::string("{\"ok\":true,\"mode\":") +
+           quoted(editor.aiMode() == WorldEditor::AiMode::Neural ? "neural" : "code") +
+           ",\"modelLoaded\":" + (editor.hasNeuralPolicy() ? "true" : "false") +
+           ",\"network\":" + (networkRequested || editor.netMode() ? "true" : "false") + "}";
+  }
+
   // --- AI debug view (stage 37) ---
   // Phase 6 asks for a tool that SHOWS what the computer players are thinking:
   // role, target point, the action they picked and the score it won with, plus
@@ -784,6 +800,7 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
   if (path == "/api/ai") {
     std::string out = "{\"ok\":true,\"active\":" + std::string(editor.aiActive() ? "true" : "false");
     out += ",\"skill\":" + number(editor.profile().aiSkill);
+    out += ",\"mode\":" + quoted(editor.aiMode() == WorldEditor::AiMode::Neural ? "neural" : "code");
     out += ",\"players\":[";
     bool first = true;
     for (const u32 id : editor.squadIds()) {
@@ -811,6 +828,9 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
       out += ",\"shoot\":" + number(decision.shootScore);
       out += ",\"pass\":" + number(decision.passScore);
       out += ",\"carry\":" + number(decision.carryScore);
+      out += ",\"neural\":" + std::string(decision.usedNeural ? "true" : "false");
+      out += ",\"probabilities\":[" + number(decision.probabilities[0]) + "," +
+             number(decision.probabilities[1]) + "," + number(decision.probabilities[2]) + "]";
       out += "}";
     }
     return out + "]}";

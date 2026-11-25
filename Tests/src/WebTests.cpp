@@ -808,3 +808,27 @@ KIMIA_TEST(web_music_streams_only_registered_files_and_ranges) {
   KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/music/1", auth).status == 404);
   server.stop();
 }
+
+KIMIA_TEST(web_game_ai_changes_require_same_origin_post) {
+  kimia::web::Server server;
+  KIMIA_REQUIRE(server.start(0, makeTestPage()));
+  int calls = 0;
+  server.setApiHandler([&calls](const std::string&, const std::map<std::string, std::string>&) {
+    ++calls;
+    return std::string("{\"ok\":true}");
+  });
+  const u16 port = server.port();
+  KIMIA_REQUIRE(request(port, "GET", "/api/game/ai/set?mode=neural").status == 405);
+  KIMIA_REQUIRE(request(port, "POST", "/api/game/ai").status == 405);
+  const std::string host = "Host: 127.0.0.1:" + std::to_string(port) + "\r\n";
+  KIMIA_REQUIRE(requestWithHeaders(port, "POST", "/api/game/ai/set?mode=neural",
+                                  host + "Sec-Fetch-Site: cross-site\r\n").status == 403);
+  KIMIA_REQUIRE(calls == 0);
+  KIMIA_REQUIRE(request(port, "GET", "/api/game/ai").status == 200);
+  KIMIA_REQUIRE(request(port, "POST", "/api/game/ai/set?mode=neural").status == 200);
+  KIMIA_REQUIRE(calls == 2);
+  const std::string page = kimia::web::makePageHtml("KIMIA World", {}, "", "");
+  KIMIA_REQUIRE(page.find("id=\"ai-mode\"") != std::string::npos);
+  KIMIA_REQUIRE(page.find("/api/game/ai/set?mode=") != std::string::npos);
+  server.stop();
+}

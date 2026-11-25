@@ -195,3 +195,10 @@ test "neural football training contract" {
   exec "{python}" Tests/test_neural_train.py --binary "{build}/bin/kimia_train_football"
   expect-exit 0
 }
+
+
+test "neural mode published-game integration" {
+  requires python
+  exec "{python}" Tests/test_neural_cli.py --binary "{build}/bin/kimia_world"
+  expect-exit 0
+}
