@@ -341,7 +341,9 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
   // marked. Skill weights the lane: a weak side only plays the safe ball.
   u32 bestMate = 0U;
   for (const u32 other : physics_.characterIds()) {
-    if (other == id || other == kPrimaryCharacter) continue;
+    // Human-controlled team-mates are legitimate receivers too. Their input
+    // controls their movement, not whether the team can pass to them.
+    if (other == id) continue;
     const CharacterBody* mate = physics_.characterById(other);
     if (mate == nullptr || mate->team != team) continue;
     // Never pass back to the keeper, and never to someone level with us.
@@ -782,12 +784,11 @@ void WorldEditor::updateAi(f64 seconds) {
         const f64 endWall = world_.halfLength() - world_.ball.radius;
         const bool atAttackingLine = forward > 0.0 ? ball->position.z > endWall - kAiWallEscape
                                                    : ball->position.z < -(endWall - kAiWallEscape);
-        const Vec3 want = aiGoalMouth(body->team);
         // What to do with the ball is a DECISION, scored, not a chain of ifs:
         // shoot, pass to a team-mate, or carry it yourself (stage 37). The
         // scores are in aiDecision() and the editor can print them.
         const AiDecision choice = aiDecision(id);
-        Vec3 aimXZ = want;          // where the ball is being sent
+        Vec3 aimXZ = choice.target; // use the same player-specific aim that was scored
         f64 push = kAiDribblePush;  // how hard
         if (choice.action == AiAction::Shoot) {
           push = kAiShootSpeed;

@@ -588,9 +588,8 @@ KIMIA_TEST(world_ai_passes_to_a_team_mate_who_is_free_ahead) {
   // One team-mate free and ahead, everyone else behind the ball.
   u32 freeMate = 0U;
   for (const u32 id : editor.squadIds()) {
-    // The human is on team 1 too, but nobody passes to the human: the person
-    // driving them decides where they run. (aiDecision refuses to as well, so
-    // this loop has to skip them or it picks a target the AI never would.)
+    // This case tests a computer-controlled receiver; the human is parked
+    // behind the ball separately so it cannot be the better option.
     if (id == chaser || id == kimia::kPrimaryCharacter || id == editor.aiKeeper(1U) ||
         editor.squadTeam(id) != 1U) {
       continue;
@@ -603,6 +602,7 @@ KIMIA_TEST(world_ai_passes_to_a_team_mate_who_is_free_ahead) {
     }
   }
   KIMIA_REQUIRE(freeMate != 0U);
+  editor.setPlayerPosition(Vec3{-1.6, 0.5, 6.5});
 
   const kimia::WorldEditor::AiDecision decision = editor.aiDecision(chaser);
   KIMIA_REQUIRE(decision.action == kimia::WorldEditor::AiAction::Pass);
@@ -1589,4 +1589,56 @@ KIMIA_TEST(ifs_full_pack_actions_retarget_all_characters_optional) {
     }
   }
   std::printf("IFS real-pack: 6 actions retargeted and deformed all 12 characters\n");
+}
+
+KIMIA_TEST(world_ai_passes_to_the_human_when_they_are_the_best_option) {
+  WorldEditor editor;
+  streetWithNets(editor);
+  editor.setAiSkill(1.0);
+  const u32 carrier = editor.aiChaser(1U);
+  KIMIA_REQUIRE(carrier != 0U);
+  for (const u32 id : editor.squadIds()) {
+    if (id == carrier || id == kimia::kPrimaryCharacter || id == editor.aiKeeper(1U)) continue;
+    editor.setSquadPosition(id, editor.squadTeam(id) == 1U ? Vec3{-2.0, 0.5, 6.0}
+                                                           : Vec3{-3.0, 0.5, -7.0});
+  }
+  editor.setSquadPosition(carrier, Vec3{0.0, 0.5, 1.0});
+  editor.setPlayerPosition(Vec3{1.0, 0.5, -2.0});
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 1.2});
+  editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+  const auto choice = editor.aiDecision(carrier);
+  KIMIA_REQUIRE(choice.action == WorldEditor::AiAction::Pass);
+  KIMIA_REQUIRE(choice.targetId == kimia::kPrimaryCharacter);
+  bool passed = false;
+  for (i32 f = 0; f < 30; ++f) {
+    editor.update(1.0 / 60.0);
+    for (const auto event : editor.drainEvents()) if (event == WorldEditor::GameEvent::Pass) passed = true;
+  }
+  KIMIA_REQUIRE(passed);
+  KIMIA_REQUIRE(editor.ballPosition().x > 0.1);
+  KIMIA_REQUIRE(editor.ballPosition().z < 0.5);
+}
+
+KIMIA_TEST(world_ai_shot_follows_the_scored_player_specific_target) {
+  WorldEditor editor;
+  streetWithNets(editor);
+  editor.setAiSkill(1.0);
+  const u32 carrier = editor.aiChaser(1U);
+  KIMIA_REQUIRE(carrier != 0U);
+  for (const u32 id : editor.squadIds()) {
+    if (id == carrier) continue;
+    editor.setSquadPosition(id, Vec3{-3.0, 0.5, 6.5});
+  }
+  editor.setSquadPosition(carrier, Vec3{0.2, 0.5, -5.0});
+  const Vec3 ball{0.2, editor.world().ball.radius, -5.2};
+  editor.setBallPosition(ball);
+  editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+  const auto choice = editor.aiDecision(carrier);
+  KIMIA_REQUIRE(choice.action == WorldEditor::AiAction::Shoot);
+  KIMIA_REQUIRE(std::abs(choice.target.x - editor.aiGoalMouth(1U).x) > 1e-5);
+  editor.update(1.0 / 60.0);
+  const Vec3 velocity = editor.ballVelocity();
+  const f64 dx = choice.target.x - ball.x, dz = choice.target.z - ball.z;
+  KIMIA_REQUIRE(velocity.z < -1.0);
+  KIMIA_REQUIRE(std::abs(velocity.x * dz - velocity.z * dx) < 0.2);
 }
