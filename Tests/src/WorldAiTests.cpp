@@ -1886,3 +1886,54 @@ KIMIA_TEST(world_ai_keepers_guard_their_own_offset_goal_and_read_incoming_shots)
   KIMIA_REQUIRE(northIncoming < northAway - 0.1);
   KIMIA_REQUIRE(near(northAway, 1.0, 1e-9));
 }
+
+KIMIA_TEST(world_neural_mode_requires_model_and_controls_real_legal_actions) {
+  WorldEditor editor;
+  streetWithNets(editor);
+  editor.setAiSkill(1.0);
+  KIMIA_REQUIRE(editor.aiMode() == WorldEditor::AiMode::Code);
+  KIMIA_REQUIRE(!editor.setAiMode(WorldEditor::AiMode::Neural));
+  KIMIA_REQUIRE(!editor.hasNeuralPolicy());
+  KIMIA_REQUIRE(!editor.setNeuralTeam(3U));
+  const u32 carrier = editor.aiChaser(1U);
+  for (const u32 id : editor.squadIds()) {
+    if (id == carrier || id == kimia::kPrimaryCharacter) continue;
+    editor.setSquadPosition(id, editor.squadTeam(id) == 1U ? Vec3{-3.0, 0.5, 7.0}
+                                                           : Vec3{-4.0, 0.5, -7.0});
+  }
+  editor.setSquadPosition(carrier, Vec3{0.0, 0.5, 1.0});
+  editor.setPlayerPosition(Vec3{1.0, 0.5, -2.0});
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 1.2});
+  editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+  const auto coded = editor.aiDecision(carrier);
+  KIMIA_REQUIRE(coded.action == WorldEditor::AiAction::Pass && !coded.usedNeural);
+  KIMIA_REQUIRE(!coded.legal[0] && coded.legal[1] && coded.legal[2]);
+
+  kimia::NeuralPolicy policy;
+  kimia::NeuralPolicy::Weights weights{};
+  const kimia::usize bias = kimia::NeuralPolicy::kInputs * kimia::NeuralPolicy::kHidden +
+                            kimia::NeuralPolicy::kHidden + kimia::NeuralPolicy::kHidden * kimia::NeuralPolicy::kOutputs;
+  weights[bias] = 50.0;  // illegal shot must still never be selected
+  weights[bias + 1U] = -8.0;
+  weights[bias + 2U] = 8.0;
+  KIMIA_REQUIRE(policy.setWeights(weights));
+  KIMIA_REQUIRE(editor.setNeuralPolicy(policy));
+  KIMIA_REQUIRE(editor.setNeuralTeam(2U) && editor.setAiMode(WorldEditor::AiMode::Neural));
+  KIMIA_REQUIRE(!editor.aiDecision(carrier).usedNeural);  // controlled evaluation: team 2 only
+  KIMIA_REQUIRE(editor.setNeuralTeam(1U));
+  const auto neural = editor.aiDecision(carrier);
+  KIMIA_REQUIRE(neural.usedNeural && neural.action == WorldEditor::AiAction::Carry);
+  KIMIA_REQUIRE(neural.probabilities[0] == 0.0 && neural.probabilities[2] > 0.99);
+  KIMIA_REQUIRE(editor.aiDecision(carrier).probabilities == neural.probabilities);
+  editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(editor.ballVelocity().z < -0.5);  // the policy reaches the simulation
+  for (const auto event : editor.drainEvents()) KIMIA_REQUIRE(event != WorldEditor::GameEvent::Pass);
+
+  KIMIA_REQUIRE(editor.setAiMode(WorldEditor::AiMode::Code));
+  KIMIA_REQUIRE(editor.setAiMode(WorldEditor::AiMode::Neural));
+  editor.setNetSeat(0);
+  KIMIA_REQUIRE(editor.aiMode() == WorldEditor::AiMode::Code);
+  KIMIA_REQUIRE(!editor.setAiMode(WorldEditor::AiMode::Neural));
+  KIMIA_REQUIRE(!editor.setNeuralPolicy(policy));
+  KIMIA_REQUIRE(!editor.setNeuralTeam(1U));
+}

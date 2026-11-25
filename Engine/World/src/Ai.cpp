@@ -23,6 +23,26 @@ namespace kimia {
 
 using namespace worldinternal;  // the World module's own toolbox (see the header)
 
+bool WorldEditor::setAiMode(AiMode mode) {
+  if (mode != AiMode::Code && mode != AiMode::Neural) return false;
+  if (mode == AiMode::Neural && (!neuralPolicyLoaded_ || netMode() || netPlay_)) return false;
+  aiMode_ = mode;
+  return true;
+}
+
+bool WorldEditor::setNeuralPolicy(const NeuralPolicy& policy) {
+  if (netMode() || netPlay_) return false;
+  neuralPolicy_ = policy;
+  neuralPolicyLoaded_ = true;
+  return true;
+}
+
+bool WorldEditor::setNeuralTeam(u32 team) {
+  if (team > 2U || netMode() || netPlay_) return false;
+  neuralTeam_ = team;
+  return true;
+}
+
 u32 WorldEditor::characterAiKey(u32 id) const { return squadTeam(id) * 65536U + squadIndexFor(id); }
 
 f64 WorldEditor::challengeCharacter(u32 attacker, u32 victim) {
@@ -399,6 +419,7 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
   // marked. Skill weights the lane: a weak side only plays the safe ball.
   u32 bestMate = 0U;
   Vec3 bestPassTarget{};
+  f64 bestGain = 0.0, bestLane = 0.0, bestRoom = 0.0;
   for (const u32 other : physics_.characterIds()) {
     if (!canStrike) break;
     // Human-controlled team-mates are legitimate receivers too. Their input
@@ -440,6 +461,9 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
       decision.passScore = score;
       bestMate = other;
       bestPassTarget = predicted;
+      bestGain = gain;
+      bestLane = lane;
+      bestRoom = freeSpace;
     }
   }
 
@@ -466,6 +490,35 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
     decision.target = mouth;
     decision.runnerUp = std::max(decision.score, decision.passScore);
     decision.score = decision.shootScore;
+  }
+  // Inputs are observable state and the code policy's candidate scores, not
+  // source code. The same features are exported to the trainer and inference.
+  const f64 fieldLength = std::max(1.0, world_.halfLength());
+  const f64 fieldWidth = std::max(1.0, world_.halfWidth());
+  decision.observation = {decision.shootScore, decision.passScore, decision.carryScore,
+                          std::min(1.0, shotDistance / (2.0 * fieldLength)), pressure,
+                          std::max(-1.0, std::min(1.0, bestGain / fieldLength)), bestLane, bestRoom,
+                          std::max(-1.0, std::min(1.0, ball->position.x / fieldWidth)),
+                          std::max(-1.0, std::min(1.0, ball->position.z * forward / fieldLength)),
+                          std::min(1.0, std::hypot(ball->velocity.x, ball->velocity.z) / kAiPassMaxSpeed),
+                          skill};
+  decision.legal = {decision.shootScore > 0.0, bestMate != 0U, true};
+  if (aiMode_ == AiMode::Neural && neuralPolicyLoaded_ && !netMode() && !netPlay_ &&
+      (neuralTeam_ == 0U || neuralTeam_ == team)) {
+    decision.probabilities = neuralPolicy_.probabilities(decision.observation, decision.legal);
+    usize best = 0U;
+    for (usize i = 1U; i < NeuralPolicy::kOutputs; ++i)
+      if (decision.probabilities[i] > decision.probabilities[best]) best = i;
+    if (decision.probabilities[best] > 0.0) {
+      decision.usedNeural = true;
+      decision.action = best == 0U ? AiAction::Shoot : (best == 1U ? AiAction::Pass : AiAction::Carry);
+      decision.targetId = best == 1U ? bestMate : 0U;
+      decision.target = best == 1U ? Vec3{bestPassTarget.x, 0.0, bestPassTarget.z} : mouth;
+      decision.score = decision.probabilities[best];
+      decision.runnerUp = 0.0;
+      for (usize i = 0; i < NeuralPolicy::kOutputs; ++i)
+        if (i != best) decision.runnerUp = std::max(decision.runnerUp, decision.probabilities[i]);
+    }
   }
   return decision;
 }

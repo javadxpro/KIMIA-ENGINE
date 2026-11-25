@@ -9,6 +9,7 @@
 #include <kimia/Library.h>
 #include <kimia/Lobby.h>
 #include <kimia/NetSession.h>
+#include <kimia/NeuralPolicy.h>
 #include <kimia/Particles.h>
 #include <kimia/Logic.h>
 #include <kimia/Picking.h>
@@ -342,6 +343,9 @@ class WorldEditor {
   // so two phones with different seats stay bit-identical (stateHash).
   void setNetSeat(i32 seat) {
     netSeat_ = seat;
+    // Neural floating-point inference has not been validated for cross-device
+    // lockstep; never silently run different models on different peers.
+    if (seat >= 0) aiMode_ = AiMode::Code;
     if (seat < 0) {  // back to the local game: no frame, no driven seats
       netPlay_ = false;
       netFrameFresh_ = false;
@@ -506,6 +510,17 @@ class WorldEditor {
   bool tricksEnabled() const { return world_.profile.tricks; }
 
   // --- Computer players (stage 27) ---
+  // Neural inference is opt-in and requires a validated model. It is disabled
+  // in network play until peers can verify the same weights and arithmetic.
+  enum class AiMode { Code, Neural };
+  bool setAiMode(AiMode mode);
+  AiMode aiMode() const { return aiMode_; }
+  bool setNeuralPolicy(const NeuralPolicy& policy);
+  bool hasNeuralPolicy() const { return neuralPolicyLoaded_; }
+  // 0 = both teams, 1/2 = that team only (useful for controlled evaluation).
+  bool setNeuralTeam(u32 team);
+  u32 neuralTeam() const { return neuralTeam_; }
+
   // How sharp this world's computer players are, 0 (statues) .. 1.
   f64 aiSkill() const { return world_.profile.aiSkill; }
   bool aiActive() const { return world_.profile.aiSkill > kAiIdleSkill && squadCount() > 1U; }
@@ -536,6 +551,10 @@ class WorldEditor {
     f64 shootScore = 0.0;              // the three scores, always, for the debug view
     f64 passScore = 0.0;
     f64 carryScore = 0.0;
+    NeuralPolicy::Inputs observation{};
+    NeuralPolicy::Legal legal{};
+    NeuralPolicy::Probabilities probabilities{};
+    bool usedNeural = false;
   };
   // The decision for `id` from the CURRENT state. A pure function of the world:
   // calling it twice returns the same numbers, and nothing about it depends on
@@ -1137,6 +1156,10 @@ class WorldEditor {
   std::string lastError_;
   bool quitRequested_ = false;
 
+  AiMode aiMode_ = AiMode::Code;
+  NeuralPolicy neuralPolicy_;
+  bool neuralPolicyLoaded_ = false;
+  u32 neuralTeam_ = 0U;
   PhysicsWorld physics_;
   u32 ballId_ = 0U;
   std::map<std::string, u32> crateIds_;  // crate entity name -> dynamic box id
