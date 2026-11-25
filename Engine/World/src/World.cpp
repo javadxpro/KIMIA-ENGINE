@@ -920,6 +920,8 @@ void WorldEditor::enterPlay() {
   strokes_ = 0U;
   startRound();
   events_.clear();
+  aiPassTraces_.clear();
+  aiPassTraceDropped_ = 0U;
   logicEventCursor_ = 0U;
   // Rebuild the physics world: the ball and every crate reset to their
   // placed spots and velocities.
@@ -3019,6 +3021,12 @@ std::vector<WorldEditor::GameEvent> WorldEditor::drainEvents() {
   std::vector<GameEvent> drained;
   drained.swap(events_);
   logicEventCursor_ = 0U;
+  return drained;
+}
+
+std::vector<WorldEditor::AiPassTrace> WorldEditor::drainAiPassTraces() {
+  std::vector<AiPassTrace> drained;
+  drained.swap(aiPassTraces_);
   return drained;
 }
 

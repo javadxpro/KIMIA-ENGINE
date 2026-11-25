@@ -649,14 +649,24 @@ KIMIA_TEST(world_ai_passes_to_a_team_mate_who_is_free_ahead) {
   // And it is played: the ball travels toward the team-mate, and a pass event
   // fires so the rest of the engine (animation, audio, a user's rule) can see it.
   const f64 before = editor.ballPosition().z;
+  editor.setAiPassTraceEnabled(true);
   bool passed = false;
+  bool traced = false;
   for (i32 f = 0; f < 40; ++f) {
     editor.update(1.0 / 60.0);
     for (const kimia::WorldEditor::GameEvent event : editor.drainEvents()) {
       if (event == kimia::WorldEditor::GameEvent::Pass) passed = true;
     }
+    for (const auto& trace : editor.drainAiPassTraces()) {
+      if (trace.passer == chaser && trace.receiver == freeMate) {
+        KIMIA_REQUIRE(trace.team == 1U && !trace.neural);
+        traced = true;
+      }
+    }
   }
-  KIMIA_REQUIRE(passed);
+  KIMIA_REQUIRE(passed && traced && editor.aiPassTraceDropped() == 0U);
+  editor.setAiPassTraceEnabled(false);
+  KIMIA_REQUIRE(editor.drainAiPassTraces().empty());
   KIMIA_REQUIRE(editor.ballPosition().z < before - 0.5);  // it went up the pitch
 }
 
@@ -2010,4 +2020,26 @@ KIMIA_TEST(world_neural_support_position_is_bounded_optional_and_team_scoped) {
   editor.setNetSeat(0);
   KIMIA_REQUIRE(!editor.aiSupportPositionDecision(support, base).usedNeural);
   KIMIA_REQUIRE(near3(editor.aiTargetFor(support), control.aiTargetFor(support), 0.1));
+}
+
+KIMIA_TEST(world_ai_pass_tracing_is_opt_in_and_does_not_change_match) {
+  WorldEditor traced, plain;
+  streetWithNets(traced);
+  streetWithNets(plain);
+  traced.setAiPassTraceEnabled(true);
+  u32 tracedPasses = 0U, plainPasses = 0U;
+  for (i32 f = 0; f < 3600; ++f) {
+    traced.update(1.0 / 60.0);
+    plain.update(1.0 / 60.0);
+    const auto a = traced.drainEvents();
+    const auto b = plain.drainEvents();
+    KIMIA_REQUIRE(a == b);
+    for (const auto event : a) if (event == WorldEditor::GameEvent::Pass) ++plainPasses;
+    tracedPasses += static_cast<u32>(traced.drainAiPassTraces().size());
+    KIMIA_REQUIRE(plain.drainAiPassTraces().empty());
+    if (f % 60 == 0) KIMIA_REQUIRE(traced.stateHash() == plain.stateHash());
+  }
+  KIMIA_REQUIRE(tracedPasses > 0U && tracedPasses == plainPasses);
+  KIMIA_REQUIRE(traced.aiPassTraceDropped() == 0U);
+  KIMIA_REQUIRE(traced.stateHash() == plain.stateHash());
 }

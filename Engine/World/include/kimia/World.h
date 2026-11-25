@@ -711,6 +711,22 @@ class WorldEditor {
 
   enum class GameEvent { Shot, Kick, Pass, Save, Holed, Goal, RoundOver, Whistle, Tackle, Trick };
   std::vector<GameEvent> drainEvents();
+  // Optional bounded diagnostic stream of actual AI passes, not proposals.
+  // Disabled by default and excluded from simulation/network state. The event
+  // says who kicked and who was intended, not that the pass succeeded.
+  struct AiPassTrace {
+    u32 passer = 0U, receiver = 0U, team = 0U;
+    Vec3 ball{0.0, 0.0, 0.0};
+    Vec3 target{0.0, 0.0, 0.0};
+    bool neural = false;
+  };
+  void setAiPassTraceEnabled(bool enabled) {
+    aiPassTraceEnabled_ = enabled;
+    aiPassTraces_.clear();
+    aiPassTraceDropped_ = 0U;
+  }
+  std::vector<AiPassTrace> drainAiPassTraces();
+  u32 aiPassTraceDropped() const { return aiPassTraceDropped_; }
   // The trigger name a built-in event fires ("goal", "kick", ...), so a
   // component attached in the editor can respond to it with no code.
   static const char* eventTriggerName(GameEvent event);
@@ -1171,6 +1187,9 @@ class WorldEditor {
   NeuralPolicy neuralPolicy_;
   bool neuralPolicyLoaded_ = false;
   u32 neuralTeam_ = 0U;
+  bool aiPassTraceEnabled_ = false;
+  std::vector<AiPassTrace> aiPassTraces_;
+  u32 aiPassTraceDropped_ = 0U;
   PhysicsWorld physics_;
   u32 ballId_ = 0U;
   std::map<std::string, u32> crateIds_;  // crate entity name -> dynamic box id

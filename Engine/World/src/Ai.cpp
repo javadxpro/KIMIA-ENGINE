@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <limits>
 
 namespace kimia {
 
@@ -1037,6 +1038,15 @@ void WorldEditor::updateAi(f64 seconds) {
               aiTouchCooldown_[id] = kAiTouchCooldown;
             } else if (choice.action == AiAction::Pass && !stuck) {
               events_.push_back(GameEvent::Pass);
+              if (aiPassTraceEnabled_) {
+                constexpr usize maxTraces = 4096U;
+                if (aiPassTraces_.size() < maxTraces) {
+                  aiPassTraces_.push_back(AiPassTrace{id, choice.targetId, body->team, ball->position,
+                                                       choice.target, choice.usedNeural});
+                } else if (aiPassTraceDropped_ < std::numeric_limits<u32>::max()) {
+                  ++aiPassTraceDropped_;
+                }
+              }
               queueCharacterAction(id, "pass");
               aiTouchCooldown_[id] = kAiTouchCooldown;
             }
