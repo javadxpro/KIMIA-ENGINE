@@ -1847,3 +1847,42 @@ KIMIA_TEST(world_ai_scores_and_plays_the_same_led_pass_lane) {
   KIMIA_REQUIRE(velocity.z < 0.0);
   KIMIA_REQUIRE(std::abs(velocity.x * dz - velocity.z * dx) < 1.0);
 }
+
+KIMIA_TEST(world_ai_keepers_guard_their_own_offset_goal_and_read_incoming_shots) {
+  WorldEditor editor;
+  createWorldFor(editor, "street");
+  editor.choose(0); editor.choose(1); editor.setGhostPosition(Vec3{0.0, 0.0, 0.0});
+  editor.choose(0); exitPlace(editor);
+  addGoal(editor, 0, Vec3{-1.0, 0.0, -6.5}); exitPlace(editor);
+  addGoal(editor, 2, Vec3{1.0, 0.0, 6.5}); exitPlace(editor);
+  editor.choose(3);
+  const u32 southKeeper = editor.aiKeeper(2U);
+  const u32 northKeeper = editor.aiKeeper(1U);
+  KIMIA_REQUIRE(southKeeper != 0U && northKeeper != 0U);
+  editor.setBallPosition(Vec3{4.0, editor.world().ball.radius, 0.0});
+  editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+  const Vec3 southLimit = editor.aiTargetFor(southKeeper);
+  const Vec3 northLimit = editor.aiTargetFor(northKeeper);
+  KIMIA_REQUIRE(near(southLimit.x, -1.0 + kimia::kWorldGoalSmall * 0.5 - 0.25, 1e-6));
+  KIMIA_REQUIRE(near(northLimit.x, 1.0 + kimia::kWorldGoalLarge * 0.5 - 0.25, 1e-6));
+  KIMIA_REQUIRE(near(southLimit.z, -6.5 + kimia::kAiKeeperRange * 0.35, 1e-6));
+  KIMIA_REQUIRE(near(northLimit.z, 6.5 - kimia::kAiKeeperRange * 0.35, 1e-6));
+
+  // Both sides anticipate a shot toward their own line, but not a ball
+  // moving away. This was previously reversed for both keepers.
+  editor.setBallPosition(Vec3{-1.0, editor.world().ball.radius, -3.0});
+  editor.setBallVelocity(Vec3{1.0, 0.0, -6.0});
+  const f64 southIncoming = editor.aiTargetFor(southKeeper).x;
+  editor.setBallVelocity(Vec3{1.0, 0.0, 6.0});
+  const f64 southAway = editor.aiTargetFor(southKeeper).x;
+  KIMIA_REQUIRE(southIncoming > southAway + 0.1);
+  KIMIA_REQUIRE(near(southAway, -1.0, 1e-9));
+
+  editor.setBallPosition(Vec3{1.0, editor.world().ball.radius, 3.0});
+  editor.setBallVelocity(Vec3{-1.0, 0.0, 6.0});
+  const f64 northIncoming = editor.aiTargetFor(northKeeper).x;
+  editor.setBallVelocity(Vec3{-1.0, 0.0, -6.0});
+  const f64 northAway = editor.aiTargetFor(northKeeper).x;
+  KIMIA_REQUIRE(northIncoming < northAway - 0.1);
+  KIMIA_REQUIRE(near(northAway, 1.0, 1e-9));
+}

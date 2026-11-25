@@ -575,23 +575,37 @@ Vec3 WorldEditor::aiTargetFor(u32 id) const {
     // was kWorldGoalLarge: on a pitch whose nets are narrower the keeper
     // shuffled OUTSIDE their own posts and left the middle empty. The clamp is
     // now the mouth this scene actually has, minus a body radius.
-    const Vec3 mouth = aiGoalMouth(team);
-    const f64 postLimit = std::max(0.2, aiGoalMouthHalf(team) - 0.25);
+    // aiGoalMouth(team) is an attacking corner at the OTHER end. A keeper
+    // must guard the centre and width of its own goal, including asymmetric
+    // pitches where the two goals have different positions or sizes.
+    Vec3 ownMouth{0.0, 0.0, ownGoalZ};
+    f64 halfWidth = kWorldGoalMedium * 0.5;
+    std::map<std::string, GoalGroup> goals;
+    scanGoals(world_.scene, goals);
+    for (const auto& entry : goals) {
+      const GoalGroup& goal = entry.second;
+      if (!goal.valid()) continue;
+      if (forward > 0.0 ? goal.z() >= 0.0 : goal.z() <= 0.0) continue;
+      ownMouth = Vec3{goal.x(), 0.0, goal.z()};
+      halfWidth = goal.width() * 0.5;
+      break;
+    }
+    const f64 postLimit = std::max(0.2, halfWidth - 0.25);
     // Second, the keeper watched where the ball IS. A ball travelling at 9 m/s
     // is already past that spot when the keeper arrives, so the keeper read
     // the flight instead: where will the ball cross the keeper's line within
     // the next kAiKeeperPredict seconds? A capped linear read, not prophecy —
     // and deterministic, like everything else here.
-    const f64 ballDepth = std::abs(ball->position.z - ownGoalZ);
+    const f64 ballDepth = std::abs(ball->position.z - ownMouth.z);
     const f64 comeOut = ballDepth < kAiKeeperRange * 2.0 ? kAiKeeperRange : kAiKeeperRange * 0.35;
-    const f64 keeperZ = ownGoalZ + forward * comeOut;
+    const f64 keeperZ = ownMouth.z + forward * comeOut;
     f64 x = ball->position.x;
-    const bool coming = forward > 0.0 ? ball->velocity.z > 0.0 : ball->velocity.z < 0.0;
-    if (coming && std::abs(ball->velocity.z) > kMoveEpsilon) {
-      const f64 t = std::min(kAiKeeperPredict, std::abs((keeperZ - ball->position.z) / ball->velocity.z));
-      x = ball->position.x + ball->velocity.x * t;
+    const bool coming = ball->velocity.z * forward < -kMoveEpsilon;
+    if (coming) {
+      const f64 arrival = (keeperZ - ball->position.z) / ball->velocity.z;
+      if (arrival > 0.0) x = ball->position.x + ball->velocity.x * std::min(kAiKeeperPredict, arrival);
     }
-    x = std::min(mouth.x + postLimit, std::max(mouth.x - postLimit, x));
+    x = std::min(ownMouth.x + postLimit, std::max(ownMouth.x - postLimit, x));
     return Vec3{x, body->position.y, keeperZ};
   }
 
@@ -734,7 +748,7 @@ void WorldEditor::updateAi(f64 seconds) {
     if (ball != nullptr && id == aiKeeper(body->team)) {
       const f64 fwd = attackDirectionZ(body->team);
       const f64 ownZ = -fwd * world_.halfLength();
-      const bool coming = fwd > 0.0 ? ball->velocity.z > 0.0 : ball->velocity.z < 0.0;
+      const bool coming = ball->velocity.z * fwd < 0.0;
       if (coming && std::abs(ball->position.z - ownZ) < kAiKeeperRange * 2.5 &&
           std::abs(ball->velocity.z) > 4.0) {
         mySpeed = speed * kAiKeeperDiveFactor;
