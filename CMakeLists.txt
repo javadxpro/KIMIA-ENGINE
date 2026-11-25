@@ -374,6 +374,7 @@ add_executable(kimia_tests
     Tests/src/WorldMatchTests.cpp
     Tests/src/WorldPresentationTests.cpp
     Tests/src/WorldAiTests.cpp
+    Tests/src/NeuralPolicyTests.cpp
     Tests/src/WorldArenaTests.cpp
     Tests/src/WorldEntityTests.cpp
     Tests/src/WorldModelTests.cpp
@@ -570,6 +571,7 @@ add_library(kimia_world STATIC
     ${KIMIA_EDITOR_HTML_CPP}
     Engine/World/src/World.cpp
     Engine/World/src/Ai.cpp
+    Engine/World/src/NeuralPolicy.cpp
     Engine/World/src/Rules.cpp
     Engine/World/src/Camera.cpp
     Engine/World/src/Dialogue.cpp
