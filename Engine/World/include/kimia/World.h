@@ -516,7 +516,7 @@ class WorldEditor {
   // The role the engine has given this player this frame.
   AiRole aiRole(u32 id) const;
   static const char* aiRoleName(AiRole role);
-  // True when this side has the ball (their chaser is on it).
+  // True when this side controls the ball, including a human within kick reach.
   bool aiHasPossession(u32 team) const;
 
   // --- AI decisions (stage 37) ---
@@ -1077,6 +1077,9 @@ class WorldEditor {
   std::string lobbyTitle() const;                // the alley lobby's caption
   bool lobbyMineReady() const;                   // my own seat, standing?
 
+  // Closest player in control range, used to recognize a human carrier.
+  // Ties use the stable character id.
+  u32 aiBallOwner() const;
   Vec3 ballRest() const;
   Vec3 playerRest() const;
   f64 kickSpeed() const;  // profile.kickBase + playerSpeed * profile.kickSpeedScale

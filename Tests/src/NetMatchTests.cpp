@@ -237,3 +237,40 @@ KIMIA_TEST(net_match_the_boot_reaches_the_shared_ball) {
   KIMIA_REQUIRE(travelled > 0.5);  // one boot, one ball, both screens
   KIMIA_REQUIRE(hostWorld.stateHash() == guestWorld.stateHash());
 }
+
+KIMIA_TEST(net_match_bot_supports_a_human_teammate_with_the_ball) {
+  WorldEditor editor;
+  streetAtTheFeet(editor);
+  editor.setAiSkill(1.0);
+  editor.setNetSeat(0);
+  const u32 remote = editor.netCharacterOf(1U);
+  KIMIA_REQUIRE(remote != 0U && editor.squadTeam(remote) == 1U);
+  for (const u32 id : editor.squadIds()) {
+    if (id == remote) continue;
+    editor.setSquadPosition(id, editor.squadTeam(id) == 1U ? Vec3{-4.0, 0.5, 7.0}
+                                                           : Vec3{-4.0, 0.5, -7.0});
+  }
+  editor.setSquadPosition(remote, Vec3{0.0, 0.5, 0.6});
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 0.0});
+  editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+  TickFrame frame;
+  frame.players.resize(editor.squadCount());
+  for (auto& seat : frame.players) seat.bot = true;
+  frame.players[1].bot = false;
+  editor.applyNetTick(frame);
+  editor.update(kStep);
+  KIMIA_REQUIRE(editor.aiRole(remote) == WorldEditor::AiRole::Idle);
+  KIMIA_REQUIRE(editor.aiChaser(1U) != remote);
+  KIMIA_REQUIRE(editor.aiKeeper(1U) != remote);
+  KIMIA_REQUIRE(editor.aiHasPossession(1U));
+  const u32 support = editor.aiChaser(1U);
+  KIMIA_REQUIRE(support != 0U);
+  KIMIA_REQUIRE(editor.aiRole(support) == WorldEditor::AiRole::Support);
+
+  // The seat becomes AI-driven again on a takeover tick.
+  frame.players[1].bot = true;
+  editor.applyNetTick(frame);
+  editor.update(kStep);
+  KIMIA_REQUIRE(editor.aiChaser(1U) == remote);
+  KIMIA_REQUIRE(editor.aiRole(remote) == WorldEditor::AiRole::Attack);
+}

@@ -1012,7 +1012,6 @@ KIMIA_TEST(world_street_iran_players_run_on_the_shipped_clips) {
     for (const u32 id : editor.squadIds()) {
       const std::string clip = editor.characterClip(id);
       if (clip.empty()) continue;
-      posed = id;
       if (clip == "walk") sawWalk = true;
       if (clip == "Jog Forward") sawJog = true;
       if (clip == "Soccer Pass" || clip == "Soccer Penalty Kick" || clip == "Soccer Tackle" ||
@@ -1029,6 +1028,14 @@ KIMIA_TEST(world_street_iran_players_run_on_the_shipped_clips) {
   // Informational: in 15 s of match the AI may or may not get a pass/shot
   // away; the deterministic queue test below is what pins the action path.
   std::printf("NOTE street_iran live action clip observed=%d\n", sawAction ? 1 : 0);
+  // Height is meaningful only for an upright gait, not a diving-save pose.
+  for (const u32 id : editor.squadIds()) {
+    const std::string clip = editor.characterClip(id);
+    if (clip == "walk" || clip == "Jog Forward" || clip == "Goalkeeper Idle") {
+      posed = id;
+      break;
+    }
+  }
   KIMIA_REQUIRE(posed != 0U);
   kimia::MeshData pose;
   KIMIA_REQUIRE(editor.posedCharacterMesh(posed, pose));
@@ -1712,4 +1719,44 @@ KIMIA_TEST(world_ai_uses_a_safe_square_pass_only_when_pressured) {
   // frame. A defender can still intercept it later.
   KIMIA_REQUIRE(editor.ballPosition().x > 0.2);
   KIMIA_REQUIRE(editor.ballVelocity().x > 3.0);
+}
+
+KIMIA_TEST(world_ai_supports_the_human_in_possession_instead_of_stealing) {
+  WorldEditor editor;
+  streetWithNets(editor);
+  editor.setAiSkill(1.0);
+  const u32 chaser = editor.aiChaser(1U);
+  KIMIA_REQUIRE(chaser != 0U);
+  for (const u32 id : editor.squadIds()) {
+    if (id == chaser || id == kimia::kPrimaryCharacter) continue;
+    editor.setSquadPosition(id, editor.squadTeam(id) == 1U ? Vec3{-3.5, 0.5, 7.0}
+                                                           : Vec3{-3.5, 0.5, -7.0});
+  }
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 0.6});
+  editor.setSquadPosition(chaser, Vec3{0.9, 0.5, 0.0});
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 0.0});
+  editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+  KIMIA_REQUIRE(editor.aiChaser(1U) == chaser);
+  KIMIA_REQUIRE(editor.aiHasPossession(1U));
+  KIMIA_REQUIRE(!editor.aiHasPossession(2U));
+  KIMIA_REQUIRE(editor.aiRole(chaser) == WorldEditor::AiRole::Support);
+  KIMIA_REQUIRE(editor.aiDecision(chaser).action == WorldEditor::AiAction::None);
+  const Vec3 target = editor.aiTargetFor(chaser);
+  KIMIA_REQUIRE(target.z < -0.1);  // team 1 offers an option ahead, not at the ball
+
+  for (i32 frame = 0; frame < 5; ++frame) {
+    editor.update(1.0 / 60.0);
+    for (const auto event : editor.drainEvents()) {
+      KIMIA_REQUIRE(event != WorldEditor::GameEvent::Pass);
+      KIMIA_REQUIRE(event != WorldEditor::GameEvent::Kick);
+    }
+  }
+  KIMIA_REQUIRE(std::abs(editor.ballVelocity().z) < 0.1);
+
+  // Once the human moves away, the bot can become the carrier itself.
+  editor.setPlayerPosition(Vec3{3.0, 0.5, 6.0});
+  editor.setSquadPosition(chaser, Vec3{0.0, 0.5, 0.5});
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 0.0});
+  KIMIA_REQUIRE(editor.aiHasPossession(1U));
+  KIMIA_REQUIRE(editor.aiRole(chaser) == WorldEditor::AiRole::Attack);
 }

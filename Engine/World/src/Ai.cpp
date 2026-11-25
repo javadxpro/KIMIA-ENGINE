@@ -89,7 +89,7 @@ u32 WorldEditor::aiChaser(u32 team) const {
   f64 bestDistance = 0.0;
   for (const u32 id : physics_.characterIds()) {
     // The human is never picked: the player chases their own ball.
-    if (id == kPrimaryCharacter) continue;
+    if (id == kPrimaryCharacter || netDriven_.count(id) > 0U) continue;
     const CharacterBody* body = physics_.characterById(id);
     if (body == nullptr || body->team != team) continue;
     if (id == keeper) continue;  // the keeper minds the net, not the ball
@@ -110,7 +110,7 @@ u32 WorldEditor::aiKeeper(u32 team) const {
   // goes for the ball rather than standing on the line.
   u32 count = 0U;
   for (const u32 id : physics_.characterIds()) {
-    if (id == kPrimaryCharacter) continue;
+    if (id == kPrimaryCharacter || netDriven_.count(id) > 0U) continue;
     const CharacterBody* body = physics_.characterById(id);
     if (body != nullptr && body->team == team) ++count;
   }
@@ -122,7 +122,7 @@ u32 WorldEditor::aiKeeper(u32 team) const {
   // dropped back, and the net was guarded by whoever was standing near it.
   if (!world_.profile.squad.empty()) {
     for (const u32 id : physics_.characterIds()) {
-      if (id == kPrimaryCharacter) continue;
+      if (id == kPrimaryCharacter || netDriven_.count(id) > 0U) continue;
       const CharacterBody* body = physics_.characterById(id);
       if (body == nullptr || body->team != team) continue;
       const SquadSlot* slot = squadSlotFor(id);
@@ -135,7 +135,7 @@ u32 WorldEditor::aiKeeper(u32 team) const {
   u32 best = 0U;
   f64 bestDistance = 0.0;
   for (const u32 id : physics_.characterIds()) {
-    if (id == kPrimaryCharacter) continue;
+    if (id == kPrimaryCharacter || netDriven_.count(id) > 0U) continue;
     const CharacterBody* body = physics_.characterById(id);
     if (body == nullptr || body->team != team) continue;
     const f64 distance = std::abs(body->position.z - ownGoalZ);
@@ -158,11 +158,39 @@ const char* WorldEditor::aiRoleName(AiRole role) {
   return "IDLE";
 }
 
-// A side has the ball when its chaser is on it AND is closer to it than
-// anybody from the other side. Possession has to be EXCLUSIVE: when both
-// sides thought they had it, both attacked, each dragged the ball the
-// opposite way, and the two of them stood there cancelling out forever.
+// Find the closest player in control range to recognize a human carrier.
+// Stable ties keep the same result on both sides of a deterministic match.
+u32 WorldEditor::aiBallOwner() const {
+  const SphereBody* ball = physics_.sphere(ballId_);
+  if (ball == nullptr || !aiActive()) return 0U;
+  const f64 reach = world_.ball.radius + kAiTackleReach + kAiApproachOffset;
+  u32 best = 0U;
+  f64 bestDistance = reach;
+  for (const u32 id : physics_.characterIds()) {
+    const CharacterBody* body = physics_.characterById(id);
+    if (body == nullptr) continue;
+    const f64 dx = ball->position.x - body->position.x;
+    const f64 dz = ball->position.z - body->position.z;
+    const f64 distance = std::sqrt(dx * dx + dz * dz);
+    // A person can only play the ball within their actual kick reach;
+    // merely standing nearby must not make the AI abandon a loose ball.
+    const f64 controlReach = id == kPrimaryCharacter || netDriven_.count(id) > 0U
+                                 ? world_.ball.radius + kWorldKickReach : reach;
+    if (distance >= controlReach) continue;
+    if (best == 0U || distance < bestDistance - 1e-9 ||
+        (std::abs(distance - bestDistance) <= 1e-9 && id < best)) {
+      best = id;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
 bool WorldEditor::aiHasPossession(u32 team) const {
+  const u32 ownerId = aiBallOwner();
+  const CharacterBody* owner = physics_.characterById(ownerId);
+  if (owner != nullptr && (ownerId == kPrimaryCharacter || netDriven_.count(ownerId) > 0U))
+    return owner->team == team;
   const SphereBody* ball = physics_.sphere(ballId_);
   if (ball == nullptr) return false;
   const u32 chaser = aiChaser(team);
@@ -422,14 +450,19 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
 }
 
 WorldEditor::AiRole WorldEditor::aiRole(u32 id) const {
-  if (!aiActive() || id == kPrimaryCharacter) return AiRole::Idle;
+  if (!aiActive() || id == kPrimaryCharacter || netDriven_.count(id) > 0U) return AiRole::Idle;
   const CharacterBody* body = physics_.characterById(id);
   if (body == nullptr) return AiRole::Idle;
   const u32 team = body->team;
   if (id == aiKeeper(team)) return AiRole::Keeper;
-  // The chaser attacks when its side has the ball and defends when it does
-  // not: the same player, two different jobs.
-  if (id == aiChaser(team)) return aiHasPossession(team) ? AiRole::Attack : AiRole::Defend;
+  if (id == aiChaser(team)) {
+    const u32 ownerId = aiBallOwner();
+    const CharacterBody* owner = physics_.characterById(ownerId);
+    // When a human controls the ball, offer support rather than barging in.
+    if (owner != nullptr && owner->team == team &&
+        (ownerId == kPrimaryCharacter || netDriven_.count(ownerId) > 0U)) return AiRole::Support;
+    return aiHasPossession(team) ? AiRole::Attack : AiRole::Defend;
+  }
   return AiRole::Support;
 }
 
@@ -545,7 +578,7 @@ Vec3 WorldEditor::aiTargetFor(u32 id) const {
   const f64 limit = world_.halfLength() - kPlayerMargin;
 
   // --- The player on the ball ---
-  if (id == aiChaser(team)) {
+  if (id == aiChaser(team) && aiRole(id) != AiRole::Support) {
     const f64 toBallX = ball->position.x - body->position.x;
     const f64 toBallZ = ball->position.z - body->position.z;
     const f64 range = std::sqrt(toBallX * toBallX + toBallZ * toBallZ);
@@ -598,7 +631,8 @@ Vec3 WorldEditor::aiTargetFor(u32 id) const {
     if (other == kPrimaryCharacter) continue;
     const CharacterBody* mate = physics_.characterById(other);
     if (mate == nullptr || mate->team != team) continue;
-    if (other == aiKeeper(team) || other == aiChaser(team)) continue;
+    if (other == aiKeeper(team)) continue;
+    if (other == aiChaser(team) && aiRole(other) != AiRole::Support) continue;
     if (other == id) slot = mates;
     ++mates;
   }
