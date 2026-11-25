@@ -5,6 +5,7 @@ from pathlib import Path
 import shlex
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('ifs_game', ROOT / 'Tools/build_ifs_game.py')
@@ -63,6 +64,29 @@ class FullIFSGameTests(unittest.TestCase):
         self.assertIn('--music-dir IFS-source/assets/musics', launcher)
         self.assertIn('--ai-model models/ifs-neural-v1.kpolicy', launcher)
         self.assertIn('"$@"', launcher)
+
+    def test_assembly_includes_both_models_without_changing_default(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            binary = root / 'kimia_world'
+            binary.write_bytes(b'test executable')
+            output = root / 'game'
+            source = root / 'source'
+            source.mkdir()
+            (source / 'dummy').write_bytes(b'x')
+            files = [{'path': 'dummy', 'size': 1, 'git_blob_sha1': 'unused'}]
+            # Pack validation and geometry have separate tests; avoid a 1 GB
+            # fixture here while exercising the real staging/copy/launcher path.
+            with patch.object(game, 'verify', return_value=files), patch.object(game, 'normalize_obj'):
+                game.assemble(source, output, binary)
+            models = ROOT / 'Games/street_iran_full/models'
+            for name in ('ifs-neural-v1.kpolicy', 'ifs-neural-position-v2.kpolicy',
+                         'ifs-neural-position-v2-training.log', 'ifs-neural-position-v2-evaluation.log',
+                         'ifs-neural-position-v1-comparison.log'):
+                self.assertEqual((output / 'models' / name).read_bytes(), (models / name).read_bytes())
+            launcher = (output / 'play.sh').read_text()
+            self.assertIn('--ai-model models/ifs-neural-v1.kpolicy', launcher)
+            self.assertIn('"$@"', launcher)  # explicit model can override default
 
     def test_zero_width_mesh_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:

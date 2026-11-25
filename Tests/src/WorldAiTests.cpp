@@ -1981,6 +1981,14 @@ KIMIA_TEST(world_neural_support_position_is_bounded_optional_and_team_scoped) {
   const Vec3 edge{editor.world().halfWidth() - 0.6, base.y, base.z};
   const auto edgeChoice = editor.aiSupportPositionDecision(support, edge);
   KIMIA_REQUIRE(!edgeChoice.legal[2] && edgeChoice.probabilities[2] == 0.0 && edgeChoice.offsetX <= 0.0);
+  const Vec3 keeperPos = editor.squadPosition(keeper);
+  const auto blockedByMate = editor.aiSupportPositionDecision(support, Vec3{keeperPos.x - 1.2, base.y, keeperPos.z});
+  KIMIA_REQUIRE(!blockedByMate.legal[2] && blockedByMate.probabilities[2] == 0.0);
+  const Vec3 ballPos = editor.ballPosition();
+  const auto blockedByBall = editor.aiSupportPositionDecision(support, Vec3{ballPos.x - 1.2, base.y, ballPos.z});
+  KIMIA_REQUIRE(!blockedByBall.legal[2] && blockedByBall.probabilities[2] == 0.0);
+  const auto invalid = editor.aiSupportPositionDecision(support, Vec3{NAN, base.y, base.z});
+  KIMIA_REQUIRE(!invalid.usedNeural && invalid.offsetX == 0.0);
   KIMIA_REQUIRE(!editor.aiSupportPositionDecision(editor.aiKeeper(2U), base).usedNeural);
   KIMIA_REQUIRE(!editor.aiSupportPositionDecision(editor.aiChaser(2U), base).usedNeural);
   // The changed waypoint is consumed by movement, not just a debug label.
