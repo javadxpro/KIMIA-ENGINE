@@ -789,6 +789,7 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     return std::string("{\"ok\":true,\"mode\":") +
            quoted(editor.aiMode() == WorldEditor::AiMode::Neural ? "neural" : "code") +
            ",\"modelLoaded\":" + (editor.hasNeuralPolicy() ? "true" : "false") +
+           ",\"positionModelLoaded\":" + (editor.hasNeuralPositionPolicy() ? "true" : "false") +
            ",\"network\":" + (networkRequested || editor.netMode() ? "true" : "false") + "}";
   }
 
@@ -804,7 +805,8 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
     out += ",\"players\":[";
     bool first = true;
     for (const u32 id : editor.squadIds()) {
-      const Vec3 target = editor.aiTargetFor(id);
+      WorldEditor::AiPositionDecision position;
+      const Vec3 target = editor.aiTargetFor(id, &position);
       const WorldEditor::AiDecision decision = editor.aiDecision(id);
       if (!first) out += ",";
       first = false;
@@ -822,6 +824,10 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
       out += ",\"z\":" + number(editor.squadPosition(id).z);
       out += ",\"targetX\":" + number(target.x);
       out += ",\"targetZ\":" + number(target.z);
+      out += ",\"positionNeural\":" + std::string(position.usedNeural ? "true" : "false");
+      out += ",\"positionOffsetX\":" + number(position.offsetX);
+      out += ",\"positionProbabilities\":[" + number(position.probabilities[0]) + "," +
+             number(position.probabilities[1]) + "," + number(position.probabilities[2]) + "]";
       out += ",\"targetId\":" + std::to_string(decision.targetId);
       out += ",\"score\":" + number(decision.score);
       out += ",\"runnerUp\":" + number(decision.runnerUp);

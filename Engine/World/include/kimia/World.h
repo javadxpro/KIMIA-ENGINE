@@ -517,6 +517,7 @@ class WorldEditor {
   AiMode aiMode() const { return aiMode_; }
   bool setNeuralPolicy(const NeuralPolicy& policy);
   bool hasNeuralPolicy() const { return neuralPolicyLoaded_; }
+  bool hasNeuralPositionPolicy() const { return neuralPolicyLoaded_ && neuralPolicy_.hasPositionWeights(); }
   // 0 = both teams, 1/2 = that team only (useful for controlled evaluation).
   bool setNeuralTeam(u32 team);
   u32 neuralTeam() const { return neuralTeam_; }
@@ -584,9 +585,19 @@ class WorldEditor {
   // The keeper of a side: the player nearest its own goal line. 0 when the
   // side is too small to spare one.
   u32 aiKeeper(u32 team) const;
-  // Where a given computer player wants to be right now. Useful on its own
-  // for tests and for drawing debug markers.
-  Vec3 aiTargetFor(u32 id) const;
+  // A bounded lateral adjustment to a code-generated support waypoint.
+  // Inputs describe the three candidate lanes, not the engine source code.
+  struct AiPositionDecision {
+    NeuralPolicy::Inputs observation{};
+    NeuralPolicy::Legal legal{};  // left, hold, right
+    NeuralPolicy::Probabilities probabilities{};
+    f64 offsetX = 0.0;
+    bool usedNeural = false;
+  };
+  AiPositionDecision aiSupportPositionDecision(u32 id, const Vec3& baseline) const;
+  // The optional out parameter reports the same support decision used by the
+  // returned waypoint; it is reset for non-support players and code/v1 mode.
+  Vec3 aiTargetFor(u32 id, AiPositionDecision* position = nullptr) const;
 
   // Pass a nearby ball to the closest team-mate in front of the aim, at
   // the speed that arrives at their feet. False if unavailable, out of reach,

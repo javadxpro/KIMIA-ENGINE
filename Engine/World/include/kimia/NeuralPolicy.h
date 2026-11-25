@@ -25,15 +25,23 @@ class NeuralPolicy {
   // the previous network. All-zero weights are valid but not a trained model.
   bool setWeights(const Weights& weights);
   const Weights& weights() const { return weights_; }
+  // Version 2 optionally carries a separate, independently trained support
+  // positioning head. Version 1 remains action-only and round-trips unchanged.
+  bool setPositionWeights(const Weights& weights);
+  bool hasPositionWeights() const { return positionLoaded_; }
+  const Weights& positionWeights() const { return positionWeights_; }
   bool loadText(const std::string& text, std::string& error);
   std::string saveText() const;
 
   // Stable softmax over legal actions. Invalid input or no legal action returns
   // all zeros so callers must explicitly handle the failure.
   Probabilities probabilities(const Inputs& input, const Legal& legal) const;
+  Probabilities positionProbabilities(const Inputs& input, const Legal& legal) const;
 
  private:
   Weights weights_{};
+  Weights positionWeights_{};
+  bool positionLoaded_ = false;
 };
 
 }  // namespace kimia

@@ -45,3 +45,27 @@ KIMIA_TEST(neural_policy_format_is_strict_and_transactional) {
   KIMIA_REQUIRE(!loaded.setWeights(weights));
   KIMIA_REQUIRE(loaded.saveText() == serialized);
 }
+
+KIMIA_TEST(neural_position_head_is_versioned_and_loads_transactionally) {
+  kimia::NeuralPolicy policy;
+  kimia::NeuralPolicy::Weights head{};
+  constexpr kimia::usize bias = kimia::NeuralPolicy::kInputs * kimia::NeuralPolicy::kHidden +
+                                kimia::NeuralPolicy::kHidden + kimia::NeuralPolicy::kHidden * kimia::NeuralPolicy::kOutputs;
+  head[bias + 2U] = 4.0;
+  KIMIA_REQUIRE(policy.setPositionWeights(head));
+  const std::string v2 = policy.saveText();
+  KIMIA_REQUIRE(v2.find("KIMIA_NEURAL_POLICY 2 12 12 3\n") == 0U);
+  kimia::NeuralPolicy loaded;
+  std::string error;
+  KIMIA_REQUIRE(loaded.loadText(v2, error) && loaded.hasPositionWeights());
+  KIMIA_REQUIRE(loaded.positionWeights() == head && loaded.saveText() == v2);
+  auto p = loaded.positionProbabilities({}, {true, true, true});
+  KIMIA_REQUIRE(p[2] > p[1] && p[2] > p[0]);
+  KIMIA_REQUIRE(!loaded.loadText(v2.substr(0, v2.size() / 2U), error));
+  KIMIA_REQUIRE(loaded.saveText() == v2);
+  head[0] = std::numeric_limits<kimia::f64>::infinity();
+  KIMIA_REQUIRE(!loaded.setPositionWeights(head) && loaded.saveText() == v2);
+  kimia::NeuralPolicy v1;
+  KIMIA_REQUIRE(loaded.loadText(v1.saveText(), error) && !loaded.hasPositionWeights());
+  KIMIA_REQUIRE(loaded.positionProbabilities({}, {true, true, true}) == kimia::NeuralPolicy::Probabilities{});
+}

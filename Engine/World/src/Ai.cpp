@@ -570,7 +570,65 @@ Vec3 WorldEditor::aiSeparation(u32 id) const {
   return push;
 }
 
-Vec3 WorldEditor::aiTargetFor(u32 id) const {
+WorldEditor::AiPositionDecision WorldEditor::aiSupportPositionDecision(u32 id, const Vec3& baseline) const {
+  AiPositionDecision out;
+  const CharacterBody* self = physics_.characterById(id);
+  const SphereBody* ball = physics_.sphere(ballId_);
+  if (self == nullptr || ball == nullptr || !std::isfinite(baseline.x) || !std::isfinite(baseline.z) ||
+      aiMode_ != AiMode::Neural || !neuralPolicyLoaded_ ||
+      !neuralPolicy_.hasPositionWeights() || netMode() || netPlay_ ||
+      (neuralTeam_ != 0U && neuralTeam_ != self->team) || arenaMode() || !aiActive() ||
+      id == kPrimaryCharacter || netDriven_.count(id) > 0U || aiRole(id) != AiRole::Support) return out;
+
+  // Three small alternatives around the code formation, never an unbounded
+  // movement command. Reject candidates outside the playable pitch or within
+  // personal space of a teammate/ball. The existing separation and role
+  // logic remains in charge of collision safety and formation.
+  constexpr f64 shift = 1.2;
+  const f64 width = std::max(1.0, world_.halfWidth());
+  const f64 length = std::max(1.0, world_.halfLength());
+  const f64 boundX = std::max(0.0, world_.halfWidth() - kPlayerMargin);
+  const f64 forward = attackDirectionZ(self->team);
+  const f64 candidates[3] = {baseline.x - shift, baseline.x, baseline.x + shift};
+  std::array<f64, 3> rivals{}, mates{};
+  for (usize i = 0; i < 3U; ++i) {
+    f64 rivalGap = 6.0, mateGap = 6.0;
+    for (const u32 other : physics_.characterIds()) {
+      if (other == id) continue;
+      const CharacterBody* body = physics_.characterById(other);
+      if (body == nullptr) continue;
+      const f64 gap = std::hypot(body->position.x - candidates[i], body->position.z - baseline.z);
+      if (body->team == self->team) mateGap = std::min(mateGap, gap);
+      else rivalGap = std::min(rivalGap, gap);
+    }
+    rivals[i] = rivalGap / 6.0;
+    mates[i] = mateGap / 6.0;
+    const f64 ballGap = std::hypot(ball->position.x - candidates[i], ball->position.z - baseline.z);
+    out.legal[i] = i == 1U || (std::abs(candidates[i]) <= boundX &&
+                                mateGap >= kAiPersonalSpace && ballGap >= kAiPersonalSpace);
+  }
+  const auto clamp = [](f64 v) { return std::max(-1.0, std::min(1.0, v)); };
+  const u32 opponent = self->team == 1U ? 2U : 1U;
+  out.observation = {clamp(baseline.x / width), clamp(baseline.z * forward / length),
+                     clamp(ball->position.x / width), clamp(ball->position.z * forward / length),
+                     aiHasPossession(self->team) ? 1.0 : (aiHasPossession(opponent) ? -1.0 : 0.0),
+                     clamp((self->position.x - baseline.x) / width),
+                     rivals[0], rivals[1], rivals[2], mates[0], mates[1], mates[2]};
+  out.probabilities = neuralPolicy_.positionProbabilities(out.observation, out.legal);
+  // Exact ties prefer the unchanged formation. Invalid inference also falls
+  // back to the original waypoint rather than inventing a decision.
+  usize choice = 1U;
+  if (out.probabilities[0] > out.probabilities[choice]) choice = 0U;
+  if (out.probabilities[2] > out.probabilities[choice]) choice = 2U;
+  if (out.probabilities[choice] > 0.0) {
+    out.usedNeural = true;
+    out.offsetX = candidates[choice] - baseline.x;
+  }
+  return out;
+}
+
+Vec3 WorldEditor::aiTargetFor(u32 id, AiPositionDecision* position) const {
+  if (position != nullptr) *position = AiPositionDecision{};
   const CharacterBody* body = physics_.characterById(id);
   if (body == nullptr || id == kPrimaryCharacter) return Vec3{0.0, 0.0, 0.0};
 
@@ -768,8 +826,12 @@ Vec3 WorldEditor::aiTargetFor(u32 id) const {
     const f64 homeZ = ownGoalZ + forward * (0.5 * (home->depth + 1.0)) * (2.0 * limit);
     supportZ = homeZ * hold + supportZ * (1.0 - hold);
   }
-  return Vec3{std::min(boundX, std::max(-boundX, lane)), body->position.y,
+  Vec3 target{std::min(boundX, std::max(-boundX, lane)), body->position.y,
               std::min(limit, std::max(-limit, supportZ))};
+  const AiPositionDecision adjustment = aiSupportPositionDecision(id, target);
+  target.x += adjustment.offsetX;
+  if (position != nullptr) *position = adjustment;
+  return target;
 }
 
 void WorldEditor::updateAi(f64 seconds) {

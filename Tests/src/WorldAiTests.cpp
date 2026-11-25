@@ -1937,3 +1937,69 @@ KIMIA_TEST(world_neural_mode_requires_model_and_controls_real_legal_actions) {
   KIMIA_REQUIRE(!editor.setNeuralPolicy(policy));
   KIMIA_REQUIRE(!editor.setNeuralTeam(1U));
 }
+
+KIMIA_TEST(world_neural_support_position_is_bounded_optional_and_team_scoped) {
+  WorldEditor editor;
+  streetWithNets(editor);
+  editor.setAiSkill(1.0);
+  kimia::NeuralPolicy policy;
+  KIMIA_REQUIRE(editor.setNeuralPolicy(policy));
+  KIMIA_REQUIRE(editor.setAiMode(WorldEditor::AiMode::Neural));
+  const u32 keeper = editor.aiKeeper(2U);
+  const u32 chaser = editor.aiChaser(2U);
+  for (const u32 id : editor.squadIds())
+    if (id != keeper && id != chaser && id != kimia::kPrimaryCharacter)
+      editor.setSquadPosition(id, Vec3{3.0, 0.5, 3.0});
+  editor.setSquadPosition(keeper, Vec3{5.0, 0.5, -editor.aiGoalMouth(2U).z * 0.8});
+  editor.setSquadPosition(chaser, Vec3{0.0, 0.5, 0.6});
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 0.0});
+  u32 support = 0U;
+  for (const u32 id : editor.squadIds()) {
+    if (editor.squadTeam(id) == 2U && editor.aiRole(id) == WorldEditor::AiRole::Support) { support = id; break; }
+  }
+  KIMIA_REQUIRE(support != 0U);
+  const Vec3 base = editor.aiTargetFor(support);
+  KIMIA_REQUIRE(!editor.aiSupportPositionDecision(support, base).usedNeural); // v1
+  kimia::NeuralPolicy::Weights head{};
+  constexpr kimia::usize bias = kimia::NeuralPolicy::kInputs * kimia::NeuralPolicy::kHidden +
+                                kimia::NeuralPolicy::kHidden + kimia::NeuralPolicy::kHidden * kimia::NeuralPolicy::kOutputs;
+  head[bias + 2U] = 8.0;
+  KIMIA_REQUIRE(policy.setPositionWeights(head) && editor.setNeuralPolicy(policy));
+  KIMIA_REQUIRE(editor.setNeuralTeam(1U));
+  KIMIA_REQUIRE(near3(editor.aiTargetFor(support), base, 1e-12));
+  KIMIA_REQUIRE(editor.setNeuralTeam(2U));
+  const auto choice = editor.aiSupportPositionDecision(support, base);
+  KIMIA_REQUIRE(choice.usedNeural && choice.legal[1] && choice.legal[2]);
+  KIMIA_REQUIRE(near(choice.offsetX, 1.2, 1e-12));
+  WorldEditor::AiPositionDecision observed;
+  const Vec3 target = editor.aiTargetFor(support, &observed);
+  KIMIA_REQUIRE(observed.usedNeural && observed.offsetX == choice.offsetX && observed.probabilities == choice.probabilities);
+  KIMIA_REQUIRE(near(target.x, base.x + choice.offsetX, 1e-12));
+  KIMIA_REQUIRE(near(target.z, base.z, 1e-12));
+  KIMIA_REQUIRE(std::abs(target.x) <= editor.world().halfWidth());
+  // A strongly preferred direction is masked at the pitch edge.
+  const Vec3 edge{editor.world().halfWidth() - 0.6, base.y, base.z};
+  const auto edgeChoice = editor.aiSupportPositionDecision(support, edge);
+  KIMIA_REQUIRE(!edgeChoice.legal[2] && edgeChoice.probabilities[2] == 0.0 && edgeChoice.offsetX <= 0.0);
+  KIMIA_REQUIRE(!editor.aiSupportPositionDecision(editor.aiKeeper(2U), base).usedNeural);
+  KIMIA_REQUIRE(!editor.aiSupportPositionDecision(editor.aiChaser(2U), base).usedNeural);
+  // The changed waypoint is consumed by movement, not just a debug label.
+  WorldEditor control;
+  streetWithNets(control);
+  control.setAiSkill(1.0);
+  const u32 controlKeeper = control.aiKeeper(2U);
+  const u32 controlChaser = control.aiChaser(2U);
+  KIMIA_REQUIRE(controlKeeper == keeper && controlChaser == chaser);
+  for (const u32 id : control.squadIds())
+    if (id != controlKeeper && id != controlChaser && id != kimia::kPrimaryCharacter)
+      control.setSquadPosition(id, Vec3{3.0, 0.5, 3.0});
+  control.setSquadPosition(controlKeeper, Vec3{5.0, 0.5, -control.aiGoalMouth(2U).z * 0.8});
+  control.setSquadPosition(controlChaser, Vec3{0.0, 0.5, 0.6});
+  control.setBallPosition(Vec3{0.0, control.world().ball.radius, 0.0});
+  editor.update(1.0 / 60.0);
+  control.update(1.0 / 60.0);
+  KIMIA_REQUIRE(!near3(editor.squadPosition(support), control.squadPosition(support), 1e-9));
+  editor.setNetSeat(0);
+  KIMIA_REQUIRE(!editor.aiSupportPositionDecision(support, base).usedNeural);
+  KIMIA_REQUIRE(near3(editor.aiTargetFor(support), control.aiTargetFor(support), 0.1));
+}

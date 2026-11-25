@@ -15,6 +15,13 @@ bool NeuralPolicy::setWeights(const Weights& weights) {
   return true;
 }
 
+bool NeuralPolicy::setPositionWeights(const Weights& weights) {
+  for (const f64 value : weights) if (!std::isfinite(value) || std::abs(value) > 100.0) return false;
+  positionWeights_ = weights;
+  positionLoaded_ = true;
+  return true;
+}
+
 bool NeuralPolicy::loadText(const std::string& text, std::string& error) {
   if (text.size() > 128U * 1024U) { error = "neural policy too large"; return false; }
   std::istringstream input(text);
@@ -22,7 +29,7 @@ bool NeuralPolicy::loadText(const std::string& text, std::string& error) {
   std::string magic;
   usize version = 0U, inputs = 0U, hidden = 0U, outputs = 0U;
   if (!(input >> magic >> version >> inputs >> hidden >> outputs) || magic != "KIMIA_NEURAL_POLICY" ||
-      version != 1U || inputs != kInputs || hidden != kHidden || outputs != kOutputs) {
+      (version != 1U && version != 2U) || inputs != kInputs || hidden != kHidden || outputs != kOutputs) {
     error = "invalid neural policy header";
     return false;
   }
@@ -33,9 +40,21 @@ bool NeuralPolicy::loadText(const std::string& text, std::string& error) {
       return false;
     }
   }
+  Weights position{};
+  if (version == 2U) {
+    for (f64& value : position) {
+      if (!(input >> value) || !std::isfinite(value) || std::abs(value) > 100.0) {
+        error = "invalid positioning policy weight";
+        return false;
+      }
+    }
+  }
   std::string extra;
   if (input >> extra) { error = "extra neural policy data"; return false; }
-  if (!setWeights(candidate)) { error = "invalid neural policy weight"; return false; }
+  // Both heads are validated before committing either, including v1 reset.
+  weights_ = candidate;
+  positionWeights_ = position;
+  positionLoaded_ = version == 2U;
   error.clear();
   return true;
 }
@@ -43,13 +62,18 @@ bool NeuralPolicy::loadText(const std::string& text, std::string& error) {
 std::string NeuralPolicy::saveText() const {
   std::ostringstream out;
   out.imbue(std::locale::classic());
-  out << "KIMIA_NEURAL_POLICY 1 " << kInputs << ' ' << kHidden << ' ' << kOutputs << '\n';
+  out << "KIMIA_NEURAL_POLICY " << (positionLoaded_ ? 2 : 1) << ' ' << kInputs << ' ' << kHidden << ' ' << kOutputs << '\n';
   out << std::setprecision(std::numeric_limits<f64>::max_digits10);
   for (const f64 value : weights_) out << value << '\n';
+  if (positionLoaded_) for (const f64 value : positionWeights_) out << value << '\n';
   return out.str();
 }
 
-NeuralPolicy::Probabilities NeuralPolicy::probabilities(const Inputs& input, const Legal& legal) const {
+namespace {
+NeuralPolicy::Probabilities infer(const NeuralPolicy::Weights& weights_, const NeuralPolicy::Inputs& input,
+                                  const NeuralPolicy::Legal& legal) {
+  using Probabilities = NeuralPolicy::Probabilities;
+  constexpr usize kInputs = NeuralPolicy::kInputs, kHidden = NeuralPolicy::kHidden, kOutputs = NeuralPolicy::kOutputs;
   Probabilities out{};
   for (f64 value : input) if (!std::isfinite(value) || std::abs(value) > 1000.0) return out;
   std::array<f64, kHidden> hidden{};
@@ -77,6 +101,16 @@ NeuralPolicy::Probabilities NeuralPolicy::probabilities(const Inputs& input, con
   if (!std::isfinite(denominator) || denominator <= 0.0) return Probabilities{};
   for (f64& p : out) p /= denominator;
   return out;
+}
+
+}  // namespace
+
+NeuralPolicy::Probabilities NeuralPolicy::probabilities(const Inputs& input, const Legal& legal) const {
+  return infer(weights_, input, legal);
+}
+
+NeuralPolicy::Probabilities NeuralPolicy::positionProbabilities(const Inputs& input, const Legal& legal) const {
+  return positionLoaded_ ? infer(positionWeights_, input, legal) : Probabilities{};
 }
 
 }  // namespace kimia
