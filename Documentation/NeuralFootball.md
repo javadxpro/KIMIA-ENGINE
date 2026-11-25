@@ -92,3 +92,8 @@ build/bin/kimia_train_football --world build/ifs-full-native/Worlds/ifs_full.kim
 لاگ کامل در `models/ifs-neural-v1-pass-proximity.log` و
 `models/ifs-neural-v2-pass-proximity.log` است. نتایج بازی با روشن و خاموش بودن
 ردیابی در این نمونه‌ها یکسان بودند.
+
+دو اصلاح موقت برای قدرت پاس عصبی روی هر دو مدل با مسابقات جفت‌شده بررسی
+شدند؛ هرچند تکرار ثبت‌شده کاهش یافت، نتایج امتیازدهی بین مدل‌ها همسو نبود.
+به همین دلیل تغییر در بازی اعمال نشد. جدول و لاگ‌ها در
+`Documentation/Experiments/2026-11-15/pass-speed/` قرار دارند.
