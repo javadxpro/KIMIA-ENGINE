@@ -48,6 +48,23 @@ class NeuralTrainTests(unittest.TestCase):
         self.assertNotEqual(self.run_tool(*common, '--out', first).returncode, 0)
         self.assertEqual(first.read_bytes(), before)
 
+    def test_frozen_model_evaluation_is_reproducible_and_read_only(self):
+        model = ROOT / 'Games/street_iran_full/models/ifs-neural-v1.kpolicy'
+        before = model.read_bytes()
+        common = ('--world', ROOT / 'Worlds/street_iran.kimia', '--assets', ROOT,
+                  '--evaluate', model, '--seed', 12345, '--seeds', 3, '--seconds', 5)
+        first = self.run_tool(*common)
+        second = self.run_tool(*common)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertEqual(first.stdout, second.stdout)
+        self.assertIn('evaluation 3 seeds 6 games: wins/draws/losses', first.stdout)
+        self.assertIn('sampled decisions', first.stdout)
+        self.assertEqual(before, model.read_bytes())
+        self.assertNotEqual(self.run_tool(*common, '--out', self.root / 'x').returncode, 0)
+        self.assertNotEqual(self.run_tool(*common, '--seed', 4294967295).returncode, 0)
+        self.assertNotEqual(self.run_tool('--world', ROOT / 'Worlds/street_iran.kimia',
+                                          '--evaluate', self.root / 'missing').returncode, 0)
+
     def test_invalid_arguments_and_missing_world_fail(self):
         for extra in [(), ('--unknown', 'x'), ('--world', 'missing', '--out', self.root / 'x'),
                       ('--world', 'x', '--out', self.root / 'x', '--seconds', '0'),

@@ -1,0 +1,62 @@
+evaluation seed 120001
+  team 1 score 0-0 territory 0.0791 possession 0.0241 decisions 252 fitness 0.170219
+  team 2 score 0-1 territory -0.0712 possession -0.1593 decisions 197 fitness -10.222042
+evaluation seed 120002
+  team 1 score 0-0 territory 0.0518 possession -0.0296 decisions 252 fitness 0.088688
+  team 2 score 0-0 territory -0.0629 possession 0.1093 decisions 293 fitness -0.071219
+evaluation seed 120003
+  team 1 score 0-0 territory 0.1277 possession -0.1667 decisions 209 fitness 0.172121
+  team 2 score 0-0 territory -0.0300 possession 0.0333 decisions 275 fitness -0.043253
+evaluation seed 120004
+  team 1 score 0-1 territory -0.0100 possession -0.1500 decisions 197 fitness -10.094926
+  team 2 score 0-0 territory -0.0037 possession 0.0870 decisions 240 fitness 0.036085
+evaluation seed 120005
+  team 1 score 0-0 territory 0.1236 possession 0.0741 decisions 280 fitness 0.284267
+  team 2 score 1-0 territory 0.0089 possession 0.2389 decisions 321 fitness 10.137149
+evaluation seed 120006
+  team 1 score 0-0 territory -0.1365 possession 0.0019 decisions 259 fitness -0.272002
+  team 2 score 0-0 territory -0.0581 possession 0.1500 decisions 292 fitness -0.041284
+evaluation seed 120007
+  team 1 score 0-0 territory -0.0384 possession -0.1074 decisions 224 fitness -0.130445
+  team 2 score 0-0 territory -0.0161 possession 0.0370 decisions 255 fitness -0.013691
+evaluation seed 120008
+  team 1 score 0-0 territory -0.1553 possession -0.0426 decisions 241 fitness -0.331846
+  team 2 score 1-0 territory -0.0580 possession 0.0556 decisions 269 fitness 9.911782
+evaluation seed 120009
+  team 1 score 0-0 territory 0.1341 possession 0.0296 decisions 270 fitness 0.282978
+  team 2 score 0-0 territory -0.1319 possession 0.0333 decisions 271 fitness -0.247043
+evaluation seed 120010
+  team 1 score 0-1 territory -0.0075 possession -0.1352 decisions 200 fitness -10.082604
+  team 2 score 1-0 territory 0.2416 possession 0.3204 decisions 335 fitness 10.643461
+evaluation seed 120011
+  team 1 score 0-0 territory -0.0319 possession -0.0370 decisions 255 fitness -0.082235
+  team 2 score 1-0 territory 0.0198 possession -0.0019 decisions 233 fitness 10.038587
+evaluation seed 120012
+  team 1 score 0-0 territory 0.0217 possession 0.0315 decisions 268 fitness 0.059083
+  team 2 score 0-1 territory 0.0789 possession -0.0963 decisions 228 fitness -9.890396
+evaluation seed 120013
+  team 1 score 0-0 territory 0.0702 possession 0.1352 decisions 284 fitness 0.208079
+  team 2 score 0-0 territory -0.0304 possession -0.0574 decisions 214 fitness -0.089404
+evaluation seed 120014
+  team 1 score 0-1 territory -0.0080 possession -0.1981 decisions 205 fitness -10.114978
+  team 2 score 1-1 territory -0.1244 possession 0.0222 decisions 227 fitness -0.237781
+evaluation seed 120015
+  team 1 score 0-0 territory 0.0752 possession -0.0556 decisions 249 fitness 0.122535
+  team 2 score 0-1 territory -0.1525 possession -0.2130 decisions 185 fitness -10.411578
+evaluation seed 120016
+  team 1 score 1-0 territory 0.1212 possession 0.1074 decisions 292 fitness 10.296194
+  team 2 score 0-0 territory -0.0327 possession 0.1630 decisions 309 fitness 0.016083
+evaluation seed 120017
+  team 1 score 1-0 territory 0.0149 possession -0.0130 decisions 247 fitness 10.023271
+  team 2 score 0-1 territory 0.0214 possession 0.0574 decisions 276 fitness -9.928517
+evaluation seed 120018
+  team 1 score 1-0 territory 0.0940 possession 0.0426 decisions 272 fitness 10.209387
+  team 2 score 0-0 territory -0.0477 possession 0.1111 decisions 293 fitness -0.039818
+evaluation seed 120019
+  team 1 score 1-0 territory 0.2495 possession 0.0426 decisions 270 fitness 10.520295
+  team 2 score 0-0 territory -0.0905 possession 0.0389 decisions 275 fitness -0.161502
+evaluation seed 120020
+  team 1 score 0-0 territory 0.0292 possession 0.0722 decisions 285 fitness 0.094505
+  team 2 score 0-0 territory -0.1384 possession -0.0130 decisions 262 fitness -0.283243
+evaluation 20 seeds 40 games: wins/draws/losses 8/25/7 goals 9-8 sampled decisions 10261 mean paired proxy 0.263124
+Seeds must be independent of training for held-out evaluation; proxy is not proof of competitive quality.

@@ -136,6 +136,8 @@ def assemble(source: Path, destination: Path, binary: Path) -> dict:
                      stage / 'models/ifs-neural-v1.kpolicy')
         shutil.copy2(ROOT / 'Games/street_iran_full/models/ifs-neural-v1-training.log',
                      stage / 'models/ifs-neural-v1-training.log')
+        shutil.copy2(ROOT / 'Games/street_iran_full/models/ifs-neural-v1-evaluation.log',
+                     stage / 'models/ifs-neural-v1-evaluation.log')
         catalog = {'source': manifest['repository'], 'commit': manifest['commit'], 'files': files,
                    'total_bytes': sum(e['size'] for e in files),
                    'music': [e['path'] for e in files if e['path'].startswith('assets/musics/') and e['path'].endswith('.mp3')],

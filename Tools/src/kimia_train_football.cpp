@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -22,6 +23,8 @@ struct Options {
   std::string world;
   std::string assets = ".";
   std::string output;
+  std::string evaluateModel;
+  int seeds = 1;
   u32 seed = 1U;
   int seconds = 30;
   int episodes = 4;
@@ -60,7 +63,9 @@ bool parse(int argc, char** argv, Options& out) {
     if (arg == "--help") {
       std::printf("Usage: kimia_train_football --world FILE --assets DIR --out FILE "
                   "[--seed N] [--seconds 1..180] [--episodes 1..100] [--epochs 1..100] "
-                  "[--generations 0..100] [--candidates 1..100]\n");
+                  "[--generations 0..100] [--candidates 1..100]\n"
+                  "       kimia_train_football --world FILE --assets DIR --evaluate MODEL "
+                  "[--seed N] [--seeds 1..100] [--seconds 1..180]\n");
       std::exit(0);
     }
     if (i + 1 >= argc) return false;
@@ -68,10 +73,12 @@ bool parse(int argc, char** argv, Options& out) {
     if (arg == "--world") out.world = value;
     else if (arg == "--assets") out.assets = value;
     else if (arg == "--out") out.output = value;
+    else if (arg == "--evaluate") out.evaluateModel = value;
     else {
       u32 n = 0U;
       if (!number(value, arg == "--seed" ? std::numeric_limits<u32>::max() : 10000U, n)) return false;
       if (arg == "--seed") out.seed = n;
+      else if (arg == "--seeds" && n >= 1U && n <= 100U) out.seeds = static_cast<int>(n);
       else if (arg == "--seconds" && n >= 1U && n <= 180U) out.seconds = static_cast<int>(n);
       else if (arg == "--episodes" && n >= 1U && n <= 100U) out.episodes = static_cast<int>(n);
       else if (arg == "--epochs" && n >= 1U && n <= 100U) out.epochs = static_cast<int>(n);
@@ -80,7 +87,8 @@ bool parse(int argc, char** argv, Options& out) {
       else return false;
     }
   }
-  return !out.world.empty() && !out.output.empty() && !out.assets.empty();
+  return !out.world.empty() && !out.assets.empty() &&
+         (out.output.empty() != out.evaluateModel.empty());
 }
 
 bool setup(WorldEditor& editor, const Options& opt, u32 seed, std::string& error) {
@@ -192,7 +200,12 @@ void imitate(NeuralPolicy& policy, const std::vector<Sample>& samples, int epoch
 // Actual games against the code policy, once on each side, both using the
 // same seed. The score rewards goals and modest ball territory/possession;
 // it is a proxy, not proof of stronger play. Never train on the live match.
-bool evaluate(const Options& opt, const NeuralPolicy& policy, u32 seed, f64& result, std::string& error) {
+struct EvaluationSummary {
+  int wins = 0, draws = 0, losses = 0, goalsFor = 0, goalsAgainst = 0, decisions = 0;
+};
+
+bool evaluate(const Options& opt, const NeuralPolicy& policy, u32 seed, f64& result, std::string& error,
+              EvaluationSummary* summary = nullptr) {
   f64 total = 0.0;
   for (u32 team = 1U; team <= 2U; ++team) {
     WorldEditor editor;
@@ -217,6 +230,14 @@ bool evaluate(const Options& opt, const NeuralPolicy& policy, u32 seed, f64& res
     const f64 sideFitness = 10.0 * static_cast<f64>(own - other) + 2.0 * territory / count + 0.5 * possession / count;
     std::printf("  team %u score %d-%d territory %.4f possession %.4f decisions %d fitness %.6f\n",
                 team, own, other, territory / count, possession / count, decisions, sideFitness);
+    if (summary != nullptr) {
+      summary->goalsFor += own;
+      summary->goalsAgainst += other;
+      summary->decisions += decisions;
+      if (own > other) ++summary->wins;
+      else if (own == other) ++summary->draws;
+      else ++summary->losses;
+    }
     total += sideFitness;
   }
   result = total * 0.5;
@@ -235,6 +256,40 @@ bool evaluateSelection(const Options& opt, const NeuralPolicy& policy, u32 seed,
 int main(int argc, char** argv) {
   Options opt;
   if (!parse(argc, argv, opt)) { std::fprintf(stderr, "Invalid arguments; use --help\n"); return 2; }
+  if (!opt.evaluateModel.empty()) {
+    if (opt.seed > std::numeric_limits<u32>::max() - static_cast<u32>(opt.seeds - 1)) {
+      std::fprintf(stderr, "Evaluation seed range overflows\n"); return 2;
+    }
+    std::ifstream file(opt.evaluateModel, std::ios::binary | std::ios::ate);
+    if (!file || file.tellg() < 0 || file.tellg() > 128 * 1024) {
+      std::fprintf(stderr, "Cannot read model (max 128 KB)\n"); return 2;
+    }
+    file.seekg(0);
+    const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    NeuralPolicy policy;
+    std::string error;
+    if (file.bad() || !policy.loadText(text, error)) {
+      std::fprintf(stderr, "Invalid model: %s\n", error.c_str()); return 2;
+    }
+    EvaluationSummary summary;
+    f64 total = 0.0;
+    for (int i = 0; i < opt.seeds; ++i) {
+      f64 result = 0.0;
+      const u32 seed = opt.seed + static_cast<u32>(i);
+      std::printf("evaluation seed %u\n", seed);
+      if (!evaluate(opt, policy, seed, result, error, &summary)) {
+        std::fprintf(stderr, "Evaluation failed: %s\n", error.c_str()); return 1;
+      }
+      total += result;
+      std::fflush(stdout);
+    }
+    std::printf("evaluation %d seeds %d games: wins/draws/losses %d/%d/%d goals %d-%d "
+                "sampled decisions %d mean paired proxy %.6f\n",
+                opt.seeds, opt.seeds * 2, summary.wins, summary.draws, summary.losses,
+                summary.goalsFor, summary.goalsAgainst, summary.decisions, total / static_cast<f64>(opt.seeds));
+    std::printf("Seeds must be independent of training for held-out evaluation; proxy is not proof of competitive quality.\n");
+    return 0;
+  }
   if (std::filesystem::exists(opt.output)) { std::fprintf(stderr, "Output exists; choose a new model path\n"); return 2; }
   std::vector<Sample> samples;
   std::string error;
