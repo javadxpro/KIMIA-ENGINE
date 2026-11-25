@@ -1,0 +1,66 @@
+evaluation seed 660001
+  team 1 score 0-1 territory 0.0445 possession -0.0889 decisions 214 fitness -9.955405
+  team 2 score 0-1 territory 0.0055 possession 0.0037 decisions 262 fitness -9.987243
+evaluation seed 660002
+  team 1 score 1-0 territory 0.0810 possession 0.0056 decisions 251 fitness 10.164876
+  team 2 score 0-1 territory -0.0534 possession -0.1481 decisions 192 fitness -10.180860
+evaluation seed 660003
+  team 1 score 0-0 territory 0.0197 possession -0.1463 decisions 226 fitness -0.033814
+  team 2 score 0-0 territory -0.0415 possession 0.0278 decisions 257 fitness -0.069123
+evaluation seed 660004
+  team 1 score 0-0 territory 0.1792 possession 0.0759 decisions 286 fitness 0.396391
+  team 2 score 0-0 territory -0.1105 possession -0.0056 decisions 264 fitness -0.223750
+evaluation seed 660005
+  team 1 score 1-0 territory 0.1172 possession 0.1426 decisions 292 fitness 10.305703
+  team 2 score 0-0 territory -0.0071 possession 0.1648 decisions 293 fitness 0.068267
+evaluation seed 660006
+  team 1 score 0-0 territory 0.0555 possession 0.1111 decisions 279 fitness 0.166534
+  team 2 score 1-1 territory -0.0585 possession 0.0500 decisions 259 fitness -0.092041
+evaluation seed 660007
+  team 1 score 1-0 territory 0.0323 possession -0.0315 decisions 213 fitness 10.048803
+  team 2 score 0-1 territory 0.1060 possession 0.0778 decisions 266 fitness -9.749135
+evaluation seed 660008
+  team 1 score 0-0 territory 0.0548 possession -0.0352 decisions 250 fitness 0.091985
+  team 2 score 0-1 territory -0.0813 possession 0.0241 decisions 262 fitness -10.150547
+evaluation seed 660009
+  team 1 score 0-0 territory -0.1422 possession 0.0093 decisions 256 fitness -0.279799
+  team 2 score 0-0 territory -0.1405 possession -0.0778 decisions 239 fitness -0.319988
+evaluation seed 660010
+  team 1 score 1-0 territory -0.0109 possession -0.0519 decisions 244 fitness 9.952210
+  team 2 score 0-0 territory 0.0173 possession 0.0167 decisions 236 fitness 0.042940
+evaluation seed 660011
+  team 1 score 1-0 territory 0.1549 possession -0.0630 decisions 235 fitness 10.278388
+  team 2 score 0-0 territory -0.1897 possession 0.0907 decisions 290 fitness -0.334116
+evaluation seed 660012
+  team 1 score 0-0 territory 0.1199 possession -0.0778 decisions 242 fitness 0.200879
+  team 2 score 2-0 territory 0.0237 possession 0.2926 decisions 325 fitness 20.193741
+evaluation seed 660013
+  team 1 score 0-0 territory 0.0982 possession 0.0037 decisions 267 fitness 0.198250
+  team 2 score 1-0 territory 0.1040 possession 0.1259 decisions 296 fitness 10.271053
+evaluation seed 660014
+  team 1 score 0-0 territory 0.2471 possession 0.0370 decisions 270 fitness 0.512756
+  team 2 score 0-0 territory -0.2471 possession -0.0370 decisions 250 fitness -0.512756
+evaluation seed 660015
+  team 1 score 0-0 territory 0.0390 possession -0.0500 decisions 225 fitness 0.053046
+  team 2 score 0-0 territory -0.0408 possession 0.0593 decisions 278 fitness -0.052054
+evaluation seed 660016
+  team 1 score 1-0 territory 0.1491 possession 0.0296 decisions 229 fitness 10.312965
+  team 2 score 0-2 territory -0.0992 possession 0.0481 decisions 246 fitness -20.174247
+evaluation seed 660017
+  team 1 score 0-1 territory -0.0388 possession -0.1352 decisions 201 fitness -10.145226
+  team 2 score 0-0 territory 0.3250 possession 0.1185 decisions 225 fitness 0.709163
+evaluation seed 660018
+  team 1 score 1-0 territory 0.1481 possession 0.0148 decisions 242 fitness 10.303644
+  team 2 score 2-0 territory 0.1787 possession 0.2130 decisions 302 fitness 20.463831
+evaluation seed 660019
+  team 1 score 0-0 territory -0.1134 possession -0.1296 decisions 217 fitness -0.291581
+  team 2 score 0-1 territory -0.0359 possession 0.0093 decisions 264 fitness -10.067085
+evaluation seed 660020
+  team 1 score 0-0 territory 0.1422 possession -0.0352 decisions 254 fitness 0.266733
+  team 2 score 1-1 territory -0.0480 possession 0.0944 decisions 271 fitness -0.048824
+evaluation 20 seeds 40 games: wins/draws/losses 10/22/8 goals 14-11 sampled decisions 10170 mean paired proxy 0.808364
+observed AI passes 1304: intended-near 68 teammate-near 67 opponent-near 71 expired 78 superseded 1008 goal-reset 1 censored 11
+superseding AI pass by intended/teammate/opponent/passer 51/124/22/811
+same passer: before 1 second 772; net ball displacement under 1m 445
+Proximity and next recorded pass are not proof of first touch or completed pass.
+Seeds must be independent of training for held-out evaluation; proxy is not proof of competitive quality.
