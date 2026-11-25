@@ -77,6 +77,8 @@ struct Stages {
   usize objects = 0U;
   usize posed = 0U;
   usize reused = 0U;
+  u64 lastImageHash = 0U;
+  u64 imageSequenceHash = 14695981039346656037ULL;
   usize textured = 0U;   // draw objects carrying an image (frame 0)
   usize texBytes = 0U;   // their pixels, counted once per reference
 };
@@ -224,6 +226,13 @@ int main(int argc, char** argv) {
     stages.objects = sceneBuilder.report().objects;
     stages.posed = sceneBuilder.report().posedCharacters;
     stages.reused = sceneBuilder.report().reusedMaterialPoses;
+    // A deterministic frame checksum allows local before/after comparison;
+    // it is outside the timed frame stages, and may vary across platforms.
+    u64 hash = 14695981039346656037ULL;
+    for (const u8 pixel : image.pixels) { hash ^= pixel; hash *= 1099511628211ULL; }
+    stages.lastImageHash = hash;
+    stages.imageSequenceHash ^= hash;
+    stages.imageSequenceHash *= 1099511628211ULL;
     ++stages.frames;
   }
 
@@ -236,6 +245,10 @@ int main(int argc, char** argv) {
   const f64 share = total > 0.0 ? total : 1e-9;  // never divide a 0 ms run
   std::printf("scene: %zu draw objects, %zu posed characters, %zu single-material poses reused\n",
               stages.objects, stages.posed, stages.reused);
+  std::printf("last measured image FNV-1a: %016llx (outside timing)\n",
+              static_cast<unsigned long long>(stages.lastImageHash));
+  std::printf("measured image sequence FNV-1a: %016llx (outside timing)\n",
+              static_cast<unsigned long long>(stages.imageSequenceHash));
   std::printf("  per frame    ms      share\n");
   std::printf("  world+camera %6.2f   %5.1f%%\n", stages.update / n, 100.0 * (stages.update / n) / share);
   std::printf("  scene build  %6.2f   %5.1f%%\n", stages.build / n, 100.0 * (stages.build / n) / share);

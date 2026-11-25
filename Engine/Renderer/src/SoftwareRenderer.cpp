@@ -2,6 +2,8 @@
 #include <kimia/Pbr.h>
 #include <kimia/Renderer.h>
 
+#include "SoftwareClip.h"
+
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -22,38 +24,8 @@ struct Vertex {
   f64 clipW = 1.0;
 };
 
-// A view-space corner plus the texture coordinate that belongs to it. The
-// UV has to travel with the position through clipping, or a triangle that
-// crosses the near plane gets the wrong part of the image (stage 34).
-struct Corner {
-  Vec4 at;
-  Vec2 uv;
-};
-
-// Sutherland-Hodgman clip of a view-space triangle against z <= -near
-// (the near plane, looking down -Z). Returns 0, 3 or 4 view-space corners.
-std::vector<Corner> clipNear(const Corner& a, const Corner& b, const Corner& c, f64 nearValue) {
-  std::vector<Corner> in = {a, b, c};
-  std::vector<Corner> out;
-  out.reserve(4);
-  for (usize i = 0; i < in.size(); ++i) {
-    const Corner cur = in[i];
-    const Corner nxt = in[(i + 1U) % in.size()];
-    const bool curIn = cur.at.z <= -nearValue;
-    const bool nxtIn = nxt.at.z <= -nearValue;
-    if (curIn) out.push_back(cur);
-    if (curIn != nxtIn) {
-      const f64 denominator = cur.at.z - nxt.at.z;
-      f64 t = 0.5;
-      if (std::abs(denominator) > 1e-12) t = (cur.at.z + nearValue) / denominator;
-      Corner cut;
-      cut.at = cur.at + (nxt.at - cur.at) * t;
-      cut.uv = Vec2{cur.uv.x + (nxt.uv.x - cur.uv.x) * t, cur.uv.y + (nxt.uv.y - cur.uv.y) * t};
-      out.push_back(cut);
-    }
-  }
-  return out;
-}
+using software_detail::Corner;
+using software_detail::ClippedTriangle;
 
 // Nearest-neighbour sample, wrapping so a UV outside 0..1 tiles rather
 // than smearing the edge pixel. Nearest rather than bilinear on purpose:
@@ -145,16 +117,17 @@ bool renderSoftware(const RenderScene& scene, i32 width, i32 height, const Vec3&
       const Vec2 uv1 = textured ? mesh.uvs[i1] : Vec2{0.0, 0.0};
       const Vec2 uv2 = textured ? mesh.uvs[i2] : Vec2{0.0, 0.0};
 
-      std::vector<Corner> clipped;
+      ClippedTriangle clipped;
       const Corner view0{scene.view * Vec4{w0.x, w0.y, w0.z, 1.0}, uv0};
       const Corner view1{scene.view * Vec4{w1.x, w1.y, w1.z, 1.0}, uv1};
       const Corner view2{scene.view * Vec4{w2.x, w2.y, w2.z, 1.0}, uv2};
       if (useNearClip) {
-        clipped = clipNear(view0, view1, view2, nearValue);
+        clipped = software_detail::clipNear(view0, view1, view2, nearValue);
       } else {
-        clipped = {view0, view1, view2};
+        clipped.corners = {view0, view1, view2, Corner{}};
+        clipped.count = 3U;
       }
-      if (clipped.size() < 3U) continue;  // entirely behind the camera
+      if (clipped.count < 3U) continue;  // entirely behind the camera
 
       // Cook-Torrance PBR. Flat shading samples the BRDF once per triangle
       // at its centroid (the flat-shaded stand-in for a per-pixel position);
@@ -193,22 +166,28 @@ bool renderSoftware(const RenderScene& scene, i32 width, i32 height, const Vec3&
         }
         return lit;
       };
-      const Vec3 flatRadiance = lightSurface(object.color);
+      // Textured pixels shade their sampled albedo below, so computing a
+      // separate flat BRDF (and tone-mapping it) per triangle is wasted work.
+      Vec3 flatRadiance{};
       const Vec3 emissive = object.emissive;
-      const Vec3 flatLinear{flatRadiance.x + emissive.x, flatRadiance.y + emissive.y,
-                            flatRadiance.z + emissive.z};
-      const u8 r = unitToByte(srgbEncode(acesToneMap(flatLinear.x)));
-      const u8 g = unitToByte(srgbEncode(acesToneMap(flatLinear.y)));
-      const u8 b = unitToByte(srgbEncode(acesToneMap(flatLinear.z)));
+      u8 r = 0U, g = 0U, b = 0U;
+      if (!textured) {
+        flatRadiance = lightSurface(object.color);
+        if (!blend && !fogEnabled) {
+          r = unitToByte(srgbEncode(acesToneMap(flatRadiance.x + emissive.x)));
+          g = unitToByte(srgbEncode(acesToneMap(flatRadiance.y + emissive.y)));
+          b = unitToByte(srgbEncode(acesToneMap(flatRadiance.z + emissive.z)));
+        }
+      }
 
       // Fan-triangulate the clipped polygon (3 or 4 vertices).
-      for (usize k = 1; k + 1U < clipped.size(); ++k) {
-        const Vec4 c0 = scene.projection * clipped[0].at;
-        const Vec4 c1 = scene.projection * clipped[k].at;
-        const Vec4 c2 = scene.projection * clipped[k + 1U].at;
-        const Vec2 t0 = clipped[0].uv;
-        const Vec2 t1 = clipped[k].uv;
-        const Vec2 t2 = clipped[k + 1U].uv;
+      for (usize k = 1; k + 1U < clipped.count; ++k) {
+        const Vec4 c0 = scene.projection * clipped.corners[0].at;
+        const Vec4 c1 = scene.projection * clipped.corners[k].at;
+        const Vec4 c2 = scene.projection * clipped.corners[k + 1U].at;
+        const Vec2 t0 = clipped.corners[0].uv;
+        const Vec2 t1 = clipped.corners[k].uv;
+        const Vec2 t2 = clipped.corners[k + 1U].uv;
         if (c0.w <= 1e-9 || c1.w <= 1e-9 || c2.w <= 1e-9) continue;
 
         const Vertex v0{(c0.x / c0.w * 0.5 + 0.5) * static_cast<f64>(width),

@@ -7,6 +7,8 @@
 #include <kimia/Renderer.h>
 #include <kimia_test.h>
 
+#include "../../Engine/Renderer/src/SoftwareClip.h"
+
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -728,4 +730,62 @@ KIMIA_TEST(renderer_names_the_drivers_that_only_look_like_a_gpu) {
   KIMIA_REQUIRE(!kimia::glRendererIsSoftware("NVIDIA GeForce RTX 3060/PCIe/SSE2"));
   KIMIA_REQUIRE(!kimia::glRendererIsSoftware(""));
   KIMIA_REQUIRE(!kimia::glRendererIsSoftware(nullptr));
+}
+
+
+KIMIA_TEST(software_near_clip_stack_output_matches_reference) {
+  using kimia::software_detail::Corner;
+  const f64 nearPlane = 0.1;
+  const f64 depths[] = {-0.5, -0.1, 0.2, -0.1 - 1e-14, -0.1 + 1e-14};
+  // Every in/out/on-plane permutation, including nearly coincident cuts.
+  for (f64 za : depths) for (f64 zb : depths) for (f64 zc : depths) {
+    const Corner a{kimia::Vec4{-1.0, 2.0, za, 1.0}, kimia::Vec2{0.1, 0.9}};
+    const Corner b{kimia::Vec4{3.0, -2.0, zb, 1.0}, kimia::Vec2{0.9, 0.2}};
+    const Corner c{kimia::Vec4{0.5, 3.0, zc, 1.0}, kimia::Vec2{0.4, 0.7}};
+    const std::vector<Corner> input{a, b, c};
+    std::vector<Corner> reference;
+    for (kimia::usize i = 0; i < input.size(); ++i) {
+      const Corner cur = input[i], next = input[(i + 1U) % input.size()];
+      const bool curIn = cur.at.z <= -nearPlane, nextIn = next.at.z <= -nearPlane;
+      if (curIn) reference.push_back(cur);
+      if (curIn != nextIn) {
+        const f64 denominator = cur.at.z - next.at.z;
+        const f64 t = std::abs(denominator) > 1e-12 ? (cur.at.z + nearPlane) / denominator : 0.5;
+        Corner cut;
+        cut.at = cur.at + (next.at - cur.at) * t;
+        cut.uv = kimia::Vec2{cur.uv.x + (next.uv.x - cur.uv.x) * t,
+                             cur.uv.y + (next.uv.y - cur.uv.y) * t};
+        reference.push_back(cut);
+      }
+    }
+    const auto actual = kimia::software_detail::clipNear(a, b, c, nearPlane);
+    KIMIA_REQUIRE(actual.count == reference.size() && actual.count <= 4U);
+    for (kimia::usize i = 0; i < actual.count; ++i) {
+      const auto& x = actual.corners[i];
+      const auto& y = reference[i];
+      KIMIA_REQUIRE(x.at.x == y.at.x && x.at.y == y.at.y && x.at.z == y.at.z && x.at.w == y.at.w);
+      KIMIA_REQUIRE(x.uv.x == y.uv.x && x.uv.y == y.uv.y);
+    }
+  }
+}
+
+KIMIA_TEST(software_white_texture_matches_flat_material_with_fog_and_alpha) {
+  const MeshData quad = kimia::makePlane(4.0, 4.0);
+  Image white;
+  white.width = 2; white.height = 2; white.channels = 3;
+  white.pixels.assign(12U, 255U);
+  for (const f64 opacity : {1.0, 0.45}) for (const f64 fog : {0.0, 0.12}) {
+    RenderScene flat = quadScene(quad, nullptr);
+    flat.objects[0].color = Vec3{0.7, 0.3, 0.15};
+    flat.objects[0].emissive = Vec3{0.03, 0.05, 0.07};
+    flat.objects[0].alpha = opacity;
+    flat.fogDensity = fog;
+    flat.pointLights.push_back(PointLight{Vec3{1.0, 2.0, 1.0}, Vec3{0.6, 0.4, 0.2}, 8.0});
+    RenderScene textured = flat;
+    textured.objects[0].texture = &white;
+    Image a, b;
+    KIMIA_REQUIRE(kimia::renderSoftware(flat, 96, 96, Vec3{0.05, 0.08, 0.1}, a));
+    KIMIA_REQUIRE(kimia::renderSoftware(textured, 96, 96, Vec3{0.05, 0.08, 0.1}, b));
+    KIMIA_REQUIRE(a.pixels == b.pixels);
+  }
 }
