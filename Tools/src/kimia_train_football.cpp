@@ -24,6 +24,7 @@ struct Options {
   std::string assets = ".";
   std::string output;
   std::string evaluateModel;
+  std::string positionBase;
   int seeds = 1;
   u32 seed = 1U;
   int seconds = 30;
@@ -65,7 +66,9 @@ bool parse(int argc, char** argv, Options& out) {
                   "[--seed N] [--seconds 1..180] [--episodes 1..100] [--epochs 1..100] "
                   "[--generations 0..100] [--candidates 1..100]\n"
                   "       kimia_train_football --world FILE --assets DIR --evaluate MODEL "
-                  "[--seed N] [--seeds 1..100] [--seconds 1..180]\n");
+                  "[--seed N] [--seeds 1..100] [--seconds 1..180]\n"
+                  "       kimia_train_football --world FILE --assets DIR --position-base MODEL --out FILE "
+                  "[--seed N] [--seconds 1..180] [--generations 0..100] [--candidates 1..100]\n");
       std::exit(0);
     }
     if (i + 1 >= argc) return false;
@@ -74,6 +77,7 @@ bool parse(int argc, char** argv, Options& out) {
     else if (arg == "--assets") out.assets = value;
     else if (arg == "--out") out.output = value;
     else if (arg == "--evaluate") out.evaluateModel = value;
+    else if (arg == "--position-base") out.positionBase = value;
     else {
       u32 n = 0U;
       if (!number(value, arg == "--seed" ? std::numeric_limits<u32>::max() : 10000U, n)) return false;
@@ -88,7 +92,8 @@ bool parse(int argc, char** argv, Options& out) {
     }
   }
   return !out.world.empty() && !out.assets.empty() &&
-         (out.output.empty() != out.evaluateModel.empty());
+         (out.output.empty() != out.evaluateModel.empty()) &&
+         (out.evaluateModel.empty() || out.positionBase.empty());
 }
 
 bool setup(WorldEditor& editor, const Options& opt, u32 seed, std::string& error) {
@@ -202,6 +207,7 @@ void imitate(NeuralPolicy& policy, const std::vector<Sample>& samples, int epoch
 // it is a proxy, not proof of stronger play. Never train on the live match.
 struct EvaluationSummary {
   int wins = 0, draws = 0, losses = 0, goalsFor = 0, goalsAgainst = 0, decisions = 0;
+  int positionLeft = 0, positionHold = 0, positionRight = 0;
 };
 
 bool evaluate(const Options& opt, const NeuralPolicy& policy, u32 seed, f64& result, std::string& error,
@@ -219,6 +225,17 @@ bool evaluate(const Options& opt, const NeuralPolicy& policy, u32 seed, f64& res
       if (frame % 10 != 0) continue;
       const auto choice = editor.aiDecision(editor.aiChaser(team));
       if (choice.usedNeural) ++decisions;
+      if (summary != nullptr && policy.hasPositionWeights()) {
+        for (const u32 id : editor.squadIds()) {
+          if (editor.squadTeam(id) != team) continue;
+          WorldEditor::AiPositionDecision position;
+          editor.aiTargetFor(id, &position);
+          if (!position.usedNeural) continue;
+          if (position.offsetX < -0.01) ++summary->positionLeft;
+          else if (position.offsetX > 0.01) ++summary->positionRight;
+          else ++summary->positionHold;
+        }
+      }
       const f64 forward = team == 1U ? -1.0 : 1.0;
       territory += std::max(-1.0, std::min(1.0, editor.ballPosition().z * forward / editor.world().halfLength()));
       possession += (editor.aiHasPossession(team) ? 1.0 : 0.0) - (editor.aiHasPossession(team == 1U ? 2U : 1U) ? 1.0 : 0.0);
@@ -251,6 +268,17 @@ bool evaluateSelection(const Options& opt, const NeuralPolicy& policy, u32 seed,
   return true;
 }
 
+bool readModel(const std::string& path, NeuralPolicy& policy, std::string& error) {
+  std::ifstream file(path, std::ios::binary | std::ios::ate);
+  if (!file || file.tellg() < 0 || file.tellg() > 128 * 1024) {
+    error = "cannot read model (max 128 KB)"; return false;
+  }
+  file.seekg(0);
+  const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  if (file.bad()) { error = "cannot read model"; return false; }
+  return policy.loadText(text, error);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -260,15 +288,9 @@ int main(int argc, char** argv) {
     if (opt.seed > std::numeric_limits<u32>::max() - static_cast<u32>(opt.seeds - 1)) {
       std::fprintf(stderr, "Evaluation seed range overflows\n"); return 2;
     }
-    std::ifstream file(opt.evaluateModel, std::ios::binary | std::ios::ate);
-    if (!file || file.tellg() < 0 || file.tellg() > 128 * 1024) {
-      std::fprintf(stderr, "Cannot read model (max 128 KB)\n"); return 2;
-    }
-    file.seekg(0);
-    const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
     NeuralPolicy policy;
     std::string error;
-    if (file.bad() || !policy.loadText(text, error)) {
+    if (!readModel(opt.evaluateModel, policy, error)) {
       std::fprintf(stderr, "Invalid model: %s\n", error.c_str()); return 2;
     }
     EvaluationSummary summary;
@@ -287,10 +309,57 @@ int main(int argc, char** argv) {
                 "sampled decisions %d mean paired proxy %.6f\n",
                 opt.seeds, opt.seeds * 2, summary.wins, summary.draws, summary.losses,
                 summary.goalsFor, summary.goalsAgainst, summary.decisions, total / static_cast<f64>(opt.seeds));
+    if (policy.hasPositionWeights()) {
+      std::printf("sampled support positions left/hold/right %d/%d/%d\n",
+                  summary.positionLeft, summary.positionHold, summary.positionRight);
+    }
     std::printf("Seeds must be independent of training for held-out evaluation; proxy is not proof of competitive quality.\n");
     return 0;
   }
   if (std::filesystem::exists(opt.output)) { std::fprintf(stderr, "Output exists; choose a new model path\n"); return 2; }
+  if (!opt.positionBase.empty()) {
+    NeuralPolicy best;
+    std::string error;
+    if (!readModel(opt.positionBase, best, error)) {
+      std::fprintf(stderr, "Invalid base model: %s\n", error.c_str()); return 2;
+    }
+    if (!best.hasPositionWeights() && !best.setPositionWeights(NeuralPolicy::Weights{})) return 1;
+    Random random(opt.seed);
+    const u32 evalSeed = opt.seed ^ 0x9e3779b9U;
+    f64 bestFitness = 0.0;
+    if (!evaluateSelection(opt, best, evalSeed, bestFitness, error)) {
+      std::fprintf(stderr, "Position evaluation failed: %s\n", error.c_str()); return 1;
+    }
+    std::printf("position initial paired fitness %.6f\n", bestFitness);
+    for (int generation = 0; generation < opt.generations; ++generation) {
+      NeuralPolicy winner = best;
+      f64 winningFitness = bestFitness;
+      for (int candidate = 0; candidate < opt.candidates; ++candidate) {
+        auto weights = best.positionWeights();
+        for (f64& value : weights) value += random.signedUnit() * 0.6;
+        NeuralPolicy trial = best;
+        if (!trial.setPositionWeights(weights)) { std::fprintf(stderr, "Invalid position weights\n"); return 1; }
+        f64 fitness = 0.0;
+        if (!evaluateSelection(opt, trial, evalSeed, fitness, error)) {
+          std::fprintf(stderr, "Position evaluation failed: %s\n", error.c_str()); return 1;
+        }
+        if (fitness > winningFitness) { winner = trial; winningFitness = fitness; }
+      }
+      best = winner;
+      bestFitness = winningFitness;
+      std::printf("position generation %d/%d paired fitness %.6f\n", generation + 1, opt.generations, bestFitness);
+      std::fflush(stdout);
+    }
+    f64 heldOut = 0.0;
+    if (!evaluate(opt, best, opt.seed ^ 0x85ebca6bU, heldOut, error)) {
+      std::fprintf(stderr, "Held-out evaluation failed: %s\n", error.c_str()); return 1;
+    }
+    std::printf("position held-out paired fitness %.6f (not used for selection)\n", heldOut);
+    std::ofstream file(opt.output, std::ios::binary | std::ios::out);
+    if (!file || !(file << best.saveText()) || !file.flush()) { std::fprintf(stderr, "Cannot write model\n"); return 1; }
+    std::printf("saved %s (experimental positioning; not validated for competitive play)\n", opt.output.c_str());
+    return 0;
+  }
   std::vector<Sample> samples;
   std::string error;
   if (!collect(opt, samples, error)) { std::fprintf(stderr, "Training failed: %s\n", error.c_str()); return 1; }

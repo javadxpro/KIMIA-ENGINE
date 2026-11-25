@@ -65,6 +65,36 @@ class NeuralTrainTests(unittest.TestCase):
         self.assertNotEqual(self.run_tool('--world', ROOT / 'Worlds/street_iran.kimia',
                                           '--evaluate', self.root / 'missing').returncode, 0)
 
+    def test_position_head_training_preserves_action_weights_and_is_deterministic(self):
+        base = ROOT / 'Games/street_iran_full/models/ifs-neural-v1.kpolicy'
+        before = base.read_bytes()
+        common = ('--world', ROOT / 'Worlds/street_iran.kimia', '--assets', ROOT,
+                  '--position-base', base, '--seed', 91, '--seconds', 5,
+                  '--generations', 1, '--candidates', 2)
+        first, second = self.root / 'position1.kpolicy', self.root / 'position2.kpolicy'
+        a = self.run_tool(*common, '--out', first)
+        b = self.run_tool(*common, '--out', second)
+        self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
+        self.assertEqual(b.returncode, 0, b.stdout + b.stderr)
+        self.assertIn('position generation 1/1', a.stdout)
+        self.assertIn('position held-out paired fitness', a.stdout)
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+        lines = first.read_text().splitlines()
+        self.assertEqual(lines[0], 'KIMIA_NEURAL_POLICY 2 12 12 3')
+        self.assertEqual(len(lines) - 1, 390)
+        self.assertEqual(lines[1:196], base.read_text().splitlines()[1:])
+        self.assertEqual(base.read_bytes(), before)
+        eval_args = ('--world', ROOT / 'Worlds/street_iran.kimia', '--assets', ROOT,
+                     '--evaluate', first, '--seed', 1000, '--seeds', 2, '--seconds', 5)
+        evaluation = self.run_tool(*eval_args)
+        self.assertEqual(evaluation.returncode, 0, evaluation.stdout + evaluation.stderr)
+        self.assertRegex(evaluation.stdout, r'sampled support positions left/hold/right [0-9]+/[0-9]+/[0-9]+')
+        self.assertNotEqual(self.run_tool(*common, '--out', base).returncode, 0)
+        self.assertNotEqual(self.run_tool('--world', ROOT / 'Worlds/street_iran.kimia',
+                                          '--position-base', self.root / 'missing',
+                                          '--out', self.root / 'bad').returncode, 0)
+        self.assertNotEqual(self.run_tool(*common, '--out', self.root / 'bad', '--evaluate', base).returncode, 0)
+
     def test_invalid_arguments_and_missing_world_fail(self):
         for extra in [(), ('--unknown', 'x'), ('--world', 'missing', '--out', self.root / 'x'),
                       ('--world', 'x', '--out', self.root / 'x', '--seconds', '0'),

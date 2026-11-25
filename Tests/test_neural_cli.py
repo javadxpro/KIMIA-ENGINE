@@ -43,6 +43,10 @@ class NeuralCliTests(unittest.TestCase):
         self.model.write_text('broken model')
         self.assertNotEqual(self.invoke('--ai-model', self.model, '--ai', 'neural').returncode, 0)
 
+    def test_v2_position_capability_in_published_game(self):
+        self.model.write_text('KIMIA_NEURAL_POLICY 2 12 12 3\n' + '0\n' * 390)
+        self.test_published_game_can_switch_without_exposing_editor()
+
     def test_published_game_can_switch_without_exposing_editor(self):
         with socket.socket() as probe:
             probe.bind(('127.0.0.1', 0))
@@ -79,6 +83,8 @@ class NeuralCliTests(unittest.TestCase):
             time.sleep(0.05)
         self.assertEqual(json.loads(body)['mode'], 'code')
         self.assertTrue(json.loads(body)['modelLoaded'])
+        self.assertEqual(json.loads(body)['positionModelLoaded'],
+                         self.model.read_text().startswith('KIMIA_NEURAL_POLICY 2 '))
         self.assertEqual(get('/api/game/ai/set?mode=neural')[0], 405)
         self.assertEqual(json.loads(get('/api/game/ai/set?mode=neural', 'POST')[1])['mode'], 'neural')
         self.assertEqual(json.loads(get('/api/game/ai')[1])['mode'], 'neural')
