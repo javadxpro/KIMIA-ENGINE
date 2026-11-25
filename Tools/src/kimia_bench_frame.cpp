@@ -247,7 +247,7 @@ int main(int argc, char** argv) {
               stages.objects, stages.posed, stages.reused);
   std::printf("last measured image FNV-1a: %016llx (outside timing)\n",
               static_cast<unsigned long long>(stages.lastImageHash));
-  std::printf("measured image sequence FNV-1a: %016llx (outside timing)\n",
+  std::printf("measured image sequence checksum (folded FNV-1a frame hashes): %016llx (outside timing)\n",
               static_cast<unsigned long long>(stages.imageSequenceHash));
   std::printf("  per frame    ms      share\n");
   std::printf("  world+camera %6.2f   %5.1f%%\n", stages.update / n, 100.0 * (stages.update / n) / share);

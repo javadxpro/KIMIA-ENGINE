@@ -46,10 +46,10 @@ e "Squad" mesh cube pos 0 0 0 scale 1 1 1 meshfile "media/skin.fbx" anim "Idle" 
         self.assertIn('movement=forward', result.stdout)
         self.assertIn('6 posed characters', result.stdout)
         self.assertRegex(result.stdout, r'last measured image FNV-1a: [0-9a-f]{16}')
-        self.assertRegex(result.stdout, r'measured image sequence FNV-1a: [0-9a-f]{16}')
+        self.assertRegex(result.stdout, r'measured image sequence checksum \(folded FNV-1a frame hashes\): [0-9a-f]{16}')
         repeat = self.run_bench(self.world, 64, 64, 6, 50, '--play', '--move', '--assets', self.root)
         self.assertEqual(repeat.returncode, 0, repeat.stdout + repeat.stderr)
-        pattern = r'measured image sequence FNV-1a: ([0-9a-f]{16})'
+        pattern = r'measured image sequence checksum \(folded FNV-1a frame hashes\): ([0-9a-f]{16})'
         self.assertEqual(re.search(pattern, result.stdout).group(1), re.search(pattern, repeat.stdout).group(1))
         self.assertIn('0 missing paths, 0 failed model paths', result.stdout)
         self.assertRegex(result.stdout, r'scene build\s+[0-9.]+')
