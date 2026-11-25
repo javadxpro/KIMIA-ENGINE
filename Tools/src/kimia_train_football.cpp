@@ -1,6 +1,8 @@
 // Offline football policy training. The world simulation provides both the
 // code teacher and the later, paired code-vs-network fitness evaluation.
 // No weights are updated during a live game or in network lockstep.
+#include "FootballPassOutcomes.h"
+
 #include <kimia/NeuralPolicy.h>
 #include <kimia/World.h>
 
@@ -26,6 +28,7 @@ struct Options {
   std::string evaluateModel;
   std::string positionBase;
   int seeds = 1;
+  bool passOutcomes = false;
   u32 seed = 1U;
   int seconds = 30;
   int episodes = 4;
@@ -66,11 +69,12 @@ bool parse(int argc, char** argv, Options& out) {
                   "[--seed N] [--seconds 1..180] [--episodes 1..100] [--epochs 1..100] "
                   "[--generations 0..100] [--candidates 1..100]\n"
                   "       kimia_train_football --world FILE --assets DIR --evaluate MODEL "
-                  "[--seed N] [--seeds 1..100] [--seconds 1..180]\n"
+                  "[--seed N] [--seeds 1..100] [--seconds 1..180] [--pass-outcomes]\n"
                   "       kimia_train_football --world FILE --assets DIR --position-base MODEL --out FILE "
                   "[--seed N] [--seconds 1..180] [--generations 0..100] [--candidates 1..100]\n");
       std::exit(0);
     }
+    if (arg == "--pass-outcomes") { out.passOutcomes = true; continue; }
     if (i + 1 >= argc) return false;
     const char* value = argv[++i];
     if (arg == "--world") out.world = value;
@@ -93,7 +97,8 @@ bool parse(int argc, char** argv, Options& out) {
   }
   return !out.world.empty() && !out.assets.empty() &&
          (out.output.empty() != out.evaluateModel.empty()) &&
-         (out.evaluateModel.empty() || out.positionBase.empty());
+         (out.evaluateModel.empty() || out.positionBase.empty()) &&
+         (!out.passOutcomes || !out.evaluateModel.empty());
 }
 
 bool setup(WorldEditor& editor, const Options& opt, u32 seed, std::string& error) {
@@ -208,6 +213,7 @@ void imitate(NeuralPolicy& policy, const std::vector<Sample>& samples, int epoch
 struct EvaluationSummary {
   int wins = 0, draws = 0, losses = 0, goalsFor = 0, goalsAgainst = 0, decisions = 0;
   int positionLeft = 0, positionHold = 0, positionRight = 0;
+  football_eval::PassCounts passes;
 };
 
 bool evaluate(const Options& opt, const NeuralPolicy& policy, u32 seed, f64& result, std::string& error,
@@ -217,11 +223,23 @@ bool evaluate(const Options& opt, const NeuralPolicy& policy, u32 seed, f64& res
     WorldEditor editor;
     if (!setup(editor, opt, seed, error) || !editor.setNeuralPolicy(policy) || !editor.setNeuralTeam(team) ||
         !editor.setAiMode(WorldEditor::AiMode::Neural)) { if (error.empty()) error = "cannot enable neural team"; return false; }
+    football_eval::PassOutcomes passes(team);
+    const bool observePasses = summary != nullptr && opt.passOutcomes;
+    if (observePasses) editor.setAiPassTraceEnabled(true);
     f64 territory = 0.0, possession = 0.0;
     int samples = 0, decisions = 0;
     for (int frame = 0; frame < opt.seconds * 60 && !editor.matchOver(); ++frame) {
       editor.update(1.0 / 60.0);
-      editor.drainEvents();
+      const auto events = editor.drainEvents();
+      if (observePasses) {
+        const auto traces = editor.drainAiPassTraces();
+        if (editor.aiPassTraceDropped() != 0U) { error = "pass trace overflow"; return false; }
+        std::vector<football_eval::Player> players;
+        for (const u32 id : editor.squadIds())
+          players.push_back({id, editor.squadTeam(id), editor.squadPosition(id)});
+        const bool goal = std::find(events.begin(), events.end(), WorldEditor::GameEvent::Goal) != events.end();
+        passes.step(frame, editor.ballPosition(), editor.world().ball.radius, players, traces, goal);
+      }
       if (frame % 10 != 0) continue;
       const auto choice = editor.aiDecision(editor.aiChaser(team));
       if (choice.usedNeural) ++decisions;
@@ -240,6 +258,18 @@ bool evaluate(const Options& opt, const NeuralPolicy& policy, u32 seed, f64& res
       territory += std::max(-1.0, std::min(1.0, editor.ballPosition().z * forward / editor.world().halfLength()));
       possession += (editor.aiHasPossession(team) ? 1.0 : 0.0) - (editor.aiHasPossession(team == 1U ? 2U : 1U) ? 1.0 : 0.0);
       ++samples;
+    }
+    if (observePasses) {
+      passes.finish();
+      const auto& p = passes.counts();
+      auto& all = summary->passes;
+      all.attempts += p.attempts; all.intendedNear += p.intendedNear; all.teammateNear += p.teammateNear;
+      all.opponentNear += p.opponentNear; all.expired += p.expired; all.superseded += p.superseded;
+      all.restart += p.restart; all.censored += p.censored;
+      all.nextPassByIntended += p.nextPassByIntended; all.nextPassByMate += p.nextPassByMate;
+      all.nextPassByOpponent += p.nextPassByOpponent; all.nextPassByPasser += p.nextPassByPasser;
+      all.samePasserBeforeOneSecond += p.samePasserBeforeOneSecond;
+      all.samePasserUnderOneMeter += p.samePasserUnderOneMeter;
     }
     const i32 own = static_cast<i32>(editor.teamScore(team));
     const i32 other = static_cast<i32>(editor.teamScore(team == 1U ? 2U : 1U));
@@ -312,6 +342,18 @@ int main(int argc, char** argv) {
     if (policy.hasPositionWeights()) {
       std::printf("sampled support positions left/hold/right %d/%d/%d\n",
                   summary.positionLeft, summary.positionHold, summary.positionRight);
+    }
+    if (opt.passOutcomes) {
+      const auto& p = summary.passes;
+      std::printf("observed AI passes %d: intended-near %d teammate-near %d opponent-near %d "
+                  "expired %d superseded %d goal-reset %d censored %d\n",
+                  p.attempts, p.intendedNear, p.teammateNear, p.opponentNear,
+                  p.expired, p.superseded, p.restart, p.censored);
+      std::printf("superseding AI pass by intended/teammate/opponent/passer %d/%d/%d/%d\n",
+                  p.nextPassByIntended, p.nextPassByMate, p.nextPassByOpponent, p.nextPassByPasser);
+      std::printf("same passer: before 1 second %d; net ball displacement under 1m %d\n",
+                  p.samePasserBeforeOneSecond, p.samePasserUnderOneMeter);
+      std::printf("Proximity and next recorded pass are not proof of first touch or completed pass.\n");
     }
     std::printf("Seeds must be independent of training for held-out evaluation; proxy is not proof of competitive quality.\n");
     return 0;

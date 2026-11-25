@@ -83,7 +83,8 @@ class FullIFSGameTests(unittest.TestCase):
             models = ROOT / 'Games/street_iran_full/models'
             for name in ('ifs-neural-v1.kpolicy', 'ifs-neural-position-v2.kpolicy',
                          'ifs-neural-position-v2-training.log', 'ifs-neural-position-v2-evaluation.log',
-                         'ifs-neural-position-v1-comparison.log'):
+                         'ifs-neural-position-v1-comparison.log', 'ifs-neural-v1-pass-proximity.log',
+                         'ifs-neural-v2-pass-proximity.log'):
                 self.assertEqual((output / 'models' / name).read_bytes(), (models / name).read_bytes())
             launcher = (output / 'play.sh').read_text()
             self.assertIn('--ai-model models/ifs-neural-v1.kpolicy', launcher)

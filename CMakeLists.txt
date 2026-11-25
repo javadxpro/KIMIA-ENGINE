@@ -374,6 +374,7 @@ add_executable(kimia_tests
     Tests/src/WorldMatchTests.cpp
     Tests/src/WorldPresentationTests.cpp
     Tests/src/WorldAiTests.cpp
+    Tests/src/FootballOutcomeTests.cpp
     Tests/src/NeuralPolicyTests.cpp
     Tests/src/WorldArenaTests.cpp
     Tests/src/WorldEntityTests.cpp

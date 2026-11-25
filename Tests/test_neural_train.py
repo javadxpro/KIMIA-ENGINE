@@ -95,6 +95,31 @@ class NeuralTrainTests(unittest.TestCase):
                                           '--out', self.root / 'bad').returncode, 0)
         self.assertNotEqual(self.run_tool(*common, '--out', self.root / 'bad', '--evaluate', base).returncode, 0)
 
+    def test_pass_outcomes_are_actual_traces_and_do_not_change_fitness(self):
+        model = ROOT / 'Games/street_iran_full/models/ifs-neural-v1.kpolicy'
+        common = ('--world', ROOT / 'Worlds/street_iran.kimia', '--assets', ROOT,
+                  '--evaluate', model, '--seed', 12345, '--seeds', 2, '--seconds', 10)
+        plain = self.run_tool(*common)
+        observed = self.run_tool(*common, '--pass-outcomes')
+        self.assertEqual(plain.returncode, 0, plain.stdout + plain.stderr)
+        self.assertEqual(observed.returncode, 0, observed.stdout + observed.stderr)
+        expected = re.search(r'observed AI passes (\d+): intended-near (\d+) teammate-near (\d+) '
+                             r'opponent-near (\d+) expired (\d+) superseded (\d+) '
+                             r'goal-reset (\d+) censored (\d+)', observed.stdout)
+        self.assertIsNotNone(expected, observed.stdout)
+        counts = [int(value) for value in expected.groups()]
+        self.assertGreater(counts[0], 0)
+        self.assertEqual(counts[0], sum(counts[1:]))
+        self.assertIn('not proof of first touch or completed pass', observed.stdout)
+        breakdown = re.search(r'superseding AI pass by intended/teammate/opponent/passer (\d+)/(\d+)/(\d+)/(\d+)', observed.stdout)
+        self.assertIsNotNone(breakdown, observed.stdout)
+        self.assertEqual(sum(map(int, breakdown.groups())), counts[5])
+        clean = '\n'.join(line for line in observed.stdout.splitlines()
+                          if not line.startswith(('observed AI passes ', 'superseding AI pass ', 'same passer: ', 'Proximity and next '))) + '\n'
+        self.assertEqual(clean, plain.stdout)
+        self.assertNotEqual(self.run_tool('--world', ROOT / 'Worlds/street_iran.kimia',
+                                         '--out', self.root / 'x', '--pass-outcomes').returncode, 0)
+
     def test_invalid_arguments_and_missing_world_fail(self):
         for extra in [(), ('--unknown', 'x'), ('--world', 'missing', '--out', self.root / 'x'),
                       ('--world', 'x', '--out', self.root / 'x', '--seconds', '0'),

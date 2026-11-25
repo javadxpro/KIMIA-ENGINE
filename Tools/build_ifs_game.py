@@ -139,7 +139,8 @@ def assemble(source: Path, destination: Path, binary: Path) -> dict:
         shutil.copy2(ROOT / 'Games/street_iran_full/models/ifs-neural-v1-evaluation.log',
                      stage / 'models/ifs-neural-v1-evaluation.log')
         for name in ('ifs-neural-position-v2.kpolicy', 'ifs-neural-position-v2-training.log',
-                     'ifs-neural-position-v2-evaluation.log', 'ifs-neural-position-v1-comparison.log'):
+                     'ifs-neural-position-v2-evaluation.log', 'ifs-neural-position-v1-comparison.log',
+                     'ifs-neural-v1-pass-proximity.log', 'ifs-neural-v2-pass-proximity.log'):
             shutil.copy2(ROOT / 'Games/street_iran_full/models' / name, stage / 'models' / name)
         catalog = {'source': manifest['repository'], 'commit': manifest['commit'], 'files': files,
                    'total_bytes': sum(e['size'] for e in files),
