@@ -819,9 +819,12 @@ KIMIA_TEST(web_game_ai_changes_require_same_origin_post) {
   });
   const u16 port = server.port();
   KIMIA_REQUIRE(request(port, "GET", "/api/game/ai/set?mode=neural").status == 405);
+  KIMIA_REQUIRE(request(port, "GET", "/api/game/ai/model?model=alternate").status == 405);
   KIMIA_REQUIRE(request(port, "POST", "/api/game/ai").status == 405);
   const std::string host = "Host: 127.0.0.1:" + std::to_string(port) + "\r\n";
   KIMIA_REQUIRE(requestWithHeaders(port, "POST", "/api/game/ai/set?mode=neural",
+                                  host + "Sec-Fetch-Site: cross-site\r\n").status == 403);
+  KIMIA_REQUIRE(requestWithHeaders(port, "POST", "/api/game/ai/model?model=alternate",
                                   host + "Sec-Fetch-Site: cross-site\r\n").status == 403);
   KIMIA_REQUIRE(calls == 0);
   KIMIA_REQUIRE(request(port, "GET", "/api/game/ai").status == 200);

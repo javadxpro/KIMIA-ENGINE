@@ -20,6 +20,7 @@ struct WorldServerOptions {
   std::string profilesDir = "profiles";
   std::string musicDir;  // optional MP3 directory for the browser viewer
   std::string aiModel;   // optional validated offline-trained model file
+  std::string aiAlternateModel;  // optional second local policy, preloaded before serving
   std::string aiMode = "code";  // code or neural; neural requires aiModel
   std::string brandingDir;      // empty = auto-detect Branding/; "-" = skip intro
   std::string playWorld;        // non-empty = a published game, not the editor

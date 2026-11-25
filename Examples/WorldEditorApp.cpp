@@ -435,6 +435,7 @@ void printUsage() {
       "  --music-dir DIR  music files for the browser viewer (optional)\n"
       "  --ai code|neural choose football AI mode (default code)\n"
       "  --ai-model FILE  load an offline-trained neural football policy\n"
+      "  --ai-alt-model FILE  preload a second selectable local football policy\n"
       "  --profiles DIR    *.kimiaprofile game files (default profiles, or the\n"
       "                    source tree's Profiles/ when that is the one present;\n"
       "                    the built-in games always work without this)\n"
@@ -466,6 +467,7 @@ int main(int argc, char** argv) {
   std::string profilesDir = "profiles";
   std::string musicDir;
   std::string aiModel;
+  std::string aiAlternateModel;
   std::string aiMode = "code";
   std::string brandingDir;  // empty = look in Branding, ../Branding, ../../Branding
   std::string playWorld;    // non-empty = a published game, not the editor
@@ -503,6 +505,8 @@ int main(int argc, char** argv) {
       musicDir = argv[++i];
     } else if (arg == "--ai-model" && i + 1 < argc) {
       aiModel = argv[++i];
+    } else if (arg == "--ai-alt-model" && i + 1 < argc) {
+      aiAlternateModel = argv[++i];
     } else if (arg == "--ai" && i + 1 < argc) {
       aiMode = argv[++i];
     } else if (arg == "--profiles" && i + 1 < argc) {
@@ -554,6 +558,7 @@ int main(int argc, char** argv) {
   opts.profilesDir = profilesDir;
   opts.musicDir = musicDir;
   opts.aiModel = aiModel;
+  opts.aiAlternateModel = aiAlternateModel;
   opts.aiMode = aiMode;
   opts.brandingDir = brandingDir;
   opts.playWorld = playWorld;
@@ -701,20 +706,42 @@ int runWorldServer(const WorldServerOptions& opts) {
     std::printf("invalid AI mode: use code or neural\n");
     return 2;
   }
-  if (!opts.aiModel.empty()) {
-    std::ifstream file(opts.aiModel, std::ios::binary | std::ios::ate);
+  // All policies are loaded and validated at startup. The browser can only
+  // choose between these immutable in-memory objects, never request a path.
+  struct AiModels {
+    kimia::NeuralPolicy primary;
+    kimia::NeuralPolicy alternate;
+    bool primaryLoaded = false;
+    bool alternateLoaded = false;
+    bool alternateSelected = false;
+  };
+  auto models = std::make_shared<AiModels>();
+  auto loadPolicy = [](const std::string& path, kimia::NeuralPolicy& policy) {
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file || file.tellg() < 0 || file.tellg() > 128 * 1024) {
-      std::printf("cannot read neural policy (max 128 KB): %s\n", opts.aiModel.c_str());
-      return 2;
+      std::printf("cannot read neural policy (max 128 KB): %s\n", path.c_str());
+      return false;
     }
     file.seekg(0);
     const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    kimia::NeuralPolicy policy;
     std::string error;
-    if (file.bad() || !policy.loadText(text, error) || !editor.setNeuralPolicy(policy)) {
+    if (file.bad() || !policy.loadText(text, error)) {
       std::printf("invalid neural policy: %s\n", error.c_str());
-      return 2;
+      return false;
     }
+    return true;
+  };
+  if (!opts.aiAlternateModel.empty() && opts.aiModel.empty()) {
+    std::printf("an alternate policy requires a primary --ai-model\n");
+    return 2;
+  }
+  if (!opts.aiModel.empty()) {
+    if (!loadPolicy(opts.aiModel, models->primary) || !editor.setNeuralPolicy(models->primary)) return 2;
+    models->primaryLoaded = true;
+  }
+  if (!opts.aiAlternateModel.empty()) {
+    if (!loadPolicy(opts.aiAlternateModel, models->alternate)) return 2;
+    models->alternateLoaded = true;
   }
   if (opts.aiMode == "neural") {
     if (!opts.broker.empty() || !editor.setAiMode(WorldEditor::AiMode::Neural)) {
@@ -864,14 +891,32 @@ int runWorldServer(const WorldServerOptions& opts) {
     engine.server()->setPage("/bench", kimia::studio::benchPage());
   }
   engine.server()->setApiHandler(
-      [&editor, &editorMutex, publishedGame, onlineRequested = !opts.broker.empty()](const std::string& path,
-                                             const std::map<std::string, std::string>& params) {
-        // ... and no editing API either, or the page being gone would be
-        // cosmetic rather than real.
-        const bool gameAi = path == "/api/game/ai" || path == "/api/game/ai/set";
+      [&editor, &editorMutex, models, publishedGame, onlineRequested = !opts.broker.empty()](
+          const std::string& path, const std::map<std::string, std::string>& params) {
+        // Only the game settings are exposed by a published game.
+        const bool gameAi = path == "/api/game/ai" || path == "/api/game/ai/set" || path == "/api/game/ai/model";
         if (publishedGame && !gameAi) return std::string("{\"ok\":false,\"error\":\"published game\"}");
         std::lock_guard<std::mutex> lock(editorMutex);
-        return kimia::studio::handleApi(editor, path, params, onlineRequested);
+        if (path == "/api/game/ai/model") {
+          const auto selection = params.find("model");
+          if (selection == params.end() || (selection->second != "primary" && selection->second != "alternate"))
+            return std::string("{\"ok\":false,\"error\":\"unknown model\"}");
+          const bool alternate = selection->second == "alternate";
+          if (onlineRequested || editor.netMode() || (alternate ? !models->alternateLoaded : !models->primaryLoaded))
+            return std::string("{\"ok\":false,\"error\":\"model unavailable for this match\"}");
+          if (!editor.setNeuralPolicy(alternate ? models->alternate : models->primary))
+            return std::string("{\"ok\":false,\"error\":\"model change refused\"}");
+          models->alternateSelected = alternate;
+        }
+        std::string result = kimia::studio::handleApi(editor,
+            path == "/api/game/ai/model" ? "/api/game/ai" : path, params, onlineRequested);
+        if (gameAi && result.find("{\"ok\":true") == 0U && !result.empty() && result.back() == '}') {
+          result.pop_back();
+          result += ",\"alternateLoaded\":" + std::string(models->alternateLoaded ? "true" : "false") +
+                    ",\"selectedModel\":\"" +
+                    std::string(!models->primaryLoaded ? "none" : (models->alternateSelected ? "alternate" : "primary")) + "\"}";
+        }
+        return result;
       });
   engine.server()->setUploadHandler(
       [&editor, &editorMutex, publishedGame](const std::string& /*path*/,

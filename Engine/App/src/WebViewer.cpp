@@ -651,7 +651,7 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
     }
   }
   // Published-game AI changes are POST-only; the state endpoint is GET-only.
-  if (response.empty() && ((path == "/api/game/ai/set" && method != "POST") ||
+  if (response.empty() && (((path == "/api/game/ai/set" || path == "/api/game/ai/model") && method != "POST") ||
                            (path == "/api/game/ai" && method != "GET"))) {
     response = errorResponse(405, "wrong method");
   }
@@ -1109,6 +1109,9 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
   out << "<div id=\"ai-control\" hidden><label for=\"ai-mode\">هوش مصنوعی: </label>"
          "<select id=\"ai-mode\"><option value=\"code\">کد</option>"
          "<option value=\"neural\">شبکه عصبی (آزمایشی)</option></select> "
+         "<span id=\"ai-model-control\" hidden><label for=\"ai-model\">مدل: </label>"
+         "<select id=\"ai-model\"><option value=\"primary\">پایه</option>"
+         "<option value=\"alternate\">دوم (آزمایشی)</option></select> </span>"
          "<span id=\"ai-status\" role=\"status\"></span></div>\n";
   out << "<div id=\"menutitle\"></div>\n";
   out << "<div id=\"pad\"></div>\n";  // dynamic menu buttons (from GET /menu)
@@ -1122,19 +1125,24 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
   out << "<script>\n";
   out << "function post(q){fetch('/input?'+q,{method:'POST'}).catch(function(){});}\n";
   out << "(function(){var box=document.getElementById('ai-control'),sel=document.getElementById('ai-mode'),"
-         "status=document.getElementById('ai-status'),busy=false,lastMode='code',version=0;"
+         "modelBox=document.getElementById('ai-model-control'),model=document.getElementById('ai-model'),"
+         "status=document.getElementById('ai-status'),busy=false,lastMode='code',lastModel='primary',network=false,version=0;"
          "function show(d){if(!d.ok)return;box.hidden=false;lastMode=d.mode;sel.value=d.mode;"
-         "sel.options[1].disabled=!d.modelLoaded||d.network;"
+         "network=!!d.network;sel.options[1].disabled=!d.modelLoaded||network;"
+         "modelBox.hidden=!d.alternateLoaded;lastModel=d.selectedModel||'primary';model.value=lastModel;"
+         "model.disabled=busy||network;"
          "status.textContent=!d.modelLoaded?'مدل آموزش‌دیده بارگذاری نشده':"
-         "(d.network?'در بازی شبکه‌ای فقط حالت کد فعال است':'');}"
+         "(network?'در بازی شبکه‌ای فقط حالت کد فعال است':"
+         "(d.mode==='neural'&&d.positionModelLoaded?'جاگیری عرضی پشتیبان: آزمایشی':''));}"
          "function refresh(){if(busy)return;var v=version;fetch('/api/game/ai',{cache:'no-store'})"
          ".then(function(r){return r.json();}).then(function(d){if(!busy&&v===version)show(d);}).catch(function(){});}"
-         "sel.addEventListener('change',function(){++version;busy=true;sel.disabled=true;"
-         "fetch('/api/game/ai/set?mode='+encodeURIComponent(sel.value),{method:'POST'})"
-         ".then(function(r){return r.json();}).then(function(d){if(d.ok)show(d);"
-         "else {sel.value=lastMode;status.textContent=d.error||'تغییر حالت ناموفق بود';}})"
-         ".catch(function(){sel.value=lastMode;status.textContent='ارتباط با بازی قطع شد';})"
-         ".finally(function(){busy=false;sel.disabled=false;});});"
+         "function change(url){++version;busy=true;sel.disabled=true;model.disabled=true;"
+         "fetch(url,{method:'POST'}).then(function(r){return r.json();}).then(function(d){if(d.ok)show(d);"
+         "else {sel.value=lastMode;model.value=lastModel;status.textContent=d.error||'تغییر ناموفق بود';}})"
+         ".catch(function(){sel.value=lastMode;model.value=lastModel;status.textContent='ارتباط با بازی قطع شد';})"
+         ".finally(function(){busy=false;sel.disabled=false;model.disabled=network;});}"
+         "sel.addEventListener('change',function(){change('/api/game/ai/set?mode='+encodeURIComponent(sel.value));});"
+         "model.addEventListener('change',function(){change('/api/game/ai/model?model='+encodeURIComponent(model.value));});"
          "refresh();setInterval(refresh,5000);})();\n";
   // A hold belongs to the pointer that pressed it, not the element under a
   // later pointerup. Track ownership across both pads; multiple fingers on

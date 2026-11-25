@@ -108,7 +108,7 @@ def launcher_text(binary_name: str) -> str:
     executable = shlex.quote('./bin/' + binary_name)
     return ('#!/usr/bin/env bash\nset -euo pipefail\ncd "$(dirname "$0")"\nexec ' + executable +
             ' --play Worlds/ifs_full.kimia --assets . --music-dir IFS-source/assets/musics'
-            ' --ai-model models/ifs-neural-v1.kpolicy --no-intro "$@"\n')
+            ' --ai-model models/ifs-neural-v1.kpolicy --ai-alt-model models/ifs-neural-position-v2.kpolicy --no-intro "$@"\n')
 
 
 def assemble(source: Path, destination: Path, binary: Path) -> dict:
@@ -156,12 +156,13 @@ asset-catalog.json فهرست کامل، موسیقی‌ها و hash منبع ر
 
 اجرا: `bash play.sh --port 8080`؛ سپس صفحهٔ سرویس را باز کنید.
 برای پنجرهٔ مستقل باید binary با SDL2 ساخته شود: `bash play.sh --desktop`.
-مدل آزمایشی با راه‌انداز بارگذاری می‌شود، اما حالت پیش‌فرض کد است؛ از کنترل
-صفحه حالت شبکه را انتخاب کنید یا `bash play.sh --ai neural` اجرا کنید.
-حالت شبکه فقط انتخاب شوت/پاس/حمل قانونی است؛ حرکت، جاگیری و گیرنده همچنان
-قانون‌محورند. مدل v2 اختیاری در models جاگیری عرضی پشتیبان را هم انتخاب می‌کند:
+هر دو مدل آزمایشی با راه‌انداز بارگذاری می‌شوند؛ حالت پیش‌فرض کد و مدل
+پیش‌فرض «پایه» است. از صفحه می‌توان حالت شبکه و مدل «دوم (آزمایشی)» را
+انتخاب کرد. مدل پایه فقط شوت/پاس/حمل قانونی را انتخاب می‌کند؛ مدل دوم
+جاگیری عرضی پشتیبان را نیز انتخاب می‌کند. نقش، عمق و گیرنده همچنان
+قانون‌محورند. در ارزیابی محدود برتری مدل دوم ثابت نشد، پس پیش‌فرض پایه است.
+برای پنجرهٔ مستقل یا انتخاب در شروع، همچنان می‌توان اجرا کرد:
 `bash play.sh --ai-model models/ifs-neural-position-v2.kpolicy --ai neural`.
-در ارزیابی محدود برتری v2 بر v1 ثابت نشد، بنابراین پیش‌فرض v1 است.
 آموزش آفلاین است، نه یادگیری زنده؛ کیفیت رقابتی ثابت نشده و در بازی شبکه‌ای
 lockstep غیرفعال است. انتخاب پس از بستن بازی ذخیره نمی‌شود.
 

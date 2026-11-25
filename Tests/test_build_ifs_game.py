@@ -63,6 +63,7 @@ class FullIFSGameTests(unittest.TestCase):
         self.assertIn("'./bin/kimia world'", launcher)
         self.assertIn('--music-dir IFS-source/assets/musics', launcher)
         self.assertIn('--ai-model models/ifs-neural-v1.kpolicy', launcher)
+        self.assertIn('--ai-alt-model models/ifs-neural-position-v2.kpolicy', launcher)
         self.assertIn('"$@"', launcher)
 
     def test_assembly_includes_both_models_without_changing_default(self):
@@ -86,6 +87,7 @@ class FullIFSGameTests(unittest.TestCase):
                 self.assertEqual((output / 'models' / name).read_bytes(), (models / name).read_bytes())
             launcher = (output / 'play.sh').read_text()
             self.assertIn('--ai-model models/ifs-neural-v1.kpolicy', launcher)
+            self.assertIn('--ai-alt-model models/ifs-neural-position-v2.kpolicy', launcher)
             self.assertIn('"$@"', launcher)  # explicit model can override default
 
     def test_zero_width_mesh_is_rejected(self):
