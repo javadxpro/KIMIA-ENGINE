@@ -273,6 +273,14 @@ bool evaluate(const Options& opt, const NeuralPolicy& policy, u32 seed, f64& res
       allTouches.attempts += t.attempts; allTouches.passer += t.passer; allTouches.intended += t.intended;
       allTouches.teammate += t.teammate; allTouches.opponent += t.opponent;
       allTouches.expired += t.expired; allTouches.restart += t.restart; allTouches.censored += t.censored;
+      for (usize i = 0; i < allTouches.details.size(); ++i) {
+        for (usize j = 0; j < allTouches.details[i].kind.size(); ++j)
+          allTouches.details[i].kind[j] += t.details[i].kind[j];
+        for (usize j = 0; j < allTouches.details[i].age.size(); ++j)
+          allTouches.details[i].age[j] += t.details[i].age[j];
+        for (usize j = 0; j < allTouches.details[i].displacement.size(); ++j)
+          allTouches.details[i].displacement[j] += t.details[i].displacement[j];
+      }
       const auto& p = passes.counts();
       auto& all = summary->passes;
       all.attempts += p.attempts; all.intendedNear += p.intendedNear; all.teammateNear += p.teammateNear;
@@ -369,6 +377,15 @@ int main(int argc, char** argv) {
       std::printf("first recorded player action after AI pass %d: passer/intended/teammate/opponent "
                   "%d/%d/%d/%d expired %d goal-reset %d censored %d\n",
                   t.attempts, t.passer, t.intended, t.teammate, t.opponent, t.expired, t.restart, t.censored);
+      constexpr std::array<const char*, 4> actors{{"passer", "intended", "teammate", "opponent"}};
+      for (usize i = 0; i < actors.size(); ++i) {
+        const auto& d = t.details[i];
+        std::printf("action detail %s kinds pass/pass-push/shot/carry/clear/tackle/save/body/other "
+                    "%d/%d/%d/%d/%d/%d/%d/%d/%d; age ticks 0/1-2/3-59/60-119 %d/%d/%d/%d; "
+                    "net displacement m <0.5/0.5-<1/>=1 %d/%d/%d\n", actors[i],
+                    d.kind[0], d.kind[1], d.kind[2], d.kind[3], d.kind[4], d.kind[5], d.kind[6], d.kind[7], d.kind[8],
+                    d.age[0], d.age[1], d.age[2], d.age[3], d.displacement[0], d.displacement[1], d.displacement[2]);
+      }
       std::printf("Proximity, next pass and recorded actions do not prove possession or completion; "
                   "world collisions are not recorded.\n");
     }

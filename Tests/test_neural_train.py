@@ -117,11 +117,17 @@ class NeuralTrainTests(unittest.TestCase):
         action_counts = [int(value) for value in actions.groups()]
         self.assertEqual(action_counts[0], counts[0])
         self.assertEqual(action_counts[0], sum(action_counts[1:]))
+        for actor, expected_count in zip(('passer', 'intended', 'teammate', 'opponent'), action_counts[1:5]):
+            row = re.search(r'action detail ' + actor + r' kinds [^ ]+ ([0-9/]+); age ticks [^ ]+ ([0-9/]+); '
+                            r'net displacement m [^ ]+ ([0-9/]+)', observed.stdout)
+            self.assertIsNotNone(row, observed.stdout)
+            for group in row.groups():
+                self.assertEqual(sum(map(int, group.split('/'))), expected_count)
         breakdown = re.search(r'superseding AI pass by intended/teammate/opponent/passer (\d+)/(\d+)/(\d+)/(\d+)', observed.stdout)
         self.assertIsNotNone(breakdown, observed.stdout)
         self.assertEqual(sum(map(int, breakdown.groups())), counts[5])
         clean = '\n'.join(line for line in observed.stdout.splitlines()
-                          if not line.startswith(('observed AI passes ', 'superseding AI pass ', 'same passer: ', 'first recorded player action ', 'Proximity, next pass '))) + '\n'
+                          if not line.startswith(('observed AI passes ', 'superseding AI pass ', 'same passer: ', 'first recorded player action ', 'action detail ', 'Proximity, next pass '))) + '\n'
         self.assertEqual(clean, plain.stdout)
         self.assertNotEqual(self.run_tool('--world', ROOT / 'Worlds/street_iran.kimia',
                                          '--out', self.root / 'x', '--pass-outcomes').returncode, 0)

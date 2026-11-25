@@ -98,3 +98,36 @@ KIMIA_TEST(football_pass_touch_outcomes_preserve_action_order_and_boundaries) {
   KIMIA_REQUIRE(c.intended == 1 && c.teammate == 1 && c.opponent == 1 && c.passer == 1);
   KIMIA_REQUIRE(c.expired == 1 && c.restart == 2 && c.censored == 1);
 }
+
+KIMIA_TEST(football_pass_action_detail_counts_kind_age_and_net_distance_by_actor) {
+  using Kind = WorldEditor::BallTouchKind;
+  using Trace = WorldEditor::BallTouchTrace;
+  using football_eval::ActionGroup;
+  using football_eval::NextActor;
+  football_eval::PassTouchOutcomes tracker(1U);
+  const Trace pass{Kind::AiPass, 1U, 1U, 2U, {2.0, 0.0, 3.0}};
+  tracker.step(0, {pass, Trace{Kind::AiPassPush, 1U, 1U, 2U, {2.0, 0.0, 3.0}}}, false);
+  tracker.step(10, {pass}, false);
+  tracker.step(12, {Trace{Kind::AiCarry, 2U, 1U, 0U, {2.5, 0.0, 3.0}}}, false);
+  tracker.step(20, {pass}, false);
+  tracker.step(23, {Trace{Kind::AiTackle, 3U, 1U, 0U, {3.0, 0.0, 3.0}}}, false);
+  tracker.step(30, {pass}, false);
+  tracker.step(90, {Trace{Kind::AiSave, 4U, 2U, 0U, {2.0, 0.0, 3.49}}}, false);
+  const auto& details = tracker.counts().details;
+  const auto& passer = details[static_cast<kimia::usize>(NextActor::Passer)];
+  const auto& intended = details[static_cast<kimia::usize>(NextActor::Intended)];
+  const auto& teammate = details[static_cast<kimia::usize>(NextActor::Teammate)];
+  const auto& opponent = details[static_cast<kimia::usize>(NextActor::Opponent)];
+  KIMIA_REQUIRE(passer.kind[static_cast<kimia::usize>(ActionGroup::PassPush)] == 1);
+  KIMIA_REQUIRE(passer.age[0] == 1 && passer.displacement[0] == 1);
+  KIMIA_REQUIRE(intended.kind[static_cast<kimia::usize>(ActionGroup::Carry)] == 1);
+  KIMIA_REQUIRE(intended.age[1] == 1 && intended.displacement[1] == 1);
+  KIMIA_REQUIRE(teammate.kind[static_cast<kimia::usize>(ActionGroup::Tackle)] == 1);
+  KIMIA_REQUIRE(teammate.age[2] == 1 && teammate.displacement[2] == 1);
+  KIMIA_REQUIRE(opponent.kind[static_cast<kimia::usize>(ActionGroup::Save)] == 1);
+  KIMIA_REQUIRE(opponent.age[3] == 1 && opponent.displacement[0] == 1);
+  KIMIA_REQUIRE(football_eval::actionGroup(Kind::HumanBody) == ActionGroup::Body);
+  KIMIA_REQUIRE(football_eval::actionGroup(Kind::HumanPass) == ActionGroup::Pass);
+  KIMIA_REQUIRE(football_eval::actionGroup(Kind::NetworkKick) == ActionGroup::Shot);
+  KIMIA_REQUIRE(football_eval::actionGroup(Kind::NetworkDribble) == ActionGroup::Other);
+}

@@ -5,6 +5,7 @@
 // ball, or why the observation could not be completed.
 #include <kimia/World.h>
 
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -94,9 +95,37 @@ class PassOutcomes {
 
 // First subsequently recorded player action, in execution order, not a
 // completion/possession detector. Same-tick actions are intentionally kept.
+enum class NextActor : kimia::usize { Passer, Intended, Teammate, Opponent, Count };
+enum class ActionGroup : kimia::usize { Pass, PassPush, Shot, Carry, Clearance, Tackle, Save, Body, Other, Count };
+
+// Group all documented action kinds; body is human overlap resolution, not a
+// solver contact. Other includes human tricks/dribbles and network controls.
+inline ActionGroup actionGroup(kimia::WorldEditor::BallTouchKind kind) {
+  using K = kimia::WorldEditor::BallTouchKind;
+  switch (kind) {
+    case K::AiPass: case K::HumanPass: return ActionGroup::Pass;
+    case K::AiPassPush: return ActionGroup::PassPush;
+    case K::AiShot: case K::HumanShot: case K::HumanWalkKick: case K::NetworkKick: return ActionGroup::Shot;
+    case K::AiCarry: return ActionGroup::Carry;
+    case K::AiClearance: return ActionGroup::Clearance;
+    case K::AiTackle: return ActionGroup::Tackle;
+    case K::AiSave: return ActionGroup::Save;
+    case K::HumanBody: return ActionGroup::Body;
+    case K::HumanDribble: case K::HumanTrick: case K::NetworkDribble: return ActionGroup::Other;
+  }
+  return ActionGroup::Other;
+}
+struct ActionDetail {
+  std::array<int, static_cast<kimia::usize>(ActionGroup::Count)> kind{};
+  // Exclusive bins: same tick, 1–2 ticks, 3–59 ticks, 60–119 ticks.
+  std::array<int, 4> age{};
+  // Net horizontal displacement at action: <0.5m, [0.5,1)m, >=1m.
+  std::array<int, 3> displacement{};
+};
 struct TouchCounts {
   int attempts = 0, passer = 0, intended = 0, teammate = 0, opponent = 0;
   int expired = 0, restart = 0, censored = 0;
+  std::array<ActionDetail, static_cast<kimia::usize>(NextActor::Count)> details{};
 };
 class PassTouchOutcomes {
  public:
@@ -106,16 +135,24 @@ class PassTouchOutcomes {
     if (pending_ && frame - frame_ >= 120) { ++counts_.expired; pending_ = false; }
     for (const auto& touch : touches) {
       if (pending_) {
-        if (touch.actor == passer_) ++counts_.passer;
-        else if (touch.team != team_) ++counts_.opponent;
-        else if (touch.actor == receiver_) ++counts_.intended;
-        else ++counts_.teammate;
+        NextActor actor;
+        if (touch.actor == passer_) { ++counts_.passer; actor = NextActor::Passer; }
+        else if (touch.team != team_) { ++counts_.opponent; actor = NextActor::Opponent; }
+        else if (touch.actor == receiver_) { ++counts_.intended; actor = NextActor::Intended; }
+        else { ++counts_.teammate; actor = NextActor::Teammate; }
+        auto& detail = counts_.details[static_cast<kimia::usize>(actor)];
+        ++detail.kind[static_cast<kimia::usize>(actionGroup(touch.kind))];
+        const int age = frame - frame_;
+        ++detail.age[age == 0 ? 0U : (age < 3 ? 1U : (age < 60 ? 2U : 3U))];
+        const kimia::f64 displacement = std::hypot(touch.ball.x - start_.x, touch.ball.z - start_.z);
+        ++detail.displacement[displacement < 0.5 ? 0U : (displacement < 1.0 ? 1U : 2U)];
         pending_ = false;
       }
       if (touch.kind != kimia::WorldEditor::BallTouchKind::AiPass || touch.team != team_) continue;
       ++counts_.attempts;
       if (goal) { ++counts_.restart; continue; }
-      passer_ = touch.actor; receiver_ = touch.intendedReceiver; frame_ = frame; pending_ = true;
+      passer_ = touch.actor; receiver_ = touch.intendedReceiver; frame_ = frame;
+      start_ = touch.ball; pending_ = true;
     }
   }
   void finish() { if (pending_) { ++counts_.censored; pending_ = false; } }
@@ -123,6 +160,7 @@ class PassTouchOutcomes {
  private:
   kimia::u32 team_, passer_ = 0U, receiver_ = 0U;
   int frame_ = 0;
+  kimia::Vec3 start_{};
   bool pending_ = false;
   TouchCounts counts_;
 };
