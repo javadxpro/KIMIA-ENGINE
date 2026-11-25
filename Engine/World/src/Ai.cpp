@@ -12,6 +12,7 @@
 // else holds a shape. Without that rule every character runs at the ball at
 // once and a match becomes a scrum.
 #include "WorldInternal.h"
+#include "AiPassPrediction.h"
 
 #include <kimia/World.h>
 
@@ -378,6 +379,8 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
   const u32 team = body->team;
   const f64 skill = world_.profile.aiSkill * characterAiPower(id);
   const f64 forward = attackDirectionZ(team);
+  const bool neuralSide = aiMode_ == AiMode::Neural && neuralPolicyLoaded_ && !netMode() && !netPlay_ &&
+                          (neuralTeam_ == 0U || neuralTeam_ == team);
   const Vec3 mouth = aiGoalMouth(team, id);
 
   // --- Shooting ---
@@ -452,6 +455,28 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
     // Do not deliberately feed a visibly blocked lane or a marked receiver,
     // even when pressure makes a relief pass valuable.
     if (lane < kAiSafePassMinQuality || freeSpace < kAiSafePassMinQuality) continue;
+    // The static lane can be open even when a defender is already running
+    // across it. Restrict the short projection to the neural side; the code
+    // opponent and network play retain their original behavior.
+    if (neuralSide && neuralPredictivePass_ && skill > kMoveEpsilon) {
+      const f64 currentDistance = std::hypot(mate->position.x - ball->position.x,
+                                             mate->position.z - ball->position.z);
+      const f64 speed = std::min(kAiPassMaxSpeed, std::max(kAiPassMinSpeed,
+                                                          currentDistance * kAiPassSpeedPerMeter)) * skill;
+      const f64 horizon = std::min(kAiPassLeadMaxSeconds, distance / speed);
+      // Scale the segment as well as time when the flight is longer than the
+      // prediction horizon: do not pretend the ball covers it in 0.5 seconds.
+      const f64 fraction = std::min(1.0, speed * horizon / distance);
+      const Vec3 projected{ball->position.x + dx * fraction, 0.0, ball->position.z + dz * fraction};
+      bool threatened = false;
+      for (const u32 rival : physics_.characterIds()) {
+        const CharacterBody* opponent = physics_.characterById(rival);
+        if (opponent == nullptr || opponent->team == team) continue;
+        if (movingPassGap(ball->position, projected, opponent->position, opponent->velocity, horizon) <
+            kAiSafePassMinQuality * kAiPassLaneClear) { threatened = true; break; }
+      }
+      if (threatened) continue;
+    }
     const f64 laneWeight = kAiPassSkillWeight + (1.0 - kAiPassSkillWeight) * skill;
     const f64 safety = (1.0 - laneWeight + laneWeight * lane) * (0.5 + 0.5 * freeSpace);
     const f64 forwardValue = gain >= kAiPassMinGain
@@ -504,8 +529,7 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
                           std::min(1.0, std::hypot(ball->velocity.x, ball->velocity.z) / kAiPassMaxSpeed),
                           skill};
   decision.legal = {decision.shootScore > 0.0, bestMate != 0U, true};
-  if (aiMode_ == AiMode::Neural && neuralPolicyLoaded_ && !netMode() && !netPlay_ &&
-      (neuralTeam_ == 0U || neuralTeam_ == team)) {
+  if (neuralSide) {
     decision.probabilities = neuralPolicy_.probabilities(decision.observation, decision.legal);
     usize best = 0U;
     for (usize i = 1U; i < NeuralPolicy::kOutputs; ++i)

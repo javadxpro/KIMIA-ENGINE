@@ -132,6 +132,21 @@ class NeuralTrainTests(unittest.TestCase):
         self.assertNotEqual(self.run_tool('--world', ROOT / 'Worlds/street_iran.kimia',
                                          '--out', self.root / 'x', '--pass-outcomes').returncode, 0)
 
+    def test_predictive_pass_is_explicit_evaluation_only(self):
+        model = ROOT / 'Games/street_iran_full/models/ifs-neural-v1.kpolicy'
+        common = ('--world', ROOT / 'Worlds/street_iran.kimia', '--assets', ROOT,
+                  '--evaluate', model, '--seed', 99, '--seconds', 3)
+        plain = self.run_tool(*common)
+        predictive = self.run_tool(*common, '--predictive-pass')
+        repeat = self.run_tool(*common, '--predictive-pass')
+        self.assertEqual(plain.returncode, 0, plain.stdout + plain.stderr)
+        self.assertEqual(predictive.returncode, 0, predictive.stdout + predictive.stderr)
+        self.assertNotIn('experimental moving-defender pass filter enabled', plain.stdout)
+        self.assertIn('experimental moving-defender pass filter enabled', predictive.stdout)
+        self.assertEqual(predictive.stdout, repeat.stdout)
+        self.assertNotEqual(self.run_tool('--world', ROOT / 'Worlds/street_iran.kimia', '--assets', ROOT,
+                                          '--out', self.root / 'x', '--predictive-pass').returncode, 0)
+
     def test_invalid_arguments_and_missing_world_fail(self):
         for extra in [(), ('--unknown', 'x'), ('--world', 'missing', '--out', self.root / 'x'),
                       ('--world', 'x', '--out', self.root / 'x', '--seconds', '0'),

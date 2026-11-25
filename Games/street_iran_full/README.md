@@ -61,6 +61,10 @@ build/bin/kimia_train_football --world build/ifs-full-native/Worlds/ifs_full.kim
 امتیاز ترکیبی گزارش‌شده شامل گل، موقعیت توپ و تخمین مالکیت است و معیار قطعی
 قدرت نیست.
 
+محافظ آزمایشی مسیر پاس برای حالت عصبی محلی، با `--ai-predictive-pass`
+قابل فعال‌سازی است و پیش‌فرض خاموش می‌ماند. محدودیت‌ها و نتایج مقایسه در
+`Documentation/Experiments/2026-11-15/neural-moving-defender/README.md`.
+
 ### جاگیری عصبی آزمایشی
 
 مدل اختیاری دوم، علاوه بر انتخاب عمل با توپ، نقطهٔ عرضی پشتیبان را بین چپ،

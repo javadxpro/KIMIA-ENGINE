@@ -1,4 +1,5 @@
 #include <kimia/NeuralPolicy.h>
+#include "../../Engine/World/src/AiPassPrediction.h"
 #include <kimia_test.h>
 
 #include <cmath>
@@ -68,4 +69,19 @@ KIMIA_TEST(neural_position_head_is_versioned_and_loads_transactionally) {
   kimia::NeuralPolicy v1;
   KIMIA_REQUIRE(loaded.loadText(v1.saveText(), error) && !loaded.hasPositionWeights());
   KIMIA_REQUIRE(loaded.positionProbabilities({}, {true, true, true}) == kimia::NeuralPolicy::Probabilities{});
+}
+
+KIMIA_TEST(neural_pass_prediction_checks_relative_motion_within_horizon) {
+  using kimia::Vec3;
+  using kimia::worldinternal::movingPassGap;
+  const Vec3 start{0.0, 0.0, 0.0}, end{0.0, 0.0, 3.0};
+  // A stationary marker a metre from the lane remains a metre away.
+  KIMIA_REQUIRE(kimia::test::near(movingPassGap(start, end, {1.0, 0.0, 1.5}, {}, 0.5), 1.0));
+  // The same marker running in crosses exactly as the ball arrives.
+  KIMIA_REQUIRE(movingPassGap(start, end, {1.0, 0.0, 1.5}, {-4.0, 0.0, 0.0}, 0.5) < 1e-9);
+  // Running away or arriving after the ball is not the same as an interception.
+  KIMIA_REQUIRE(movingPassGap(start, end, {1.0, 0.0, 1.5}, {4.0, 0.0, 0.0}, 0.5) > 1.0);
+  KIMIA_REQUIRE(movingPassGap(start, end, {1.0, 0.0, 3.5}, {-4.0, 0.0, 0.0}, 0.5) > 0.7);
+  // Zero relative displacement must not divide by zero.
+  KIMIA_REQUIRE(kimia::test::near(movingPassGap(start, end, {1.0, 0.0, 0.0}, {0.0, 0.0, 6.0}, 0.5), 1.0));
 }

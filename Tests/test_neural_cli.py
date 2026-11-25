@@ -39,6 +39,9 @@ class NeuralCliTests(unittest.TestCase):
 
     def test_missing_and_invalid_model_fail_closed(self):
         self.assertNotEqual(self.invoke('--ai', 'neural').returncode, 0)
+        self.assertNotEqual(self.invoke('--ai-predictive-pass').returncode, 0)
+        self.assertNotEqual(self.invoke('--ai-model', self.model, '--ai-predictive-pass',
+                                        '--broker', '127.0.0.1:18893').returncode, 0)
         self.assertNotEqual(self.invoke('--ai', 'garbage').returncode, 0)
         self.assertNotEqual(self.invoke('--ai-model', self.root / 'missing').returncode, 0)
         self.assertNotEqual(self.invoke('--ai-model', self.model, '--ai', 'neural',
@@ -110,6 +113,10 @@ class NeuralCliTests(unittest.TestCase):
         self.assertEqual(state['mode'], 'code')
         self.assertEqual(state['selectedModel'], 'primary')
 
+    def test_experimental_pass_filter_is_opt_in_and_reported(self):
+        self.extra = ['--ai-predictive-pass']
+        self.test_published_game_can_switch_without_exposing_editor()
+
     def test_both_preloaded_models_can_switch_without_path_access(self):
         self.extra = ['--ai-alt-model', str(self.alternate)]
         self.test_published_game_can_switch_without_exposing_editor()
@@ -150,6 +157,7 @@ class NeuralCliTests(unittest.TestCase):
             time.sleep(0.05)
         self.assertEqual(json.loads(body)['mode'], 'code')
         self.assertTrue(json.loads(body)['modelLoaded'])
+        self.assertEqual(json.loads(body)['predictivePassConfigured'], '--ai-predictive-pass' in self.extra)
         self.assertEqual(json.loads(body)['positionModelLoaded'],
                          self.model.read_text().startswith('KIMIA_NEURAL_POLICY 2 '))
         self.assertEqual(get('/api/game/ai/set?mode=neural')[0], 405)
@@ -158,7 +166,7 @@ class NeuralCliTests(unittest.TestCase):
         self.assertEqual(json.loads(get('/api/game/ai/set?mode=code', 'POST')[1])['mode'], 'code')
         self.assertFalse(json.loads(get('/api/ai')[1])['ok'])
         state = json.loads(get('/api/game/ai')[1])
-        self.assertEqual(state['alternateLoaded'], bool(self.extra))
+        self.assertEqual(state['alternateLoaded'], '--ai-alt-model' in self.extra)
         self.assertEqual(state['selectedModel'], 'primary')
         self.assertEqual(get('/api/game/ai/model?model=alternate')[0], 405)
         self.assertEqual(get('/api/game/ai/model?model=alternate', 'POST',
@@ -166,7 +174,7 @@ class NeuralCliTests(unittest.TestCase):
         for forbidden in ['../../secret', 'missing', '', 'alternate%2F..']:
             self.assertFalse(json.loads(get('/api/game/ai/model?model=' + forbidden, 'POST')[1])['ok'])
         self.assertEqual(json.loads(get('/api/game/ai')[1])['selectedModel'], 'primary')
-        if self.extra:
+        if '--ai-alt-model' in self.extra:
             # The server must use only its validated in-memory policies, not
             # reopen a file that may have changed after startup.
             self.alternate.unlink()

@@ -29,6 +29,7 @@ struct Options {
   std::string positionBase;
   int seeds = 1;
   bool passOutcomes = false;
+  bool predictivePass = false;
   u32 seed = 1U;
   int seconds = 30;
   int episodes = 4;
@@ -69,12 +70,13 @@ bool parse(int argc, char** argv, Options& out) {
                   "[--seed N] [--seconds 1..180] [--episodes 1..100] [--epochs 1..100] "
                   "[--generations 0..100] [--candidates 1..100]\n"
                   "       kimia_train_football --world FILE --assets DIR --evaluate MODEL "
-                  "[--seed N] [--seeds 1..100] [--seconds 1..180] [--pass-outcomes]\n"
+                  "[--seed N] [--seeds 1..100] [--seconds 1..180] [--pass-outcomes] [--predictive-pass]\n"
                   "       kimia_train_football --world FILE --assets DIR --position-base MODEL --out FILE "
                   "[--seed N] [--seconds 1..180] [--generations 0..100] [--candidates 1..100]\n");
       std::exit(0);
     }
     if (arg == "--pass-outcomes") { out.passOutcomes = true; continue; }
+    if (arg == "--predictive-pass") { out.predictivePass = true; continue; }
     if (i + 1 >= argc) return false;
     const char* value = argv[++i];
     if (arg == "--world") out.world = value;
@@ -98,7 +100,7 @@ bool parse(int argc, char** argv, Options& out) {
   return !out.world.empty() && !out.assets.empty() &&
          (out.output.empty() != out.evaluateModel.empty()) &&
          (out.evaluateModel.empty() || out.positionBase.empty()) &&
-         (!out.passOutcomes || !out.evaluateModel.empty());
+         ((!out.passOutcomes && !out.predictivePass) || !out.evaluateModel.empty());
 }
 
 bool setup(WorldEditor& editor, const Options& opt, u32 seed, std::string& error) {
@@ -224,6 +226,7 @@ bool evaluate(const Options& opt, const NeuralPolicy& policy, u32 seed, f64& res
     WorldEditor editor;
     if (!setup(editor, opt, seed, error) || !editor.setNeuralPolicy(policy) || !editor.setNeuralTeam(team) ||
         !editor.setAiMode(WorldEditor::AiMode::Neural)) { if (error.empty()) error = "cannot enable neural team"; return false; }
+    editor.setNeuralPredictivePass(opt.predictivePass);
     football_eval::PassOutcomes passes(team);
     football_eval::PassTouchOutcomes touches(team);
     const bool observePasses = summary != nullptr && opt.passOutcomes;
@@ -343,6 +346,7 @@ int main(int argc, char** argv) {
     if (!readModel(opt.evaluateModel, policy, error)) {
       std::fprintf(stderr, "Invalid model: %s\n", error.c_str()); return 2;
     }
+    if (opt.predictivePass) std::printf("experimental moving-defender pass filter enabled\n");
     EvaluationSummary summary;
     f64 total = 0.0;
     for (int i = 0; i < opt.seeds; ++i) {

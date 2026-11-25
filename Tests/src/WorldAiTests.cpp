@@ -2061,3 +2061,59 @@ KIMIA_TEST(world_ai_pass_tracing_is_opt_in_and_does_not_change_match) {
   KIMIA_REQUIRE(traced.aiPassTraceDropped() == 0U && traced.ballTouchTraceDropped() == 0U);
   KIMIA_REQUIRE(traced.stateHash() == plain.stateHash());
 }
+
+KIMIA_TEST(world_neural_pass_prediction_avoids_a_defender_running_into_lane) {
+  WorldEditor editor;
+  streetWithNets(editor);
+  editor.setAiSkill(1.0);
+  editor.setBallPosition(Vec3{4.0, editor.world().ball.radius, 8.0});
+  // Give the human defender a real leftward velocity before posing the pass.
+  editor.setPlayerPosition(Vec3{1.3, 0.5, 1.5});
+  editor.setMoveInput(-1.0, 0.0);
+  editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(editor.squadSpeed(kimia::kPrimaryCharacter) > 1.0);
+  const u32 keeper = editor.aiKeeper(2U);
+  u32 carrier = 0U, mate = 0U;
+  for (const u32 id : editor.squadIds()) {
+    if (id == kimia::kPrimaryCharacter) continue;
+    if (editor.squadTeam(id) == 1U) editor.setSquadPosition(id, Vec3{-4.0, 0.5, -7.0});
+    else if (id == keeper) editor.setSquadPosition(id, Vec3{-3.0, 0.5, -8.0});
+    else if (carrier == 0U) { carrier = id; editor.setSquadPosition(id, Vec3{0.0, 0.5, -0.2}); }
+    else if (mate == 0U) { mate = id; editor.setSquadPosition(id, Vec3{0.0, 0.5, 3.0}); }
+    else editor.setSquadPosition(id, Vec3{-3.0, 0.5, -6.0});
+  }
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 0.0});
+  editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+  KIMIA_REQUIRE(carrier != 0U && mate != 0U && editor.aiChaser(2U) == carrier);
+  const auto code = editor.aiDecision(carrier);
+  KIMIA_REQUIRE(editor.aiPassLaneQuality(mate) > kimia::kAiSafePassMinQuality);
+  KIMIA_REQUIRE(code.legal[1] && code.targetId == mate);
+  kimia::NeuralPolicy policy;
+  kimia::NeuralPolicy::Weights weights{};
+  constexpr kimia::usize bias = kimia::NeuralPolicy::kInputs * kimia::NeuralPolicy::kHidden +
+      kimia::NeuralPolicy::kHidden + kimia::NeuralPolicy::kHidden * kimia::NeuralPolicy::kOutputs;
+  weights[bias + 1U] = 10.0;
+  KIMIA_REQUIRE(policy.setWeights(weights) && editor.setNeuralPolicy(policy));
+  KIMIA_REQUIRE(editor.setNeuralTeam(1U) && editor.setAiMode(WorldEditor::AiMode::Neural));
+  KIMIA_REQUIRE(editor.aiDecision(carrier).legal[1]); // other team still uses code
+  KIMIA_REQUIRE(editor.setNeuralTeam(2U));
+  KIMIA_REQUIRE(!editor.neuralPredictivePass());
+  KIMIA_REQUIRE(editor.aiDecision(carrier).legal[1]);  // off by default
+  editor.setNeuralPredictivePass(true);
+  const auto neural = editor.aiDecision(carrier);
+  KIMIA_REQUIRE(neural.usedNeural && !neural.legal[1] && neural.action != WorldEditor::AiAction::Pass);
+  editor.setNeuralPredictivePass(false);
+  KIMIA_REQUIRE(!editor.neuralPredictivePass() && editor.aiDecision(carrier).legal[1]);
+  editor.setNeuralPredictivePass(true);
+  KIMIA_REQUIRE(editor.setNeuralTeam(1U));
+  KIMIA_REQUIRE(!editor.aiDecision(carrier).usedNeural && editor.aiDecision(carrier).legal[1]);
+  KIMIA_REQUIRE(editor.setNeuralTeam(2U));
+  // The static lane is clear; stopping the defender restores the legal pass.
+  editor.setPlayerPosition(Vec3{1.3, 0.5, 1.5});
+  const auto stationary = editor.aiDecision(carrier);
+  KIMIA_REQUIRE(stationary.usedNeural && stationary.legal[1]);
+  KIMIA_REQUIRE(stationary.action == WorldEditor::AiAction::Pass && stationary.targetId == mate);
+  editor.setNetSeat(0);
+  KIMIA_REQUIRE(editor.aiMode() == WorldEditor::AiMode::Code);
+  KIMIA_REQUIRE(!editor.setAiMode(WorldEditor::AiMode::Neural));
+}

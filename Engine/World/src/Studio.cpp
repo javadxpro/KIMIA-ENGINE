@@ -790,6 +790,7 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
            quoted(editor.aiMode() == WorldEditor::AiMode::Neural ? "neural" : "code") +
            ",\"modelLoaded\":" + (editor.hasNeuralPolicy() ? "true" : "false") +
            ",\"positionModelLoaded\":" + (editor.hasNeuralPositionPolicy() ? "true" : "false") +
+           ",\"predictivePassConfigured\":" + (editor.neuralPredictivePass() ? "true" : "false") +
            ",\"network\":" + (networkRequested || editor.netMode() ? "true" : "false") + "}";
   }
 

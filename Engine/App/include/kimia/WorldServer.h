@@ -22,6 +22,7 @@ struct WorldServerOptions {
   std::string aiModel;   // optional validated offline-trained model file
   std::string aiAlternateModel;  // optional second local policy, preloaded before serving
   std::string aiMode = "code";  // code or neural; neural requires aiModel
+  bool aiPredictivePass = false; // optional experimental neural pass filter
   std::string brandingDir;      // empty = auto-detect Branding/; "-" = skip intro
   std::string playWorld;        // non-empty = a published game, not the editor
   std::string unpackDir;        // embedded-asset unpack root (empty = system temp)

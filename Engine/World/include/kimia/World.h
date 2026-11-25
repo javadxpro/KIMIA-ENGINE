@@ -521,6 +521,10 @@ class WorldEditor {
   // 0 = both teams, 1/2 = that team only (useful for controlled evaluation).
   bool setNeuralTeam(u32 team);
   u32 neuralTeam() const { return neuralTeam_; }
+  // Experimental short-horizon moving-defender pass filter; off by default,
+  // applies only to the neural side in local play, and is not persisted.
+  void setNeuralPredictivePass(bool enabled) { neuralPredictivePass_ = enabled; }
+  bool neuralPredictivePass() const { return neuralPredictivePass_; }
 
   // How sharp this world's computer players are, 0 (statues) .. 1.
   f64 aiSkill() const { return world_.profile.aiSkill; }
@@ -1207,6 +1211,7 @@ class WorldEditor {
   NeuralPolicy neuralPolicy_;
   bool neuralPolicyLoaded_ = false;
   u32 neuralTeam_ = 0U;
+  bool neuralPredictivePass_ = false;
   bool aiPassTraceEnabled_ = false;
   std::vector<AiPassTrace> aiPassTraces_;
   u32 aiPassTraceDropped_ = 0U;

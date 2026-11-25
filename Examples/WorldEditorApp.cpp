@@ -436,6 +436,7 @@ void printUsage() {
       "  --ai code|neural choose football AI mode (default code)\n"
       "  --ai-model FILE  load an offline-trained neural football policy\n"
       "  --ai-alt-model FILE  preload a second selectable local football policy\n"
+      "  --ai-predictive-pass  experimental moving-defender filter for local neural AI\n"
       "  --profiles DIR    *.kimiaprofile game files (default profiles, or the\n"
       "                    source tree's Profiles/ when that is the one present;\n"
       "                    the built-in games always work without this)\n"
@@ -469,6 +470,7 @@ int main(int argc, char** argv) {
   std::string aiModel;
   std::string aiAlternateModel;
   std::string aiMode = "code";
+  bool aiPredictivePass = false;
   std::string brandingDir;  // empty = look in Branding, ../Branding, ../../Branding
   std::string playWorld;    // non-empty = a published game, not the editor
   bool desktopMode = false;
@@ -509,6 +511,8 @@ int main(int argc, char** argv) {
       aiAlternateModel = argv[++i];
     } else if (arg == "--ai" && i + 1 < argc) {
       aiMode = argv[++i];
+    } else if (arg == "--ai-predictive-pass") {
+      aiPredictivePass = true;
     } else if (arg == "--profiles" && i + 1 < argc) {
       profilesDir = argv[++i];
     } else if (arg == "--branding" && i + 1 < argc) {
@@ -560,6 +564,7 @@ int main(int argc, char** argv) {
   opts.aiModel = aiModel;
   opts.aiAlternateModel = aiAlternateModel;
   opts.aiMode = aiMode;
+  opts.aiPredictivePass = aiPredictivePass;
   opts.brandingDir = brandingDir;
   opts.playWorld = playWorld;
   opts.desktopMode = desktopMode;
@@ -700,6 +705,11 @@ int runWorldServer(const WorldServerOptions& opts) {
     }
   }
 
+  if (opts.aiPredictivePass && (opts.aiModel.empty() || !opts.broker.empty())) {
+    std::printf("predictive pass requires a local neural model and no network broker\n");
+    return 2;
+  }
+  editor.setNeuralPredictivePass(opts.aiPredictivePass);
   // A model is loaded only from an explicit local path, never from an HTTP
   // request. Fail closed instead of labeling the code fallback as neural.
   if (opts.aiMode != "code" && opts.aiMode != "neural") {
@@ -749,6 +759,9 @@ int runWorldServer(const WorldServerOptions& opts) {
       return 2;
     }
   }
+
+  if (opts.aiPredictivePass)
+    std::printf("experimental pass filter configured; applies only in local neural mode\n");
 
   // The online room, when one was asked for: the socket opens now so a bad
   // broker address fails here, in words, rather than as an empty street.
