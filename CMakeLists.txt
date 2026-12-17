@@ -363,6 +363,7 @@ add_library(kimia_assets STATIC
     Engine/Graphics/src/PlanarGridLod.cpp
     Engine/Graphics/src/MeshLod.cpp
     Engine/Graphics/src/Mesh.cpp
+    Engine/Graphics/src/MeshDetail.cpp
     Engine/Graphics/src/BitmapFont.cpp
     Engine/Graphics/src/Skeleton.cpp
     Engine/Graphics/src/Animator.cpp
@@ -419,6 +420,7 @@ add_executable(kimia_tests
     Tests/src/FrameInterpolationTests.cpp
     Tests/src/CharacterFormatTests.cpp
     Tests/src/DenoiseTests.cpp
+    Tests/src/MeshDetailTests.cpp
     Tests/src/MeshLodSelectionTests.cpp
     Tests/src/EdgeSmoothTests.cpp
     Tests/src/SoftwareQualityTests.cpp
