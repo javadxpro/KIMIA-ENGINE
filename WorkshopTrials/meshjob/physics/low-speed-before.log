@@ -1,0 +1,11 @@
+mismatch r=1e-15 radial=0.692081 expected=1 got=0
+mismatch r=1e-15 radial=0.112458 expected=1 got=0
+mismatch r=1e-15 radial=0.140937 expected=1 got=0
+mismatch r=1e-15 radial=0.266453 expected=1 got=0
+mismatch r=1e-15 radial=0.367751 expected=1 got=0
+mismatch r=1e-15 radial=0.213362 expected=1 got=0
+mismatch r=1e-15 radial=0.420782 expected=1 got=0
+mismatch r=1e-15 radial=0.454865 expected=1 got=0
+mismatch r=1e-15 radial=0.335096 expected=1 got=0
+mismatch r=1e-15 radial=0.676169 expected=1 got=0
+cases=6000 failures=1000 max_t_error=2.498e-15

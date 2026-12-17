@@ -2,7 +2,9 @@
 // each other, actually attacking the goal, and the scored decision that
 // replaced the pile of ifs.
 #include <world_test_helpers.h>
+#include <kimia/Animator.h>
 #include <kimia/AssetPipeline.h>
+#include <kimia/FootContact.h>
 #include <kimia/GameplayEvents.h>
 #include <kimia/InputRouter.h>
 #include <kimia/WorldIO.h>
@@ -2149,4 +2151,92 @@ KIMIA_TEST(world_neural_pass_prediction_avoids_a_defender_running_into_lane) {
   editor.setNetSeat(0);
   KIMIA_REQUIRE(editor.aiMode() == WorldEditor::AiMode::Code);
   KIMIA_REQUIRE(!editor.setAiMode(WorldEditor::AiMode::Neural));
+}
+
+
+KIMIA_TEST(world_foot_contact_tests_the_posed_foot_surface_not_player_radius) {
+  kimia::SkinnedMesh mesh;
+  kimia::Bone root, foot;
+  root.name = "Hips";
+  foot.name = "mixamorig:LeftFoot";
+  foot.parent = 0;
+  mesh.skeleton.bones = {root, foot};
+  mesh.bindMesh.positions = {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 0.0, 1.0},
+                             {3.0, 0.0, 0.0}, {4.0, 0.0, 0.0}, {3.0, 0.0, 1.0}};
+  mesh.bindMesh.normals.assign(6U, Vec3{0.0, 1.0, 0.0});
+  mesh.bindMesh.indices = {0U, 1U, 2U, 3U, 4U, 5U};
+  mesh.skins.resize(6U);
+  for (u32 i = 0; i < 6U; ++i) {
+    mesh.skins[i].bones[0] = i < 3U ? 1U : 0U;
+    mesh.skins[i].weights[0] = 1.0;
+  }
+  kimia::FootContactMesh footMesh;
+  KIMIA_REQUIRE(footMesh.build(mesh));
+  KIMIA_REQUIRE(footMesh.triangleCount() == 1U);
+  std::vector<kimia::Transform3D> pose(2U);
+  pose[1].position = Vec3{0.0, 0.0, 2.0};
+  const kimia::Mat4 model = kimia::Mat4::translation({10.0, 1.0, 0.0}) *
+                            kimia::Mat4::scaling({2.0, 1.0, 2.0});
+  kimia::FootContactHit hit{{99.0, 99.0, 99.0}, 99.0};
+  KIMIA_REQUIRE(footMesh.sphereContact(mesh, pose, model, {10.4, 1.1, 4.4}, 0.1 + 1e-9, hit));
+  KIMIA_REQUIRE(near(hit.point.x, 10.4) && near(hit.point.y, 1.0) && near(hit.point.z, 4.4));
+  KIMIA_REQUIRE(near(hit.distance, 0.1));
+  KIMIA_REQUIRE(!footMesh.sphereContact(mesh, pose, model, {10.4, 1.101, 4.4}, 0.1, hit));
+  KIMIA_REQUIRE(near(hit.distance, 0.1));  // a miss does not overwrite the last hit
+  // Contact with an edge and with a vertex is as real as contact with a face.
+  KIMIA_REQUIRE(footMesh.sphereContact(mesh, pose, model, {11.0, 1.05, 3.98}, 0.1, hit));
+  KIMIA_REQUIRE(footMesh.sphereContact(mesh, pose, model, {9.98, 1.05, 3.98}, 0.1, hit));
+  KIMIA_REQUIRE(!footMesh.sphereContact(mesh, pose, model, {16.4, 1.0, 0.4}, 0.1, hit));  // non-foot mesh
+  KIMIA_REQUIRE(!footMesh.sphereContact(mesh, pose, model, {10.4, 1.0, 0.4}, 0.1, hit));  // old pose
+  KIMIA_REQUIRE(!footMesh.sphereContact(mesh, pose, model, {10.4, 1.0, 4.4}, -0.1, hit));
+  KIMIA_REQUIRE(!footMesh.build(kimia::SkinnedMesh{}) && footMesh.triangleCount() == 1U);
+}
+
+
+KIMIA_TEST(world_foot_contact_real_fbx_when_supplied) {
+  const char* modelPath = std::getenv("KIMIA_FOOT_CONTACT_MODEL");
+  const char* clipPath = std::getenv("KIMIA_FOOT_CONTACT_CLIP");
+  if (modelPath == nullptr || clipPath == nullptr) {
+    std::printf("SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot\n");
+    return;
+  }
+  std::string error;
+  const auto model = kimia::assets::loadFBXSkinned(modelPath, error);
+  KIMIA_REQUIRE(model.has_value() && model->skinned.isValid());
+  const auto animation = kimia::assets::loadFBXSkinned(clipPath, error);
+  KIMIA_REQUIRE(animation.has_value() && !animation->clips.empty());
+  kimia::FootContactMesh foot;
+  KIMIA_REQUIRE(foot.build(model->skinned) && foot.triangleCount() > 0U);
+  const auto& skeleton = model->skinned.skeleton;
+  const i32 left = skeleton.findBone("mixamorig:LeftFoot");
+  const i32 right = skeleton.findBone("mixamorig:RightFoot");
+  KIMIA_REQUIRE(left >= 0 && right >= 0);
+  u32 vertex = 0U;
+  bool found = false;
+  for (const u32 i : model->skinned.bindMesh.indices) {
+    const auto& skin = model->skinned.skins[i];
+    f64 weight = 0.0;
+    for (u32 j = 0; j < kimia::kMaxBoneInfluences; ++j)
+      if (skin.bones[j] == static_cast<u32>(left) || skin.bones[j] == static_cast<u32>(right)) weight += skin.weights[j];
+    if (weight >= 0.5 * skin.totalWeight() && weight > 0.0) { vertex = i; found = true; break; }
+  }
+  KIMIA_REQUIRE(found);
+  kimia::Animator animator(&skeleton);
+  KIMIA_REQUIRE(animator.bindAction("walk", {&animation->skinned.skeleton, &animation->clips[0], clipPath}, true));
+  KIMIA_REQUIRE(animator.playAction("walk"));
+  for (int frame = 0; frame < 12; ++frame) {
+    animator.update(1.0 / 12.0);
+    std::vector<kimia::Transform3D> pose;
+    KIMIA_REQUIRE(animator.samplePose(pose));
+    std::vector<kimia::Mat4> matrices;
+    kimia::computeSkinMatrices(skeleton, pose, matrices);
+    kimia::MeshData posed;
+    KIMIA_REQUIRE(kimia::skinMesh(model->skinned, matrices, posed));
+    const Vec3 point = posed.positions[vertex];
+    kimia::FootContactHit hit;
+    KIMIA_REQUIRE(foot.sphereContact(model->skinned, pose, kimia::Mat4{}, point, 1e-5, hit));
+    KIMIA_REQUIRE(hit.distance < 1e-5);
+    KIMIA_REQUIRE(!foot.sphereContact(model->skinned, pose, kimia::Mat4{}, point + Vec3{0.0, 10.0, 0.0}, 0.1, hit));
+  }
+  std::printf("IFS FBX foot surface: %zu triangles, 12 poses\n", foot.triangleCount());
 }

@@ -14,6 +14,9 @@ message(STATUS "KIMIA engine version ${PROJECT_VERSION}")
 
 option(KIMIA_WERROR "Treat warnings as errors" ON)
 option(KIMIA_BUILD_TOOLS "Build the kimia_assets CLI tool" ON)
+# Override in isolated builds so generated fixtures never touch source assets.
+set(KIMIA_TEST_ASSET_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Tests/assets" CACHE PATH "Test asset directory")
+set(KIMIA_TEST_SCRATCH_DIR "${CMAKE_BINARY_DIR}/kimia_test_tmp" CACHE PATH "Scratch directory for aggregate tests")
 if(WIN32)
   # The current aggregate tests contain Unix-only test clients. The PC runtime
   # is buildable by default; the test port is a separate migration task and
@@ -191,6 +194,13 @@ add_library(kimia_core
 target_include_directories(kimia_core PUBLIC Engine/Core/include)
 kimia_strict_warnings(kimia_core)
 
+# Optional CPU worker system, kept separate so users of core alone do not
+# acquire a worker-pool dependency. Construction is always explicit.
+add_library(kimia_jobs STATIC Engine/Core/src/JobSystem.cpp)
+target_include_directories(kimia_jobs PUBLIC Engine/Core/include)
+target_link_libraries(kimia_jobs PUBLIC Threads::Threads)
+kimia_strict_warnings(kimia_jobs)
+
 # --- KNG: KIMIA Native Game (the package format, and the runtime that runs it) ---
 # Two targets on purpose. `kimia_kng_format` is the container plus the loader and
 # depends only on Core, because a device needs exactly that and nothing else:
@@ -232,6 +242,14 @@ kimia_strict_warnings(kimia_scene)
 
 add_library(kimia_physics STATIC
     Engine/Physics/src/Physics.cpp
+    Engine/Physics/src/TriangleCollision.cpp
+    Engine/Physics/src/BoxCollision.cpp
+    Engine/Physics/src/RigidContact.cpp
+    Engine/Physics/src/MeshImpactStep.cpp
+    Engine/Physics/src/MeshGroundSimulation.cpp
+    Engine/Physics/src/MeshBallSimulation.cpp
+    Engine/Physics/src/MeshBallGroundSimulation.cpp
+    Engine/Physics/src/MeshMassProperties.cpp
 )
 target_include_directories(kimia_physics PUBLIC Engine/Physics/include)
 target_link_libraries(kimia_physics PUBLIC kimia_core kimia_math)
@@ -330,11 +348,25 @@ endif()
 
 add_library(kimia_assets STATIC
     Engine/Graphics/src/Image.cpp
+    Engine/Graphics/src/Bc1.cpp
+    Engine/Graphics/src/Bc7.cpp
+    Engine/Graphics/src/Astc.cpp
+    Engine/Graphics/src/Etc2.cpp
+    Engine/Graphics/src/TextureUpload.cpp
+    Engine/Graphics/src/ImagePipeline.cpp
+    Engine/Graphics/src/ImageResize.cpp
+    Engine/Graphics/src/QualityEnhance.cpp
+    Engine/Graphics/src/TextureUpscale.cpp
+    Engine/Graphics/src/FrameGeneration.cpp
+    Engine/Graphics/src/EdgeSmooth.cpp
+    Engine/Graphics/src/PlanarGridLod.cpp
+    Engine/Graphics/src/MeshLod.cpp
     Engine/Graphics/src/Mesh.cpp
     Engine/Graphics/src/BitmapFont.cpp
     Engine/Graphics/src/Skeleton.cpp
     Engine/Graphics/src/Animator.cpp
     Engine/Assets/src/AssetPipeline.cpp
+    Engine/Assets/src/TextureCook.cpp
     Engine/Assets/src/Audio.cpp
     Engine/Assets/src/AssetManager.cpp
 )
@@ -357,6 +389,7 @@ if(KIMIA_BUILD_TESTS)
 add_executable(kimia_tests
     Tests/src/main.cpp
     Tests/src/CoreTests.cpp
+    Tests/src/JobSystemTests.cpp
     Tests/src/MathTests.cpp
     Tests/src/GraphicsTests.cpp
     Tests/src/AssetsTests.cpp
@@ -367,6 +400,26 @@ add_executable(kimia_tests
     Tests/src/WebTests.cpp
     Tests/src/KwgTests.cpp
     Tests/src/RendererTests.cpp
+    Tests/src/Bc1Tests.cpp
+    Tests/src/Bc7Tests.cpp
+    Tests/src/AstcTests.cpp
+    Tests/src/Etc2Tests.cpp
+    Tests/src/TextureUploadTests.cpp
+    Tests/src/ImagePipelineTests.cpp
+    Tests/src/TextureCookTests.cpp
+    Tests/src/ImageResizeTests.cpp
+    Tests/src/PlanarGridLodTests.cpp
+    Tests/src/MeshLodTests.cpp
+    Tests/src/AssistantTests.cpp
+    Tests/src/QualityEnhanceTests.cpp
+    Tests/src/TextureUpscaleTests.cpp
+    Tests/src/FrameGenTests.cpp
+    Tests/src/FrameInterpolationTests.cpp
+    Tests/src/EdgeSmoothTests.cpp
+    Tests/src/SoftwareQualityTests.cpp
+    Tests/src/AdaptiveSoftwareQualityTests.cpp
+    Tests/src/SoftwareCullingTests.cpp
+    Tests/src/VisibilityTests.cpp
     Tests/src/GolfTests.cpp
     Tests/src/WorldBuilderTests.cpp
     Tests/src/WorldPlayerTests.cpp
@@ -377,6 +430,8 @@ add_executable(kimia_tests
     Tests/src/FootballOutcomeTests.cpp
     Tests/src/NeuralPolicyTests.cpp
     Tests/src/WorldArenaTests.cpp
+    Tests/src/LootTests.cpp
+    Tests/src/ArmorTests.cpp
     Tests/src/WorldEntityTests.cpp
     Tests/src/WorldModelTests.cpp
     Tests/src/RaytracerTests.cpp
@@ -402,17 +457,24 @@ add_executable(kimia_tests
     Tests/src/WorldSquadTests.cpp
 )
 target_include_directories(kimia_tests PRIVATE Tests/include Engine/Core/include Engine/KNG/include)
-target_link_libraries(kimia_tests PRIVATE kimia_kng_build kimia_kgl kimia_core kimia_math kimia_assets kimia_scene kimia_physics kimia_profile kimia_app kimia_golf kimia_world kimia_raytracer kimia_view kimia_net)
+target_link_libraries(kimia_tests PRIVATE kimia_kng_build kimia_kgl kimia_core kimia_jobs kimia_math kimia_assets kimia_scene kimia_physics kimia_profile kimia_app kimia_golf kimia_world kimia_raytracer kimia_view kimia_net kimia_assistant)
 kimia_strict_warnings(kimia_tests)
 target_compile_definitions(kimia_tests PRIVATE
     KIMIA_CMAKE_VERSION="${PROJECT_VERSION}"
     KIMIA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
-    KIMIA_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests/assets"
+    KIMIA_ASSET_DIR="${KIMIA_TEST_ASSET_DIR}"
     KIMIA_PROFILE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Profiles"
-    KIMIA_TEST_TMP="${CMAKE_BINARY_DIR}/kimia_test_tmp"
+    KIMIA_TEST_TMP="${KIMIA_TEST_SCRATCH_DIR}"
 )
 
 endif()
+
+# --- Assistant (tiny code-aware language model, inference-only) ---
+add_library(kimia_assistant STATIC
+    Engine/Assistant/src/Assistant.cpp
+)
+target_include_directories(kimia_assistant PUBLIC Engine/Assistant/include)
+kimia_strict_warnings(kimia_assistant)
 
 # --- Raytracer (offline path tracer render preview) ---
 add_library(kimia_raytracer STATIC
@@ -423,7 +485,7 @@ target_link_libraries(kimia_raytracer PUBLIC kimia_world kimia_math)
 kimia_strict_warnings(kimia_raytracer)
 
 # Tiny generator that writes the test assets (tone.wav, 2x3.png, 2x2.jpg,
-# cube.obj, quad.obj) into Tests/assets. A PC release does not build or run
+# cube.obj, quad.obj) into KIMIA_TEST_ASSET_DIR. A PC release does not build or run
 # test-asset tooling unless the aggregate tests were explicitly enabled.
 if(KIMIA_BUILD_TESTS)
   add_executable(kimia_asset_gen Tools/src/asset_gen.cpp)
@@ -431,7 +493,7 @@ if(KIMIA_BUILD_TESTS)
   kimia_strict_warnings(kimia_asset_gen)
   add_custom_target(kimia_generate_assets ALL
       COMMAND ${CMAKE_COMMAND} -E env
-          KIMIA_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests/assets"
+          KIMIA_ASSET_DIR="${KIMIA_TEST_ASSET_DIR}"
           $<TARGET_FILE:kimia_asset_gen>
       DEPENDS kimia_asset_gen
   )
@@ -479,11 +541,16 @@ add_library(kimia_renderer STATIC
     Engine/Renderer/src/Shaders.cpp
     Engine/Renderer/src/Renderer.cpp
     Engine/Renderer/src/SoftwareRenderer.cpp
+    Engine/Renderer/src/SoftwareQuality.cpp
+    Engine/Renderer/src/AdaptiveSoftwareQuality.cpp
+    Engine/Renderer/src/FrameInterpolation.cpp
+    Engine/Renderer/src/SoftwareCulling.cpp
+    Engine/Renderer/src/Visibility.cpp
     Engine/Renderer/src/D3D11Renderer.cpp
 )
 target_include_directories(kimia_renderer PUBLIC Engine/Renderer/include)
 # dlopen/dlsym for the runtime GL loader (libdl on Android/bionic and old glibc).
-target_link_libraries(kimia_renderer PUBLIC kimia_assets kimia_math ${CMAKE_DL_LIBS})
+target_link_libraries(kimia_renderer PUBLIC kimia_assets kimia_math kimia_jobs ${CMAKE_DL_LIBS})
 if(WIN32 AND KIMIA_ENABLE_D3D11)
   target_link_libraries(kimia_renderer PUBLIC d3d11 dxgi d3dcompiler)
   target_compile_definitions(kimia_renderer PUBLIC KIMIA_HAS_D3D11=1)
@@ -572,15 +639,35 @@ add_custom_command(
     COMMENT "Embedding Engine/World/web/editor.html"
     VERBATIM)
 
+set(KIMIA_ARCH_HTML ${CMAKE_CURRENT_SOURCE_DIR}/Engine/World/web/architecture.html)
+set(KIMIA_ARCH_HTML_CPP ${CMAKE_BINARY_DIR}/generated/ArchitecturePageData.cpp)
+add_custom_command(
+    OUTPUT ${KIMIA_ARCH_HTML_CPP}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/generated
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${KIMIA_ARCH_HTML} -DOUTPUT=${KIMIA_ARCH_HTML_CPP}
+            -DSYMBOL=ArchitectureHtml -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+    DEPENDS ${KIMIA_ARCH_HTML} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+    COMMENT "Embedding KIMIA architecture sandbox"
+    VERBATIM)
+
 add_library(kimia_world STATIC
     ${KIMIA_EDITOR_HTML_CPP}
+    ${KIMIA_ARCH_HTML_CPP}
     Engine/World/src/World.cpp
+    Engine/World/src/Architecture.cpp
+    Engine/World/src/ArchitectureLevels.cpp
+    Engine/World/src/SceneHistory.cpp
+    Engine/World/src/SceneMeshBody.cpp
     Engine/World/src/Ai.cpp
+    Engine/World/src/FootContact.cpp
     Engine/World/src/NeuralPolicy.cpp
     Engine/World/src/Rules.cpp
     Engine/World/src/Camera.cpp
     Engine/World/src/Dialogue.cpp
     Engine/World/src/Arena.cpp
+    Engine/World/src/SafeZone.cpp
+    Engine/World/src/Loot.cpp
+    Engine/World/src/Armor.cpp
     Engine/World/src/Animation.cpp
     Engine/World/src/WorldBuilder.cpp
     Engine/World/src/Studio.cpp

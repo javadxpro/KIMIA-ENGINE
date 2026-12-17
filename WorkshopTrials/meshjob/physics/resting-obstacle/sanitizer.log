@@ -1,0 +1,15 @@
+case=touching status=0 x=-1.00000000003e-06 vx=0 impacts=0 maxPen=1.00000000006e-06 report=0
+case=shallow_pinch status=2 x=0 vx=0 impacts=0 maxPen=0 report=42
+case=deep_pinch status=2 x=0 vx=0 impacts=0 maxPen=0 report=42
+case=leave_and_hit status=0 x=0.6999989 vx=0 impacts=1 maxPen=0 report=0
+case=repeat_bounces status=0 pos=0.499993,2 v=-240,0 impacts=5 report=0 maxPen=0
+case=moving_squeeze status=2 pos=0.100001,2 v=0,0 impacts=0 report=42 maxPen=0
+case=tangential_slide status=0 pos=0.100001,2.5 v=0,60 impacts=0 report=0 maxPen=0
+case=approach_wall status=0 pos=1.100001,2 v=120,0 impacts=1 report=0 maxPen=0
+pinched=0 status=0 x=0.116668 vx=2 impacts=1 report=0
+pinched=1 status=2 x=0.100001 vx=0 impacts=0 report=42
+seed=49719 cases=2000 invalid=0 unresolved=0 mismatches=0 max_position_error=0
+scenario=ball_over_plate steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=10 maxPen=5e-07 deterministic=1
+scenario=ball_hits_wall steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=12 maxPen=9.9999e-05 deterministic=1
+scenario=ball_over_dynamic_box steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=7 maxPen=3.15193e-06 deterministic=1
+elapsed_ms=18694 (two runs per scenario)

@@ -1,0 +1,36 @@
+
+KIMIA_TEST(physics_rotating_sphere_tiny_separated_no_premature_zero_time_hit) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-1,-1},{0,1,-1},{0,0,1}}}));
+  for (const double radius : {1e-8,1e-10}) for (const double speed : {0.0,radius}) {
+    kimia::SphereTriangleHit hit; hit.time = 42.0;
+    const auto status = mesh.sweepSphereRotating({}, {1,0,0},0.1,{-3*radius,0,0},radius,{speed,0,0},{},hit);
+    // The conservative speed bound can run out of iterations; this must not
+    // turn a sphere still two radii from the surface into a zero-time hit.
+    KIMIA_REQUIRE(status == kimia::MeshSweepStatus::Miss || status == kimia::MeshSweepStatus::Indeterminate);
+    KIMIA_REQUIRE(hit.time == 42.0);
+    kimia::RigidContactBody body,ball; body.angularVelocity.x=0.1; ball.inverseMass=1.0;
+    ball.position.x=-3*radius; ball.linearVelocity.x=speed;
+    kimia::MeshImpactStepResult result; result.consumedSeconds=42.0;
+    const auto step = kimia::advanceMeshSphereImpact(mesh,body,ball,radius,1.0,0.0,0.0,result);
+    KIMIA_REQUIRE(step == kimia::MeshImpactStepStatus::Indeterminate || step == kimia::MeshImpactStepStatus::Advanced);
+    if (step == kimia::MeshImpactStepStatus::Indeterminate)
+      KIMIA_REQUIRE(ball.position.x == -3*radius && ball.linearVelocity.x == speed && result.consumedSeconds == 42.0);
+  }
+}
+
+KIMIA_TEST(physics_rotating_sphere_sweep_actual_rotation_against_analytic_plane) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-3,-3},{0,3,-3},{0,0,3}}}));
+  for (const double radius : {0.01,0.05,0.1}) {
+    kimia::SphereTriangleHit hit;
+    const auto status=mesh.sweepSphereRotating({}, {0,0,1},kimia::kPi/2.0,{1,0,0},radius,{},{},hit);
+    KIMIA_REQUIRE(status == kimia::MeshSweepStatus::Hit);
+    const double expected=std::acos(radius)/(kimia::kPi/2.0);
+    KIMIA_REQUIRE(hit.time <= expected+1e-9 && expected-hit.time < 1e-6);
+  }
+  kimia::SphereTriangleHit hit; hit.time=42.0;
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0,0,1},kimia::kPi/2.0,{1,0,0},0.01,{},{},hit,1U) ==
+                kimia::MeshSweepStatus::Indeterminate);
+  KIMIA_REQUIRE(hit.time == 42.0);
+}

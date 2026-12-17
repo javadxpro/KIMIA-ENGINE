@@ -1,0 +1,10 @@
+FAIL physics_rotating_sphere_axis_motion_no_longer_stalls: /home/user/KIMIA-ENGINE/.local/meshjob11/source/Tests/src/PhysicsTests.cpp:5644: miss == kimia::MeshSweepStatus::Miss && hit.time == 42.0
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+NOTE street_iran live action clip observed=1
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions
+SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot
+SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials
+964/965 tests passed, 1 FAILED

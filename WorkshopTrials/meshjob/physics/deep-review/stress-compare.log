@@ -1,0 +1,30 @@
+before run=1
+scenario=ball_over_plate steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=10 maxPen=5e-07 deterministic=1
+scenario=ball_hits_wall steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=12 maxPen=9.9999e-05 deterministic=1
+scenario=ball_over_dynamic_box steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=7 maxPen=3.15193e-06 deterministic=1
+elapsed_ms=2825 (two runs per scenario)
+after run=1
+scenario=ball_over_plate steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=10 maxPen=5e-07 deterministic=1
+scenario=ball_hits_wall steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=12 maxPen=9.9999e-05 deterministic=1
+scenario=ball_over_dynamic_box steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=7 maxPen=3.15193e-06 deterministic=1
+elapsed_ms=2864 (two runs per scenario)
+before run=2
+scenario=ball_over_plate steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=10 maxPen=5e-07 deterministic=1
+scenario=ball_hits_wall steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=12 maxPen=9.9999e-05 deterministic=1
+scenario=ball_over_dynamic_box steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=7 maxPen=3.15193e-06 deterministic=1
+elapsed_ms=2799 (two runs per scenario)
+after run=2
+scenario=ball_over_plate steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=10 maxPen=5e-07 deterministic=1
+scenario=ball_hits_wall steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=12 maxPen=9.9999e-05 deterministic=1
+scenario=ball_over_dynamic_box steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=7 maxPen=3.15193e-06 deterministic=1
+elapsed_ms=2797 (two runs per scenario)
+before run=3
+scenario=ball_over_plate steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=10 maxPen=5e-07 deterministic=1
+scenario=ball_hits_wall steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=12 maxPen=9.9999e-05 deterministic=1
+scenario=ball_over_dynamic_box steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=7 maxPen=3.15193e-06 deterministic=1
+elapsed_ms=2816 (two runs per scenario)
+after run=3
+scenario=ball_over_plate steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=10 maxPen=5e-07 deterministic=1
+scenario=ball_hits_wall steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=12 maxPen=9.9999e-05 deterministic=1
+scenario=ball_over_dynamic_box steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=7 maxPen=3.15193e-06 deterministic=1
+elapsed_ms=2830 (two runs per scenario)

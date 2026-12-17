@@ -1,0 +1,9 @@
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+NOTE street_iran live action clip observed=1
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions
+SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot
+SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials
+963/963 tests passed

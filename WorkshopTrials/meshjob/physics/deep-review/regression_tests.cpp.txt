@@ -1,0 +1,66 @@
+
+KIMIA_TEST(physics_sphere_aabb_tiny_corner_gap_has_diagonal_normal_and_nonnegative_penetration) {
+  const double p = 1.0 + 5e-13;
+  const double gap = std::hypot(p-1.0,p-1.0);
+  for (const double radius : {1e-13,1e-12,1e-7}) {
+    for (const double sign : {-1.0,1.0}) {
+      kimia::SphereAabbHit hit;
+      KIMIA_REQUIRE(kimia::sweepSphereAabb({sign*p,sign*p,0},radius,{}, {},{1,1,1},{},hit) ==
+                    kimia::MeshSweepStatus::Hit);
+      KIMIA_REQUIRE(hit.time == 0.0 && near(hit.normal.x,sign*std::sqrt(0.5),1e-15) &&
+                    near(hit.normal.y,sign*std::sqrt(0.5),1e-15) && hit.normal.z == 0.0);
+      KIMIA_REQUIRE(near(hit.point.x,sign,1e-15) && near(hit.point.y,sign,1e-15));
+      KIMIA_REQUIRE(hit.penetration >= 0.0 && near(hit.penetration,std::max(0.0,radius-gap),1e-20));
+    }
+  }
+  kimia::SphereAabbHit inside;
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({},0.25,{}, {},{1,1,1},{},inside) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(inside.normal.x == 1.0 && inside.penetration == 1.25);
+}
+
+KIMIA_TEST(physics_rotating_mesh_sphere_sweep_tiny_gap_normal_follows_geometry_not_velocity) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1,-1,0},{1,-1,0},{0,1,0}}}));
+  for (const double z : {-5e-13,5e-13}) for (const double velocity : {-1.0,1.0}) {
+    kimia::SphereTriangleHit hit;
+    KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0,0,1},0.01,{0,0,z},1e-13,
+                                          {0,0,velocity*0.01},{},hit) == kimia::MeshSweepStatus::Hit);
+    KIMIA_REQUIRE(hit.time == 0.0 && hit.normal.z == (z<0 ? -1.0 : 1.0));
+  }
+}
+
+KIMIA_TEST(physics_rotating_mesh_sphere_impact_does_not_impulse_separating_tiny_sphere) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1,-1,0},{1,-1,0},{0,1,0}}}));
+  for (const double sign : {-1.0,1.0}) {
+    kimia::RigidContactBody body,ball;
+    body.inverseMass=1; body.inverseInertia={1,1,1}; body.angularVelocity={0,0,1};
+    ball.position={0,0,sign*5e-13}; ball.inverseMass=1; ball.inverseInertia={1,1,1};
+    ball.linearVelocity={0,0,sign};
+    kimia::MeshImpactStepResult result; result.consumedSeconds=42;
+    KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh,body,ball,1e-13,0.01,0.5,0,result) ==
+                  kimia::MeshImpactStepStatus::UnresolvedContact);
+    KIMIA_REQUIRE(body.linearVelocity.z == 0.0 && body.angularVelocity.z == 1.0 &&
+                  ball.linearVelocity.z == sign && ball.position.z == sign*5e-13 && result.consumedSeconds == 42);
+  }
+}
+
+KIMIA_TEST(physics_sphere_triangle_stationary_subnormal_squares_do_not_create_false_overlap) {
+  const kimia::CollisionTriangle tri{{-1,-1,0},{1,-1,0},{0,1,0}};
+  for (double sign : {-1.0,1.0}) {
+    kimia::SphereTriangleHit hit; hit.time=42.0; hit.normal={9,8,7};
+    KIMIA_REQUIRE(!kimia::sweepSphereTriangle({0,0,sign*2e-200},1e-200,{},tri,{},hit));
+    KIMIA_REQUIRE(hit.time == 42.0 && hit.normal.x == 9.0);
+    KIMIA_REQUIRE(kimia::sweepSphereTriangle({0,0,sign*0.5e-200},1e-200,{},tri,{},hit));
+    KIMIA_REQUIRE(hit.time == 0.0 && hit.normal.z == sign);
+  }
+}
+
+KIMIA_TEST(physics_sphere_triangle_tiny_nonzero_overlap_normal_follows_center_not_velocity) {
+  const kimia::CollisionTriangle tri{{-1,-1,0},{1,-1,0},{0,1,0}};
+  for (double sign : {-1.0,1.0}) for (double velocity : {-1.0,1.0}) {
+    kimia::SphereTriangleHit hit;
+    KIMIA_REQUIRE(kimia::sweepSphereTriangle({0,0,sign*1e-170},1e-160,{0,0,velocity},tri,{},hit));
+    KIMIA_REQUIRE(hit.time == 0.0 && hit.normal.z == sign);
+  }
+}

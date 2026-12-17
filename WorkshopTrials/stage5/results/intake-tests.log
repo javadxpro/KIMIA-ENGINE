@@ -1,0 +1,7 @@
+test_flac_is_classified_as_audio_case_insensitively (__main__.AssetIntakeMobileBudgetTests.test_flac_is_classified_as_audio_case_insensitively) ... ok
+test_mobile_profile_flags_texture_above_1024_but_desktop_does_not (__main__.AssetIntakeMobileBudgetTests.test_mobile_profile_flags_texture_above_1024_but_desktop_does_not) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.087s
+
+OK

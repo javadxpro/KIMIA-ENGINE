@@ -1,0 +1,4 @@
+[1/3] cd /home/user/KIMIA-ENGINE/.local/meshjob10/build && /home/user/KIMIA-ENGINE/.local/meshjob10/tools/cmake/data/bin/cmake -E env KIMIA_ASSET_DIR="/home/user/KIMIA-ENGINE/.local/meshjob10/source/Tests/assets" /home/user/KIMIA-ENGINE/.local/meshjob10/build/bin/kimia_asset_gen
+asset_gen: test assets written to /home/user/KIMIA-ENGINE/.local/meshjob10/source/Tests/assets
+[2/3] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/PhysicsTests.cpp.o
+[3/3] Linking CXX executable bin/kimia_tests

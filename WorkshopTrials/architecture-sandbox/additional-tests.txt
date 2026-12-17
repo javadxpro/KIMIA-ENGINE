@@ -1,0 +1,15 @@
+
+KIMIA_TEST(studio_architecture_pixel_pick_and_export) {
+  WorldEditor editor; streetWorld(editor);
+  kimia::pick::Viewport view; view.width=800; view.height=600; view.eye={0,10,10};
+  view.view=kimia::Mat4::lookAt(view.eye,{0,0,0},{0,1,0});
+  view.projection=kimia::Mat4::perspective(1.0,800.0/600.0,0.1,100.0);
+  editor.setViewport(view);
+  const auto point=ask(editor,"/api/architecture/point",{{"x","400"},{"y","300"},{"elevation","0"},{"grid","0.25"}});
+  KIMIA_REQUIRE(has(point,"\"ok\":true") && has(point,"\"point\":[0.000000,0.000000,0.000000]"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/point",{{"x","-2"},{"y","300"},{"elevation","0"},{"grid","0"}}),"\"ok\":false"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/point",{{"x","nan"},{"y","300"},{"elevation","0"},{"grid","0"}}),"\"ok\":false"));
+  const auto exported=ask(editor,"/api/architecture/export");
+  KIMIA_REQUIRE(has(exported,"\"ok\":true") && has(exported,"# KIMIA scene") && has(exported,"Ground"));
+  KIMIA_REQUIRE(kimia::studio::architecturePage().find("/frame.jpg") != std::string::npos);
+}

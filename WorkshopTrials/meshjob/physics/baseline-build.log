@@ -1,0 +1,199 @@
+-- The C compiler identification is GNU 12.2.0
+-- The CXX compiler identification is GNU 12.2.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- KIMIA engine version 0.44.0
+-- KIMIA build type: Release, compiler: GNU 12.2.0
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- SDL2 not found: headless-only (WebViewer display)
+-- Configuring done (1.9s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/user/KIMIA-ENGINE/.local/meshjob/build
+[  1%] Building C object CMakeFiles/kimia_ufbx.dir/ThirdParty/ufbx/ufbx.c.o
+[  1%] Building C object CMakeFiles/kimia_stb_image.dir/ThirdParty/stb/stb_image_impl.c.o
+[  2%] Linking C static library libkimia_stb_image.a
+[  2%] Built target kimia_stb_image
+[  2%] Building CXX object CMakeFiles/kimia_scene.dir/Engine/Scene/src/Scene.cpp.o
+[  3%] Building CXX object CMakeFiles/kimia_scene.dir/Engine/Scene/src/SceneIO.cpp.o
+[  4%] Linking CXX static library libkimia_scene.a
+[  4%] Built target kimia_scene
+[  4%] Building CXX object CMakeFiles/kimia_core.dir/Engine/Core/src/Log.cpp.o
+[  6%] Building CXX object CMakeFiles/kimia_core.dir/Engine/Core/src/Profiler.cpp.o
+[  7%] Building CXX object CMakeFiles/kimia_core.dir/Engine/Core/src/Time.cpp.o
+[  7%] Linking CXX static library libkimia_core.a
+[  7%] Built target kimia_core
+[  8%] Building C object CMakeFiles/kimia_dr.dir/ThirdParty/dr/dr_impl.c.o
+[  8%] Linking C static library libkimia_ufbx.a
+[  8%] Built target kimia_ufbx
+[  8%] Building C object CMakeFiles/kimia_stb_image_write.dir/ThirdParty/stb/stb_image_write_impl.c.o
+[  9%] Linking C static library libkimia_stb_image_write.a
+[  9%] Built target kimia_stb_image_write
+[  9%] Building C object CMakeFiles/kimia_stb_vorbis.dir/ThirdParty/stb/stb_vorbis_impl.c.o
+[ 10%] Linking C static library libkimia_stb_vorbis.a
+[ 10%] Built target kimia_stb_vorbis
+[ 10%] Building CXX object CMakeFiles/kimia_runtime.dir/Engine/Runtime/src/RuntimeLoop.cpp.o
+[ 12%] Linking CXX static library libkimia_runtime.a
+[ 12%] Built target kimia_runtime
+[ 13%] Building CXX object CMakeFiles/kimia_kng_format.dir/Engine/KNG/src/KngFormat.cpp.o
+[ 13%] Linking C static library libkimia_dr.a
+[ 13%] Built target kimia_dr
+[ 13%] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/Physics.cpp.o
+[ 13%] Building CXX object CMakeFiles/kimia_kng_format.dir/Engine/KNG/src/KngRuntime.cpp.o
+[ 14%] Linking CXX static library libkimia_kng_format.a
+[ 14%] Built target kimia_kng_format
+[ 14%] Building CXX object CMakeFiles/kimia_profile.dir/Engine/Profile/src/GameProfile.cpp.o
+[ 15%] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/TriangleCollision.cpp.o
+[ 15%] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/BoxCollision.cpp.o
+[ 17%] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/RigidContact.cpp.o
+[ 17%] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/MeshImpactStep.cpp.o
+[ 18%] Linking CXX static library libkimia_profile.a
+[ 18%] Built target kimia_profile
+[ 19%] Building CXX object CMakeFiles/kimia_net.dir/Engine/Net/src/Mqtt.cpp.o
+[ 20%] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/MeshGroundSimulation.cpp.o
+[ 21%] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/MeshBallSimulation.cpp.o
+[ 21%] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/MeshBallGroundSimulation.cpp.o
+[ 23%] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/MeshMassProperties.cpp.o
+[ 23%] Linking CXX static library libkimia_physics.a
+[ 23%] Built target kimia_physics
+[ 23%] Building CXX object CMakeFiles/kimia_assets.dir/Engine/Graphics/src/Image.cpp.o
+[ 24%] Building CXX object CMakeFiles/kimia_assets.dir/Engine/Graphics/src/Mesh.cpp.o
+[ 24%] Building CXX object CMakeFiles/kimia_net.dir/Engine/Net/src/Lobby.cpp.o
+[ 24%] Building CXX object CMakeFiles/kimia_assets.dir/Engine/Graphics/src/BitmapFont.cpp.o
+[ 25%] Building CXX object CMakeFiles/kimia_net.dir/Engine/Net/src/NetSession.cpp.o
+[ 26%] Building CXX object CMakeFiles/kimia_assets.dir/Engine/Graphics/src/Skeleton.cpp.o
+[ 26%] Building CXX object CMakeFiles/kimia_net.dir/Engine/Net/src/Tcp.cpp.o
+[ 26%] Building CXX object CMakeFiles/kimia_assets.dir/Engine/Graphics/src/Animator.cpp.o
+[ 28%] Linking CXX static library libkimia_net.a
+[ 28%] Built target kimia_net
+[ 29%] Building CXX object CMakeFiles/kimia_golf.dir/Engine/Golf/src/Golf.cpp.o
+[ 30%] Building CXX object CMakeFiles/kimia_assets.dir/Engine/Assets/src/AssetPipeline.cpp.o
+[ 30%] Linking CXX static library libkimia_golf.a
+[ 30%] Built target kimia_golf
+[ 31%] Building CXX object CMakeFiles/kimia_assets.dir/Engine/Assets/src/Audio.cpp.o
+[ 31%] Building CXX object CMakeFiles/kimia_assets.dir/Engine/Assets/src/AssetManager.cpp.o
+[ 32%] Linking CXX static library libkimia_assets.a
+[ 32%] Built target kimia_assets
+[ 34%] Embedding Engine/World/web/editor.html
+[ 35%] Building CXX object CMakeFiles/kimia_renderer.dir/Engine/Renderer/src/GLFunctions.cpp.o
+[ 35%] Building CXX object CMakeFiles/kimia_renderer.dir/Engine/Renderer/src/EGL.cpp.o
+[ 35%] Building CXX object CMakeFiles/kimia_world.dir/generated/EditorPageData.cpp.o
+[ 36%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/World.cpp.o
+[ 37%] Building CXX object CMakeFiles/kimia_renderer.dir/Engine/Renderer/src/Shader.cpp.o
+[ 37%] Building CXX object CMakeFiles/kimia_renderer.dir/Engine/Renderer/src/GpuMesh.cpp.o
+[ 39%] Building CXX object CMakeFiles/kimia_renderer.dir/Engine/Renderer/src/Shaders.cpp.o
+[ 39%] Building CXX object CMakeFiles/kimia_renderer.dir/Engine/Renderer/src/Renderer.cpp.o
+[ 40%] Building CXX object CMakeFiles/kimia_renderer.dir/Engine/Renderer/src/SoftwareRenderer.cpp.o
+[ 40%] Building CXX object CMakeFiles/kimia_renderer.dir/Engine/Renderer/src/D3D11Renderer.cpp.o
+[ 41%] Linking CXX static library libkimia_renderer.a
+[ 41%] Built target kimia_renderer
+[ 42%] Building CXX object CMakeFiles/kimia_platform.dir/Engine/Platform/src/InputState.cpp.o
+[ 42%] Building CXX object CMakeFiles/kimia_platform.dir/Engine/Platform/src/Window.cpp.o
+[ 43%] Linking CXX static library libkimia_platform.a
+[ 43%] Built target kimia_platform
+[ 43%] Building CXX object CMakeFiles/kimia_asset_gen.dir/Tools/src/asset_gen.cpp.o
+[ 45%] Linking CXX executable bin/kimia_asset_gen
+[ 45%] Built target kimia_asset_gen
+[ 46%] Generating generated/MusicControllerData.cpp
+[ 46%] Building CXX object CMakeFiles/kimia_app.dir/generated/MusicControllerData.cpp.o
+[ 47%] Building CXX object CMakeFiles/kimia_app.dir/Engine/App/src/WebViewer.cpp.o
+[ 47%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/SceneMeshBody.cpp.o
+[ 48%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Ai.cpp.o
+[ 48%] Building CXX object CMakeFiles/kimia_app.dir/Engine/App/src/Engine.cpp.o
+[ 50%] Linking CXX static library libkimia_app.a
+[ 50%] Built target kimia_app
+asset_gen: test assets written to /home/user/KIMIA-ENGINE/.local/meshjob/source/Tests/assets
+[ 50%] Built target kimia_generate_assets
+[ 50%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/FootContact.cpp.o
+[ 51%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/NeuralPolicy.cpp.o
+[ 51%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Rules.cpp.o
+[ 52%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Camera.cpp.o
+[ 52%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Dialogue.cpp.o
+[ 53%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Arena.cpp.o
+[ 54%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Animation.cpp.o
+[ 54%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/WorldBuilder.cpp.o
+[ 56%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Studio.cpp.o
+[ 56%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Logic.cpp.o
+[ 57%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Picking.cpp.o
+[ 57%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Library.cpp.o
+[ 58%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Hud.cpp.o
+[ 58%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Particles.cpp.o
+[ 59%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/AssetScan.cpp.o
+[ 59%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Input.cpp.o
+[ 60%] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/WorldIO.cpp.o
+[ 60%] Linking CXX static library libkimia_world.a
+[ 60%] Built target kimia_world
+[ 62%] Building CXX object CMakeFiles/kimia_raytracer.dir/Engine/Raytracer/src/Raytracer.cpp.o
+[ 62%] Building CXX object CMakeFiles/kimia_view.dir/Engine/View/src/RenderSceneBuilder.cpp.o
+[ 63%] Linking CXX static library libkimia_raytracer.a
+[ 63%] Built target kimia_raytracer
+[ 64%] Building CXX object CMakeFiles/kimia_kgl.dir/Engine/KGL/src/KGL.cpp.o
+[ 65%] Building CXX object CMakeFiles/kimia_view.dir/Engine/View/src/CameraController.cpp.o
+[ 65%] Building CXX object CMakeFiles/kimia_view.dir/Engine/View/src/InputRouter.cpp.o
+[ 65%] Building CXX object CMakeFiles/kimia_kgl.dir/Engine/KGL/src/KGLTest.cpp.o
+[ 67%] Building CXX object CMakeFiles/kimia_view.dir/Engine/View/src/GameplayEvents.cpp.o
+[ 68%] Building CXX object CMakeFiles/kimia_kgl.dir/Engine/KGL/src/KwgBundle.cpp.o
+[ 68%] Linking CXX static library libkimia_view.a
+[ 68%] Built target kimia_view
+[ 69%] Linking CXX static library libkimia_kgl.a
+[ 69%] Built target kimia_kgl
+[ 69%] Building CXX object CMakeFiles/kimia_kng_build.dir/Engine/KNG/src/KngRecipe.cpp.o
+[ 70%] Building CXX object CMakeFiles/kimia_kng_build.dir/Engine/KNG/src/KngPipeline.cpp.o
+[ 70%] Linking CXX static library libkimia_kng_build.a
+[ 70%] Built target kimia_kng_build
+[ 70%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/main.cpp.o
+[ 71%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/CoreTests.cpp.o
+[ 71%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/MathTests.cpp.o
+[ 73%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/GraphicsTests.cpp.o
+[ 73%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/AssetsTests.cpp.o
+[ 74%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/SceneTests.cpp.o
+[ 74%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/SceneFileTests.cpp.o
+[ 75%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/ComponentTests.cpp.o
+[ 76%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/PhysicsTests.cpp.o
+[ 76%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WebTests.cpp.o
+[ 78%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/KwgTests.cpp.o
+[ 78%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/RendererTests.cpp.o
+[ 79%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/GolfTests.cpp.o
+[ 79%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldBuilderTests.cpp.o
+[ 80%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldPlayerTests.cpp.o
+[ 80%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldGolfTests.cpp.o
+[ 81%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldMatchTests.cpp.o
+[ 81%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldPresentationTests.cpp.o
+[ 82%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldAiTests.cpp.o
+[ 82%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/FootballOutcomeTests.cpp.o
+[ 84%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/NeuralPolicyTests.cpp.o
+[ 84%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldArenaTests.cpp.o
+[ 85%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldEntityTests.cpp.o
+[ 86%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldModelTests.cpp.o
+[ 86%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/RaytracerTests.cpp.o
+[ 87%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/SkeletonTests.cpp.o
+[ 87%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/StudioTests.cpp.o
+[ 89%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/AssetManagerTests.cpp.o
+[ 89%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/ViewTests.cpp.o
+[ 90%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/LogicTests.cpp.o
+[ 90%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/PickingTests.cpp.o
+[ 91%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/HudTests.cpp.o
+[ 91%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/ParticleTests.cpp.o
+[ 92%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/InputTests.cpp.o
+[ 92%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/ProfileTests.cpp.o
+[ 93%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/RuntimeTests.cpp.o
+[ 95%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/AndroidConfigTests.cpp.o
+[ 95%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/MqttTests.cpp.o
+[ 96%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/LobbyTests.cpp.o
+[ 96%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldLobbyTests.cpp.o
+[ 97%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/NetSessionTests.cpp.o
+[ 97%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/NetMatchTests.cpp.o
+[ 98%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/KoocheTests.cpp.o
+[ 98%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/KngTests.cpp.o
+[100%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldSquadTests.cpp.o
+[100%] Linking CXX executable bin/kimia_tests
+[100%] Built target kimia_tests

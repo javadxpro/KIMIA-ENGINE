@@ -1,0 +1,72 @@
+run=1 version=before test=reference
+seed=676412 cases=6000 static hit=0 miss=1313 indeterminate=1687 approaching hit=839 miss=0 indeterminate=2161 invalid=0 failures=0 max_early_over_radius=1.000001e-06
+
+real	0m0.081s
+user	0m0.077s
+sys	0m0.004s
+run=1 version=before test=moving
+seed=339871 cases=20000 hit=1233 miss=0 indeterminate=18767 invalid=0 violations=0 max_positive_gap_m=9.98667819552e-08
+
+real	0m0.481s
+user	0m0.480s
+sys	0m0.000s
+run=1 version=after test=reference
+seed=676412 cases=6000 static hit=0 miss=3000 indeterminate=0 approaching hit=3000 miss=0 indeterminate=0 invalid=0 failures=0 max_early_over_radius=1.00000064e-06
+
+real	0m0.005s
+user	0m0.005s
+sys	0m0.000s
+run=1 version=after test=moving
+seed=339871 cases=20000 hit=16659 miss=0 indeterminate=3341 invalid=0 violations=0 max_positive_gap_m=9.99997978868e-08
+
+real	0m0.298s
+user	0m0.294s
+sys	0m0.004s
+run=2 version=before test=reference
+seed=676412 cases=6000 static hit=0 miss=1313 indeterminate=1687 approaching hit=839 miss=0 indeterminate=2161 invalid=0 failures=0 max_early_over_radius=1.000001e-06
+
+real	0m0.083s
+user	0m0.079s
+sys	0m0.004s
+run=2 version=before test=moving
+seed=339871 cases=20000 hit=1233 miss=0 indeterminate=18767 invalid=0 violations=0 max_positive_gap_m=9.98667819552e-08
+
+real	0m0.504s
+user	0m0.503s
+sys	0m0.000s
+run=2 version=after test=reference
+seed=676412 cases=6000 static hit=0 miss=3000 indeterminate=0 approaching hit=3000 miss=0 indeterminate=0 invalid=0 failures=0 max_early_over_radius=1.00000064e-06
+
+real	0m0.005s
+user	0m0.005s
+sys	0m0.000s
+run=2 version=after test=moving
+seed=339871 cases=20000 hit=16659 miss=0 indeterminate=3341 invalid=0 violations=0 max_positive_gap_m=9.99997978868e-08
+
+real	0m0.289s
+user	0m0.289s
+sys	0m0.000s
+run=3 version=before test=reference
+seed=676412 cases=6000 static hit=0 miss=1313 indeterminate=1687 approaching hit=839 miss=0 indeterminate=2161 invalid=0 failures=0 max_early_over_radius=1.000001e-06
+
+real	0m0.087s
+user	0m0.082s
+sys	0m0.004s
+run=3 version=before test=moving
+seed=339871 cases=20000 hit=1233 miss=0 indeterminate=18767 invalid=0 violations=0 max_positive_gap_m=9.98667819552e-08
+
+real	0m0.525s
+user	0m0.524s
+sys	0m0.000s
+run=3 version=after test=reference
+seed=676412 cases=6000 static hit=0 miss=3000 indeterminate=0 approaching hit=3000 miss=0 indeterminate=0 invalid=0 failures=0 max_early_over_radius=1.00000064e-06
+
+real	0m0.006s
+user	0m0.003s
+sys	0m0.003s
+run=3 version=after test=moving
+seed=339871 cases=20000 hit=16659 miss=0 indeterminate=3341 invalid=0 violations=0 max_positive_gap_m=9.99997978868e-08
+
+real	0m0.311s
+user	0m0.310s
+sys	0m0.000s

@@ -1,0 +1,28 @@
+[  1%] Built target kimia_stb_image
+[  2%] Built target kimia_ufbx
+[  4%] Built target kimia_scene
+[  7%] Built target kimia_core
+[  8%] Built target kimia_dr
+[  9%] Built target kimia_stb_image_write
+[ 10%] Built target kimia_stb_vorbis
+[ 12%] Built target kimia_runtime
+[ 14%] Built target kimia_kng_format
+[ 20%] Built target kimia_physics
+[ 21%] Built target kimia_profile
+[ 25%] Built target kimia_net
+[ 31%] Built target kimia_assets
+[ 32%] Built target kimia_golf
+[ 39%] Built target kimia_renderer
+[ 53%] Built target kimia_world
+[ 56%] Built target kimia_platform
+[ 57%] Built target kimia_asset_gen
+[ 60%] Built target kimia_kgl
+[ 64%] Built target kimia_app
+[ 65%] Built target kimia_raytracer
+asset_gen: test assets written to /home/user/KIMIA-ENGINE/.local/meshjob/source/Tests/assets
+[ 65%] Built target kimia_generate_assets
+[ 69%] Built target kimia_view
+[ 70%] Built target kimia_kng_build
+[ 71%] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/PhysicsTests.cpp.o
+[ 71%] Linking CXX executable bin/kimia_tests
+[100%] Built target kimia_tests

@@ -71,6 +71,7 @@ class RenderSceneBuilder {
   void addSelectionMarkers(RenderScene& scene, const EntityData& entity) const;
   void addGhostShape(RenderScene& scene, const WorldEditor& editor) const;
   void addAimIndicator(RenderScene& scene, const WorldEditor& editor) const;
+  void addSafeZone(RenderScene& scene, const WorldEditor& editor) const;
   void addSquads(RenderScene& scene, WorldEditor& editor);
   // Render a pose with its imported per-face material groups. Returns false
   // when the rig has no compatible material metadata (caller draws whole).
@@ -100,6 +101,7 @@ class RenderSceneBuilder {
   MeshData cubeMesh_;
   MeshData planeMesh_;
   MeshData sphereMesh_;
+  MeshData safeZoneRingMesh_;
   Skeleton figureRig_;
   // Scratch buffers, reused every frame: a frame that allocates is a frame
   // that stutters on a phone.

@@ -1,14 +1,17 @@
+#include <kimia/Architecture.h>
 #include <kimia/AssetPipeline.h>
 #include <kimia/AssetScan.h>
 #include <kimia/MathUtils.h>
 #include <kimia/Studio.h>
 #include <kimia/TextFormat.h>
+#include <kimia/WorldIO.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <sstream>
+#include <limits>
 
 namespace kimia {
 
@@ -16,6 +19,8 @@ namespace kimia {
 namespace embedded {
 extern const unsigned char kEditorHtmlData[];
 extern const std::size_t kEditorHtmlSize;
+extern const unsigned char kArchitectureHtmlData[];
+extern const std::size_t kArchitectureHtmlSize;
 }  // namespace embedded
 
 namespace studio {
@@ -108,6 +113,42 @@ usize indexParam(const std::map<std::string, std::string>& params, const std::st
   return value < 0.0 ? static_cast<usize>(-1) : static_cast<usize>(value);
 }
 
+// Architecture operations must not silently replace malformed dimensions with
+// defaults: that could create an unintended object in a user's project.
+bool strictNumber(const std::map<std::string, std::string>& params, const std::string& key, f64& out) {
+  const auto found = params.find(key);
+  if (found == params.end() || found->second.empty()) return false;
+  try {
+    std::size_t consumed = 0;
+    const f64 parsed = std::stod(found->second, &consumed);
+    if (consumed != found->second.size() || !std::isfinite(parsed)) return false;
+    out = parsed;
+    return true;
+  } catch (...) {
+    return false;
+  }
+}
+
+bool architectureLevelExists(const WorldEditor& editor,const std::string& id) {
+  if (id.empty()) return true;
+  for (const auto& level:editor.architectureLevels()) if (level.id==id) return true;
+  return false;
+}
+
+std::string createArchitectureParts(WorldEditor& editor,const std::vector<architecture::Part>& parts,
+                                    const std::string& level) {
+  if (!architectureLevelExists(editor,level)) return errorJson("level not found");
+  architecture::Assembly made;std::string error;const std::string previousSelection=editor.selectedName();
+  if (!architecture::createAssembly(editor,parts,made,error)) return errorJson(error);
+  if (!level.empty() && !editor.assignArchitectureLevel(level,made.names,error)) {
+    for (const auto& name:made.names) editor.deleteEntity(name);
+    editor.selectEntity(previousSelection);
+    return errorJson(error);
+  }
+  return "{\"ok\":true,\"name\":" + quoted(made.names.back()) + ",\"names\":" + stringsJson(made.names) +
+         ",\"group\":" + quoted(made.group) + "}";
+}
+
 bool flagParam(const std::map<std::string, std::string>& params, const std::string& key, bool fallback) {
   const auto found = params.find(key);
   if (found == params.end()) return fallback;
@@ -181,6 +222,8 @@ std::string dossierJson(AssetManager& assets, const EntityData& entity, const Ve
   // three units across. The Bench shows this measured size instead.
   out += ",\"span\":" + number(entitySpan(assets, entity));
   out += ",\"color\":" + vec3Json(entity.color);
+  out += ",\"roughness\":" + number(entity.roughness);
+  out += ",\"metallic\":" + number(entity.metallic);
   out += ",\"labels\":" + stringsJson(entity.tags);
 
   out += ",\"body\":";
@@ -297,8 +340,8 @@ bool fileExists(const std::string& path) {
 
 }  // namespace
 
-std::string handleApi(WorldEditor& editor, const std::string& path,
-                      const std::map<std::string, std::string>& params, bool networkRequested) {
+static std::string handleApiImpl(WorldEditor& editor, const std::string& path,
+                                 const std::map<std::string, std::string>& params, bool networkRequested) {
   // --- Reading the world ---
 
   // The Rack: everything in the world, with just enough per row to draw a
@@ -319,6 +362,10 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
       out += ",\"labels\":" + std::to_string(entity->tags.size());
       out += ",\"motions\":" + std::to_string(entity->animations.size());
       out += ",\"noises\":" + std::to_string(entity->sounds.size());
+      std::string levelId;
+      const std::string prefix="architecture_level_";
+      for (const auto& tag:entity->tags) if (tag.rfind(prefix,0U)==0U) {levelId=tag.substr(prefix.size());break;}
+      out += ",\"level\":" + quoted(levelId);
       out += ",\"imported\":" + std::string(entity->meshFile.empty() ? "false" : "true") + "}";
     }
     return out + "]}";
@@ -699,6 +746,262 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
       return errorJson("cannot remove the stage you are on");
     }
     return okJson();
+  }
+
+  // Architecture tools operate on the real KIMIA world, not browser-only
+  // geometry. All numeric inputs are strict and validated before creation.
+  if (path == "/api/architecture/point") {
+    f64 x = 0.0, y = 0.0, elevation = 0.0, grid = 0.0;
+    if (!strictNumber(params, "x", x) || !strictNumber(params, "y", y) ||
+        !strictNumber(params, "elevation", elevation) || !strictNumber(params, "grid", grid) || grid < 0.0)
+      return errorJson("invalid viewport point");
+    const pick::Viewport& view = editor.viewport();
+    if (view.width <= 0 || view.height <= 0 || x < 0.0 || y < 0.0 || x >= view.width || y >= view.height)
+      return errorJson("point outside viewport");
+    Vec3 point;
+    if (!pick::pixelOnPlane(view, x, y, elevation, point)) return errorJson("point misses drawing plane");
+    point = pick::snapTo(point, grid);
+    if (!isFinite(point)) return errorJson("point outside numerical range");
+    return "{\"ok\":true,\"point\":" + vec3Json(point) + "}";
+  }
+  if (path == "/api/architecture/levels") {
+    std::string out="{\"ok\":true,\"levels\":[";
+    const auto& levels=editor.architectureLevels();
+    for (usize i=0;i<levels.size();++i) {
+      if (i) out+=",";
+      std::ostringstream elevation;
+      elevation.precision(std::numeric_limits<f64>::max_digits10);
+      elevation << levels[i].elevation;
+      out+="{\"id\":"+quoted(levels[i].id)+",\"name\":"+quoted(levels[i].name)+
+           ",\"elevation\":"+elevation.str()+"}";
+    }
+    return out+"]}";
+  }
+  if (path == "/api/architecture/level/create" || path == "/api/architecture/level/update") {
+    f64 elevation=0;std::string id=param(params,"id"),error;
+    if (!strictNumber(params,"elevation",elevation)) return errorJson("invalid level elevation");
+    const bool ok=path=="/api/architecture/level/create"
+        ?editor.createArchitectureLevel(param(params,"name"),elevation,id,error)
+        :editor.updateArchitectureLevel(id,param(params,"name"),elevation,error);
+    return ok?okJson("id",id):errorJson(error);
+  }
+  if (path == "/api/architecture/level/delete") {
+    std::string error;
+    if (!editor.deleteArchitectureLevel(param(params,"id"),error)) return errorJson(error);
+    return okJson();
+  }
+  if (path == "/api/architecture/level/assign") {
+    f64 count=0;
+    if (!strictNumber(params,"count",count) || count<1 || count>128 || std::floor(count)!=count)
+      return errorJson("choose between 1 and 128 objects per operation");
+    std::vector<std::string> names;
+    for (int i=0;i<static_cast<int>(count);++i) names.push_back(param(params,"name"+std::to_string(i)));
+    std::string error;
+    if (!editor.assignArchitectureLevel(param(params,"id"),names,error)) return errorJson(error);
+    return "{\"ok\":true,\"names\":"+stringsJson(names)+"}";
+  }
+  if (path == "/api/architecture/cut-opening") {
+    f64 width=0,height=0,sill=0,offset=0;
+    if (!strictNumber(params,"openingWidth",width) || !strictNumber(params,"openingHeight",height) ||
+        !strictNumber(params,"sill",sill) || !strictNumber(params,"offset",offset))
+      return errorJson("invalid opening parameters");
+    architecture::Assembly made;std::string error;
+    if (!architecture::cutOpening(editor,param(params,"name"),width,height,sill,offset,made,error))
+      return errorJson(error);
+    return "{\"ok\":true,\"name\":"+quoted(made.names.back())+",\"group\":"+quoted(made.group)+
+           ",\"names\":"+stringsJson(made.names)+"}";
+  }
+  if (path == "/api/architecture/group-create") {
+    f64 count=0;
+    if (!strictNumber(params,"count",count) || count<2 || count>128 || std::floor(count)!=count)
+      return errorJson("choose between 2 and 128 objects per group");
+    std::vector<std::string> names;
+    for (int i=0;i<static_cast<int>(count);++i) names.push_back(param(params,"name"+std::to_string(i)));
+    std::string group,error;
+    if (!architecture::groupEntities(editor,names,group,error)) return errorJson(error);
+    return "{\"ok\":true,\"group\":"+quoted(group)+",\"names\":"+stringsJson(names)+"}";
+  }
+  if (path == "/api/architecture/group-ungroup") {
+    std::vector<std::string> names;std::string error;
+    if (!architecture::ungroupEntities(editor,param(params,"group"),names,error)) return errorJson(error);
+    return "{\"ok\":true,\"names\":"+stringsJson(names)+"}";
+  }
+  if (path == "/api/architecture/group" || path == "/api/architecture/group-move" ||
+      path == "/api/architecture/group-delete") {
+    if (!editor.hasWorld() || editor.playing()) return errorJson("open an editable world first");
+    const std::string group=param(params,"group");
+    if (group.rfind("architecture_group_",0)!=0U || group.size()>256U)
+      return errorJson("invalid architecture group");
+    std::vector<std::string> names;
+    std::map<std::string,usize> nameCounts;
+    editor.world().scene.forEach([&](EntityHandle, const EntityData& entity) {
+      ++nameCounts[entity.name];
+      if (entity.hasTag(group)) names.push_back(entity.name);
+    });
+    if (names.empty()) return errorJson("group not found");
+    for (const auto& name : names) {
+      if (name.empty() || nameCounts[name]!=1U || name=="Ground" || name=="Player" || name=="Ball")
+        return errorJson("group contains a protected or ambiguous name");
+    }
+    if (path == "/api/architecture/group")
+      return "{\"ok\":true,\"names\":" + stringsJson(names) + "}";
+    if (path == "/api/architecture/group-delete") {
+      for (const auto& name : names) editor.deleteEntity(name);
+      return "{\"ok\":true,\"names\":" + stringsJson(names) + "}";
+    }
+    f64 dx=0,dy=0,dz=0;
+    if (!strictNumber(params,"dx",dx) || !strictNumber(params,"dy",dy) || !strictNumber(params,"dz",dz))
+      return errorJson("invalid group movement");
+    std::vector<Vec3> positions, scales;
+    for (const auto& name : names) {
+      const EntityData* entity=editor.entity(name);
+      positions.push_back(entity->transform.position);
+      scales.push_back(entity->transform.scale);
+      if (!isFinite(positions.back()+Vec3{dx,dy,dz})) return errorJson("group movement exceeds numerical range");
+    }
+    for (usize i=0; i<names.size(); ++i) {
+      if (!editor.setEntityTransform(names[i],positions[i]+Vec3{dx,dy,dz},scales[i])) {
+        for (usize j=0; j<i; ++j) editor.setEntityTransform(names[j],positions[j],scales[j]);
+        return errorJson("could not move group");
+      }
+    }
+    return "{\"ok\":true,\"names\":" + stringsJson(names) + "}";
+  }
+  if (path == "/api/architecture/curve" || path == "/api/architecture/stairs") {
+    if (!editor.hasWorld() || editor.playing()) return errorJson("open an editable world first");
+    const bool curve=path == "/api/architecture/curve";
+    f64 x1=0, z1=0, x2=0, z2=0, base=0, height=0, width=0, count=0, cx=0, cz=0;
+    if (!strictNumber(params,"x1",x1) || !strictNumber(params,"z1",z1) ||
+        !strictNumber(params,"x2",x2) || !strictNumber(params,"z2",z2) ||
+        !strictNumber(params,"base",base) || !strictNumber(params,curve?"height":"rise",height) ||
+        !strictNumber(params,curve?"thickness":"width",width) ||
+        !strictNumber(params,curve?"segments":"steps",count) ||
+        (curve && (!strictNumber(params,"cx",cx) || !strictNumber(params,"cz",cz))) ||
+        height <= 0 || width <= 0 || count < (curve?2:1) || count > 128 || std::floor(count)!=count)
+      return errorJson("invalid dimensions or part count (maximum 128 per operation)");
+    std::vector<architecture::Part> parts; std::string error;
+    bool ok=false;
+    if (curve) {
+      architecture::CurveSpec spec; spec.start={x1,0,z1}; spec.end={x2,0,z2}; spec.control={cx,0,cz};
+      spec.base=base; spec.height=height; spec.thickness=width; spec.segments=static_cast<int>(count);
+      ok=architecture::planCurve(spec,parts,error);
+    } else {
+      architecture::StairsSpec spec; spec.start={x1,0,z1}; spec.end={x2,0,z2};
+      spec.base=base; spec.rise=height; spec.width=width; spec.steps=static_cast<int>(count);
+      ok=architecture::planStairs(spec,parts,error);
+    }
+    if (!ok) return errorJson(error);
+    return createArchitectureParts(editor,parts,param(params,"level"));
+  }
+  if (path == "/api/architecture/opening") {
+    if (!editor.hasWorld() || editor.playing()) return errorJson("open an editable world first");
+    f64 x1=0, z1=0, x2=0, z2=0, base=0, height=0, thickness=0, width=0, openingHeight=0, sill=0, offset=0;
+    if (!strictNumber(params,"x1",x1) || !strictNumber(params,"z1",z1) ||
+        !strictNumber(params,"x2",x2) || !strictNumber(params,"z2",z2) ||
+        !strictNumber(params,"base",base) || !strictNumber(params,"height",height) ||
+        !strictNumber(params,"thickness",thickness) || !strictNumber(params,"openingWidth",width) ||
+        !strictNumber(params,"openingHeight",openingHeight) || !strictNumber(params,"sill",sill) ||
+        !strictNumber(params,"offset",offset)) return errorJson("invalid opening parameters");
+    architecture::OpeningSpec spec;spec.start={x1,0,z1};spec.end={x2,0,z2};
+    spec.base=base;spec.height=height;spec.thickness=thickness;spec.width=width;
+    spec.openingHeight=openingHeight;spec.sill=sill;spec.offset=offset;
+    std::vector<architecture::Part> parts;std::string error;
+    if (!architecture::planOpening(spec,parts,error)) return errorJson(error);
+    return createArchitectureParts(editor,parts,param(params,"level"));
+  }
+  if (path == "/api/architecture/wall") {
+    f64 x1 = 0.0, z1 = 0.0, x2 = 0.0, z2 = 0.0, base = 0.0, height = 0.0, thickness = 0.0;
+    if (!editor.hasWorld() || editor.playing()) return errorJson("open an editable world first");
+    if (!strictNumber(params, "x1", x1) || !strictNumber(params, "z1", z1) ||
+        !strictNumber(params, "x2", x2) || !strictNumber(params, "z2", z2) ||
+        !strictNumber(params, "base", base) || !strictNumber(params, "height", height) ||
+        !strictNumber(params, "thickness", thickness) || height <= 0.0 || thickness <= 0.0)
+      return errorJson("wall coordinates and dimensions must be finite; dimensions must be positive");
+    const std::string level=param(params,"level");
+    if (!architectureLevelExists(editor,level)) return errorJson("level not found");
+    const std::string previousSelection=editor.selectedName();
+    const f64 dx = x2-x1, dz = z2-z1, length = std::hypot(dx, dz);
+    const Vec3 position{x1*0.5+x2*0.5, base+height*0.5, z1*0.5+z2*0.5};
+    const Vec3 scale{length, height, thickness};
+    if (!std::isfinite(length) || length <= 1e-9 || !isFinite(position) || !isFinite(scale))
+      return errorJson("wall has no usable length or exceeds numerical range");
+    const std::string name = editor.createObject("cube", position);
+    if (name.empty()) return errorJson("could not create wall");
+    const f64 yaw = -degrees(std::atan2(dz, dx));
+    if (!editor.setEntityTransform(name, position, scale) ||
+        !editor.setEntityEulerDegrees(name, {0.0, yaw, 0.0}) ||
+        !editor.setEntityColor(name, {0.77, 0.75, 0.70})) {
+      editor.deleteEntity(name);
+      return errorJson("could not configure wall");
+    }
+    std::string levelError;
+    if (!level.empty() && !editor.assignArchitectureLevel(level,{name},levelError)) {
+      editor.deleteEntity(name);editor.selectEntity(previousSelection);return errorJson(levelError);
+    }
+    return "{\"ok\":true,\"name\":" + quoted(name) + ",\"length\":" + number(length) + "}";
+  }
+  if (path == "/api/architecture/box" || path == "/api/architecture/transform") {
+    if (!editor.hasWorld() || editor.playing()) return errorJson("open an editable world first");
+    f64 px = 0.0, py = 0.0, pz = 0.0, sx = 0.0, sy = 0.0, sz = 0.0;
+    f64 rx = 0.0, ry = 0.0, rz = 0.0, red = 0.0, green = 0.0, blue = 0.0;
+    if (!strictNumber(params, "px", px) || !strictNumber(params, "py", py) || !strictNumber(params, "pz", pz) ||
+        !strictNumber(params, "sx", sx) || !strictNumber(params, "sy", sy) || !strictNumber(params, "sz", sz) ||
+        !strictNumber(params, "rx", rx) || !strictNumber(params, "ry", ry) || !strictNumber(params, "rz", rz) ||
+        !strictNumber(params, "r", red) || !strictNumber(params, "g", green) || !strictNumber(params, "b", blue) ||
+        sx <= 0.0 || sy <= 0.0 || sz <= 0.0 || std::abs(rx) > 3600000000.0 ||
+        std::abs(ry) > 3600000000.0 || std::abs(rz) > 3600000000.0 ||
+        red < 0.0 || red > 1.0 || green < 0.0 || green > 1.0 || blue < 0.0 || blue > 1.0)
+      return errorJson("invalid transform, size or color");
+    const bool materialRequested = params.count("roughness") != 0U || params.count("metallic") != 0U;
+    f64 roughness=0, metallic=0;
+    if (materialRequested && (!strictNumber(params,"roughness",roughness) ||
+        !strictNumber(params,"metallic",metallic) || roughness < 0 || roughness > 1 || metallic < 0 || metallic > 1))
+      return errorJson("roughness and metallic must both be between 0 and 1");
+    const bool creating = path == "/api/architecture/box";
+    const std::string level=creating?param(params,"level"):std::string();
+    if (!architectureLevelExists(editor,level)) return errorJson("level not found");
+    const std::string previousSelection=editor.selectedName();
+    const std::string name = creating ? editor.createObject("cube", {px, py, pz}) : param(params, "name");
+    const EntityData* old = editor.entity(name);
+    if (old == nullptr) return errorJson("no such object");
+    const Vec3 previousPosition = old->transform.position, previousScale = old->transform.scale, previousColor = old->color;
+    const Quat previousRotation = old->transform.rotation;
+    const f64 previousRoughness=old->roughness, previousMetallic=old->metallic;
+    if (!editor.setEntityTransform(name, {px, py, pz}, {sx, sy, sz}) ||
+        !editor.setEntityEulerDegrees(name, {rx, ry, rz}) || !editor.setEntityColor(name, {red, green, blue}) ||
+        (materialRequested && !editor.setEntityMaterial(name,roughness,metallic))) {
+      if (creating) editor.deleteEntity(name);
+      else {
+        editor.setEntityTransform(name, previousPosition, previousScale);
+        editor.setEntityRotation(name, previousRotation);
+        editor.setEntityColor(name, previousColor);
+        editor.setEntityMaterial(name,previousRoughness,previousMetallic);
+      }
+      return errorJson("could not apply transform");
+    }
+    std::string levelError;
+    if (creating && !level.empty() && !editor.assignArchitectureLevel(level,{name},levelError)) {
+      editor.deleteEntity(name);editor.selectEntity(previousSelection);return errorJson(levelError);
+    }
+    return okJson("name", name);
+  }
+  if (path == "/api/architecture/export") {
+    if (!editor.hasWorld()) return errorJson("no world to export");
+    std::string text;
+    if (!WorldIO::save(editor.world(), text)) return errorJson("failed to serialize world");
+    return okJson("data", text);
+  }
+  if (path == "/api/architecture/save") {
+    if (editor.playing()) return errorJson("stop play before saving");
+    std::string error;
+    if (!editor.saveWorld(editor.worldPath(), error)) return errorJson(error);
+    return okJson("path", editor.worldPath());
+  }
+  if (path == "/api/architecture/load") {
+    if (editor.playing()) return errorJson("stop play before loading");
+    std::string error;
+    if (!editor.loadWorld(editor.worldPath(), error)) return errorJson(error);
+    return okJson("path", editor.worldPath());
   }
 
   // --- The live viewport: tap and drag on the scene itself ---
@@ -1339,6 +1642,38 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
   return errorJson("unknown request: " + path);
 }
 
+std::string handleApi(WorldEditor& editor, const std::string& path,
+                      const std::map<std::string, std::string>& params, bool networkRequested) {
+  if (path == "/api/history/state")
+    return "{\"ok\":true,\"undo\":" + std::string(editor.canUndoSceneEdit()?"true":"false") +
+           ",\"redo\":" + std::string(editor.canRedoSceneEdit()?"true":"false") +
+           ",\"limited\":" + std::string(editor.sceneHistoryLimited()?"true":"false") + "}";
+  if (path == "/api/history/undo" || path == "/api/history/redo") {
+    std::string error;
+    const bool ok=path == "/api/history/undo"?editor.undoSceneEdit(error):editor.redoSceneEdit(error);
+    return ok?okJson():errorJson(error);
+  }
+  const bool edit = path == "/api/architecture/curve" || path == "/api/architecture/stairs" ||
+      path == "/api/architecture/opening" || path == "/api/architecture/cut-opening" || path == "/api/architecture/wall" ||
+      path == "/api/architecture/box" || path == "/api/architecture/transform" ||
+      path == "/api/architecture/group-move" || path == "/api/architecture/group-delete" ||
+      path == "/api/architecture/group-create" || path == "/api/architecture/group-ungroup" ||
+      path == "/api/architecture/level/assign" || path == "/api/drag" || path == "/api/scrap" || path == "/api/object/duplicate" ||
+      path == "/api/object/rename" || path == "/api/object/create" || path == "/api/object/euler" ||
+      path == "/api/object/rotate" || path == "/api/object/scale";
+  if (!edit || !editor.hasWorld() || editor.playing()) return handleApiImpl(editor,path,params,networkRequested);
+  auto transaction=editor.beginSceneEdit();
+  const std::string result=handleApiImpl(editor,path,params,networkRequested);
+  if (result.rfind("{\"ok\":true",0U)==0U) editor.commitSceneEdit(std::move(transaction));
+  return result;
+}
+
+std::string importWorldText(WorldEditor& editor, const std::string& text) {
+  std::string error;
+  if (!editor.loadWorldText(text,error)) return errorJson(error);
+  return okJson();
+}
+
 std::string saveAssetFile(WorldEditor& editor, const std::map<std::string, std::string>& params,
                           const std::string& bytes) {
   const std::string name = param(params, "name");
@@ -1356,6 +1691,10 @@ std::string saveAssetFile(WorldEditor& editor, const std::map<std::string, std::
     return errorJson("could not write that file");
   }
   return okJson("file", name);
+}
+
+std::string architecturePage() {
+  return std::string(reinterpret_cast<const char*>(embedded::kArchitectureHtmlData), embedded::kArchitectureHtmlSize);
 }
 
 std::string benchPage() {

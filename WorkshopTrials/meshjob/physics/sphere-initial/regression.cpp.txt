@@ -1,0 +1,65 @@
+
+KIMIA_TEST(physics_mesh_sphere_impact_rejects_hidden_initial_overlap) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-0.1,-1.0,-1.0},{-0.1,1.0,-1.0},{-0.1,0.0,1.0}},
+                            {{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  ball.inverseMass = 1.0; ball.linearVelocity.x = -1.0;
+  kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0; result.point = {3.0,4.0,5.0};
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh,body,ball,0.1,1.0,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::UnresolvedContact);
+  KIMIA_REQUIRE(ball.position.x == 0.0 && ball.linearVelocity.x == -1.0 && body.linearVelocity.x == 0.0);
+  KIMIA_REQUIRE(result.consumedSeconds == 42.0 && result.point.x == 3.0 && result.point.y == 4.0);
+}
+
+KIMIA_TEST(physics_mesh_sphere_impact_rotating_mesh_rejects_hidden_initial_overlap) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-0.1,-1.0,-1.0},{-0.1,1.0,-1.0},{-0.1,0.0,1.0}},
+                            {{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.angularVelocity.x = 0.1; ball.inverseMass = 1.0; ball.linearVelocity.x = -1.0;
+  kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0;
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh,body,ball,0.1,1.0,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::UnresolvedContact);
+  KIMIA_REQUIRE(ball.position.x == 0.0 && ball.linearVelocity.x == -1.0 && body.angularVelocity.x == 0.1);
+  KIMIA_REQUIRE(result.consumedSeconds == 42.0);
+}
+
+KIMIA_TEST(physics_mesh_ball_simulation_keeps_hidden_overlap_atomic) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-0.1,-1.0,-1.0},{-0.1,1.0,-1.0},{-0.1,0.0,1.0}},
+                            {{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  ball.inverseMass = 1.0; ball.linearVelocity.x = -1.0;
+  kimia::MeshBallSettings settings; settings.gravity = {};
+  kimia::MeshBallStepReport report; report.impacts = 42U;
+  KIMIA_REQUIRE(kimia::advanceMeshBall(mesh,body,ball,0.1,1.0/120.0,settings,report) ==
+                kimia::MeshBallStepStatus::Unresolved);
+  KIMIA_REQUIRE(ball.position.x == 0.0 && ball.linearVelocity.x == -1.0 && report.impacts == 42U);
+}
+
+KIMIA_TEST(physics_mesh_sphere_impact_hidden_overlap_at_transformed_pose) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-0.1,-1.0,-1.0},{-0.1,1.0,-1.0},{-0.1,0.0,1.0}},
+                            {{0.02,-1.0,-1.0},{0.02,1.0,-1.0},{0.02,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {2.0,3.0,4.0}; body.orientation = kimia::Quat::fromAxisAngle({0.0,0.0,1.0},kimia::kPi/2.0);
+  ball.position = body.position; ball.inverseMass = 1.0; ball.linearVelocity.y = -1.0;
+  kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0;
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh,body,ball,0.1,1.0,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::UnresolvedContact);
+  KIMIA_REQUIRE(ball.position.y == 3.0 && ball.linearVelocity.y == -1.0 && result.consumedSeconds == 42.0);
+}
+
+KIMIA_TEST(physics_mesh_sphere_impact_preserves_rotating_near_contact) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.angularVelocity.x = 0.1; ball.position.x = -0.10000005; ball.linearVelocity.x = 1.0; ball.inverseMass = 1.0;
+  kimia::MeshSphereContact closest;
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose({},ball.position,0.1,0.0,closest) == kimia::MeshSweepStatus::Miss);
+  kimia::MeshImpactStepResult result;
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh,body,ball,0.1,1.0,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::Impact);
+  KIMIA_REQUIRE(result.consumedSeconds == 0.0 && ball.linearVelocity.x == 0.0);
+}

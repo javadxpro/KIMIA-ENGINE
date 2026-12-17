@@ -1,0 +1,10 @@
+passes=1 overlap=0 status=0 boxX=0.599999 ballX=-1.25e-06 depth=0 reportPen=5e-07
+passes=1 overlap=5e-05 status=0 boxX=0.599949 ballX=-2.625e-05 depth=2.475e-05 reportPen=5.05e-05
+passes=1 overlap=0.0002 status=2 boxX=0.6 ballX=0 depth=2.77556e-17 reportPen=0
+passes=1 overlap=0.001 status=2 boxX=0.6 ballX=0 depth=2.77556e-17 reportPen=0
+passes=1 overlap=0.01 status=2 boxX=0.6 ballX=0 depth=2.77556e-17 reportPen=0
+passes=4 overlap=0 status=0 boxX=0.599999 ballX=-1.98828e-06 depth=0 reportPen=5e-07
+passes=4 overlap=5e-05 status=0 boxX=0.599949 ballX=-5.15977e-05 depth=0 reportPen=5.05e-05
+passes=4 overlap=0.0002 status=0 boxX=0.599799 ballX=-0.000200426 depth=5.74219e-07 reportPen=0.0002005
+passes=4 overlap=0.001 status=2 boxX=0.6 ballX=0 depth=2.77556e-17 reportPen=0
+passes=4 overlap=0.01 status=2 boxX=0.6 ballX=0 depth=2.77556e-17 reportPen=0

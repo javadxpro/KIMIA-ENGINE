@@ -1,9 +1,19 @@
 #include <kimia/Physics.h>
+#include <kimia/BoxCollision.h>
+#include <kimia/RigidContact.h>
+#include <kimia/MeshImpactStep.h>
+#include <kimia/MeshGroundSimulation.h>
+#include <kimia/MeshBallSimulation.h>
+#include <kimia/MeshBallGroundSimulation.h>
+#include <kimia/MeshMassProperties.h>
+#include <kimia/AssetPipeline.h>
+#include <kimia/TriangleCollision.h>
 #include <kimia/MathUtils.h>
 #include <kimia/Vec.h>
 #include <kimia_test.h>
 
 #include <cmath>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -2024,4 +2034,3669 @@ KIMIA_TEST(physics_volume_mass_box_contacts_use_the_derived_ratio) {
   world.step();
   KIMIA_REQUIRE(near(world.dynamicBox(a)->velocity.x, -23.0 / 9.0));
   KIMIA_REQUIRE(near(world.dynamicBox(b)->velocity.x, -5.0 / 9.0));
+}
+
+KIMIA_TEST(physics_sphere_triangle_sweep_hits_faces_edges_and_vertices) {
+  using kimia::CollisionTriangle;
+  using kimia::SphereTriangleHit;
+  using kimia::sweepSphereTriangle;
+  const CollisionTriangle tri{{0.0, 0.0, 0.0}, {2.0, 0.0, 0.0}, {0.0, 2.0, 0.0}};
+  SphereTriangleHit hit;
+  KIMIA_REQUIRE(sweepSphereTriangle({0.5, 0.5, 2.0}, 0.2, {0.0, 0.0, -4.0}, tri, {}, hit));
+  KIMIA_REQUIRE(near(hit.time, 0.45, 1e-9) && near(hit.point.z, 0.0, 1e-9));
+  KIMIA_REQUIRE(near(hit.normal.z, 1.0, 1e-9));
+  KIMIA_REQUIRE(sweepSphereTriangle({0.5, 0.5, -2.0}, 0.2, {0.0, 0.0, 4.0}, tri, {}, hit));
+  KIMIA_REQUIRE(near(hit.time, 0.45, 1e-9) && near(hit.normal.z, -1.0, 1e-9));
+  KIMIA_REQUIRE(sweepSphereTriangle({1.0, -0.1, 2.0}, 0.2, {0.0, 0.0, -4.0}, tri, {}, hit));
+  KIMIA_REQUIRE(near(hit.time, (2.0 - std::sqrt(0.03)) / 4.0, 1e-9));
+  KIMIA_REQUIRE(near(hit.point.x, 1.0, 1e-9) && near(hit.point.y, 0.0, 1e-9));
+  KIMIA_REQUIRE(sweepSphereTriangle({-0.1, -0.1, 2.0}, 0.2, {0.0, 0.0, -4.0}, tri, {}, hit));
+  KIMIA_REQUIRE(near(hit.time, (2.0 - std::sqrt(0.02)) / 4.0, 1e-9));
+  KIMIA_REQUIRE(hit.point.length() < 1e-9);
+  // Simultaneous linear translation is tested in relative space; the reported
+  // contact point is returned in the world at the impact time.
+  KIMIA_REQUIRE(sweepSphereTriangle({0.5, 0.5, 2.0}, 0.2, {0.0, 0.0, -3.0}, tri, {0.0, 0.0, 1.0}, hit));
+  KIMIA_REQUIRE(near(hit.time, 0.45, 1e-9) && near(hit.point.z, 0.45, 1e-9));
+}
+
+KIMIA_TEST(physics_sphere_triangle_small_radius_does_not_inflate_vertex_contact) {
+  using kimia::CollisionTriangle;
+  using kimia::SphereTriangleHit;
+  using kimia::TriangleCollisionMesh;
+  const CollisionTriangle tri{{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
+  TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({tri}));
+  for (const f64 radius : {1e-11, 1e-8, 1e-4, 0.1}) {
+    const f64 height = std::max(1e-5, 10.0 * radius);
+    const Vec3 travel{0.0, 0.0, -2.0 * height};
+    // The path's closest distance to the triangle is sqrt(1.28)*radius.
+    // It passes through the triangle's AABB expanded by radius on each axis,
+    // but must not collide with the vertex or the plane extension.
+    const Vec3 miss{-0.8 * radius, -0.8 * radius, height};
+    SphereTriangleHit hit{0.7, {9.0, 8.0, 7.0}, {1.0, 0.0, 0.0}};
+    KIMIA_REQUIRE(!kimia::sweepSphereTriangle(miss, radius, travel, tri, {}, hit));
+    KIMIA_REQUIRE(hit.time == 0.7 && hit.point.x == 9.0);
+    KIMIA_REQUIRE(!mesh.sweepSphere(miss, radius, travel, {}, hit));
+    KIMIA_REQUIRE(hit.time == 0.7 && hit.point.x == 9.0);
+    KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {}, 0.0, miss, radius, travel, {}, hit) ==
+                  kimia::MeshSweepStatus::Miss);
+    KIMIA_REQUIRE(hit.time == 0.7 && hit.point.x == 9.0);
+    // A nearby face hit must still be detected at the analytical TOI.
+    const Vec3 face{0.2, 0.2, height};
+    KIMIA_REQUIRE(mesh.sweepSphere(face, radius, travel, {}, hit));
+    KIMIA_REQUIRE(near(hit.time, (height - radius) / (2.0 * height), 1e-9));
+  }
+}
+
+KIMIA_TEST(physics_sphere_triangle_small_motion_still_hits_vertex_and_face) {
+  const kimia::CollisionTriangle tri{{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({tri}));
+  for (const f64 radius : {1e-15, 1e-12, 1e-11, 1e-8}) {
+    const f64 height = 20.0 * radius;
+    const Vec3 motion{0.0, 0.0, -2.0 * height};
+    kimia::SphereTriangleHit hit;
+    // Closest feature is the vertex. The analytical z at first contact is
+    // sqrt(radius^2 - 2*(radius/2)^2).
+    const Vec3 vertexPath{-0.5 * radius, -0.5 * radius, height};
+    KIMIA_REQUIRE(mesh.sweepSphere(vertexPath, radius, motion, {}, hit));
+    KIMIA_REQUIRE(near(hit.time, (20.0 - std::sqrt(0.5)) / 40.0, 1e-9));
+    KIMIA_REQUIRE(hit.point.length() < radius * 1e-6);
+  }
+  // Plane displacement is below the old, dimensionally unrelated 1e-20 cutoff.
+  const f64 radius = 1e-22;
+  const f64 height = 20.0 * radius;
+  kimia::SphereTriangleHit hit;
+  KIMIA_REQUIRE(mesh.sweepSphere({0.25, 0.25, height}, radius, {0.0, 0.0, -2.0 * height}, {}, hit));
+  KIMIA_REQUIRE(near(hit.time, 19.0 / 40.0, 1e-9));
+  KIMIA_REQUIRE(near(hit.normal.z, 1.0, 1e-9));
+}
+
+KIMIA_TEST(physics_mesh_checked_sphere_sweep_rejects_numerically_unsafe_motion) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}}}));
+  kimia::SphereTriangleHit hit{0.7, {9.0, 8.0, 7.0}, {1.0, 0.0, 0.0}};
+  // Finite inputs whose squared distances overflow: never silently report Miss.
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {}, 0.0, {0.25, 0.25, 1e155}, 0.1,
+                                         {0.0, 0.0, -2e155}, {}, hit) == kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(hit.time == 0.7 && hit.point.x == 9.0);
+  // Reject a radius or relative motion whose square underflows to zero.
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {}, 0.0, {0.25, 0.25, 1.0}, 1e-200,
+                                         {}, {}, hit) == kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {}, 0.0, {0.25, 0.25, 1.0}, 0.1,
+                                         {0.0, 0.0, -1e-200}, {}, hit) == kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(hit.time == 0.7 && hit.point.x == 9.0);
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {}, 0.0, {0.25, 0.25, 1.0}, 0.1,
+                                         {0.0, 0.0, -2.0}, {}, hit) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(near(hit.time, 0.45, 1e-9));
+}
+
+KIMIA_TEST(physics_sphere_triangle_sweep_preserves_a_goal_opening) {
+  using kimia::CollisionTriangle;
+  using kimia::SphereTriangleHit;
+  using kimia::sweepSphereTriangle;
+  // Two upright strips and a crossbar; there is deliberately NO face in the opening.
+  const std::vector<CollisionTriangle> goal{
+      {{-1.1, 0.0, 0.0}, {-1.0, 0.0, 0.0}, {-1.0, 2.0, 0.0}},
+      {{-1.1, 0.0, 0.0}, {-1.0, 2.0, 0.0}, {-1.1, 2.0, 0.0}},
+      {{1.0, 0.0, 0.0}, {1.1, 0.0, 0.0}, {1.1, 2.0, 0.0}},
+      {{1.0, 0.0, 0.0}, {1.1, 2.0, 0.0}, {1.0, 2.0, 0.0}},
+      {{-1.1, 2.0, 0.0}, {1.1, 2.0, 0.0}, {1.1, 2.1, 0.0}},
+      {{-1.1, 2.0, 0.0}, {1.1, 2.1, 0.0}, {-1.1, 2.1, 0.0}},
+  };
+  SphereTriangleHit hit;
+  for (const auto& tri : goal)
+    KIMIA_REQUIRE(!sweepSphereTriangle({0.0, 1.0, 10.0}, 0.1, {0.0, 0.0, -20.0}, tri, {}, hit));
+  bool hitPost = false, hitBar = false;
+  for (const auto& tri : goal) {
+    hitPost |= sweepSphereTriangle({1.05, 1.0, 10.0}, 0.1, {0.0, 0.0, -20.0}, tri, {}, hit);
+    hitBar |= sweepSphereTriangle({0.0, 2.05, 10.0}, 0.1, {0.0, 0.0, -20.0}, tri, {}, hit);
+  }
+  KIMIA_REQUIRE(hitPost && hitBar);
+}
+
+KIMIA_TEST(physics_sphere_triangle_sweep_validates_inputs_and_start_overlap) {
+  using kimia::CollisionTriangle;
+  using kimia::SphereTriangleHit;
+  using kimia::sweepSphereTriangle;
+  const CollisionTriangle tri{{0.0, 0.0, 0.0}, {2.0, 0.0, 0.0}, {0.0, 2.0, 0.0}};
+  SphereTriangleHit hit{0.7, {9.0, 9.0, 9.0}, {1.0, 0.0, 0.0}};
+  KIMIA_REQUIRE(!sweepSphereTriangle({3.0, 3.0, 2.0}, 0.2, {0.0, 0.0, -4.0}, tri, {}, hit));
+  KIMIA_REQUIRE(hit.time == 0.7 && hit.point.x == 9.0);
+  KIMIA_REQUIRE(!sweepSphereTriangle({}, 0.0, {}, tri, {}, hit));
+  KIMIA_REQUIRE(!sweepSphereTriangle({}, std::numeric_limits<f64>::quiet_NaN(), {}, tri, {}, hit));
+  KIMIA_REQUIRE(!sweepSphereTriangle({std::numeric_limits<f64>::infinity(), 0.0, 0.0}, 0.2, {}, tri, {}, hit));
+  KIMIA_REQUIRE(!sweepSphereTriangle({}, 0.2, {}, {{}, {}, {}}, {}, hit));
+  KIMIA_REQUIRE(sweepSphereTriangle({0.5, 0.5, 0.1}, 0.2, {0.0, 0.0, 1.0}, tri, {}, hit));
+  KIMIA_REQUIRE(hit.time == 0.0 && near(hit.normal.z, 1.0, 1e-9));
+  KIMIA_REQUIRE(sweepSphereTriangle({0.5, 0.5, 0.0}, 0.2, {0.0, 0.0, 1.0}, tri, {}, hit));
+  KIMIA_REQUIRE(hit.time == 0.0 && near(hit.normal.z, -1.0, 1e-9));
+}
+
+KIMIA_TEST(physics_sphere_triangle_sweep_handles_tangent_and_relative_motion) {
+  using kimia::CollisionTriangle;
+  using kimia::SphereTriangleHit;
+  using kimia::sweepSphereTriangle;
+  const CollisionTriangle tri{{0.0, 0.0, 0.0}, {2.0, 0.0, 0.0}, {0.0, 2.0, 0.0}};
+  SphereTriangleHit hit;
+  // A very fast sweep is still bounded to the finite triangle.
+  KIMIA_REQUIRE(sweepSphereTriangle({0.4, 0.4, 50.0}, 0.1, {0.0, 0.0, -100.0}, tri, {}, hit));
+  KIMIA_REQUIRE(near(hit.time, 0.499, 1e-9));
+  KIMIA_REQUIRE(!sweepSphereTriangle({3.0, 3.0, 50.0}, 0.1, {0.0, 0.0, -100.0}, tri, {}, hit));
+  // A triangle translating toward a motionless sphere collides at the same
+  // time as the equivalent relative-motion case.
+  KIMIA_REQUIRE(sweepSphereTriangle({0.5, 0.5, 2.0}, 0.2, {}, tri, {0.0, 0.0, 4.0}, hit));
+  KIMIA_REQUIRE(near(hit.time, 0.45, 1e-9) && near(hit.point.z, 1.8, 1e-9));
+  KIMIA_REQUIRE(!sweepSphereTriangle({0.5, 0.5, 2.0}, 0.2, {1.0, 0.0, 0.0}, tri, {1.0, 0.0, 0.0}, hit));
+  // Grazing an edge counts as a touch; a slightly wider miss does not.
+  KIMIA_REQUIRE(sweepSphereTriangle({-1.0, -0.2, 0.0}, 0.2, {2.0, 0.0, 0.0}, tri, {}, hit));
+  KIMIA_REQUIRE(near(hit.time, 0.5, 1e-8));
+  KIMIA_REQUIRE(!sweepSphereTriangle({-1.0, -0.2001, 0.0}, 0.2, {2.0, 0.0, 0.0}, tri, {}, hit));
+}
+
+KIMIA_TEST(physics_triangle_mesh_bvh_keeps_openings_and_handles_translating_meshes) {
+  using kimia::CollisionTriangle;
+  using kimia::SphereTriangleHit;
+  using kimia::TriangleCollisionMesh;
+  std::vector<CollisionTriangle> geometry{
+      {{-1.1, 0.0, 0.0}, {-1.0, 0.0, 0.0}, {-1.0, 2.0, 0.0}},
+      {{-1.1, 0.0, 0.0}, {-1.0, 2.0, 0.0}, {-1.1, 2.0, 0.0}},
+      {{1.0, 0.0, 0.0}, {1.1, 0.0, 0.0}, {1.1, 2.0, 0.0}},
+      {{1.0, 0.0, 0.0}, {1.1, 2.0, 0.0}, {1.0, 2.0, 0.0}},
+      {{-1.1, 2.0, 0.0}, {1.1, 2.0, 0.0}, {1.1, 2.1, 0.0}},
+      {{-1.1, 2.0, 0.0}, {1.1, 2.1, 0.0}, {-1.1, 2.1, 0.0}},
+  };
+  // Many distant faces make sure the broad phase filters instead of testing
+  // every triangle against this localized shot.
+  for (int i = 0; i < 1024; ++i) {
+    const f64 x = 10.0 + static_cast<f64>(i) * 2.0;
+    geometry.push_back({{x, 0.0, 0.0}, {x + 1.0, 0.0, 0.0}, {x, 1.0, 0.0}});
+  }
+  TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build(geometry) && mesh.triangleCount() == geometry.size());
+  SphereTriangleHit hit{0.7, {9.0, 9.0, 9.0}, {}};
+  usize tested = 0U;
+  KIMIA_REQUIRE(!mesh.sweepSphere({0.0, 1.0, 10.0}, 0.1, {0.0, 0.0, -20.0}, {}, hit, &tested));
+  KIMIA_REQUIRE(hit.time == 0.7 && tested < 30U);
+  KIMIA_REQUIRE(mesh.sweepSphere({1.05, 1.0, 10.0}, 0.1, {0.0, 0.0, -20.0}, {}, hit, &tested));
+  KIMIA_REQUIRE(near(hit.time, 0.495, 1e-9) && tested < 30U);
+  KIMIA_REQUIRE(mesh.sweepSphere({1.05, 1.0, 2.0}, 0.1, {}, {0.0, 0.0, 4.0}, hit, &tested));
+  KIMIA_REQUIRE(near(hit.time, 0.475, 1e-9) && near(hit.point.z, 1.9, 1e-9));
+
+  // A failed rebuild leaves the previous mesh available and unchanged.
+  KIMIA_REQUIRE(!mesh.build({}) && mesh.triangleCount() == geometry.size());
+  KIMIA_REQUIRE(!mesh.build({CollisionTriangle{{}, {}, {}}}));
+  KIMIA_REQUIRE(mesh.sweepSphere({1.05, 1.0, 2.0}, 0.1, {}, {0.0, 0.0, 4.0}, hit));
+  KIMIA_REQUIRE(!mesh.sweepSphere({0.0, 0.0, 0.0}, std::numeric_limits<f64>::infinity(), {}, {}, hit));
+}
+
+KIMIA_TEST(physics_triangle_mesh_bvh_matches_brute_force_sweeps) {
+  using kimia::CollisionTriangle;
+  using kimia::SphereTriangleHit;
+  using kimia::TriangleCollisionMesh;
+  std::vector<CollisionTriangle> geometry;
+  for (int x = -8; x <= 8; ++x) {
+    for (int y = -8; y <= 8; ++y) {
+      const f64 fx = static_cast<f64>(x), fy = static_cast<f64>(y);
+      geometry.push_back({{fx, fy, 0.1 * fx}, {fx + 0.7, fy, 0.1 * fx}, {fx, fy + 0.7, 0.1 * fx}});
+    }
+  }
+  TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build(geometry));
+  // Reproducible varied sweeps, including both sides and mesh translation.
+  unsigned int state = 0x8a3125U;
+  const auto random = [&state]() {
+    state = state * 1664525U + 1013904223U;
+    return static_cast<f64>(state >> 8U) / 16777216.0;
+  };
+  for (int query = 0; query < 300; ++query) {
+    const Vec3 start{random() * 20.0 - 10.0, random() * 20.0 - 10.0, random() * 6.0 - 3.0};
+    const Vec3 delta{random() * 4.0 - 2.0, random() * 4.0 - 2.0, random() * 8.0 - 4.0};
+    const Vec3 meshDelta{random() - 0.5, random() - 0.5, random() - 0.5};
+    const f64 radius = 0.05 + random() * 0.5;
+    SphereTriangleHit accelerated, brute, candidate;
+    bool found = false;
+    for (const auto& tri : geometry) {
+      if (kimia::sweepSphereTriangle(start, radius, delta, tri, meshDelta, candidate) &&
+          (!found || candidate.time < brute.time)) {
+        found = true;
+        brute = candidate;
+      }
+    }
+    const bool acceleratedFound = mesh.sweepSphere(start, radius, delta, meshDelta, accelerated);
+    KIMIA_REQUIRE(acceleratedFound == found);
+    if (found) {
+      KIMIA_REQUIRE(near(accelerated.time, brute.time, 1e-10));
+      KIMIA_REQUIRE((accelerated.point - brute.point).length() < 1e-8);
+    }
+  }
+}
+
+KIMIA_TEST(physics_sphere_attractor_is_bounded_and_leaves_ball_free) {
+  kimia::PhysicsWorld world;
+  kimia::SphereBody body;
+  body.position = {0.0, 2.0, 0.0};
+  body.mass = 0.5;
+  body.windFactor = 0.0;
+  const u32 id = world.addSphere(body);
+  const kimia::SphereAttractor field{{0.5, 2.0, 0.0}, {}, 1.0, 20.0, 2.0, 2.0};
+  KIMIA_REQUIRE(world.setSphereAttractor(id, field));
+  world.step();
+  const auto* ball = world.sphere(id);
+  KIMIA_REQUIRE(ball != nullptr && ball->velocity.x > 0.0);
+  KIMIA_REQUIRE(ball->velocity.x <= 2.0 / body.mass * world.fixedDt() + 1e-12);
+  KIMIA_REQUIRE(near(ball->velocity.y, -kimia::kGravity * world.fixedDt(), 1e-10));
+  // Removing the field does not pin, teleport, or erase the acquired velocity.
+  const f64 speed = ball->velocity.x;
+  world.clearSphereAttractor(id);
+  world.step();
+  KIMIA_REQUIRE(near(world.sphere(id)->velocity.x, speed, 1e-12));
+  KIMIA_REQUIRE(world.sphere(id)->position.x > 0.0);
+  // The force has a hard finite range and does not reach a faraway ball.
+  world.sphere(id)->position = {4.0, 2.0, 0.0};
+  world.sphere(id)->velocity = {};
+  KIMIA_REQUIRE(world.setSphereAttractor(id, field));
+  world.step();
+  KIMIA_REQUIRE(world.sphere(id)->velocity.x == 0.0);
+  KIMIA_REQUIRE(world.removeSphere(id));
+  KIMIA_REQUIRE(!world.setSphereAttractor(id, field));
+}
+
+KIMIA_TEST(physics_sphere_attractor_damps_relative_motion_and_validates_input) {
+  kimia::PhysicsWorld world;
+  kimia::SphereBody body;
+  body.position = {0.0, 3.0, 0.0};
+  body.velocity = {2.0, 0.0, 0.0};
+  const u32 id = world.addSphere(body);
+  kimia::SphereAttractor field{{0.0, 3.0, 0.0}, {}, 2.0, 10.0, 4.0, 10.0};
+  KIMIA_REQUIRE(world.setSphereAttractor(id, field));
+  kimia::SphereAttractor invalid = field;
+  invalid.range = std::numeric_limits<f64>::quiet_NaN();
+  KIMIA_REQUIRE(!world.setSphereAttractor(id, invalid));
+  world.step();
+  KIMIA_REQUIRE(world.sphere(id)->velocity.x < 2.0);  // old valid field remains
+  world.clear();
+  const u32 second = world.addSphere(body);
+  world.step();
+  KIMIA_REQUIRE(near(world.sphere(second)->velocity.x, 2.0, 1e-12));
+}
+
+KIMIA_TEST(physics_sphere_attractor_respects_static_barrier_and_release) {
+  PhysicsWorld world;
+  // The target is behind a wall: the field must not teleport the sphere through it.
+  world.addBox({1.5, 0.0, 0.0}, {0.1, 100.0, 2.0});
+  SphereBody ball;
+  ball.position = {0.0, 5.0, 0.0};
+  ball.radius = 0.2;
+  ball.restitution = 0.0;
+  ball.friction = 0.0;
+  const u32 id = world.addSphere(ball);
+  KIMIA_REQUIRE(world.setSphereAttractor(id, {{2.5, 5.0, 0.0}, {}, 3.0, 20.0, 4.0, 10.0}));
+  f64 furthest = 0.0;
+  for (int i = 0; i < 240; ++i) {
+    world.step();
+    furthest = std::max(furthest, world.sphere(id)->position.x);
+  }
+  KIMIA_REQUIRE(furthest > 1.0 && furthest <= 1.2 + 1e-9);
+  // A kick after clearing the field is not pulled back by a stale force.
+  world.clearSphereAttractor(id);
+  world.sphere(id)->velocity = {-3.0, 0.0, 0.0};
+  world.step();
+  KIMIA_REQUIRE(near(world.sphere(id)->velocity.x, -3.0, 1e-12));
+}
+
+KIMIA_TEST(physics_sphere_attractor_fixed_target_is_host_rate_independent) {
+  const auto simulate = [](int frames, f64 hostDt) {
+    PhysicsWorld world;
+    SphereBody ball;
+    ball.position = {0.0, 20.0, 0.0};
+    const u32 id = world.addSphere(ball);
+    const kimia::SphereAttractor field{{1.0, 0.0, 0.5}, {0.5, 0.0, 0.0}, 3.0, 12.0, 3.0, 8.0};
+    if (!world.setSphereAttractor(id, field)) return SphereBody{};
+    for (int i = 0; i < frames; ++i) world.advance(hostDt);
+    return *world.sphere(id);
+  };
+  const SphereBody at30 = simulate(30, 1.0 / 30.0);
+  const SphereBody at60 = simulate(60, 1.0 / 60.0);
+  const SphereBody at120 = simulate(120, 1.0 / 120.0);
+  const SphereBody at240 = simulate(240, 1.0 / 240.0);
+  KIMIA_REQUIRE(at120.position.x > 0.0);
+  KIMIA_REQUIRE((at30.position - at120.position).length() < 1e-10);
+  KIMIA_REQUIRE((at60.position - at120.position).length() < 1e-10);
+  KIMIA_REQUIRE((at240.position - at120.position).length() < 1e-10);
+  KIMIA_REQUIRE((at30.velocity - at120.velocity).length() < 1e-10);
+  KIMIA_REQUIRE((at60.velocity - at120.velocity).length() < 1e-10);
+  KIMIA_REQUIRE((at240.velocity - at120.velocity).length() < 1e-10);
+}
+
+KIMIA_TEST(physics_triangle_mesh_rigid_pose_matches_world_triangle_sweeps) {
+  using kimia::CollisionTriangle;
+  using kimia::SphereTriangleHit;
+  using kimia::TriangleCollisionMesh;
+  using kimia::TriangleMeshPose;
+  const std::vector<CollisionTriangle> triangles{
+      {{-1.0, 0.0, 0.0}, {-0.8, 0.0, 0.0}, {-0.8, 2.0, 0.0}},
+      {{-1.0, 0.0, 0.0}, {-0.8, 2.0, 0.0}, {-1.0, 2.0, 0.0}},
+      {{0.8, 0.0, 0.0}, {1.0, 0.0, 0.0}, {1.0, 2.0, 0.0}},
+      {{0.8, 0.0, 0.0}, {1.0, 2.0, 0.0}, {0.8, 2.0, 0.0}},
+      {{-1.0, 2.0, 0.0}, {1.0, 2.0, 0.0}, {1.0, 2.2, 0.0}},
+      {{-1.0, 2.0, 0.0}, {1.0, 2.2, 0.0}, {-1.0, 2.2, 0.0}},
+  };
+  TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build(triangles));
+  const TriangleMeshPose pose{{4.0, 2.0, -3.0}, kimia::Quat::fromAxisAngle({0.0, 1.0, 0.0}, kimia::kPi / 2.0)};
+  const auto world = [&pose](Vec3 p) { return pose.position + pose.rotation.rotate(p); };
+  const Vec3 delta = pose.rotation.rotate({0.0, 0.0, -4.0});
+  SphereTriangleHit hit;
+  // Even after turning and translating the mesh, the actual opening remains empty.
+  KIMIA_REQUIRE(!mesh.sweepSphereAtPose(pose, world({0.0, 1.0, 2.0}), 0.1, delta, {}, hit));
+  KIMIA_REQUIRE(mesh.sweepSphereAtPose(pose, world({0.9, 1.0, 2.0}), 0.1, delta, {}, hit));
+  KIMIA_REQUIRE(near(hit.time, 0.475, 1e-9));
+  KIMIA_REQUIRE((hit.normal - pose.rotation.rotate({0.0, 0.0, 1.0})).length() < 1e-9);
+  KIMIA_REQUIRE((hit.point - world({0.9, 1.0, 0.0})).length() < 1e-9);
+  // Compare a range of translated sphere/mesh paths with independent world-space triangles.
+  for (int i = 0; i < 100; ++i) {
+    const f64 x = -1.3 + static_cast<f64>(i % 25) * 0.11;
+    const f64 y = 0.15 + static_cast<f64>(i / 25) * 0.65;
+    const Vec3 start = world({x, y, 2.0});
+    const Vec3 meshDelta = pose.rotation.rotate({0.1, 0.0, 0.3});
+    SphereTriangleHit expected, candidate, actual;
+    bool found = false;
+    for (const auto& tri : triangles) {
+      const CollisionTriangle transformed{world(tri.a), world(tri.b), world(tri.c)};
+      if (kimia::sweepSphereTriangle(start, 0.12, delta, transformed, meshDelta, candidate) &&
+          (!found || candidate.time < expected.time)) { found = true; expected = candidate; }
+    }
+    KIMIA_REQUIRE(mesh.sweepSphereAtPose(pose, start, 0.12, delta, meshDelta, actual) == found);
+    if (found) {
+      KIMIA_REQUIRE(near(actual.time, expected.time, 1e-9));
+      KIMIA_REQUIRE((actual.point - expected.point).length() < 1e-8);
+    }
+  }
+  const SphereTriangleHit untouched{0.7, {9.0, 0.0, 0.0}, {}};
+  hit = untouched;
+  TriangleMeshPose invalid = pose;
+  invalid.rotation = {0.0, 0.0, 0.0, 0.0};
+  KIMIA_REQUIRE(!mesh.sweepSphereAtPose(invalid, {}, 1.0, {}, {}, hit));
+  KIMIA_REQUIRE(hit.time == untouched.time && hit.point.x == untouched.point.x);
+}
+
+KIMIA_TEST(physics_triangle_mesh_plane_sweep_uses_rotated_surface_vertices) {
+  using kimia::CollisionTriangle;
+  using kimia::MeshPlaneHit;
+  using kimia::TriangleCollisionMesh;
+  using kimia::TriangleMeshPose;
+  const std::vector<CollisionTriangle> triangles{
+      {{0.0, 1.0, 0.0}, {2.0, 0.0, 0.0}, {2.0, 1.0, 0.0}},
+      {{2.0, 0.0, 0.0}, {3.0, 0.0, 1.0}, {2.0, 1.0, 0.0}},
+  };
+  TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build(triangles));
+  const TriangleMeshPose pose{{1.0, 5.0, 2.0}, kimia::Quat::fromAxisAngle({0.0, 0.0, 1.0}, -kimia::kPi / 2.0)};
+  MeshPlaneHit hit;
+  KIMIA_REQUIRE(mesh.sweepPlaneAtPose(pose, {0.0, 2.0, 0.0}, 0.0, {0.0, -4.0, 0.0}, hit));
+  KIMIA_REQUIRE(near(hit.initialDistance, 2.0, 1e-9));
+  KIMIA_REQUIRE(near(hit.time, 0.5, 1e-9));
+  KIMIA_REQUIRE(near(hit.point.y, 0.0, 1e-9) && near(hit.point.z, 3.0, 1e-9));
+  KIMIA_REQUIRE(near(hit.normal.y, 1.0, 1e-12));
+  const MeshPlaneHit saved = hit;
+  KIMIA_REQUIRE(!mesh.sweepPlaneAtPose(pose, {0.0, 1.0, 0.0}, 0.0, {0.0, 1.0, 0.0}, hit));
+  KIMIA_REQUIRE(hit.time == saved.time && hit.point.z == saved.point.z);
+  TriangleMeshPose penetrating = pose;
+  penetrating.position.y = 2.5;
+  KIMIA_REQUIRE(mesh.sweepPlaneAtPose(penetrating, {0.0, 1.0, 0.0}, 0.0, {}, hit));
+  KIMIA_REQUIRE(hit.time == 0.0 && near(hit.initialDistance, -0.5, 1e-9));
+  KIMIA_REQUIRE(!mesh.sweepPlaneAtPose(pose, {}, 0.0, {}, hit));
+  KIMIA_REQUIRE(!mesh.sweepPlaneAtPose(pose, {0.0, 1.0, 0.0}, std::numeric_limits<f64>::infinity(), {}, hit));
+  // Check BVH support against a brute-force world-space minimum for many orientations.
+  for (int i = 0; i < 72; ++i) {
+    TriangleMeshPose p{{-1.0, 10.0, 3.0}, kimia::quatFromEuler(0.1 * i, 0.07 * i, -0.04 * i)};
+    f64 minimumY = std::numeric_limits<f64>::infinity();
+    for (const auto& tri : triangles) {
+      for (const Vec3& v : {tri.a, tri.b, tri.c}) minimumY = std::min(minimumY, (p.position + p.rotation.rotate(v)).y);
+    }
+    KIMIA_REQUIRE(mesh.sweepPlaneAtPose(p, {0.0, 1.0, 0.0}, 0.0, {0.0, -20.0, 0.0}, hit));
+    KIMIA_REQUIRE(near(hit.initialDistance, minimumY, 1e-9));
+    KIMIA_REQUIRE(near(hit.time, minimumY / 20.0, 1e-9));
+    KIMIA_REQUIRE(near(hit.point.y, 0.0, 1e-9));
+  }
+}
+
+KIMIA_TEST(physics_triangle_mesh_indexed_real_goal_supports_hollow_opening) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) {
+    std::printf("SKIP: assets/street not next to the test runner\n");
+    return;
+  }
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.buildIndexed(model->mesh.positions, model->mesh.indices));
+  const usize triangles = mesh.triangleCount();
+  KIMIA_REQUIRE(triangles == model->mesh.indices.size() / 3U && triangles > 0U);
+  kimia::SphereTriangleHit hit;
+  const kimia::TriangleMeshPose pose{{2.0, 3.0, -1.0}, kimia::Quat::fromAxisAngle({0.0, 1.0, 0.0}, 0.7)};
+  const auto world = [&pose](Vec3 p) { return pose.position + pose.rotation.rotate(p); };
+  const Vec3 sweep = pose.rotation.rotate({0.0, 0.0, -0.4});
+  KIMIA_REQUIRE(!mesh.sweepSphereAtPose(pose, world({0.0, 0.5, 0.2}), 0.1, sweep, {}, hit));
+  KIMIA_REQUIRE(mesh.sweepSphereAtPose(pose, world({0.8, 0.5, 0.2}), 0.1, sweep, {}, hit));
+  kimia::MeshPlaneHit plane;
+  KIMIA_REQUIRE(mesh.sweepPlaneAtPose(pose, {0.0, 1.0, 0.0}, 0.0, {0.0, -4.0, 0.0}, plane));
+  KIMIA_REQUIRE(near(plane.time, 0.75, 1e-9) && near(plane.point.y, 0.0, 1e-9));
+  // Failed indexed rebuilds never destroy the existing collider.
+  KIMIA_REQUIRE(!mesh.buildIndexed(model->mesh.positions, {0U, 1U, static_cast<u32>(model->mesh.positions.size())}));
+  KIMIA_REQUIRE(!mesh.buildIndexed(model->mesh.positions, model->mesh.indices, {1.0, 0.0, 1.0}));
+  KIMIA_REQUIRE(mesh.triangleCount() == triangles);
+  KIMIA_REQUIRE(mesh.sweepSphereAtPose(pose, world({0.8, 0.5, 0.2}), 0.1, sweep, {}, hit));
+}
+
+KIMIA_TEST(physics_triangle_mesh_rotating_plane_sweep_checks_mid_arc_and_tangent) {
+  using kimia::TriangleCollisionMesh;
+  using kimia::TriangleMeshPose;
+  using kimia::MeshPlaneHit;
+  TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{1.0, 0.0, 0.0}, {0.5, 0.0, 0.0}, {0.5, 0.0, 0.2}}}));
+  TriangleMeshPose pose{{0.0, 0.6, 0.0}, {}};
+  MeshPlaneHit hit;
+  // Both endpoints are above the ground: the long vertex dips through it mid-rotation.
+  KIMIA_REQUIRE(mesh.sweepPlaneRotating(pose, {0.0, 0.0, 1.0}, -kimia::kPi,
+                                       {0.0, 1.0, 0.0}, 0.0, {}, hit));
+  KIMIA_REQUIRE(near(hit.time, std::asin(0.6) / kimia::kPi, 1e-8));
+  KIMIA_REQUIRE(near(hit.initialDistance, 0.6, 1e-12));
+  KIMIA_REQUIRE(std::abs(hit.point.y) < 2e-9 && near(hit.point.x, 0.8, 1e-8));
+  // Exact tangency at the middle of the arc is a hit, a clear miss is not.
+  pose.position.y = 1.0;
+  KIMIA_REQUIRE(mesh.sweepPlaneRotating(pose, {0.0, 0.0, 1.0}, -kimia::kPi,
+                                       {0.0, 1.0, 0.0}, 0.0, {}, hit));
+  KIMIA_REQUIRE(near(hit.time, 0.5, 3e-5));
+  const MeshPlaneHit saved = hit;
+  pose.position.y = 1.0001;
+  KIMIA_REQUIRE(!mesh.sweepPlaneRotating(pose, {0.0, 0.0, 1.0}, -kimia::kPi,
+                                        {0.0, 1.0, 0.0}, 0.0, {}, hit));
+  KIMIA_REQUIRE(hit.time == saved.time);
+  KIMIA_REQUIRE(!mesh.sweepPlaneRotating(pose, {}, 1.0, {0.0, 1.0, 0.0}, 0.0, {}, hit));
+  KIMIA_REQUIRE(!mesh.sweepPlaneRotating(pose, {0.0, 0.0, 1.0}, 4.0, {0.0, 1.0, 0.0}, 0.0, {}, hit));
+  // No rotation delegates to the exact linear sweep.
+  KIMIA_REQUIRE(mesh.sweepPlaneRotating(pose, {}, 0.0, {0.0, 1.0, 0.0}, 0.0, {0.0, -2.0, 0.0}, hit));
+  KIMIA_REQUIRE(near(hit.time, 1.0001 / 2.0, 1e-9));
+}
+
+KIMIA_TEST(physics_triangle_mesh_rotating_plane_sweep_matches_sampled_motion) {
+  using kimia::CollisionTriangle;
+  using kimia::TriangleCollisionMesh;
+  using kimia::TriangleMeshPose;
+  using kimia::MeshPlaneHit;
+  const std::vector<CollisionTriangle> triangles{
+      {{-0.7, -0.4, 0.2}, {1.2, 0.1, -0.2}, {0.0, 0.8, 0.4}},
+      {{0.0, 0.8, 0.4}, {-0.7, -0.4, 0.2}, {-0.3, 0.4, -1.0}}};
+  TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build(triangles));
+  const Vec3 axis = Vec3{0.3, 0.8, -0.5}.normalized();
+  for (int i = 0; i < 36; ++i) {
+    const TriangleMeshPose pose{{0.0, 1.1 + 0.04 * (i % 5), 0.0},
+                                kimia::quatFromEuler(i * 0.1, i * 0.05, i * -0.08)};
+    const f64 angle = (i % 2 == 0 ? 1.0 : -1.0) * (0.4 + 0.07 * (i % 20));
+    const Vec3 delta{0.2, -0.7 - 0.05 * (i % 7), -0.3};
+    MeshPlaneHit hit;
+    const bool found = mesh.sweepPlaneRotating(pose, axis, angle, {0.0, 1.0, 0.0}, 0.0, delta, hit);
+    f64 sampledTime = -1.0;
+    for (int step = 0; step <= 5000; ++step) {
+      const f64 t = static_cast<f64>(step) / 5000.0;
+      const kimia::Quat q = kimia::Quat::fromAxisAngle(axis, angle * t) * pose.rotation;
+      f64 minY = std::numeric_limits<f64>::infinity();
+      for (const auto& tri : triangles)
+        for (const Vec3& p : {tri.a, tri.b, tri.c}) minY = std::min(minY, (pose.position + delta * t + q.rotate(p)).y);
+      if (minY <= 0.0) { sampledTime = t; break; }
+    }
+    if (sampledTime >= 0.0) {
+      KIMIA_REQUIRE(found);
+      KIMIA_REQUIRE(hit.time <= sampledTime + 1e-9 && hit.time >= sampledTime - 0.00021);
+      KIMIA_REQUIRE(hit.point.y <= 2e-9);
+    } else if (found) {
+      // A true tangency could fall between samples; confirm the reported point.
+      KIMIA_REQUIRE(std::abs(hit.point.y) <= 2e-9);
+    }
+  }
+}
+
+KIMIA_TEST(physics_triangle_mesh_indexed_bakes_nonuniform_mirrored_scale) {
+  const std::vector<Vec3> vertices{{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
+  const std::vector<u32> indices{0U, 1U, 2U};
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.buildIndexed(vertices, indices, {-2.0, 3.0, 0.5}));
+  kimia::SphereTriangleHit hit;
+  KIMIA_REQUIRE(mesh.sweepSphereAtPose({}, {-1.0, 1.0, 1.0}, 0.2, {0.0, 0.0, -2.0}, {}, hit));
+  KIMIA_REQUIRE(near(hit.time, 0.4, 1e-9));
+  KIMIA_REQUIRE(!mesh.sweepSphereAtPose({}, {1.0, 1.0, 1.0}, 0.2, {0.0, 0.0, -2.0}, {}, hit));
+  KIMIA_REQUIRE(!mesh.buildIndexed(vertices, {0U, 0U, 1U})); // degenerate face
+  KIMIA_REQUIRE(!mesh.buildIndexed(vertices, {0U, 1U})); // incomplete triangle
+  KIMIA_REQUIRE(mesh.triangleCount() == 1U);
+}
+
+KIMIA_TEST(physics_triangle_mesh_plane_uses_real_vertex_not_aabb_corner) {
+  kimia::TriangleCollisionMesh mesh;
+  // The AABB corner (0, 0, 0) is not on this triangle. Using it would report
+  // a plane hit too early; the real minimum of x+y is 1.
+  KIMIA_REQUIRE(mesh.build({{{0.0, 1.0, 0.0}, {1.0, 0.0, 0.0}, {1.0, 1.0, 0.0}}}));
+  const kimia::TriangleMeshPose pose{{0.0, 3.0, 0.0}, {}};
+  kimia::MeshPlaneHit hit;
+  KIMIA_REQUIRE(mesh.sweepPlaneAtPose(pose, {1.0, 1.0, 0.0}, 0.0, {-4.0, -4.0, 0.0}, hit));
+  KIMIA_REQUIRE(near(hit.time, 0.5, 1e-10));
+  KIMIA_REQUIRE(near(hit.point.x + hit.point.y, 0.0, 1e-10));
+}
+
+KIMIA_TEST(physics_triangle_mesh_rotating_sphere_catches_mid_arc) {
+  using kimia::CollisionTriangle;
+  using kimia::MeshSweepStatus;
+  using kimia::SphereTriangleHit;
+  using kimia::TriangleCollisionMesh;
+  const CollisionTriangle triangle{{0.8, -0.1, 0.0}, {1.2, -0.1, 0.0}, {1.0, 0.2, 0.0}};
+  TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({triangle}));
+  SphereTriangleHit hit;
+  const Vec3 ball{0.0, 1.0, 0.0};
+  // Both endpoint poses miss. The spinning triangle sweeps across a stationary ball.
+  const kimia::TriangleMeshPose end{{}, kimia::Quat::fromAxisAngle({0.0, 0.0, 1.0}, kimia::kPi)};
+  KIMIA_REQUIRE(!mesh.sweepSphereAtPose({}, ball, 0.05, {}, {}, hit));
+  KIMIA_REQUIRE(!mesh.sweepSphereAtPose(end, ball, 0.05, {}, {}, hit));
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0.0, 0.0, 1.0}, kimia::kPi, ball, 0.05, {}, {}, hit) ==
+                MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(hit.time > 0.35 && hit.time < 0.5);
+  KIMIA_REQUIRE(near((hit.point - ball).length(), 0.05, 2e-7));
+  KIMIA_REQUIRE(near(hit.normal.length(), 1.0, 1e-9));
+  KIMIA_REQUIRE((hit.normal - (ball - hit.point).normalized()).length() < 1e-8);
+  // Just one iteration is insufficient and MUST NOT be reported as a miss.
+  const SphereTriangleHit saved = hit;
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0.0, 0.0, 1.0}, kimia::kPi, ball, 0.05, {}, {}, hit, 1U) ==
+                MeshSweepStatus::Indeterminate);
+  KIMIA_REQUIRE(hit.time == saved.time && hit.point.x == saved.point.x);
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {}, 1.0, ball, 0.05, {}, {}, hit) == MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0.0, 0.0, 1.0}, 4.0, ball, 0.05, {}, {}, hit) ==
+                MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0.0, 0.0, 1.0}, kimia::kPi, ball, -1.0, {}, {}, hit) ==
+                MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {}, 0.0, {1.0, 0.0, 1.0}, 0.05, {0.0, 0.0, -2.0}, {}, hit) ==
+                MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(near(hit.time, 0.475, 1e-9));
+}
+
+KIMIA_TEST(physics_triangle_mesh_rotating_sphere_goal_opening_and_post) {
+  using kimia::CollisionTriangle;
+  using kimia::MeshSweepStatus;
+  using kimia::SphereTriangleHit;
+  using kimia::TriangleCollisionMesh;
+  const std::vector<CollisionTriangle> goal{
+      {{-1.1, 0.0, 0.0}, {-1.0, 0.0, 0.0}, {-1.0, 2.0, 0.0}},
+      {{-1.1, 0.0, 0.0}, {-1.0, 2.0, 0.0}, {-1.1, 2.0, 0.0}},
+      {{1.0, 0.0, 0.0}, {1.1, 0.0, 0.0}, {1.1, 2.0, 0.0}},
+      {{1.0, 0.0, 0.0}, {1.1, 2.0, 0.0}, {1.0, 2.0, 0.0}},
+      {{-1.1, 2.0, 0.0}, {1.1, 2.0, 0.0}, {1.1, 2.1, 0.0}},
+      {{-1.1, 2.0, 0.0}, {1.1, 2.1, 0.0}, {-1.1, 2.1, 0.0}},
+  };
+  TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build(goal));
+  SphereTriangleHit hit;
+  const Vec3 axis{0.0, 1.0, 0.0};
+  // Crossing the centre does not collide with an imagined bounding-box face.
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, axis, 0.3, {0.0, 1.0, 3.0}, 0.1,
+                                         {0.0, 0.0, -6.0}, {}, hit) == MeshSweepStatus::Miss);
+  // A post itself sweeps around and reaches the resting ball between endpoints.
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, axis, kimia::kPi / 2.0, {0.0, 1.0, -1.05}, 0.1,
+                                         {}, {}, hit) == MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(hit.time > 0.8 && hit.time <= 1.0);
+  KIMIA_REQUIRE(near((hit.point - Vec3{0.0, 1.0, -1.05}).length(), 0.1, 2e-7));
+  // A moving frame and a fast ball are handled in relative space.
+  const kimia::TriangleMeshPose pose{{2.0, 0.0, 1.0}, kimia::Quat::fromAxisAngle(axis, 0.4)};
+  const Vec3 localTarget{1.05, 1.0, 0.0};
+  const Vec3 centerAtEnd = pose.position + pose.rotation.rotate(localTarget) + Vec3{0.3, 0.0, 0.0};
+  const Vec3 start = centerAtEnd + pose.rotation.rotate({0.0, 0.0, 5.0});
+  KIMIA_REQUIRE(mesh.sweepSphereRotating(pose, axis, 0.05, start, 0.1,
+                                         pose.rotation.rotate({0.0, 0.0, -10.0}),
+                                         {0.3, 0.0, 0.0}, hit) == MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(hit.time > 0.3 && hit.time < 0.7);
+}
+
+KIMIA_TEST(physics_triangle_mesh_rotating_sphere_matches_dense_samples) {
+  using kimia::CollisionTriangle;
+  using kimia::MeshSweepStatus;
+  using kimia::SphereTriangleHit;
+  using kimia::TriangleCollisionMesh;
+  using kimia::TriangleMeshPose;
+  const CollisionTriangle tri{{-0.5, -0.4, 0.0}, {0.6, -0.3, 0.0}, {0.0, 0.7, 0.0}};
+  TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({tri}));
+  unsigned int state = 0x6c13a9U;
+  const auto random = [&state]() {
+    state = state * 1664525U + 1013904223U;
+    return static_cast<f64>(state >> 8U) / 16777216.0;
+  };
+  int sampledHits = 0;
+  for (int sample = 0; sample < 160; ++sample) {
+    const TriangleMeshPose pose{{random() - 0.5, random() - 0.5, random() - 0.5},
+                                kimia::quatFromEuler(random(), random(), random())};
+    const Vec3 axis = Vec3{0.3 + random(), 0.3 + random(), 0.3 + random()}.normalized();
+    const f64 angle = (random() - 0.5) * 2.0;
+    const Vec3 meshDelta{random() * 0.4 - 0.2, random() * 0.4 - 0.2, random() * 0.4 - 0.2};
+    const Vec3 localStart{random() * 1.6 - 0.8, random() * 1.6 - 0.8, 1.0};
+    const Vec3 start = pose.position + pose.rotation.rotate(localStart);
+    const Vec3 delta = pose.rotation.rotate({random() * 0.4 - 0.2, random() * 0.4 - 0.2, -2.0});
+    const f64 radius = 0.05 + random() * 0.15;
+    SphereTriangleHit actual;
+    const MeshSweepStatus status = mesh.sweepSphereRotating(pose, axis, angle, start, radius,
+                                                            delta, meshDelta, actual);
+    KIMIA_REQUIRE(status != MeshSweepStatus::Invalid);
+    f64 firstSample = -1.0;
+    for (int step = 0; step <= 2500; ++step) {
+      const f64 t = static_cast<f64>(step) / 2500.0;
+      const kimia::Quat q = kimia::Quat::fromAxisAngle(axis, angle * t) * pose.rotation;
+      const Vec3 offset = pose.position + meshDelta * t;
+      const CollisionTriangle world{offset + q.rotate(tri.a), offset + q.rotate(tri.b), offset + q.rotate(tri.c)};
+      SphereTriangleHit atTime;
+      if (kimia::sweepSphereTriangle(start + delta * t, radius, {}, world, {}, atTime)) {
+        firstSample = t;
+        break;
+      }
+    }
+    if (firstSample >= 0.0) {
+      ++sampledHits;
+      KIMIA_REQUIRE(status != MeshSweepStatus::Miss);
+      if (status == MeshSweepStatus::Hit) KIMIA_REQUIRE(actual.time <= firstSample + 1e-8);
+    }
+    if (status == MeshSweepStatus::Hit) {
+      const Vec3 center = start + delta * actual.time;
+      KIMIA_REQUIRE((center - actual.point).length() <= radius + 2e-7);
+      KIMIA_REQUIRE(near(actual.normal.length(), 1.0, 1e-8));
+    }
+  }
+  KIMIA_REQUIRE(sampledHits > 40);
+}
+
+KIMIA_TEST(physics_triangle_mesh_rotating_sphere_bvh_prunes_far_geometry) {
+  using kimia::CollisionTriangle;
+  using kimia::MeshSweepStatus;
+  using kimia::SphereTriangleHit;
+  using kimia::TriangleCollisionMesh;
+  std::vector<CollisionTriangle> geometry{{{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}}};
+  for (int i = 0; i < 1024; ++i) {
+    const f64 x = 30.0 + static_cast<f64>(i) * 2.0;
+    geometry.push_back({{x, 0.0, 0.0}, {x + 1.0, 0.0, 0.0}, {x, 1.0, 0.0}});
+  }
+  TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build(geometry));
+  SphereTriangleHit hit;
+  usize tested = 0U;
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0.0, 1.0, 0.0}, 0.02, {0.2, 0.2, 2.0}, 0.1,
+                                         {0.0, 0.0, -4.0}, {}, hit, 256U, &tested) == MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(tested < 20U);
+}
+
+KIMIA_TEST(physics_triangle_mesh_rotating_sphere_real_goal) {
+  using kimia::MeshSweepStatus;
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) {
+    std::printf("SKIP: assets/street not next to the test runner\n");
+    return;
+  }
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.buildIndexed(model->mesh.positions, model->mesh.indices));
+  kimia::SphereTriangleHit hit;
+  // The ball crosses the front opening while the actual OBJ turns slightly.
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0.0, 1.0, 0.0}, 0.1, {0.0, 0.5, 0.2}, 0.08,
+                                         {0.0, 0.0, -0.4}, {}, hit) == MeshSweepStatus::Miss);
+  // A fast shot aimed at the rotating right post cannot pass through it.
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0.0, 1.0, 0.0}, 0.05, {0.8, 0.5, 2.0}, 0.08,
+                                         {0.0, 0.0, -4.0}, {}, hit) == MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(hit.time > 0.25 && hit.time < 0.75);
+  KIMIA_REQUIRE(((Vec3{0.8, 0.5, 2.0} + Vec3{0.0, 0.0, -4.0} * hit.time) - hit.point).length() <= 0.0800002);
+}
+
+KIMIA_TEST(physics_triangle_mesh_rotating_sphere_overlap_and_grazing) {
+  using kimia::MeshSweepStatus;
+  using kimia::SphereTriangleHit;
+  using kimia::TriangleCollisionMesh;
+  TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{1.0, 0.0, 0.0}, {0.5, 0.0, 0.2}, {0.5, 0.0, -0.2}}}));
+  SphereTriangleHit hit;
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0.0, 0.0, 1.0}, 0.4, {0.7, 0.0, 0.0}, 0.1,
+                                         {}, {}, hit) == MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(hit.time == 0.0 && near(hit.normal.length(), 1.0, 1e-9));
+  // Vertex grazes the sphere halfway through the turn. The conservative
+  // algorithm may require further subdivision, but must never call it a miss.
+  const MeshSweepStatus tangent = mesh.sweepSphereRotating({}, {0.0, 0.0, 1.0}, kimia::kPi,
+                                                           {0.0, 1.1, 0.0}, 0.1, {}, {}, hit);
+  KIMIA_REQUIRE(tangent == MeshSweepStatus::Hit || tangent == MeshSweepStatus::Indeterminate);
+  if (tangent == MeshSweepStatus::Hit) {
+    KIMIA_REQUIRE(near(hit.time, 0.5, 0.001));
+    KIMIA_REQUIRE((hit.point - Vec3{0.0, 1.1, 0.0}).length() <= 0.1000002);
+  }
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0.0, 0.0, 1.0}, 0.4, {2.0, 2.0, 2.0}, 0.1,
+                                         {}, {}, hit) == MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0.0, 0.0, 1.0}, 0.4, {}, 0.1, {}, {}, hit, 0U) ==
+                MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0.0, 0.0, 1.0}, 0.4, {},
+                                         std::numeric_limits<f64>::max(), {}, {}, hit) == MeshSweepStatus::Invalid);
+}
+
+KIMIA_TEST(physics_rigid_impact_conserves_linear_momentum_and_energy) {
+  using kimia::RigidContactBody;
+  using kimia::RigidImpactResult;
+  using kimia::RigidImpactStatus;
+  RigidContactBody a, b;
+  a.inverseMass = 0.5;  // 2 kg
+  b.inverseMass = 1.0;  // 1 kg
+  b.linearVelocity = {-3.0, 0.0, 0.0};
+  RigidImpactResult result;
+  KIMIA_REQUIRE(kimia::resolveRigidImpact(a, b, {}, {2.0, 0.0, 0.0}, 1.0, 0.0, &result) ==
+                RigidImpactStatus::Applied);
+  KIMIA_REQUIRE(near(a.linearVelocity.x, -2.0, 1e-12));
+  KIMIA_REQUIRE(near(b.linearVelocity.x, 1.0, 1e-12));
+  KIMIA_REQUIRE(near(2.0 * a.linearVelocity.x + b.linearVelocity.x, -3.0, 1e-12));
+  KIMIA_REQUIRE(near(a.linearVelocity.lengthSquared() + 0.5 * b.linearVelocity.lengthSquared(), 4.5, 1e-12));
+  KIMIA_REQUIRE(near(result.normalImpulse, 4.0, 1e-12));
+  KIMIA_REQUIRE(result.frictionImpulse.length() == 0.0);
+}
+
+KIMIA_TEST(physics_rigid_impact_on_mesh_surface_produces_angular_response) {
+  using kimia::RigidContactBody;
+  using kimia::RigidImpactStatus;
+  // A real narrow-phase hit on a triangular surface, not an AABB proxy.
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0, -1.0, 0.0}, {1.0, -1.0, 0.0}, {0.0, 1.0, 0.0}}}));
+  kimia::SphereTriangleHit hit;
+  KIMIA_REQUIRE(mesh.sweepSphereAtPose({}, {0.5, 0.0, 1.0}, 0.1, {0.0, 0.0, -2.0}, {}, hit));
+  RigidContactBody body, ball;
+  body.inverseMass = 0.5;
+  body.inverseInertia = {1.0, 1.0, 1.0};
+  ball.inverseMass = 1.0;
+  ball.position = Vec3{0.5, 0.0, 1.0} + Vec3{0.0, 0.0, -2.0} * hit.time;
+  ball.linearVelocity = {0.0, 0.0, -2.0};
+  const Vec3 initialMomentum = ball.linearVelocity;
+  const Vec3 initialAngular = kimia::cross(ball.position, ball.linearVelocity);
+  KIMIA_REQUIRE(kimia::resolveRigidImpact(body, ball, hit.point, hit.normal, 1.0, 0.0) ==
+                RigidImpactStatus::Applied);
+  KIMIA_REQUIRE(body.linearVelocity.z < 0.0 && body.angularVelocity.y > 0.0);
+  const Vec3 finalMomentum = body.linearVelocity * 2.0 + ball.linearVelocity;
+  const Vec3 finalAngular = body.angularVelocity + kimia::cross(ball.position, ball.linearVelocity);
+  KIMIA_REQUIRE((finalMomentum - initialMomentum).length() < 1e-10);
+  KIMIA_REQUIRE((finalAngular - initialAngular).length() < 1e-10);
+  const f64 energy = body.linearVelocity.lengthSquared() + 0.5 * body.angularVelocity.lengthSquared() +
+                     0.5 * ball.linearVelocity.lengthSquared();
+  KIMIA_REQUIRE(near(energy, 2.0, 1e-9));
+}
+
+KIMIA_TEST(physics_rigid_impact_friction_is_coulomb_limited) {
+  using kimia::RigidContactBody;
+  using kimia::RigidImpactStatus;
+  using kimia::RigidImpactResult;
+  RigidContactBody plane, ball;
+  ball.position = {0.0, 1.0, 0.0};
+  ball.linearVelocity = {2.0, -1.0, 0.0};
+  ball.inverseMass = 1.0;
+  ball.inverseInertia = {2.5, 2.5, 2.5};  // solid unit sphere of unit mass
+  RigidImpactResult result;
+  KIMIA_REQUIRE(kimia::resolveRigidImpact(plane, ball, {}, {0.0, 1.0, 0.0}, 0.0, 0.5, &result) ==
+                RigidImpactStatus::Applied);
+  KIMIA_REQUIRE(near(result.normalImpulse, 1.0, 1e-12));
+  KIMIA_REQUIRE(near(result.frictionImpulse.x, -0.5, 1e-12));
+  KIMIA_REQUIRE(near(ball.linearVelocity.x, 1.5, 1e-12) && near(ball.linearVelocity.y, 0.0, 1e-12));
+  KIMIA_REQUIRE(near(ball.angularVelocity.z, -1.25, 1e-12));
+  KIMIA_REQUIRE(result.frictionImpulse.length() <= 0.5 * result.normalImpulse + 1e-12);
+  // Translation plus rotational energy cannot increase under this impact.
+  const f64 energy = 0.5 * ball.linearVelocity.lengthSquared() + 0.2 * ball.angularVelocity.lengthSquared();
+  KIMIA_REQUIRE(energy < 2.5);
+}
+
+KIMIA_TEST(physics_rigid_impact_rotates_principal_inertia_to_world_space) {
+  using kimia::RigidContactBody;
+  using kimia::RigidImpactStatus;
+  RigidContactBody a, b;
+  a.orientation = kimia::Quat::fromAxisAngle({0.0, 0.0, 1.0}, kimia::kPi / 2.0);
+  a.inverseInertia = {2.0, 0.5, 1.0};
+  b.position = {0.0, 0.0, 1.0};
+  b.linearVelocity = {0.0, 0.0, -2.0};
+  b.inverseMass = 1.0;
+  // r=(1,0,0), normal +Z: torque is around world Y, which maps to local X.
+  KIMIA_REQUIRE(kimia::resolveRigidImpact(a, b, {1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, 0.0, 0.0) ==
+                RigidImpactStatus::Applied);
+  KIMIA_REQUIRE(near(a.angularVelocity.y, 4.0 / 3.0, 1e-10));
+  KIMIA_REQUIRE(near(b.linearVelocity.z, -4.0 / 3.0, 1e-10));
+}
+
+KIMIA_TEST(physics_rigid_impact_rejects_invalid_and_separating_without_mutation) {
+  using kimia::RigidContactBody;
+  using kimia::RigidImpactStatus;
+  using kimia::RigidImpactResult;
+  RigidContactBody a, b;
+  a.inverseMass = 1.0;
+  b.inverseMass = 1.0;
+  b.linearVelocity = {1.0, 0.0, 0.0};
+  RigidImpactResult result{42.0, {9.0, 0.0, 0.0}};
+  KIMIA_REQUIRE(kimia::resolveRigidImpact(a, b, {}, {1.0, 0.0, 0.0}, 0.5, 0.1, &result) ==
+                RigidImpactStatus::Separating);
+  KIMIA_REQUIRE(b.linearVelocity.x == 1.0 && result.normalImpulse == 42.0);
+  KIMIA_REQUIRE(kimia::resolveRigidImpact(a, b, {}, {}, 0.5, 0.1, &result) == RigidImpactStatus::Invalid);
+  KIMIA_REQUIRE(kimia::resolveRigidImpact(a, b, {}, {1.0, 0.0, 0.0}, 1.01, 0.1, &result) == RigidImpactStatus::Invalid);
+  KIMIA_REQUIRE(kimia::resolveRigidImpact(a, a, {}, {1.0, 0.0, 0.0}, 0.5, 0.1, &result) == RigidImpactStatus::Invalid);
+  b.orientation = {0.0, 0.0, 0.0, 0.0};
+  KIMIA_REQUIRE(kimia::resolveRigidImpact(a, b, {}, {1.0, 0.0, 0.0}, 0.5, 0.1, &result) == RigidImpactStatus::Invalid);
+  KIMIA_REQUIRE(result.normalImpulse == 42.0 && a.linearVelocity.length() == 0.0 && b.linearVelocity.x == 1.0);
+  b.orientation = {};
+  a.inverseMass = b.inverseMass = 0.0;
+  b.linearVelocity.x = -1.0;
+  KIMIA_REQUIRE(kimia::resolveRigidImpact(a, b, {}, {1.0, 0.0, 0.0}, 0.0, 0.0, &result) ==
+                RigidImpactStatus::Immovable);
+  KIMIA_REQUIRE(b.linearVelocity.x == -1.0 && result.normalImpulse == 42.0);
+}
+
+KIMIA_TEST(physics_mesh_impact_step_moves_both_to_collision_and_exchanges_impulse) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0, -1.0, 0.0}, {1.0, -1.0, 0.0}, {0.0, 1.0, 0.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.inverseMass = 0.5;
+  body.inverseInertia = {1.0, 1.0, 1.0};
+  ball.position = {0.5, 0.0, 1.0};
+  ball.linearVelocity = {0.0, 0.0, -2.0};
+  ball.inverseMass = 1.0;
+  kimia::MeshImpactStepResult step;
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh, body, ball, 0.1, 1.0, 1.0, 0.0, step) ==
+                kimia::MeshImpactStepStatus::Impact);
+  KIMIA_REQUIRE(near(step.consumedSeconds, 0.45, 1e-9));
+  KIMIA_REQUIRE(near(ball.position.z, 0.1, 1e-9));
+  KIMIA_REQUIRE(body.angularVelocity.y > 0.0 && body.linearVelocity.z < 0.0 && ball.linearVelocity.z > 0.0);
+  KIMIA_REQUIRE(near(body.linearVelocity.z * 2.0 + ball.linearVelocity.z, -2.0, 1e-9));
+  KIMIA_REQUIRE(near(body.linearVelocity.lengthSquared() + 0.5 * body.angularVelocity.lengthSquared() +
+                     0.5 * ball.linearVelocity.lengthSquared(), 2.0, 1e-9));
+  KIMIA_REQUIRE(near(step.normal.z, 1.0, 1e-9) && step.impulse.normalImpulse > 0.0);
+}
+
+KIMIA_TEST(physics_mesh_impact_step_advances_free_bodies_without_teleport) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {0.0, 10.0, 0.0};
+  body.linearVelocity = {1.0, -0.5, 0.0};
+  body.angularVelocity = {0.0, 1.0, 0.0};
+  body.inverseMass = 1.0;
+  body.inverseInertia = {1.0, 1.0, 1.0};
+  ball.position = {20.0, 10.0, 0.0};
+  ball.linearVelocity = {-1.0, -0.5, 0.0};
+  ball.inverseMass = 1.0;
+  // As with a fixed-step force integration, the caller has updated velocities.
+  body.linearVelocity.y -= kimia::kGravity * 0.1;
+  ball.linearVelocity.y -= kimia::kGravity * 0.1;
+  kimia::MeshImpactStepResult step;
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh, body, ball, 0.1, 0.1, 0.4, 0.2, step) ==
+                kimia::MeshImpactStepStatus::Advanced);
+  KIMIA_REQUIRE(near(step.consumedSeconds, 0.1, 1e-12));
+  KIMIA_REQUIRE(near(body.position.x, 0.1, 1e-12) && near(ball.position.x, 19.9, 1e-12));
+  KIMIA_REQUIRE(near(body.position.y, 10.0 + (-0.5 - kimia::kGravity * 0.1) * 0.1, 1e-12));
+  KIMIA_REQUIRE(near(body.orientation.y, std::sin(0.05), 1e-12));
+  KIMIA_REQUIRE(step.impulse.normalImpulse == 0.0);
+}
+
+KIMIA_TEST(physics_mesh_impact_step_returns_no_mutation_on_uncertain_or_overlap) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.8, -0.1, 0.0}, {1.2, -0.1, 0.0}, {1.0, 0.2, 0.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.angularVelocity = {0.0, 0.0, kimia::kPi};
+  body.inverseMass = 1.0;
+  body.inverseInertia = {1.0, 1.0, 1.0};
+  ball.position = {0.0, 1.0, 0.0};
+  ball.inverseMass = 1.0;
+  kimia::MeshImpactStepResult result;
+  result.consumedSeconds = 42.0;
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh, body, ball, 0.05, 1.0, 0.0, 0.0, result, 1U) ==
+                kimia::MeshImpactStepStatus::Indeterminate);
+  KIMIA_REQUIRE(result.consumedSeconds == 42.0 && body.position.length() == 0.0 && ball.position.y == 1.0);
+  body.angularVelocity = {};
+  ball.position = {1.0, 0.0, 0.01}; // deep initial overlap requires a separate position solver
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh, body, ball, 0.1, 0.1, 0.0, 0.0, result) ==
+                kimia::MeshImpactStepStatus::UnresolvedContact);
+  KIMIA_REQUIRE(result.consumedSeconds == 42.0 && near(ball.position.z, 0.01, 1e-12));
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh, body, ball, 0.1, -1.0, 0.0, 0.0, result) ==
+                kimia::MeshImpactStepStatus::Invalid);
+  KIMIA_REQUIRE(result.consumedSeconds == 42.0);
+}
+
+KIMIA_TEST(physics_mesh_impact_step_falling_mesh_hits_plane) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}}}));
+  kimia::RigidContactBody body;
+  body.position = {0.0, 1.0, 0.0};
+  body.linearVelocity = {0.0, -2.0, 0.0}; // gravity may be applied by the fixed-step caller
+  body.inverseMass = 1.0;
+  body.inverseInertia = {1.0, 1.0, 1.0};
+  kimia::MeshImpactStepResult result;
+  KIMIA_REQUIRE(kimia::advanceMeshPlaneImpact(mesh, body, {0.0, 1.0, 0.0}, 0.0, 1.0, 0.0, 0.0, result) ==
+                kimia::MeshImpactStepStatus::Impact);
+  KIMIA_REQUIRE(near(result.consumedSeconds, 0.5, 1e-9));
+  KIMIA_REQUIRE(near(body.position.y, 0.0, 1e-9));
+  KIMIA_REQUIRE(near(body.linearVelocity.y, 0.0, 1e-9));
+  KIMIA_REQUIRE(near(result.impulse.normalImpulse, 2.0, 1e-9));
+  KIMIA_REQUIRE(near(result.point.y, 0.0, 1e-9));
+}
+
+KIMIA_TEST(physics_mesh_impact_step_rotating_mesh_ground_generates_torque) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{1.0, 0.0, 0.0}, {0.5, 0.0, 0.0}, {0.5, 0.0, 0.2}}}));
+  kimia::RigidContactBody body;
+  body.position = {0.0, 0.6, 0.0};
+  body.angularVelocity = {0.0, 0.0, -kimia::kPi / 2.0};
+  body.inverseMass = 1.0;
+  body.inverseInertia = {1.0, 1.0, 1.0};
+  kimia::MeshImpactStepResult result;
+  KIMIA_REQUIRE(kimia::advanceMeshPlaneImpact(mesh, body, {0.0, 1.0, 0.0}, 0.0, 1.0, 0.0, 0.0, result) ==
+                kimia::MeshImpactStepStatus::Impact);
+  KIMIA_REQUIRE(near(result.consumedSeconds, std::asin(0.6) / (kimia::kPi / 2.0), 1e-8));
+  KIMIA_REQUIRE(std::abs(result.point.y) < 2e-9);
+  KIMIA_REQUIRE(body.linearVelocity.y > 0.0 && body.angularVelocity.z > -kimia::kPi / 2.0);
+  KIMIA_REQUIRE(0.5 * (body.linearVelocity.lengthSquared() + body.angularVelocity.lengthSquared()) <
+                0.5 * (kimia::kPi / 2.0) * (kimia::kPi / 2.0));
+}
+
+KIMIA_TEST(physics_mesh_impact_step_plane_invalid_and_penetrating_are_atomic) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}}}));
+  kimia::RigidContactBody body;
+  body.position = {0.0, -1.0, 0.0};
+  body.linearVelocity = {0.0, -1.0, 0.0};
+  body.inverseMass = 1.0;
+  kimia::MeshImpactStepResult result;
+  result.consumedSeconds = 42.0;
+  KIMIA_REQUIRE(kimia::advanceMeshPlaneImpact(mesh, body, {0.0, 1.0, 0.0}, 0.0, 0.1, 0.0, 0.0, result) ==
+                kimia::MeshImpactStepStatus::UnresolvedContact);
+  KIMIA_REQUIRE(body.position.y == -1.0 && body.linearVelocity.y == -1.0 && result.consumedSeconds == 42.0);
+  KIMIA_REQUIRE(kimia::advanceMeshPlaneImpact(mesh, body, {}, 0.0, 0.1, 0.0, 0.0, result) ==
+                kimia::MeshImpactStepStatus::Invalid);
+  KIMIA_REQUIRE(body.position.y == -1.0 && result.consumedSeconds == 42.0);
+  kimia::MeshPlaneHit hit;
+  KIMIA_REQUIRE(mesh.sweepPlaneRotatingChecked({}, {}, 0.0, {}, 0.0, {}, hit) == kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(mesh.sweepPlaneRotatingChecked({{0.0, 5.0, 0.0}, {}}, {}, 0.0, {0.0, 1.0, 0.0},
+                                              0.0, {}, hit) == kimia::MeshSweepStatus::Miss);
+}
+
+KIMIA_TEST(physics_mesh_impact_step_rotating_mesh_pushes_stationary_ball) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.8, -0.1, 0.0}, {1.2, -0.1, 0.0}, {1.0, 0.2, 0.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.inverseMass = 0.5;
+  body.inverseInertia = {1.0, 1.0, 1.0};
+  body.angularVelocity = {0.0, 0.0, kimia::kPi};
+  ball.position = {0.0, 1.0, 0.0};
+  ball.inverseMass = 1.0;
+  kimia::MeshImpactStepResult result;
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh, body, ball, 0.05, 1.0, 0.5, 0.0, result) ==
+                kimia::MeshImpactStepStatus::Impact);
+  KIMIA_REQUIRE(result.consumedSeconds > 0.35 && result.consumedSeconds < 0.5);
+  KIMIA_REQUIRE(ball.linearVelocity.length() > 0.01);
+  KIMIA_REQUIRE((body.linearVelocity * 2.0 + ball.linearVelocity).length() < 1e-9);
+  KIMIA_REQUIRE(near(body.orientation.z, std::sin(kimia::kPi * result.consumedSeconds * 0.5), 1e-9));
+}
+
+KIMIA_TEST(physics_mesh_impact_step_ball_crosses_rotating_goal_opening) {
+  const std::vector<kimia::CollisionTriangle> goal{
+      {{-1.1, 0.0, 0.0}, {-1.0, 0.0, 0.0}, {-1.0, 2.0, 0.0}},
+      {{-1.1, 0.0, 0.0}, {-1.0, 2.0, 0.0}, {-1.1, 2.0, 0.0}},
+      {{1.0, 0.0, 0.0}, {1.1, 0.0, 0.0}, {1.1, 2.0, 0.0}},
+      {{1.0, 0.0, 0.0}, {1.1, 2.0, 0.0}, {1.0, 2.0, 0.0}},
+      {{-1.1, 2.0, 0.0}, {1.1, 2.0, 0.0}, {1.1, 2.1, 0.0}},
+      {{-1.1, 2.0, 0.0}, {1.1, 2.1, 0.0}, {-1.1, 2.1, 0.0}},
+  };
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build(goal));
+  kimia::RigidContactBody body, ball;
+  body.angularVelocity = {0.0, 0.3, 0.0};
+  body.inverseMass = 1.0;
+  body.inverseInertia = {1.0, 1.0, 1.0};
+  ball.position = {0.0, 1.0, 3.0};
+  ball.linearVelocity = {0.0, 0.0, -6.0};
+  ball.inverseMass = 1.0;
+  kimia::MeshImpactStepResult result;
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh, body, ball, 0.1, 1.0, 0.0, 0.0, result) ==
+                kimia::MeshImpactStepStatus::Advanced);
+  KIMIA_REQUIRE(near(result.consumedSeconds, 1.0, 1e-12));
+  KIMIA_REQUIRE(near(ball.position.z, -3.0, 1e-12) && near(ball.linearVelocity.z, -6.0, 1e-12));
+}
+
+KIMIA_TEST(physics_mesh_impact_step_real_obj_goal_post_responds) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) {
+    std::printf("SKIP: assets/street not next to the test runner\n");
+    return;
+  }
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.buildIndexed(model->mesh.positions, model->mesh.indices));
+  kimia::RigidContactBody goal, ball;
+  goal.inverseMass = 0.2;
+  goal.inverseInertia = {1.0, 1.0, 1.0};
+  goal.angularVelocity = {0.0, 0.05, 0.0};
+  ball.position = {0.8, 0.5, 2.0};
+  ball.linearVelocity = {0.0, 0.0, -4.0};
+  ball.inverseMass = 1.0;
+  kimia::MeshImpactStepResult result;
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh, goal, ball, 0.08, 1.0, 0.4, 0.0, result) ==
+                kimia::MeshImpactStepStatus::Impact);
+  KIMIA_REQUIRE(result.consumedSeconds > 0.25 && result.consumedSeconds < 0.75);
+  KIMIA_REQUIRE(goal.linearVelocity.length() > 0.01);
+  KIMIA_REQUIRE((goal.linearVelocity * 5.0 + ball.linearVelocity - Vec3{0.0, 0.0, -4.0}).length() < 1e-9);
+  KIMIA_REQUIRE((ball.position - result.point).length() <= 0.0800002);
+}
+
+KIMIA_TEST(physics_rigid_impact_anisotropic_random_conserves_momentum) {
+  using kimia::RigidContactBody;
+  using kimia::RigidImpactStatus;
+  unsigned int randomState = 0xc7e312U;
+  const auto random = [&randomState]() {
+    randomState = randomState * 1664525U + 1013904223U;
+    return static_cast<f64>(randomState >> 8U) / 16777216.0;
+  };
+  const auto momentumAngular = [](const RigidContactBody& b) {
+    const kimia::Quat q = b.orientation.normalized();
+    const Vec3 local = q.conjugated().rotate(b.angularVelocity);
+    return q.rotate({local.x / b.inverseInertia.x, local.y / b.inverseInertia.y,
+                     local.z / b.inverseInertia.z});
+  };
+  const auto totalAngular = [&momentumAngular](const RigidContactBody& a, const RigidContactBody& b) {
+    return kimia::cross(a.position, a.linearVelocity / a.inverseMass) + momentumAngular(a) +
+           kimia::cross(b.position, b.linearVelocity / b.inverseMass) + momentumAngular(b);
+  };
+  const auto energy = [&momentumAngular](const RigidContactBody& b) {
+    return 0.5 * (b.linearVelocity.lengthSquared() / b.inverseMass +
+                  kimia::dot(b.angularVelocity, momentumAngular(b)));
+  };
+  for (int i = 0; i < 200; ++i) {
+    RigidContactBody a, b;
+    a.position = {random() - 0.5, random() - 0.5, random() - 0.5};
+    b.position = {random() - 0.5, random() - 0.5, random() - 0.5};
+    a.orientation = kimia::quatFromEuler(random(), random(), random());
+    b.orientation = kimia::quatFromEuler(random(), random(), random());
+    a.inverseMass = 0.2 + random();
+    b.inverseMass = 0.2 + random();
+    a.inverseInertia = {0.3 + random(), 0.3 + random(), 0.3 + random()};
+    b.inverseInertia = {0.3 + random(), 0.3 + random(), 0.3 + random()};
+    a.linearVelocity = {random(), random(), random()};
+    a.angularVelocity = {random(), random(), random()};
+    b.angularVelocity = {random(), random(), random()};
+    const Vec3 point{random(), random(), random()};
+    const Vec3 n = Vec3{0.3 + random(), 0.3 + random(), 0.3 + random()}.normalized();
+    // Set the velocity at the contact to approach at exactly 2 m/s.
+    b.linearVelocity = a.linearVelocity + kimia::cross(a.angularVelocity, point - a.position) -
+                       kimia::cross(b.angularVelocity, point - b.position) - n * 2.0;
+    const Vec3 initialP = a.linearVelocity / a.inverseMass + b.linearVelocity / b.inverseMass;
+    const Vec3 initialL = totalAngular(a, b);
+    const f64 initialE = energy(a) + energy(b);
+    KIMIA_REQUIRE(kimia::resolveRigidImpact(a, b, point, n, 1.0, 0.0) == RigidImpactStatus::Applied);
+    KIMIA_REQUIRE((a.linearVelocity / a.inverseMass + b.linearVelocity / b.inverseMass - initialP).length() < 1e-9);
+    KIMIA_REQUIRE((totalAngular(a, b) - initialL).length() < 1e-9);
+    KIMIA_REQUIRE(near(energy(a) + energy(b), initialE, 1e-9));
+  }
+}
+
+KIMIA_TEST(physics_triangle_mesh_plane_manifold_uses_actual_vertices_and_spreads_support) {
+  kimia::TriangleCollisionMesh mesh;
+  // A flat open frame footprint, deliberately triangulated with duplicate vertices.
+  KIMIA_REQUIRE(mesh.build({{{-1.0, 0.0, -1.0}, {1.0, 0.0, -1.0}, {1.0, 0.0, 1.0}},
+                            {{-1.0, 0.0, -1.0}, {1.0, 0.0, 1.0}, {-1.0, 0.0, 1.0}}}));
+  std::vector<kimia::MeshPlaneContact> contacts;
+  const kimia::TriangleMeshPose pose{{3.0, 0.0, -2.0}, kimia::Quat::fromAxisAngle({0.0, 1.0, 0.0}, 0.3)};
+  KIMIA_REQUIRE(mesh.planeContactManifold(pose, {0.0, 2.0, 0.0}, 0.0, 1e-5, contacts) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(contacts.size() == 4U);
+  for (const auto& c : contacts) KIMIA_REQUIRE(near(c.point.y, 0.0, 1e-10) && near(c.signedDistance, 0.0, 1e-10));
+  const auto saved = contacts;
+  kimia::TriangleMeshPose above = pose;
+  above.position.y = 1.0;
+  KIMIA_REQUIRE(mesh.planeContactManifold(above, {0.0, 1.0, 0.0}, 0.0, 1e-5, contacts) == kimia::MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(contacts.size() == saved.size() && contacts[0].point.x == saved[0].point.x);
+  KIMIA_REQUIRE(mesh.planeContactManifold(pose, {}, 0.0, 1e-5, contacts) == kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(mesh.planeContactManifold(pose, {0.0, 1.0, 0.0}, 0.0, -1.0, contacts) == kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(contacts.size() == saved.size());
+  kimia::TriangleMeshPose tilted = pose;
+  tilted.position.y = 0.2;
+  tilted.rotation = kimia::Quat::fromAxisAngle({0.0, 0.0, 1.0}, 0.4);
+  KIMIA_REQUIRE(mesh.planeContactManifold(tilted, {0.0, 1.0, 0.0}, 0.0, 0.0, contacts) == kimia::MeshSweepStatus::Hit);
+  bool foundDeep = false;
+  for (const auto& c : contacts) foundDeep |= c.signedDistance < -0.18;
+  KIMIA_REQUIRE(foundDeep);
+}
+
+KIMIA_TEST(physics_mesh_ground_detects_new_arc_contact_while_initially_touching) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,0.0},{-2.0,0.0,-0.1},{-2.0,0.0,0.1}}}));
+  kimia::RigidContactBody body;
+  body.position.y = 1.0; body.angularVelocity.z = 375.0; body.inverseMass = 1.0;
+  body.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshGroundSettings settings;
+  settings.gravity = {}; settings.friction = 0.0; settings.substeps = 1U;
+  kimia::MeshGroundStepReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshGround(mesh,body,settings,1.0/120.0,report) == kimia::MeshGroundStepStatus::Advanced);
+  KIMIA_REQUIRE(report.impactCount > 0U);
+  KIMIA_REQUIRE(body.angularVelocity.z < 300.0);
+  std::vector<kimia::MeshPlaneContact> contacts;
+  const auto ground = mesh.planeContactManifold({body.position,body.orientation},{0.0,1.0,0.0},0.0,0.0,contacts);
+  KIMIA_REQUIRE(ground != kimia::MeshSweepStatus::Invalid);
+  if (ground == kimia::MeshSweepStatus::Hit)
+    for (const auto& contact : contacts) KIMIA_REQUIRE(contact.signedDistance >= -0.00011);
+}
+
+KIMIA_TEST(physics_mesh_ground_zero_correction_static_and_tangential_motion) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,0.0,-1.0},{1.0,0.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body; body.position.y = 2.0; body.inverseMass = 1.0;
+  body.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshGroundSettings settings; settings.gravity = {}; settings.maxCorrection = 0.0;
+  settings.substeps = 1U; settings.planeNormal = {0.0,3.0,0.0}; settings.planeOffset = 6.0;
+  kimia::MeshGroundStepReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshGround(mesh,body,settings,1.0/120.0,report) == kimia::MeshGroundStepStatus::Advanced);
+  KIMIA_REQUIRE(body.position.y == 2.0 && report.supportCount > 0U);
+  body.linearVelocity.x = 2.0;
+  KIMIA_REQUIRE(kimia::advanceMeshGround(mesh,body,settings,1.0/120.0,report) == kimia::MeshGroundStepStatus::Advanced);
+  KIMIA_REQUIRE(near(body.position.x,2.0/120.0,1e-12) && body.position.y == 2.0);
+}
+
+KIMIA_TEST(physics_mesh_ground_uncertain_arc_preserves_body_and_report) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,0.0},{-2.0,0.0,-0.1},{-2.0,0.0,0.1}}}));
+  kimia::RigidContactBody body; body.position.y = 1.0; body.angularVelocity.z = 1000.0;
+  body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  const kimia::RigidContactBody prior = body;
+  kimia::MeshGroundSettings settings; settings.gravity = {}; settings.friction = 0.0; settings.substeps = 1U;
+  kimia::MeshGroundStepReport report; report.impactCount = 77U; report.supportCount = 33U; report.maxPenetration = 0.123;
+  KIMIA_REQUIRE(kimia::advanceMeshGround(mesh,body,settings,1.0/120.0,report) == kimia::MeshGroundStepStatus::Unresolved);
+  KIMIA_REQUIRE((body.position-prior.position).length() == 0.0 && (body.linearVelocity-prior.linearVelocity).length() == 0.0);
+  KIMIA_REQUIRE((body.angularVelocity-prior.angularVelocity).length() == 0.0 && body.orientation.w == prior.orientation.w);
+  KIMIA_REQUIRE(report.impactCount == 77U && report.supportCount == 33U && report.maxPenetration == 0.123);
+  // A zero correction budget cannot distinguish an existing t=0 contact
+  // from a new rotational contact. Return unresolved without mutation.
+  body.angularVelocity.z = 20.0; settings.maxCorrection = 0.0;
+  const kimia::RigidContactBody secondPrior = body;
+  KIMIA_REQUIRE(kimia::advanceMeshGround(mesh,body,settings,1.0/120.0,report) == kimia::MeshGroundStepStatus::Unresolved);
+  KIMIA_REQUIRE((body.position-secondPrior.position).length() == 0.0 &&
+                (body.angularVelocity-secondPrior.angularVelocity).length() == 0.0);
+  KIMIA_REQUIRE(report.impactCount == 77U && report.supportCount == 33U && report.maxPenetration == 0.123);
+}
+
+KIMIA_TEST(physics_mesh_ground_falls_and_settles_on_actual_four_corner_manifold) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0, 0.0, -0.5}, {1.0, 0.0, -0.5}, {1.0, 0.0, 0.5}},
+                            {{-1.0, 0.0, -0.5}, {1.0, 0.0, 0.5}, {-1.0, 0.0, 0.5}}}));
+  kimia::RigidContactBody body;
+  body.position.y = 2.0;
+  body.inverseMass = 1.0;
+  body.inverseInertia = {1.0, 1.0, 1.0};
+  kimia::MeshGroundSettings settings;
+  kimia::MeshGroundStepReport report;
+  bool sawImpact = false;
+  for (int i = 0; i < 360; ++i) {
+    KIMIA_REQUIRE(kimia::advanceMeshGround(mesh, body, settings, 1.0 / 120.0, report) ==
+                  kimia::MeshGroundStepStatus::Advanced);
+    sawImpact |= report.impactCount > 0U;
+    KIMIA_REQUIRE(body.position.y > -0.001);
+  }
+  KIMIA_REQUIRE(sawImpact && report.supportCount >= 3U);
+  KIMIA_REQUIRE(std::abs(body.position.y) < 0.001);
+  KIMIA_REQUIRE(body.linearVelocity.length() < 0.001);
+  KIMIA_REQUIRE(body.angularVelocity.length() < 0.001);
+}
+
+KIMIA_TEST(physics_mesh_ground_friction_slows_a_resting_mesh) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0, 0.0, -1.0}, {1.0, 0.0, -1.0}, {1.0, 0.0, 1.0}},
+                            {{-1.0, 0.0, -1.0}, {1.0, 0.0, 1.0}, {-1.0, 0.0, 1.0}}}));
+  kimia::RigidContactBody body;
+  body.linearVelocity.x = 2.0;
+  body.inverseMass = 1.0;
+  body.inverseInertia = {1.0, 1.0, 1.0};
+  kimia::MeshGroundSettings settings;
+  settings.friction = 0.8;
+  kimia::MeshGroundStepReport report;
+  for (int i = 0; i < 240; ++i)
+    KIMIA_REQUIRE(kimia::advanceMeshGround(mesh, body, settings, 1.0 / 120.0, report) ==
+                  kimia::MeshGroundStepStatus::Advanced);
+  KIMIA_REQUIRE(std::abs(body.linearVelocity.x) < 0.01);
+  KIMIA_REQUIRE(body.position.x > 0.05 && body.position.x < 2.0);
+  KIMIA_REQUIRE(std::abs(body.position.y) < 0.001);
+}
+
+KIMIA_TEST(physics_mesh_ground_sweeps_fast_fall_and_rejects_deep_overlap) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0, 0.0, -1.0}, {1.0, 0.0, -1.0}, {1.0, 0.0, 1.0}},
+                            {{-1.0, 0.0, -1.0}, {1.0, 0.0, 1.0}, {-1.0, 0.0, 1.0}}}));
+  kimia::RigidContactBody body;
+  body.position.y = 1.0;
+  body.linearVelocity.y = -200.0;
+  body.inverseMass = 1.0;
+  body.inverseInertia = {1.0, 1.0, 1.0};
+  kimia::MeshGroundSettings settings;
+  kimia::MeshGroundStepReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshGround(mesh, body, settings, 1.0 / 120.0, report) ==
+                kimia::MeshGroundStepStatus::Advanced);
+  KIMIA_REQUIRE(body.position.y > -0.0001 && body.linearVelocity.y > -0.01 && report.impactCount > 0U);
+  body.position.y = -0.5;
+  report.impactCount = 999U;
+  const Vec3 priorVelocity = body.linearVelocity;
+  KIMIA_REQUIRE(kimia::advanceMeshGround(mesh, body, settings, 1.0 / 120.0, report) ==
+                kimia::MeshGroundStepStatus::Unresolved);
+  KIMIA_REQUIRE(body.position.y == -0.5 && (body.linearVelocity - priorVelocity).length() == 0.0 && report.impactCount == 999U);
+  KIMIA_REQUIRE(kimia::advanceMeshGround(mesh, body, settings, 1.0, report) == kimia::MeshGroundStepStatus::Invalid);
+  KIMIA_REQUIRE(body.position.y == -0.5 && report.impactCount == 999U);
+}
+
+KIMIA_TEST(physics_mesh_ground_freefall_is_deterministic_and_applies_gravity) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0, 0.0, -1.0}, {1.0, 0.0, -1.0}, {0.0, 0.0, 1.0}}}));
+  kimia::RigidContactBody a;
+  a.position.y = 20.0;
+  a.inverseMass = 0.5;
+  a.inverseInertia = {1.0, 1.0, 1.0};
+  a.angularVelocity.y = 0.2;
+  kimia::RigidContactBody b = a;
+  kimia::MeshGroundSettings settings;
+  kimia::MeshGroundStepReport ra, rb;
+  for (int i = 0; i < 120; ++i) {
+    KIMIA_REQUIRE(kimia::advanceMeshGround(mesh, a, settings, 1.0 / 120.0, ra) == kimia::MeshGroundStepStatus::Advanced);
+    KIMIA_REQUIRE(kimia::advanceMeshGround(mesh, b, settings, 1.0 / 120.0, rb) == kimia::MeshGroundStepStatus::Advanced);
+  }
+  KIMIA_REQUIRE(near(a.linearVelocity.y, -9.81, 1e-10));
+  KIMIA_REQUIRE(a.position.y > 15.0 && a.position.y < 15.2);
+  KIMIA_REQUIRE((a.position - b.position).length() == 0.0 && (a.linearVelocity - b.linearVelocity).length() == 0.0);
+  KIMIA_REQUIRE(a.orientation.y == b.orientation.y && ra.impactCount == rb.impactCount);
+}
+
+KIMIA_TEST(physics_mesh_ground_elastic_bounce_and_repeated_contacts) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0, 0.0, -1.0}, {1.0, 0.0, -1.0}, {1.0, 0.0, 1.0}},
+                            {{-1.0, 0.0, -1.0}, {1.0, 0.0, 1.0}, {-1.0, 0.0, 1.0}}}));
+  kimia::RigidContactBody body;
+  body.position.y = 1.0;
+  body.linearVelocity.y = -5.0;
+  body.inverseMass = 1.0;
+  body.inverseInertia = {1.0, 1.0, 1.0};
+  kimia::MeshGroundSettings settings;
+  settings.gravity = {};
+  settings.restitution = 0.6;
+  settings.friction = 0.0;
+  kimia::MeshGroundStepReport report;
+  bool hit = false;
+  for (int i = 0; i < 60 && !hit; ++i) {
+    KIMIA_REQUIRE(kimia::advanceMeshGround(mesh, body, settings, 1.0 / 120.0, report) ==
+                  kimia::MeshGroundStepStatus::Advanced);
+    hit = report.impactCount > 0U;
+  }
+  KIMIA_REQUIRE(hit && near(body.linearVelocity.y, 3.0, 0.01));
+  KIMIA_REQUIRE(body.angularVelocity.length() < 0.01);
+  KIMIA_REQUIRE(body.position.y >= -1e-6);
+}
+
+KIMIA_TEST(physics_mesh_ground_real_obj_falls_and_turns_without_crossing_plane) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) {
+    std::printf("SKIP: assets/street not next to the test runner\n");
+    return;
+  }
+  std::vector<Vec3> centered = model->mesh.positions;
+  for (Vec3& v : centered) v.y -= 0.5; // choose an explicit centre of mass for this experiment
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.buildIndexed(centered, model->mesh.indices));
+  kimia::RigidContactBody body;
+  body.position = {0.0, 2.0, 0.0};
+  body.orientation = kimia::Quat::fromAxisAngle({0.0, 0.0, 1.0}, 0.35);
+  body.inverseMass = 0.2;
+  body.inverseInertia = {0.5, 0.5, 0.5};
+  kimia::MeshGroundSettings settings;
+  kimia::MeshGroundStepReport report;
+  bool hit = false;
+  for (int i = 0; i < 600; ++i) {
+    KIMIA_REQUIRE(kimia::advanceMeshGround(mesh, body, settings, 1.0 / 120.0, report) ==
+                  kimia::MeshGroundStepStatus::Advanced);
+    hit |= report.impactCount > 0U;
+    std::vector<kimia::MeshPlaneContact> contacts;
+    const auto state = mesh.planeContactManifold({body.position, body.orientation}, {0.0, 1.0, 0.0}, 0.0,
+                                                 0.0, contacts);
+    KIMIA_REQUIRE(state != kimia::MeshSweepStatus::Invalid);
+    if (state == kimia::MeshSweepStatus::Hit)
+      for (const auto& c : contacts) KIMIA_REQUIRE(c.signedDistance >= -1e-5);
+  }
+  KIMIA_REQUIRE(hit);
+  KIMIA_REQUIRE(std::abs(body.position.y - 2.0) > 0.3);
+  KIMIA_REQUIRE(body.position.y < 1.0 && isFinite(body.angularVelocity));
+}
+
+KIMIA_TEST(physics_mesh_ball_multiple_impacts_advance_the_full_step) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,-2.0,-2.0}, {-1.0,2.0,-2.0}, {-1.0,2.0,2.0}},
+                            {{-1.0,-2.0,-2.0}, {-1.0,2.0,2.0}, {-1.0,-2.0,2.0}},
+                            {{1.0,-2.0,-2.0}, {1.0,2.0,2.0}, {1.0,2.0,-2.0}},
+                            {{1.0,-2.0,-2.0}, {1.0,-2.0,2.0}, {1.0,2.0,2.0}}}));
+  kimia::RigidContactBody body, ball;
+  ball.inverseMass = 1.0;
+  ball.inverseInertia = {1.0, 1.0, 1.0};
+  ball.linearVelocity.x = 400.0;
+  kimia::MeshBallSettings settings;
+  settings.gravity = {};
+  settings.restitution = 1.0;
+  settings.friction = 0.0;
+  kimia::MeshBallStepReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshBall(mesh, body, ball, 0.1, 1.0 / 120.0, settings, report) ==
+                kimia::MeshBallStepStatus::Advanced);
+  KIMIA_REQUIRE(report.impacts == 2U);
+  KIMIA_REQUIRE(near(ball.linearVelocity.x, 400.0, 1e-5));
+  KIMIA_REQUIRE(near(ball.position.x, -0.2666666667, 1e-4));
+  KIMIA_REQUIRE(body.position.length() == 0.0);
+}
+
+KIMIA_TEST(physics_mesh_ball_gravity_and_recoil_are_applied_to_both_bodies) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0}, {0.0,1.0,-1.0}, {0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.inverseMass = ball.inverseMass = 1.0;
+  body.inverseInertia = ball.inverseInertia = {1.0, 1.0, 1.0};
+  ball.position.x = 1.0;
+  ball.linearVelocity.x = -200.0;
+  kimia::MeshBallSettings settings;
+  settings.restitution = 1.0;
+  settings.friction = 0.0;
+  kimia::MeshBallStepReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshBall(mesh, body, ball, 0.1, 1.0 / 120.0, settings, report) ==
+                kimia::MeshBallStepStatus::Advanced);
+  KIMIA_REQUIRE(report.impacts == 1U);
+  KIMIA_REQUIRE(near(body.linearVelocity.x, -200.0, 1e-5));
+  KIMIA_REQUIRE(near(ball.linearVelocity.x, 0.0, 1e-5));
+  KIMIA_REQUIRE(near(body.linearVelocity.y, -9.81 / 120.0, 1e-10));
+  KIMIA_REQUIRE(near(ball.linearVelocity.y, body.linearVelocity.y, 1e-10));
+  KIMIA_REQUIRE(body.position.x < -0.5 && near(ball.position.x, 0.1, 1e-5));
+}
+
+KIMIA_TEST(physics_mesh_ball_unresolved_or_invalid_does_not_mutate_state) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0}, {0.0,1.0,-1.0}, {0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  ball.position.x = 0.05;
+  ball.inverseMass = 1.0;
+  ball.linearVelocity.x = -1.0;
+  kimia::MeshBallSettings settings;
+  kimia::MeshBallStepReport report;
+  report.impacts = 99U;
+  KIMIA_REQUIRE(kimia::advanceMeshBall(mesh, body, ball, 0.1, 1.0 / 120.0, settings, report) ==
+                kimia::MeshBallStepStatus::Unresolved);
+  KIMIA_REQUIRE(ball.position.x == 0.05 && ball.linearVelocity.y == 0.0 && report.impacts == 99U);
+  KIMIA_REQUIRE(kimia::advanceMeshBall(mesh, body, ball, -1.0, 1.0 / 120.0, settings, report) ==
+                kimia::MeshBallStepStatus::Invalid);
+  KIMIA_REQUIRE(ball.position.x == 0.05 && report.impacts == 99U);
+}
+
+KIMIA_TEST(physics_mesh_ball_real_goal_opening_and_post_over_many_full_steps) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) {
+    std::printf("SKIP: assets/street not next to the test runner\n");
+    return;
+  }
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.buildIndexed(model->mesh.positions, model->mesh.indices));
+  kimia::MeshBallSettings settings;
+  settings.gravity = {};
+  settings.friction = 0.0;
+  kimia::RigidContactBody goal, ball;
+  goal.inverseMass = 0.2;
+  goal.inverseInertia = {1.0, 1.0, 1.0};
+  goal.angularVelocity.y = 0.05;
+  ball.position = {0.0, 0.5, 2.0};
+  ball.linearVelocity.z = -4.0;
+  ball.inverseMass = 1.0;
+  kimia::MeshBallStepReport report;
+  u32 impacts = 0U;
+  for (int i = 0; i < 120; ++i) {
+    KIMIA_REQUIRE(kimia::advanceMeshBall(mesh, goal, ball, 0.08, 1.0 / 120.0, settings, report) ==
+                  kimia::MeshBallStepStatus::Advanced);
+    impacts += report.impacts;
+  }
+  KIMIA_REQUIRE(impacts == 0U && ball.position.z < -1.9);
+  goal = {};
+  goal.inverseMass = 0.2;
+  goal.inverseInertia = {1.0, 1.0, 1.0};
+  goal.angularVelocity.y = 0.05;
+  ball = {};
+  ball.position = {0.8, 0.5, 2.0};
+  ball.linearVelocity.z = -4.0;
+  ball.inverseMass = 1.0;
+  impacts = 0U;
+  for (int i = 0; i < 120; ++i) {
+    KIMIA_REQUIRE(kimia::advanceMeshBall(mesh, goal, ball, 0.08, 1.0 / 120.0, settings, report) ==
+                  kimia::MeshBallStepStatus::Advanced);
+    impacts += report.impacts;
+  }
+  KIMIA_REQUIRE(impacts >= 1U && goal.linearVelocity.length() > 0.01);
+  KIMIA_REQUIRE((goal.linearVelocity * 5.0 + ball.linearVelocity - Vec3{0.0, 0.0, -4.0}).length() < 1e-7);
+}
+
+KIMIA_TEST(physics_mesh_ball_budget_exhaustion_is_atomic_after_first_impact) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,-2.0,-2.0}, {-1.0,2.0,-2.0}, {-1.0,2.0,2.0}},
+                            {{-1.0,-2.0,-2.0}, {-1.0,2.0,2.0}, {-1.0,-2.0,2.0}},
+                            {{1.0,-2.0,-2.0}, {1.0,2.0,2.0}, {1.0,2.0,-2.0}},
+                            {{1.0,-2.0,-2.0}, {1.0,-2.0,2.0}, {1.0,2.0,2.0}}}));
+  kimia::RigidContactBody body, ball;
+  ball.inverseMass = 1.0;
+  ball.linearVelocity.x = 400.0;
+  kimia::MeshBallSettings settings;
+  settings.gravity = {};
+  settings.restitution = 1.0;
+  settings.friction = 0.0;
+  settings.maxImpacts = 1U;
+  kimia::MeshBallStepReport report;
+  report.impacts = 99U;
+  KIMIA_REQUIRE(kimia::advanceMeshBall(mesh, body, ball, 0.1, 1.0 / 120.0, settings, report) ==
+                kimia::MeshBallStepStatus::Unresolved);
+  KIMIA_REQUIRE(ball.position.length() == 0.0 && ball.linearVelocity.x == 400.0 && report.impacts == 99U);
+}
+
+KIMIA_TEST(physics_mesh_ground_tilted_falls_find_support_over_time) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0, 0.0, -0.5}, {1.0, 0.0, -0.5}, {1.0, 0.0, 0.5}},
+                            {{-1.0, 0.0, -0.5}, {1.0, 0.0, 0.5}, {-1.0, 0.0, 0.5}}}));
+  for (int i = 0; i < 9; ++i) {
+    kimia::RigidContactBody body;
+    body.position.y = 2.0;
+    body.orientation = kimia::Quat::fromAxisAngle({0.0, 0.0, 1.0}, (static_cast<f64>(i) - 4.0) * 0.1);
+    body.inverseMass = 1.0;
+    body.inverseInertia = {1.0, 1.0, 1.0};
+    kimia::MeshGroundSettings settings;
+    kimia::MeshGroundStepReport report;
+    bool hit = false;
+    for (int step = 0; step < 600; ++step) {
+      KIMIA_REQUIRE(kimia::advanceMeshGround(mesh, body, settings, 1.0 / 120.0, report) ==
+                    kimia::MeshGroundStepStatus::Advanced);
+      hit |= report.impactCount > 0U;
+    }
+    KIMIA_REQUIRE(hit);
+    KIMIA_REQUIRE(std::abs(body.position.y) < 0.001 && body.linearVelocity.length() < 0.01);
+    KIMIA_REQUIRE(body.angularVelocity.length() < 0.01 && report.supportCount >= 3U);
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_subdivides_large_rotation_or_fails_atomically) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0}, {0.0,1.0,-1.0}, {0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.angularVelocity = {0.0, 0.0, 500.0};
+  ball.position.x = 10.0;
+  ball.inverseMass = 1.0;
+  kimia::MeshBallSettings settings;
+  settings.gravity = {};
+  kimia::MeshBallStepReport report;
+  settings.maxSubdivisions = 0U;
+  report.subdivisions = 77U;
+  KIMIA_REQUIRE(kimia::advanceMeshBall(mesh, body, ball, 0.1, 1.0 / 120.0, settings, report) ==
+                kimia::MeshBallStepStatus::Unresolved);
+  KIMIA_REQUIRE(body.orientation.w == 1.0 && ball.position.x == 10.0 && report.subdivisions == 77U);
+  settings.maxSubdivisions = 8U;
+  KIMIA_REQUIRE(kimia::advanceMeshBall(mesh, body, ball, 0.1, 1.0 / 120.0, settings, report) ==
+                kimia::MeshBallStepStatus::Advanced);
+  KIMIA_REQUIRE(report.subdivisions >= 1U && report.impacts == 0U);
+  KIMIA_REQUIRE(near(body.orientation.z, std::sin((500.0 / 120.0) * 0.5), 1e-9));
+}
+
+KIMIA_TEST(physics_triangle_mesh_plane_manifold_square_diagonal_rotation_has_four_supports) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,0.0,-1.0}, {1.0,0.0,-1.0}, {1.0,0.0,1.0}},
+                            {{-1.0,0.0,-1.0}, {1.0,0.0,1.0}, {-1.0,0.0,1.0}}}));
+  for (int i = 0; i < 16; ++i) {
+    std::vector<kimia::MeshPlaneContact> contacts;
+    const kimia::TriangleMeshPose pose{{0.0,0.0,0.0}, kimia::Quat::fromAxisAngle({0.0,1.0,0.0},
+                                                        static_cast<f64>(i) * kimia::kPi / 8.0)};
+    KIMIA_REQUIRE(mesh.planeContactManifold(pose, {0.0,1.0,0.0}, 0.0, 1e-5, contacts) ==
+                  kimia::MeshSweepStatus::Hit);
+    KIMIA_REQUIRE(contacts.size() == 4U);
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_freefall_then_resting_support) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,0.0,-1.0},{1.0,0.0,-1.0},{1.0,0.0,1.0}},
+                            {{-1.0,0.0,-1.0},{1.0,0.0,1.0},{-1.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.position.y = 2.0;
+  body.inverseMass = 1.0;
+  body.inverseInertia = {1.0, 1.0, 1.0};
+  ball.position = {5.0, 3.0, 0.0};
+  ball.inverseMass = 1.0;
+  ball.inverseInertia = {1.0, 1.0, 1.0};
+  kimia::MeshBallGroundSettings settings;
+  settings.ballRestitution = 0.0;
+  kimia::MeshBallGroundReport report;
+  bool meshHit = false, ballHit = false;
+  for (int i = 0; i < 480; ++i) {
+    KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh, body, ball, 0.1, 1.0/120.0, settings, report) ==
+                  kimia::MeshBallGroundStatus::Advanced);
+    meshHit |= report.meshGroundImpacts > 0U;
+    ballHit |= report.ballGroundImpacts > 0U;
+    KIMIA_REQUIRE(body.position.y > -0.001 && ball.position.y > 0.099);
+  }
+  KIMIA_REQUIRE(meshHit && ballHit && report.meshSupports >= 3U);
+  KIMIA_REQUIRE(std::abs(body.position.y) < 0.001 && std::abs(ball.position.y - 0.1) < 0.001);
+  KIMIA_REQUIRE(body.linearVelocity.length() < 0.001 && ball.linearVelocity.length() < 0.001);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_orders_ball_impact_before_ground) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.position.y = 3.0; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position = {1.0,3.0,0.0}; ball.linearVelocity.x = -200.0;
+  ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings;
+  settings.ground.gravity = {}; settings.meshBallRestitution = 1.0; settings.meshBallFriction = 0.0;
+  kimia::MeshBallGroundReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh, body, ball, 0.1, 1.0/120.0, settings, report) ==
+                kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.meshBallImpacts == 1U && report.meshGroundImpacts == 0U && report.ballGroundImpacts == 0U);
+  KIMIA_REQUIRE(near(body.linearVelocity.x, -200.0, 1e-5) && near(ball.linearVelocity.x, 0.0, 1e-5));
+  KIMIA_REQUIRE(body.position.x < -0.5 && near(ball.position.x, 0.1, 1e-5));
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_rejects_initial_overlap_atomically) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.position.y = 3.0; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position = {0.05,3.0,0.0}; ball.linearVelocity.x = -1.0;
+  ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings;
+  kimia::MeshBallGroundReport report; report.meshBallImpacts = 99U;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh, body, ball, 0.1, 1.0/120.0, settings, report) ==
+                kimia::MeshBallGroundStatus::Unresolved);
+  KIMIA_REQUIRE(body.position.y == 3.0 && body.linearVelocity.y == 0.0 && ball.position.x == 0.05 &&
+                ball.linearVelocity.x == -1.0 && report.meshBallImpacts == 99U);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_real_goal_opening_and_post_with_gravity) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  std::vector<Vec3> centered = model->mesh.positions;
+  for (Vec3& v : centered) v.y -= 0.5;
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.buildIndexed(centered, model->mesh.indices));
+  for (int scenario = 0; scenario < 2; ++scenario) {
+    kimia::RigidContactBody goal, ball;
+    goal.position.y = 0.5; goal.inverseMass = 0.2; goal.inverseInertia = {0.5,0.5,0.5};
+    ball.position = {scenario == 0 ? 0.0 : 0.8, 0.5, 2.0};
+    ball.linearVelocity.z = -4.0; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+    kimia::MeshBallGroundSettings settings;
+    kimia::MeshBallGroundReport report;
+    u32 meshBallHits = 0U, groundHits = 0U;
+    for (int step = 0; step < 150; ++step) {
+      const auto state = kimia::advanceMeshBallGround(mesh, goal, ball, 0.08, 1.0/120.0, settings, report);
+      if (state != kimia::MeshBallGroundStatus::Advanced)
+        std::printf("goal joint diagnostic scenario=%d step=%d status=%d goal_y=%.7f ball=(%.7f %.7f %.7f)\n",
+                    scenario, step, static_cast<int>(state), goal.position.y, ball.position.x, ball.position.y, ball.position.z);
+      KIMIA_REQUIRE(state == kimia::MeshBallGroundStatus::Advanced);
+      meshBallHits += report.meshBallImpacts;
+      groundHits += report.ballGroundImpacts;
+      KIMIA_REQUIRE(ball.position.y >= 0.0799);
+    }
+    if (scenario == 0) KIMIA_REQUIRE(meshBallHits == 0U && ball.position.z < -0.2);
+    else KIMIA_REQUIRE(meshBallHits > 0U && goal.linearVelocity.length() > 0.001);
+    KIMIA_REQUIRE(groundHits > 0U);
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_grounded_ball_strikes_a_grounded_frame) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  std::vector<Vec3> centered = model->mesh.positions;
+  for (Vec3& v : centered) v.y -= 0.5;
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.buildIndexed(centered, model->mesh.indices));
+  kimia::RigidContactBody goal, ball;
+  goal.position.y = 0.5; goal.inverseMass = 0.2; goal.inverseInertia = {0.5,0.5,0.5};
+  ball.position = {0.8, 0.08, 1.0}; ball.linearVelocity.z = -8.0;
+  ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings;
+  kimia::MeshBallGroundReport report;
+  u32 hits = 0U;
+  for (int step = 0; step < 120; ++step) {
+    const auto state = kimia::advanceMeshBallGround(mesh, goal, ball, 0.08, 1.0/120.0, settings, report);
+    if (state != kimia::MeshBallGroundStatus::Advanced)
+      std::printf("ground goal diagnostic step=%d status=%d ball=(%.7f %.7f %.7f)\n", step, static_cast<int>(state),
+                  ball.position.x, ball.position.y, ball.position.z);
+    KIMIA_REQUIRE(state == kimia::MeshBallGroundStatus::Advanced);
+    hits += report.meshBallImpacts;
+    KIMIA_REQUIRE(ball.position.y >= 0.0799);
+  }
+  KIMIA_REQUIRE(hits > 0U && goal.linearVelocity.length() > 0.001);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_earliest_ground_hit_precedes_later_ball_hit) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0},{0.0,-1.0,1.0},{0.0,1.0,0.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.position.y = 1.1; body.linearVelocity.y = -40.0;
+  body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position = {0.7,1.0,0.0}; ball.linearVelocity.x = -100.0;
+  ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings;
+  settings.ground.gravity = {}; settings.ground.friction = 0.0; settings.ground.restitution = 0.0;
+  settings.ground.substeps = 1U; settings.meshBallRestitution = 0.5; settings.meshBallFriction = 0.0;
+  kimia::MeshBallGroundReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh, body, ball, 0.1, 1.0/120.0, settings, report) ==
+                kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.meshGroundImpacts >= 1U && report.meshBallImpacts >= 1U);
+  KIMIA_REQUIRE(body.position.y >= 0.999 && body.position.y < 1.01);
+  KIMIA_REQUIRE(body.linearVelocity.y > -0.01 && body.linearVelocity.x < -1.0);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_failure_after_one_event_is_atomic) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,-2.0,-2.0},{-1.0,2.0,-2.0},{-1.0,2.0,2.0}},
+                            {{-1.0,-2.0,-2.0},{-1.0,2.0,2.0},{-1.0,-2.0,2.0}},
+                            {{1.0,-2.0,-2.0},{1.0,2.0,2.0},{1.0,2.0,-2.0}},
+                            {{1.0,-2.0,-2.0},{1.0,-2.0,2.0},{1.0,2.0,2.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.position.y = 5.0; body.inverseMass = 0.01; body.inverseInertia = {};
+  ball.position.y = 5.0; ball.inverseMass = 1.0; ball.inverseInertia = {};
+  ball.linearVelocity.x = 400.0;
+  kimia::MeshBallGroundSettings settings;
+  settings.ground.gravity = {}; settings.ground.substeps = 1U;
+  settings.meshBallRestitution = 1.0; settings.meshBallFriction = 0.0; settings.maxEvents = 1U;
+  kimia::MeshBallGroundReport report; report.meshBallImpacts = 42U;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh, body, ball, 0.1, 1.0/120.0, settings, report) ==
+                kimia::MeshBallGroundStatus::Unresolved);
+  KIMIA_REQUIRE(body.position.y == 5.0 && body.linearVelocity.length() == 0.0 &&
+                ball.position.x == 0.0 && ball.linearVelocity.x == 400.0 && report.meshBallImpacts == 42U);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_earliest_ball_ground_hit_precedes_mesh_hit) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,1.0,1.0}},
+                            {{0.0,-1.0,-1.0},{0.0,1.0,1.0},{0.0,-1.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.position.y = 1.0; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position = {1.0,0.2,0.0}; ball.linearVelocity = {-200.0,-40.0,0.0};
+  ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings;
+  settings.ground.gravity = {}; settings.ground.friction = 0.0; settings.ground.substeps = 1U;
+  settings.ballRestitution = 1.0; settings.ballFriction = 0.0;
+  settings.meshBallRestitution = 1.0; settings.meshBallFriction = 0.0;
+  kimia::MeshBallGroundReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh, body, ball, 0.1, 1.0/120.0, settings, report) ==
+                kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.ballGroundImpacts == 1U && report.meshBallImpacts == 1U);
+  KIMIA_REQUIRE(near(ball.linearVelocity.y, 40.0, 1e-5));
+  KIMIA_REQUIRE(ball.position.y > 0.25 && body.linearVelocity.x < -1.0);
+}
+
+KIMIA_TEST(physics_triangle_mesh_sphere_contact_finds_closest_triangle_and_preserves_output) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-2.0,-2.0},{0.0,2.0,-2.0},{0.0,0.0,2.0}},
+                            {{0.2,-2.0,-2.0},{0.2,2.0,-2.0},{0.2,0.0,2.0}}}));
+  const kimia::TriangleMeshPose pose{{2.0,0.0,0.0}, kimia::Quat::fromAxisAngle({0.0,1.0,0.0}, kimia::kPi / 2.0)};
+  kimia::MeshSphereContact contact;
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose(pose, {2.0,0.0,-0.25}, 0.1, 0.01, contact) ==
+                kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(near(contact.point.z, -0.2, 1e-9) && near(contact.signedGap, -0.05, 1e-9));
+  KIMIA_REQUIRE(near(contact.normal.z, -1.0, 1e-9));
+  const auto saved = contact;
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose(pose, {2.0,0.0,-2.0}, 0.1, 0.01, contact) ==
+                kimia::MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose(pose, {}, 0.0, 0.01, contact) == kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(contact.point.z == saved.point.z && contact.signedGap == saved.signedGap);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_ball_remains_on_falling_and_resting_surface) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,0.0,-1.0},{1.0,0.0,-1.0},{1.0,0.0,1.0}},
+                            {{-1.0,0.0,-1.0},{1.0,0.0,1.0},{-1.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.position.y = 1.0; body.inverseMass = 0.2; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position.y = 1.1; ball.inverseMass = 1.0; ball.inverseInertia = {10.0,10.0,10.0};
+  kimia::MeshBallGroundSettings settings;
+  settings.meshBallRestitution = settings.ballRestitution = 0.0;
+  kimia::MeshBallGroundReport report;
+  for (int i = 0; i < 480; ++i) {
+    const auto status = kimia::advanceMeshBallGround(mesh, body, ball, 0.1, 1.0/120.0, settings, report);
+    if (status != kimia::MeshBallGroundStatus::Advanced)
+      std::printf("persistent diagnostic step=%d status=%d body_y=%.9f ball_y=%.9f\n", i,
+                  static_cast<int>(status), body.position.y, ball.position.y);
+    KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+    KIMIA_REQUIRE(ball.position.y >= 0.0999 && body.position.y >= -0.0001);
+  }
+  KIMIA_REQUIRE(std::abs(body.position.y) < 0.001 && std::abs(ball.position.y - 0.1) < 0.001);
+  KIMIA_REQUIRE(body.linearVelocity.length() < 0.01 && ball.linearVelocity.length() < 0.01);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_rejects_ball_pinned_through_ground_atomically) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,0.0,-1.0},{1.0,0.0,-1.0},{0.0,0.0,1.0}}}));
+  for (const u32 passes : {1U, 4U}) {
+    kimia::RigidContactBody body, ball;
+    body.position = {10.0,10.0,0.0}; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+    ball.position = {0.0,1.1,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+    const kimia::RigidContactBody initialBody = body, initialBall = ball;
+    kimia::MeshBallGroundSettings settings;
+    settings.ground.gravity = {}; settings.ground.substeps = 1U;
+    settings.ground.planeNormal = {0.0,2.0,0.0}; settings.ground.planeOffset = 2.0;
+    settings.supportPasses = passes;
+    kimia::MeshKinematicObstacle upper;
+    upper.center = {0.0,1.699,0.0}; upper.halfExtents = {0.5,0.5,0.5};
+    settings.obstacles.push_back(upper);
+    kimia::MeshBallGroundReport report; report.meshSupports = 919U; report.maxPenetration = 42.0;
+    KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report) ==
+                  kimia::MeshBallGroundStatus::Unresolved);
+    KIMIA_REQUIRE((body.position-initialBody.position).length() == 0.0 &&
+                  (body.linearVelocity-initialBody.linearVelocity).length() == 0.0 &&
+                  (body.angularVelocity-initialBody.angularVelocity).length() == 0.0 && body.orientation.w == initialBody.orientation.w);
+    KIMIA_REQUIRE((ball.position-initialBall.position).length() == 0.0 &&
+                  (ball.linearVelocity-initialBall.linearVelocity).length() == 0.0 &&
+                  (ball.angularVelocity-initialBall.angularVelocity).length() == 0.0 && ball.orientation.w == initialBall.orientation.w);
+    KIMIA_REQUIRE(report.meshSupports == 919U && report.maxPenetration == 42.0);
+    // A shallow conflict within the documented 0.1 mm skin remains allowed.
+    settings.obstacles[0].center.y = 1.69995;
+    KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report) ==
+                  kimia::MeshBallGroundStatus::Advanced);
+    KIMIA_REQUIRE(ball.position.y >= 1.1 - 0.000101);
+    // With a zero correction budget even the one-micron separation between
+    // sphere and obstacle cannot push the ball through the plane.
+    body = initialBody; ball = initialBall; settings.ground.maxCorrection = 0.0;
+    settings.obstacles[0].center.y = 1.7; report.meshSupports = 919U;
+    KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report) ==
+                  kimia::MeshBallGroundStatus::Unresolved);
+    KIMIA_REQUIRE((ball.position-initialBall.position).length() == 0.0 && report.meshSupports == 919U);
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_rejects_dynamic_box_pinned_through_ground_atomically) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,0.0,-1.0},{1.0,0.0,-1.0},{0.0,0.0,1.0}}}));
+  for (const u32 passes : {1U, 4U}) {
+    kimia::RigidContactBody body, ball;
+    body.position = {10.0,10.0,0.0}; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+    ball.position = {10.0,5.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+    kimia::MeshDynamicBox box;
+    box.body.position = {0.0,1.5,0.0}; box.body.inverseMass = 1.0;
+    box.halfExtents = {0.5,0.5,0.5};
+    const kimia::RigidContactBody initialBody = body, initialBall = ball, initialBox = box.body;
+    kimia::MeshBallGroundSettings settings;
+    settings.ground.gravity = {}; settings.ground.substeps = 1U;
+    settings.ground.planeNormal = {0.0,2.0,0.0}; settings.ground.planeOffset = 2.0;
+    settings.supportPasses = passes;
+    kimia::MeshKinematicObstacle upper;
+    upper.center = {0.0,2.499,0.0}; upper.halfExtents = {0.5,0.5,0.5};
+    settings.obstacles.push_back(upper);
+    kimia::MeshBallGroundReport report; report.meshSupports = 919U; report.maxPenetration = 42.0;
+    KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report,&box) ==
+                  kimia::MeshBallGroundStatus::Unresolved);
+    KIMIA_REQUIRE((body.position-initialBody.position).length() == 0.0 && (body.linearVelocity-initialBody.linearVelocity).length() == 0.0);
+    KIMIA_REQUIRE((ball.position-initialBall.position).length() == 0.0 && (ball.linearVelocity-initialBall.linearVelocity).length() == 0.0);
+    KIMIA_REQUIRE((box.body.position-initialBox.position).length() == 0.0 && (box.body.linearVelocity-initialBox.linearVelocity).length() == 0.0);
+    KIMIA_REQUIRE(report.meshSupports == 919U && report.maxPenetration == 42.0);
+    settings.obstacles[0].center.y = 2.49995;
+    KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report,&box) ==
+                  kimia::MeshBallGroundStatus::Advanced);
+    KIMIA_REQUIRE(box.body.position.y >= 1.5 - 0.000101);
+    body = initialBody; ball = initialBall; box.body = initialBox; settings.ground.maxCorrection = 0.0;
+    settings.obstacles[0].center.y = 2.5; report.meshSupports = 919U;
+    KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report,&box) ==
+                  kimia::MeshBallGroundStatus::Unresolved);
+    KIMIA_REQUIRE((box.body.position-initialBox.position).length() == 0.0 && report.meshSupports == 919U);
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_persistent_ball_on_raised_mesh) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,0.5,-1.0},{1.0,0.5,-1.0},{1.0,0.5,1.0}},
+                            {{-1.0,0.5,-1.0},{1.0,0.5,1.0},{-1.0,0.5,1.0}},
+                            {{-1.0,-0.5,-1.0},{1.0,-0.5,-1.0},{1.0,-0.5,1.0}},
+                            {{-1.0,-0.5,-1.0},{1.0,-0.5,1.0},{-1.0,-0.5,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.position.y = 0.5; body.inverseMass = 0.2; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position.y = 1.1; ball.inverseMass = 1.0; ball.inverseInertia = {10.0,10.0,10.0};
+  kimia::MeshBallGroundSettings settings;
+  settings.meshBallRestitution = 0.0;
+  kimia::MeshBallGroundReport report;
+  for (int i = 0; i < 360; ++i) {
+    const auto status = kimia::advanceMeshBallGround(mesh, body, ball, 0.1, 1.0/120.0, settings, report);
+    if (status != kimia::MeshBallGroundStatus::Advanced)
+      std::printf("raised persistent diagnostic step=%d status=%d body_y=%.9f ball_y=%.9f\n", i,
+                  static_cast<int>(status), body.position.y, ball.position.y);
+    KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+    KIMIA_REQUIRE(ball.position.y >= 1.099 && body.position.y >= 0.499);
+  }
+  KIMIA_REQUIRE(std::abs(body.position.y - 0.5) < 0.001 && std::abs(ball.position.y - 1.1) < 0.001);
+  KIMIA_REQUIRE(body.linearVelocity.length() < 0.01 && ball.linearVelocity.length() < 0.01);
+}
+
+KIMIA_TEST(physics_triangle_mesh_sphere_contact_bvh_matches_per_triangle_queries) {
+  unsigned int state = 912031U;
+  const auto random = [&state]() { state = state * 1664525U + 1013904223U; return static_cast<f64>(state >> 8U) / 16777216.0; };
+  std::vector<kimia::CollisionTriangle> triangles;
+  for (int i = 0; i < 60; ++i) {
+    const Vec3 p{random() * 6.0 - 3.0, random() * 6.0 - 3.0, random() * 6.0 - 3.0};
+    triangles.push_back({p, p + Vec3{0.2 + random(), 0.0, 0.0}, p + Vec3{0.0, 0.2 + random(), 0.1}});
+  }
+  kimia::TriangleCollisionMesh combined;
+  KIMIA_REQUIRE(combined.build(triangles));
+  for (int trial = 0; trial < 80; ++trial) {
+    const kimia::TriangleMeshPose pose{{random()-0.5,random()-0.5,random()-0.5},
+      kimia::Quat::fromAxisAngle({0.0,1.0,0.0},random() * kimia::kPi)};
+    const Vec3 center{random()*8.0-4.0,random()*8.0-4.0,random()*8.0-4.0};
+    kimia::MeshSphereContact result;
+    const auto status = combined.closestSphereContactAtPose(pose, center, 0.1, 0.8, result);
+    f64 best = 1e30;
+    for (const auto& triangle : triangles) {
+      kimia::TriangleCollisionMesh single;
+      KIMIA_REQUIRE(single.build({triangle}));
+      kimia::MeshSphereContact candidate;
+      const auto candidateStatus = single.closestSphereContactAtPose(pose, center, 0.1, 0.8, candidate);
+      KIMIA_REQUIRE(candidateStatus != kimia::MeshSweepStatus::Invalid);
+      if (candidateStatus == kimia::MeshSweepStatus::Hit) best = std::min(best, candidate.signedGap);
+    }
+    KIMIA_REQUIRE(status == (best < 1e20 ? kimia::MeshSweepStatus::Hit : kimia::MeshSweepStatus::Miss));
+    if (status == kimia::MeshSweepStatus::Hit) KIMIA_REQUIRE(near(result.signedGap, best, 1e-10));
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_subdivides_fast_rotation_or_fails_atomically) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.position.y = 5.0; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  body.angularVelocity.z = 500.0;
+  ball.position = {10.0,5.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings;
+  settings.ground.gravity = {}; settings.ground.substeps = 1U; settings.maxSubdivisions = 0U;
+  kimia::MeshBallGroundReport report; report.subdivisions = 88U;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh, body, ball, 0.1, 1.0/120.0, settings, report) ==
+                kimia::MeshBallGroundStatus::Unresolved);
+  KIMIA_REQUIRE(body.orientation.w == 1.0 && ball.position.x == 10.0 && report.subdivisions == 88U);
+  settings.maxSubdivisions = 8U;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh, body, ball, 0.1, 1.0/120.0, settings, report) ==
+                kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.subdivisions >= 1U && report.meshBallImpacts == 0U);
+  KIMIA_REQUIRE(near(body.orientation.z, std::sin((500.0 / 120.0) * 0.5), 1e-9));
+}
+
+KIMIA_TEST(physics_mesh_shell_mass_rectangular_plate_exact_and_translated) {
+  const std::vector<Vec3> vertices{{-2.0,0.0,-1.0},{2.0,0.0,-1.0},{2.0,0.0,1.0},{-2.0,0.0,1.0}};
+  const std::vector<u32> indices{0,1,2,0,2,3};
+  kimia::MeshShellMassProperties props;
+  KIMIA_REQUIRE(kimia::calculateMeshShellMass(vertices, indices, {1.0,1.0,1.0}, 12.0, props));
+  KIMIA_REQUIRE(near(props.surfaceArea, 8.0, 1e-10) && props.center.length() < 1e-10);
+  const auto inertiaAlong = [&props](const Vec3& axis) {
+    const Vec3 local = props.principalToModel.conjugated().rotate(axis);
+    return local.x * local.x * props.principalInertia.x + local.y * local.y * props.principalInertia.y +
+           local.z * local.z * props.principalInertia.z;
+  };
+  KIMIA_REQUIRE(near(inertiaAlong({1.0,0.0,0.0}), 4.0, 1e-9));
+  KIMIA_REQUIRE(near(inertiaAlong({0.0,1.0,0.0}), 20.0, 1e-9));
+  KIMIA_REQUIRE(near(inertiaAlong({0.0,0.0,1.0}), 16.0, 1e-9));
+  std::vector<Vec3> translated = vertices;
+  for (Vec3& v : translated) v += Vec3{10000.0,-20000.0,30000.0};
+  kimia::MeshShellMassProperties other;
+  KIMIA_REQUIRE(kimia::calculateMeshShellMass(translated, indices, {1.0,1.0,1.0}, 12.0, other));
+  KIMIA_REQUIRE((other.center - Vec3{10000.0,-20000.0,30000.0}).length() < 1e-8);
+  KIMIA_REQUIRE((other.principalInertia - props.principalInertia).length() < 1e-8);
+}
+
+KIMIA_TEST(physics_mesh_shell_mass_rotated_scaled_plate_has_rotated_principal_inertia) {
+  const kimia::Quat rotation = kimia::Quat::fromAxisAngle({0.0,1.0,0.0}, 0.37);
+  const std::vector<Vec3> base{{-2.0,0.0,-1.0},{2.0,0.0,-1.0},{2.0,0.0,1.0},{-2.0,0.0,1.0}};
+  std::vector<Vec3> vertices;
+  for (const Vec3& v : base) vertices.push_back(rotation.rotate(v) + Vec3{3.0,2.0,-1.0});
+  kimia::MeshShellMassProperties props;
+  KIMIA_REQUIRE(kimia::calculateMeshShellMass(vertices, {0,1,2,0,2,3}, {1.0,1.0,1.0}, 12.0, props));
+  KIMIA_REQUIRE((props.center - Vec3{3.0,2.0,-1.0}).length() < 1e-10);
+  const auto inertiaAlong = [&props](const Vec3& axis) {
+    const Vec3 local = props.principalToModel.conjugated().rotate(axis);
+    return local.x * local.x * props.principalInertia.x + local.y * local.y * props.principalInertia.y +
+           local.z * local.z * props.principalInertia.z;
+  };
+  KIMIA_REQUIRE(near(inertiaAlong(rotation.rotate({1.0,0.0,0.0})), 4.0, 1e-8));
+  KIMIA_REQUIRE(near(inertiaAlong(rotation.rotate({0.0,0.0,1.0})), 16.0, 1e-8));
+  kimia::MeshShellMassProperties mirrored;
+  KIMIA_REQUIRE(kimia::calculateMeshShellMass(base, {0,1,2,0,2,3}, {-2.0,1.0,0.5}, 12.0, mirrored));
+  KIMIA_REQUIRE(near(mirrored.surfaceArea, 8.0, 1e-9));
+  KIMIA_REQUIRE(near(mirrored.principalInertia.x, 1.0, 1e-9));
+  KIMIA_REQUIRE(near(mirrored.principalInertia.y, 65.0, 1e-9));
+  KIMIA_REQUIRE(near(mirrored.principalInertia.z, 64.0, 1e-9));
+}
+
+KIMIA_TEST(physics_mesh_shell_mass_invalid_data_is_atomic) {
+  kimia::MeshShellMassProperties props;
+  props.surfaceArea = 99.0; props.center = {1.0,2.0,3.0};
+  const std::vector<Vec3> vertices{{0.0,0.0,0.0},{1.0,0.0,0.0},{0.0,1.0,0.0}};
+  KIMIA_REQUIRE(!kimia::calculateMeshShellMass(vertices, {0,1,4}, {1.0,1.0,1.0}, 1.0, props));
+  KIMIA_REQUIRE(!kimia::calculateMeshShellMass(vertices, {0,1,2}, {1.0,0.0,1.0}, 1.0, props));
+  KIMIA_REQUIRE(!kimia::calculateMeshShellMass(vertices, {0,1,2}, {1.0,1.0,1.0}, 0.0, props));
+  KIMIA_REQUIRE(!kimia::calculateMeshShellMass(vertices, {0,0,0}, {1.0,1.0,1.0}, 1.0, props));
+  KIMIA_REQUIRE(props.surfaceArea == 99.0 && props.center.x == 1.0);
+}
+
+KIMIA_TEST(physics_mesh_shell_mass_three_axis_rotation_and_obj_body_reconstruction) {
+  const std::vector<Vec3> base{{-2.0,0.0,-1.0},{2.0,0.0,-1.0},{2.0,0.0,1.0},{-2.0,0.0,1.0}};
+  const kimia::Quat rotation = kimia::quatFromEuler(0.43, -0.71, 0.29);
+  std::vector<Vec3> rotated;
+  for (const Vec3& v : base) rotated.push_back(rotation.rotate(v) + Vec3{10.0,20.0,30.0});
+  kimia::MeshShellMassProperties props;
+  KIMIA_REQUIRE(kimia::calculateMeshShellMass(rotated, {0,1,2,0,2,3}, {1.0,1.0,1.0}, 12.0, props));
+  const auto applyInertia = [&props](const Vec3& axis) {
+    const Vec3 local = props.principalToModel.conjugated().rotate(axis);
+    return props.principalToModel.rotate({local.x*props.principalInertia.x, local.y*props.principalInertia.y,
+                                          local.z*props.principalInertia.z});
+  };
+  const Vec3 x = rotation.rotate({1.0,0.0,0.0}), y = rotation.rotate({0.0,1.0,0.0}), z = rotation.rotate({0.0,0.0,1.0});
+  KIMIA_REQUIRE((applyInertia(x) - x*4.0).length() < 1e-8);
+  KIMIA_REQUIRE((applyInertia(y) - y*20.0).length() < 1e-8);
+  KIMIA_REQUIRE((applyInertia(z) - z*16.0).length() < 1e-8);
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  KIMIA_REQUIRE(kimia::calculateMeshShellMass(model->mesh.positions, model->mesh.indices, {1.0,1.0,1.0}, 10.0, props));
+  KIMIA_REQUIRE(props.center.y > 0.0 && props.principalInertia.x > 0.0 && props.principalInertia.y > 0.0 &&
+                props.principalInertia.z > 0.0);
+  const Vec3 position{1.0,2.0,3.0};
+  const kimia::Quat bodyOrientation = rotation * props.principalToModel;
+  const Vec3 bodyPosition = position + rotation.rotate(props.center);
+  for (const Vec3& modelVertex : model->mesh.positions) {
+    const Vec3 principalVertex = props.principalToModel.conjugated().rotate(modelVertex - props.center);
+    KIMIA_REQUIRE((bodyPosition + bodyOrientation.rotate(principalVertex) -
+                   (position + rotation.rotate(modelVertex))).length() < 1e-8);
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_obj_uses_calculated_shell_inertia_and_center) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(model->mesh.positions, model->mesh.indices, {1.0,1.0,1.0}, 10.0, shell));
+  for (int scenario = 0; scenario < 2; ++scenario) {
+    kimia::RigidContactBody goal, ball;
+    KIMIA_REQUIRE(kimia::meshShellBodyFromModelPose(shell, {}, goal));
+    ball.position = {scenario == 0 ? 0.0 : 0.8, 0.5, 2.0};
+    ball.linearVelocity.z = -4.0; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+    kimia::MeshBallGroundSettings settings;
+    kimia::MeshBallGroundReport report;
+    u32 hits = 0U;
+    f64 maxGoalSpeed = 0.0;
+    for (int i = 0; i < 150; ++i) {
+      const auto status = kimia::advanceMeshBallGround(shell.collider, goal, ball, 0.08, 1.0/120.0, settings, report);
+      if (status != kimia::MeshBallGroundStatus::Advanced)
+        std::printf("shell goal diagnostic scenario=%d step=%d status=%d\n", scenario, i, static_cast<int>(status));
+      KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+      hits += report.meshBallImpacts;
+      maxGoalSpeed = std::max(maxGoalSpeed, goal.linearVelocity.length());
+    }
+    kimia::TriangleMeshPose visual;
+    KIMIA_REQUIRE(kimia::meshShellModelPoseFromBody(shell, goal, visual) && isFinite(visual.position));
+    if (scenario == 0) KIMIA_REQUIRE(hits == 0U && ball.position.z < -0.2);
+    else KIMIA_REQUIRE(hits >= 1U && maxGoalSpeed > 0.0001);
+  }
+}
+
+KIMIA_TEST(physics_mesh_shell_preparation_roundtrips_model_pose_with_mirrored_scale) {
+  const std::vector<Vec3> vertices{{0.0,1.0,0.0},{2.0,1.0,0.0},{2.0,1.0,1.0},{0.0,1.0,1.0}};
+  const std::vector<u32> indices{0,1,2,0,2,3};
+  const Vec3 scale{-2.0, 3.0, 0.5};
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(vertices, indices, scale, 5.0, shell));
+  KIMIA_REQUIRE(shell.collider.triangleCount() == 2U);
+  const kimia::TriangleMeshPose original{{10.0,4.0,-3.0},kimia::quatFromEuler(0.3,-0.8,0.25)};
+  kimia::RigidContactBody body;
+  KIMIA_REQUIRE(kimia::meshShellBodyFromModelPose(shell, original, body));
+  KIMIA_REQUIRE(near(body.inverseMass, 0.2, 1e-12));
+  kimia::TriangleMeshPose recovered;
+  KIMIA_REQUIRE(kimia::meshShellModelPoseFromBody(shell, body, recovered));
+  KIMIA_REQUIRE((recovered.position - original.position).length() < 1e-9);
+  for (const Vec3& v : vertices) {
+    const Vec3 scaled{v.x*scale.x, v.y*scale.y, v.z*scale.z};
+    const Vec3 principal = shell.properties.principalToModel.conjugated().rotate(scaled - shell.properties.center);
+    KIMIA_REQUIRE((body.position + body.orientation.rotate(principal) -
+                  (original.position + original.rotation.rotate(scaled))).length() < 1e-9);
+    KIMIA_REQUIRE((recovered.rotation.rotate(scaled) - original.rotation.rotate(scaled)).length() < 1e-9);
+  }
+  KIMIA_REQUIRE(!kimia::prepareMeshShell(vertices, {0,1,99}, scale, 5.0, shell));
+  KIMIA_REQUIRE(shell.collider.triangleCount() == 2U && near(shell.mass, 5.0, 1e-12));
+  recovered.position.x = 44.0;
+  body.orientation = {0.0,0.0,0.0,0.0};
+  KIMIA_REQUIRE(!kimia::meshShellModelPoseFromBody(shell, body, recovered));
+  KIMIA_REQUIRE(recovered.position.x == 44.0);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_airborne_goal_falls_while_ball_uses_opening_or_hits_post) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(model->mesh.positions, model->mesh.indices, {1.0,1.0,1.0}, 10.0, shell));
+  for (int scenario = 0; scenario < 2; ++scenario) {
+    kimia::RigidContactBody goal, ball;
+    KIMIA_REQUIRE(kimia::meshShellBodyFromModelPose(shell, {{0.0,0.7,0.0},{}}, goal));
+    goal.angularVelocity.y = 0.05;
+    ball.position = {scenario == 0 ? 0.0 : 0.8,1.2,2.0};
+    ball.linearVelocity.z = -8.0; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+    kimia::MeshBallGroundSettings settings;
+    kimia::MeshBallGroundReport report;
+    u32 ballHits = 0U, groundHits = 0U;
+    for (int i = 0; i < 150; ++i) {
+      const auto status = kimia::advanceMeshBallGround(shell.collider, goal, ball, 0.08, 1.0/120.0, settings, report);
+      if (status != kimia::MeshBallGroundStatus::Advanced)
+        std::printf("falling goal diagnostic scenario=%d step=%d status=%d\n", scenario, i, static_cast<int>(status));
+      KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+      ballHits += report.meshBallImpacts;
+      groundHits += report.meshGroundImpacts;
+    }
+    KIMIA_REQUIRE(groundHits > 0U);
+    if (scenario == 0) KIMIA_REQUIRE(ballHits == 0U && ball.position.z < -1.0);
+    else KIMIA_REQUIRE(ballHits > 0U);
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_contacting_mesh_checks_rotating_arc_for_new_ground_hit) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,0.0},{-2.0,0.0,-0.1},{-2.0,0.0,0.1}}}));
+  kimia::RigidContactBody body, ball;
+  body.position.y = 1.0; body.angularVelocity.z = 375.0; body.inverseMass = 1.0;
+  body.inverseInertia = {1.0,1.0,1.0};
+  ball.position = {10.0,10.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings;
+  settings.ground.gravity = {}; settings.ground.friction = 0.0; settings.ground.substeps = 1U;
+  kimia::MeshBallGroundReport report;
+  const auto status = kimia::advanceMeshBallGround(mesh, body, ball, 0.1, 1.0/120.0, settings, report);
+  KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.meshGroundImpacts > 0U);
+  KIMIA_REQUIRE(body.angularVelocity.z < 300.0);
+  std::vector<kimia::MeshPlaneContact> contacts;
+  const auto ground = mesh.planeContactManifold({body.position,body.orientation}, {0.0,1.0,0.0},0.0,0.0,contacts);
+  KIMIA_REQUIRE(ground != kimia::MeshSweepStatus::Invalid);
+  if (ground == kimia::MeshSweepStatus::Hit)
+    for (const auto& contact : contacts) KIMIA_REQUIRE(contact.signedDistance >= -0.00011);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_replays_identically_for_fixed_steps) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,1.0,1.0}},
+                            {{0.0,-1.0,-1.0},{0.0,1.0,1.0},{0.0,-1.0,1.0}}}));
+  kimia::RigidContactBody goal, ball;
+  goal.position.y = 1.5; goal.inverseMass = 0.2; goal.inverseInertia = {1.0,1.0,1.0};
+  goal.angularVelocity.y = 0.2;
+  ball.position = {2.0,1.6,0.0}; ball.linearVelocity.x = -6.0;
+  ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  auto goal2 = goal, ball2 = ball;
+  kimia::MeshBallGroundSettings settings;
+  for (int i = 0; i < 300; ++i) {
+    kimia::MeshBallGroundReport r1, r2;
+    const auto s1 = kimia::advanceMeshBallGround(mesh, goal, ball, 0.1, 1.0/120.0, settings, r1);
+    const auto s2 = kimia::advanceMeshBallGround(mesh, goal2, ball2, 0.1, 1.0/120.0, settings, r2);
+    KIMIA_REQUIRE(s1 == kimia::MeshBallGroundStatus::Advanced && s1 == s2);
+    KIMIA_REQUIRE((goal.position - goal2.position).length() == 0.0 &&
+                  (goal.linearVelocity - goal2.linearVelocity).length() == 0.0 &&
+                  (goal.angularVelocity - goal2.angularVelocity).length() == 0.0 &&
+                  goal.orientation.w == goal2.orientation.w && goal.orientation.x == goal2.orientation.x &&
+                  goal.orientation.y == goal2.orientation.y && goal.orientation.z == goal2.orientation.z &&
+                  (ball.position - ball2.position).length() == 0.0 &&
+                  (ball.linearVelocity - ball2.linearVelocity).length() == 0.0 &&
+                  r1.meshBallImpacts == r2.meshBallImpacts && r1.subdivisions == r2.subdivisions);
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_ambiguous_zero_distance_contact_is_rejected) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.position.y = 3.0; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position.y = 3.0; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings;
+  kimia::MeshBallGroundReport report; report.meshBallImpacts = 42U;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh, body, ball, 0.00001, 1.0/120.0, settings, report) ==
+                kimia::MeshBallGroundStatus::Unresolved);
+  KIMIA_REQUIRE(ball.position.y == 3.0 && body.position.y == 3.0 && report.meshBallImpacts == 42U);
+}
+
+KIMIA_TEST(physics_mesh_world_integrated_goal_falls_and_ball_crosses_or_hits) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(model->mesh.positions, model->mesh.indices, {1.0,1.0,1.0}, 10.0, shell));
+  for (int scenario = 0; scenario < 2; ++scenario) {
+    PhysicsWorld world;
+    KIMIA_REQUIRE(world.removeCharacter(kimia::kPrimaryCharacter));
+    world.addPlane(0.0);
+    SphereBody ball;
+    ball.position = {scenario == 0 ? 0.0 : 0.8,1.2,2.0};
+    ball.velocity.z = -8.0; ball.radius = 0.08; ball.mass = 1.0;
+    ball.magnusFactor = 0.0; ball.rollingFriction = 0.0;
+    const u32 id = world.addSphere(ball);
+    KIMIA_REQUIRE(world.configureMeshExperiment(id, shell, {{0.0,0.7,0.0},{}}) == kimia::MeshWorldStatus::Ready);
+    KIMIA_REQUIRE(world.setMeshExperimentVelocity({}, {0.0,0.05,0.0}));
+    u32 meshHits = 0U, groundHits = 0U;
+    for (int i = 0; i < 150; ++i) {
+      world.step();
+      if (world.meshExperimentStatus() != kimia::MeshWorldStatus::Advanced)
+        std::printf("world mesh diagnostic scenario=%d step=%d status=%d\n", scenario, i,
+                    static_cast<int>(world.meshExperimentStatus()));
+      KIMIA_REQUIRE(world.meshExperimentStatus() == kimia::MeshWorldStatus::Advanced);
+      KIMIA_REQUIRE(world.meshExperimentReport() != nullptr);
+      meshHits += world.meshExperimentReport()->meshBallImpacts;
+      groundHits += world.meshExperimentReport()->meshGroundImpacts;
+    }
+    KIMIA_REQUIRE(world.stepCount() == 150U && near(world.time(), 150.0/120.0, 1e-10));
+    KIMIA_REQUIRE(groundHits > 0U);
+    if (scenario == 0) KIMIA_REQUIRE(meshHits == 0U && world.sphere(id)->position.z < -1.0);
+    else KIMIA_REQUIRE(meshHits > 0U);
+    kimia::TriangleMeshPose visual;
+    KIMIA_REQUIRE(world.meshExperimentModelPose(visual));
+    KIMIA_REQUIRE(visual.position.y < 0.7);
+  }
+}
+
+KIMIA_TEST(physics_mesh_world_rejects_unsupported_scene_and_failed_configuration_is_atomic) {
+  const std::vector<Vec3> vertices{{-1.0,0.0,-1.0},{1.0,0.0,-1.0},{1.0,0.0,1.0},{-1.0,0.0,1.0}};
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(vertices, {0,1,2,0,2,3}, {1.0,1.0,1.0}, 1.0, shell));
+  PhysicsWorld world;
+  world.addPlane(0.0);
+  SphereBody ball;
+  ball.position = {5.0,2.0,0.0}; ball.rollingFriction = 0.0; ball.magnusFactor = 0.0;
+  const u32 id = world.addSphere(ball);
+  KIMIA_REQUIRE(world.configureMeshExperiment(id, shell, {{0.0,1.0,0.0},{}}) == kimia::MeshWorldStatus::UnsupportedScene);
+  KIMIA_REQUIRE(world.removeCharacter(kimia::kPrimaryCharacter));
+  KIMIA_REQUIRE(world.configureMeshExperiment(id, shell, {{0.0,1.0,0.0},{}}) == kimia::MeshWorldStatus::Ready);
+  const auto original = *world.meshExperimentBody();
+  const kimia::PreparedMeshShell invalid;
+  KIMIA_REQUIRE(world.configureMeshExperiment(id, invalid, {}) == kimia::MeshWorldStatus::Invalid);
+  KIMIA_REQUIRE(world.meshExperimentStatus() == kimia::MeshWorldStatus::Ready &&
+                world.meshExperimentBody()->position.y == original.position.y);
+  const u32 extra = world.addSphere(ball);
+  KIMIA_REQUIRE(world.advance(1.0/120.0) == 0U);
+  KIMIA_REQUIRE(world.meshExperimentStatus() == kimia::MeshWorldStatus::UnsupportedScene && world.stepCount() == 0U);
+  KIMIA_REQUIRE(world.sphere(id)->position.y == 2.0 && world.meshExperimentBody()->position.y == original.position.y);
+  KIMIA_REQUIRE(world.removeSphere(extra));
+  KIMIA_REQUIRE(world.advance(0.0) == 1U);
+  KIMIA_REQUIRE(world.meshExperimentStatus() == kimia::MeshWorldStatus::Advanced && world.stepCount() == 1U);
+  KIMIA_REQUIRE(world.sphere(id)->position.y < 2.0 && world.meshExperimentBody()->position.y < original.position.y);
+  world.disableMeshExperiment();
+  KIMIA_REQUIRE(world.meshExperimentStatus() == kimia::MeshWorldStatus::Disabled && !world.meshExperimentBody());
+  world.clear();
+  KIMIA_REQUIRE(world.meshExperimentStatus() == kimia::MeshWorldStatus::Disabled);
+}
+
+KIMIA_TEST(physics_mesh_world_rejects_other_forces_and_characters_instead_of_ignoring_them) {
+  const std::vector<Vec3> vertices{{-1.0,0.0,-1.0},{1.0,0.0,-1.0},{1.0,0.0,1.0},{-1.0,0.0,1.0}};
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(vertices, {0,1,2,0,2,3}, {1.0,1.0,1.0}, 1.0, shell));
+  PhysicsWorld world;
+  world.removeCharacter(kimia::kPrimaryCharacter);
+  world.addPlane(0.0);
+  SphereBody ball;
+  ball.position = {5.0,2.0,0.0}; ball.rollingFriction = 0.0; ball.magnusFactor = 0.0;
+  const u32 id = world.addSphere(ball);
+  KIMIA_REQUIRE(world.configureMeshExperiment(id, shell, {{0.0,1.0,0.0},{}}) == kimia::MeshWorldStatus::Ready);
+  world.addCharacter(kimia::CharacterBody{});
+  world.step();
+  KIMIA_REQUIRE(world.meshExperimentStatus() == kimia::MeshWorldStatus::UnsupportedScene && world.stepCount() == 0U);
+  world.clear();
+  KIMIA_REQUIRE(world.meshExperimentStatus() == kimia::MeshWorldStatus::Disabled);
+  world.removeCharacter(kimia::kPrimaryCharacter);
+  world.addPlane(0.0);
+  const u32 newId = world.addSphere(ball);
+  world.setWind(kimia::makeWind(1.0,0.0));
+  KIMIA_REQUIRE(world.configureMeshExperiment(newId, shell, {{0.0,1.0,0.0},{}}) == kimia::MeshWorldStatus::UnsupportedScene);
+  world.setWind({});
+  world.sphere(newId)->rollingFriction = 0.1;
+  KIMIA_REQUIRE(world.configureMeshExperiment(newId, shell, {{0.0,1.0,0.0},{}}) == kimia::MeshWorldStatus::UnsupportedScene);
+}
+
+KIMIA_TEST(physics_mesh_world_unresolved_contact_preserves_fixed_step_for_retry) {
+  const std::vector<Vec3> vertices{{-1.0,0.0,-1.0},{1.0,0.0,-1.0},{1.0,0.0,1.0},{-1.0,0.0,1.0}};
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(vertices, {0,1,2,0,2,3}, {1.0,1.0,1.0}, 1.0, shell));
+  PhysicsWorld world;
+  KIMIA_REQUIRE(world.removeCharacter(kimia::kPrimaryCharacter));
+  world.addPlane(0.0);
+  SphereBody ball;
+  ball.position = {5.0,2.0,0.0}; ball.radius = 0.1; ball.rollingFriction = 0.0; ball.magnusFactor = 0.0;
+  const u32 id = world.addSphere(ball);
+  KIMIA_REQUIRE(world.configureMeshExperiment(id, shell, {{0.0,1.0,0.0},{}}) == kimia::MeshWorldStatus::Ready);
+  const auto priorBody = *world.meshExperimentBody();
+  world.sphere(id)->position = {0.0,1.0,0.0};
+  KIMIA_REQUIRE(world.advance(1.0/120.0) == 0U);
+  KIMIA_REQUIRE(world.meshExperimentStatus() == kimia::MeshWorldStatus::Unresolved);
+  KIMIA_REQUIRE(world.stepCount() == 0U && world.time() == 0.0 &&
+                world.sphere(id)->position.y == 1.0 && world.sphere(id)->velocity.length() == 0.0 &&
+                world.meshExperimentBody()->position.y == priorBody.position.y);
+  world.sphere(id)->position = ball.position;
+  KIMIA_REQUIRE(world.advance(0.0) == 1U);
+  KIMIA_REQUIRE(world.meshExperimentStatus() == kimia::MeshWorldStatus::Advanced && world.stepCount() == 1U);
+  KIMIA_REQUIRE(world.sphere(id)->position.y < ball.position.y);
+}
+
+KIMIA_TEST(physics_mesh_world_fixed_step_is_host_frame_rate_independent) {
+  const std::vector<Vec3> vertices{{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,1.0,1.0},{0.0,-1.0,1.0}};
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(vertices, {0,1,2,0,2,3}, {1.0,1.0,1.0}, 5.0, shell));
+  Vec3 referenceMesh{}, referenceBall{}, referenceVelocity{};
+  for (int rate : {30, 60, 120, 240}) {
+    PhysicsWorld world;
+    KIMIA_REQUIRE(world.removeCharacter(kimia::kPrimaryCharacter));
+    world.addPlane(0.0);
+    SphereBody ball;
+    ball.position = {2.0,1.4,0.0}; ball.velocity.x = -4.0; ball.radius = 0.1;
+    ball.rollingFriction = 0.0; ball.magnusFactor = 0.0;
+    const u32 id = world.addSphere(ball);
+    KIMIA_REQUIRE(world.configureMeshExperiment(id, shell, {{0.0,1.5,0.0},{}}) == kimia::MeshWorldStatus::Ready);
+    for (int frame = 0; frame < rate; ++frame) {
+      world.advance(1.0 / static_cast<f64>(rate));
+      KIMIA_REQUIRE(world.meshExperimentStatus() == kimia::MeshWorldStatus::Ready ||
+                    world.meshExperimentStatus() == kimia::MeshWorldStatus::Advanced);
+    }
+    KIMIA_REQUIRE(world.stepCount() == 120U);
+    if (rate == 30) {
+      referenceMesh = world.meshExperimentBody()->position;
+      referenceBall = world.sphere(id)->position;
+      referenceVelocity = world.sphere(id)->velocity;
+    } else {
+      KIMIA_REQUIRE((world.meshExperimentBody()->position - referenceMesh).length() == 0.0);
+      KIMIA_REQUIRE((world.sphere(id)->position - referenceBall).length() == 0.0);
+      KIMIA_REQUIRE((world.sphere(id)->velocity - referenceVelocity).length() == 0.0);
+    }
+  }
+}
+
+KIMIA_TEST(physics_triangle_aabb_sweep_exact_face_time_and_pose) {
+  const kimia::CollisionTriangle triangle{{0.0,-2.0,-2.0},{0.0,2.0,-2.0},{0.0,0.0,2.0}};
+  kimia::MeshAabbHit hit;
+  KIMIA_REQUIRE(kimia::sweepAabbTriangle({-2.0,0.0,0.0}, {0.1,0.2,0.2}, {4.0,0.0,0.0},
+                                         triangle, {}, hit) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(near(hit.time, 0.475, 1e-10) && near(hit.point.x, 0.0, 1e-10));
+  KIMIA_REQUIRE(near(hit.normal.x, -1.0, 1e-10) && hit.penetration == 0.0);
+  KIMIA_REQUIRE(kimia::sweepAabbTriangle({-2.0,0.0,0.0}, {0.1,0.2,0.2}, {4.0,0.0,0.0},
+                                         triangle, {1.0,0.0,0.0}, hit) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(near(hit.time, 1.9/3.0, 1e-10) && near(hit.point.x, hit.time, 1e-10));
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({triangle}));
+  const kimia::TriangleMeshPose pose{{0.0,0.0,2.0},kimia::Quat::fromAxisAngle({0.0,1.0,0.0}, kimia::kPi / 2.0)};
+  KIMIA_REQUIRE(mesh.sweepAabbAtPose(pose, {0.0,0.0,0.0}, {0.2,0.2,0.1}, {0.0,0.0,4.0}, {}, hit) ==
+                kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(near(hit.time, 0.475, 1e-9) && near(hit.normal.z, -1.0, 1e-9));
+}
+
+KIMIA_TEST(physics_triangle_aabb_sweep_overlap_miss_and_invalid_are_explicit) {
+  const kimia::CollisionTriangle triangle{{0.0,-2.0,-2.0},{0.0,2.0,-2.0},{0.0,0.0,2.0}};
+  kimia::MeshAabbHit hit;
+  KIMIA_REQUIRE(kimia::sweepAabbTriangle({0.05,0.0,0.0}, {0.1,0.2,0.2}, {}, triangle, {}, hit) ==
+                kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(hit.time == 0.0 && near(hit.penetration, 0.05, 1e-9) && hit.normal.x > 0.99);
+  const auto saved = hit;
+  KIMIA_REQUIRE(kimia::sweepAabbTriangle({-2.0,5.0,0.0}, {0.1,0.2,0.2}, {4.0,0.0,0.0}, triangle, {}, hit) ==
+                kimia::MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(kimia::sweepAabbTriangle({}, {0.0,0.2,0.2}, {}, triangle, {}, hit) ==
+                kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(hit.time == saved.time && hit.penetration == saved.penetration && hit.point.x == saved.point.x);
+}
+
+KIMIA_TEST(physics_triangle_mesh_aabb_passes_opening_and_hits_post_without_aabb_filling_hole) {
+  const std::vector<kimia::CollisionTriangle> goal{
+    {{-1.1,0.0,0.0},{-1.0,0.0,0.0},{-1.0,2.0,0.0}}, {{-1.1,0.0,0.0},{-1.0,2.0,0.0},{-1.1,2.0,0.0}},
+    {{1.0,0.0,0.0},{1.1,0.0,0.0},{1.1,2.0,0.0}}, {{1.0,0.0,0.0},{1.1,2.0,0.0},{1.0,2.0,0.0}},
+    {{-1.1,2.0,0.0},{1.1,2.0,0.0},{1.1,2.1,0.0}}, {{-1.1,2.0,0.0},{1.1,2.1,0.0},{-1.1,2.1,0.0}}};
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build(goal));
+  kimia::MeshAabbHit hit;
+  KIMIA_REQUIRE(mesh.sweepAabbAtPose({}, {0.0,1.0,2.0}, {0.2,0.4,0.2}, {0.0,0.0,-4.0}, {}, hit) ==
+                kimia::MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(mesh.sweepAabbAtPose({}, {1.0,1.0,2.0}, {0.2,0.4,0.2}, {0.0,0.0,-4.0}, {}, hit) ==
+                kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(near(hit.time, 0.45, 1e-9) && near(hit.point.z, 0.0, 1e-9));
+  KIMIA_REQUIRE(hit.normal.z > 0.99);
+}
+
+KIMIA_TEST(physics_triangle_aabb_does_not_fill_triangle_bounding_box) {
+  const kimia::CollisionTriangle triangle{{0.0,0.0,0.0},{2.0,0.0,0.0},{0.0,2.0,0.0}};
+  kimia::MeshAabbHit hit;
+  KIMIA_REQUIRE(kimia::sweepAabbTriangle({1.8,1.8,2.0}, {0.1,0.1,0.1}, {0.0,0.0,-4.0}, triangle, {}, hit) ==
+                kimia::MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(kimia::sweepAabbTriangle({0.5,0.5,2.0}, {0.1,0.1,0.1}, {0.0,0.0,-4.0}, triangle, {}, hit) ==
+                kimia::MeshSweepStatus::Hit);
+}
+
+KIMIA_TEST(physics_mesh_world_disabling_discards_blocked_experiment_time) {
+  const std::vector<Vec3> vertices{{-1.0,0.0,-1.0},{1.0,0.0,-1.0},{1.0,0.0,1.0},{-1.0,0.0,1.0}};
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(vertices, {0,1,2,0,2,3}, {1.0,1.0,1.0}, 1.0, shell));
+  PhysicsWorld world;
+  KIMIA_REQUIRE(world.removeCharacter(kimia::kPrimaryCharacter));
+  world.addPlane(0.0);
+  SphereBody ball;
+  ball.position = {5.0,2.0,0.0}; ball.rollingFriction = 0.0; ball.magnusFactor = 0.0;
+  const u32 id = world.addSphere(ball);
+  KIMIA_REQUIRE(world.configureMeshExperiment(id, shell, {{0.0,1.0,0.0},{}}) == kimia::MeshWorldStatus::Ready);
+  const u32 second = world.addSphere(ball);
+  KIMIA_REQUIRE(world.advance(1.0/120.0) == 0U && world.meshExperimentStatus() == kimia::MeshWorldStatus::UnsupportedScene);
+  KIMIA_REQUIRE(world.removeSphere(second));
+  world.disableMeshExperiment();
+  KIMIA_REQUIRE(world.advance(1.0/240.0) == 0U && world.stepCount() == 0U);
+  KIMIA_REQUIRE(world.advance(1.0/240.0) == 1U && world.stepCount() == 1U);
+}
+
+KIMIA_TEST(physics_triangle_aabb_sweep_matches_independent_sampled_right_triangle_overlap) {
+  unsigned int state = 641243U;
+  const auto random = [&state]() { state = state*1664525U + 1013904223U; return static_cast<f64>(state >> 8U)/16777216.0; };
+  const kimia::CollisionTriangle triangle{{0.0,0.0,0.0},{2.0,0.0,0.0},{0.0,2.0,0.0}};
+  for (int trial = 0; trial < 500; ++trial) {
+    const Vec3 center{random()*4.0-1.0,random()*4.0-1.0,random()*4.0-2.0};
+    const Vec3 half{random()*0.4+0.05,random()*0.4+0.05,random()*0.4+0.05};
+    const Vec3 delta{random()*4.0-2.0,random()*4.0-2.0,random()*4.0-2.0};
+    kimia::MeshAabbHit hit;
+    const auto status = kimia::sweepAabbTriangle(center, half, delta, triangle, {}, hit);
+    KIMIA_REQUIRE(status != kimia::MeshSweepStatus::Invalid);
+    for (int sample = 0; sample <= 200; ++sample) {
+      const f64 t = static_cast<f64>(sample)/200.0;
+      const Vec3 p = center + delta*t;
+      const bool overlaps = p.x+half.x >= 0.0 && p.y+half.y >= 0.0 &&
+          std::max(0.0,p.x-half.x)+std::max(0.0,p.y-half.y) <= 2.0 && std::abs(p.z) <= half.z;
+      if (overlaps) KIMIA_REQUIRE(status == kimia::MeshSweepStatus::Hit && hit.time <= t+1e-10);
+    }
+    if (status == kimia::MeshSweepStatus::Hit) {
+      const Vec3 p = center + delta*hit.time;
+      KIMIA_REQUIRE(std::abs(hit.point.z) < 1e-8);
+      KIMIA_REQUIRE(hit.point.x >= -1e-8 && hit.point.y >= -1e-8 && hit.point.x+hit.point.y <= 2.0+1e-8);
+      KIMIA_REQUIRE(std::abs(hit.point.x-p.x) <= half.x+1e-8 &&
+                    std::abs(hit.point.y-p.y) <= half.y+1e-8 && std::abs(hit.point.z-p.z) <= half.z+1e-8);
+    }
+  }
+}
+
+KIMIA_TEST(physics_triangle_mesh_rotating_aabb_detects_arc_between_missed_endpoints) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,0.0,-0.1},{1.0,0.0,-0.1},{1.0,0.0,0.1}}}));
+  kimia::MeshAabbHit hit;
+  hit.time = 44.0;
+  KIMIA_REQUIRE(mesh.sweepAabbRotating({}, {0.0,0.0,1.0}, kimia::kPi/2.0, {0.5,0.5,0.0},
+                                       {0.05,0.05,0.05}, {}, {}, hit, 1U) == kimia::MeshSweepStatus::Indeterminate);
+  KIMIA_REQUIRE(hit.time == 44.0);
+  KIMIA_REQUIRE(mesh.sweepAabbRotating({}, {0.0,0.0,1.0}, kimia::kPi/2.0, {0.5,0.5,0.0},
+                                       {0.05,0.05,0.05}, {}, {}, hit) == kimia::MeshSweepStatus::Hit);
+  const f64 expected = std::atan2(0.45,0.55)/(kimia::kPi/2.0);
+  KIMIA_REQUIRE(near(hit.time, expected, 1e-5));
+  KIMIA_REQUIRE(hit.time > 0.0 && hit.time < 1.0 && near(hit.normal.length(), 1.0, 1e-9));
+  KIMIA_REQUIRE(hit.point.x >= 0.45-1e-6 && hit.point.x <= 0.55+1e-6 &&
+                hit.point.y >= 0.45-1e-6 && hit.point.y <= 0.55+1e-6);
+}
+
+KIMIA_TEST(physics_triangle_mesh_rotating_aabb_randomized_samples_cannot_hit_after_a_miss) {
+  unsigned int randomState = 784123U;
+  const auto random = [&randomState]() { randomState = randomState*1664525U+1013904223U; return static_cast<f64>(randomState>>8U)/16777216.0; };
+  const kimia::CollisionTriangle triangle{{0.0,0.0,-0.3},{1.0,0.0,-0.3},{1.0,0.0,0.3}};
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({triangle}));
+  for (int trial = 0; trial < 180; ++trial) {
+    const Vec3 center{random()*2.4-1.2,random()*2.4-1.2,random()*1.4-0.7};
+    const Vec3 half{0.05+random()*0.2,0.05+random()*0.2,0.05+random()*0.2};
+    const Vec3 boxDelta{random()*0.6-0.3,random()*0.6-0.3,random()*0.6-0.3};
+    const Vec3 meshDelta{random()*0.6-0.3,random()*0.6-0.3,random()*0.6-0.3};
+    const f64 angle = (random()*2.0-1.0)*kimia::kPi;
+    kimia::MeshAabbHit result; result.time = 44.0;
+    const auto status = mesh.sweepAabbRotating({}, {0.0,0.0,1.0}, angle, center, half, boxDelta, meshDelta, result);
+    KIMIA_REQUIRE(status != kimia::MeshSweepStatus::Invalid);
+    if (status == kimia::MeshSweepStatus::Indeterminate) { KIMIA_REQUIRE(result.time == 44.0); continue; }
+    for (int sample = 0; sample <= 200; ++sample) {
+      const f64 t = static_cast<f64>(sample)/200.0;
+      const kimia::Quat q = kimia::Quat::fromAxisAngle({0.0,0.0,1.0},angle*t);
+      const kimia::CollisionTriangle at{meshDelta*t+q.rotate(triangle.a), meshDelta*t+q.rotate(triangle.b),
+                                        meshDelta*t+q.rotate(triangle.c)};
+      kimia::MeshAabbHit sampled;
+      const auto sampleStatus = kimia::sweepAabbTriangle(center+boxDelta*t,half,{},at,{},sampled);
+      KIMIA_REQUIRE(sampleStatus != kimia::MeshSweepStatus::Invalid);
+      if (sampleStatus == kimia::MeshSweepStatus::Hit)
+        KIMIA_REQUIRE(status == kimia::MeshSweepStatus::Hit && result.time <= t+1e-8);
+    }
+  }
+}
+
+KIMIA_TEST(physics_triangle_mesh_rotating_aabb_real_goal_opening_and_post) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.buildIndexed(model->mesh.positions, model->mesh.indices));
+  kimia::MeshAabbHit hit;
+  KIMIA_REQUIRE(mesh.sweepAabbRotating({}, {0.0,1.0,0.0}, 0.05, {0.0,0.5,2.0}, {0.12,0.2,0.12},
+                                       {0.0,0.0,-4.0}, {}, hit) == kimia::MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(mesh.sweepAabbRotating({}, {0.0,1.0,0.0}, 0.05, {0.8,0.5,2.0}, {0.12,0.2,0.12},
+                                       {0.0,0.0,-4.0}, {}, hit) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(hit.time > 0.25 && hit.time < 0.7);
+}
+
+KIMIA_TEST(physics_mesh_impact_step_aabb_transfers_linear_momentum) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-2.0,-2.0},{0.0,2.0,-2.0},{0.0,0.0,2.0}}}));
+  kimia::RigidContactBody body, box;
+  body.inverseMass = 1.0;
+  box.inverseMass = 1.0; box.position = {-2.0,0.0,0.0}; box.linearVelocity = {4.0,0.0,0.0};
+  kimia::MeshImpactStepResult result;
+  KIMIA_REQUIRE(kimia::advanceMeshAabbImpact(mesh, body, box, {0.1,0.2,0.2}, 1.0, 1.0, 0.0, result) ==
+                kimia::MeshImpactStepStatus::Impact);
+  KIMIA_REQUIRE(near(result.consumedSeconds,0.475,1e-9));
+  KIMIA_REQUIRE(near(body.linearVelocity.x,4.0,1e-9) && near(box.linearVelocity.x,0.0,1e-9));
+  KIMIA_REQUIRE(near(result.normal.x,-1.0,1e-9) && near(result.point.x,0.0,1e-9));
+}
+
+KIMIA_TEST(physics_mesh_impact_step_rotating_mesh_hits_kinematic_aabb) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,0.0,-0.1},{1.0,0.0,-0.1},{1.0,0.0,0.1}}}));
+  kimia::RigidContactBody body, box;
+  body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  body.angularVelocity.z = kimia::kPi/2.0;
+  box.position = {0.5,0.5,0.0};
+  kimia::MeshImpactStepResult result;
+  KIMIA_REQUIRE(kimia::advanceMeshAabbImpact(mesh,body,box,{0.05,0.05,0.05},1.0,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::Impact);
+  KIMIA_REQUIRE(result.consumedSeconds > 0.3 && result.consumedSeconds < 0.6);
+  KIMIA_REQUIRE(body.angularVelocity.z < kimia::kPi/2.0 && body.linearVelocity.length() > 0.01);
+  KIMIA_REQUIRE(box.position.x == 0.5 && box.linearVelocity.length() == 0.0);
+}
+
+KIMIA_TEST(physics_mesh_impact_step_aabb_rejects_overlap_and_rotating_box_atomically) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-2.0,-2.0},{0.0,2.0,-2.0},{0.0,0.0,2.0}}}));
+  kimia::RigidContactBody body, box;
+  body.inverseMass = 1.0; box.inverseMass = 1.0; box.position.x = 0.05; box.linearVelocity.x = -1.0;
+  kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0;
+  KIMIA_REQUIRE(kimia::advanceMeshAabbImpact(mesh,body,box,{0.1,0.2,0.2},0.1,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::UnresolvedContact);
+  KIMIA_REQUIRE(box.position.x == 0.05 && box.linearVelocity.x == -1.0 && result.consumedSeconds == 42.0);
+  box.position.x = 2.0; box.angularVelocity.y = 1.0;
+  KIMIA_REQUIRE(kimia::advanceMeshAabbImpact(mesh,body,box,{0.1,0.2,0.2},0.1,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::Invalid);
+  KIMIA_REQUIRE(box.position.x == 2.0 && result.consumedSeconds == 42.0);
+}
+
+KIMIA_TEST(physics_mesh_world_refuses_added_attractor_and_accepts_static_box) {
+  const std::vector<Vec3> vertices{{-1.0,0.0,-1.0},{1.0,0.0,-1.0},{1.0,0.0,1.0},{-1.0,0.0,1.0}};
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(vertices,{0,1,2,0,2,3},{1.0,1.0,1.0},2.0,shell));
+  PhysicsWorld world;
+  KIMIA_REQUIRE(world.removeCharacter(kimia::kPrimaryCharacter));
+  world.addPlane(0.0);
+  SphereBody ball;
+  ball.position = {5.0,2.0,0.0}; ball.rollingFriction = 0.0; ball.magnusFactor = 0.0;
+  const u32 id = world.addSphere(ball);
+  KIMIA_REQUIRE(world.configureMeshExperiment(id,shell,{{0.0,1.0,0.0},{}}) == kimia::MeshWorldStatus::Ready);
+  kimia::SphereAttractor attractor;
+  attractor.target = {5.5,2.0,0.0}; attractor.range = 2.0; attractor.stiffness = 1.0; attractor.maxForce = 1.0;
+  KIMIA_REQUIRE(world.setSphereAttractor(id,attractor));
+  KIMIA_REQUIRE(world.advance(1.0/120.0) == 0U && world.meshExperimentStatus() == kimia::MeshWorldStatus::UnsupportedScene);
+  KIMIA_REQUIRE(world.sphere(id)->position.y == 2.0);
+  world.clearSphereAttractor(id);
+  KIMIA_REQUIRE(world.advance(0.0) == 1U && world.meshExperimentStatus() == kimia::MeshWorldStatus::Advanced);
+  world.addBox({10.0,1.0,0.0},{1.0,1.0,1.0});
+  const Vec3 before = world.sphere(id)->position;
+  KIMIA_REQUIRE(world.advance(1.0/120.0) == 1U && world.meshExperimentStatus() == kimia::MeshWorldStatus::Advanced);
+  KIMIA_REQUIRE(world.sphere(id)->position.y < before.y && world.stepCount() == 2U);
+}
+
+KIMIA_TEST(physics_sphere_aabb_sweep_uses_rounded_corner_not_expanded_box) {
+  kimia::SphereAabbHit hit;
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({-2.0,0.0,0.0},0.25,{4.0,0.0,0.0},{},{1.0,1.0,1.0},{},hit) ==
+                kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(near(hit.time,0.1875,1e-6) && hit.normal.x < -0.999 && near(hit.point.x,-1.0,1e-7));
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({-2.0,1.23,1.23},0.25,{4.0,0.0,0.0},{},{1.0,1.0,1.0},{},hit) ==
+                kimia::MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({0.0,0.0,0.0},0.25,{},{},{1.0,1.0,1.0},{},hit) ==
+                kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(hit.time == 0.0 && near(hit.penetration,1.25,1e-12));
+  hit.time = 77.0;
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({-2.0,0.0,0.0},0.25,{4.0,0.0,0.0},{},{1.0,1.0,1.0},{},hit,1U) ==
+                kimia::MeshSweepStatus::Indeterminate);
+  KIMIA_REQUIRE(hit.time == 77.0);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_static_obstacle_sweeps_and_resting_contacts) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.0,0.5}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {-2.0,2.0,0.0}; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position = {0.0,4.0,3.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  body.linearVelocity.x = 240.0;
+  kimia::MeshBallGroundSettings settings;
+  settings.ground.gravity = {}; settings.ground.restitution = 0.0;
+  settings.obstacles.push_back({{0.0,2.0,0.0},{0.2,1.0,1.0},0.0,0.0,true});
+  kimia::MeshBallGroundReport report;
+  for (int i = 0; i < 60; ++i) {
+    const auto status = kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report);
+    if (status != kimia::MeshBallGroundStatus::Advanced) std::printf("mesh box failed at %d status=%d x=%g vx=%g\n",i,static_cast<int>(status),body.position.x,body.linearVelocity.x);
+    KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+    KIMIA_REQUIRE(body.position.x < -0.19);
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_sphere_static_obstacle_sweep) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.0,0.5}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {-5.0,5.0,0.0}; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position = {-2.0,2.0,0.0}; ball.linearVelocity.x = 240.0;
+  ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings;
+  settings.ground.gravity = {}; settings.ballRestitution = 0.0;
+  settings.obstacles.push_back({{0.0,2.0,0.0},{0.2,1.0,1.0},0.0,0.0,true});
+  kimia::MeshBallGroundReport report;
+  for (int i = 0; i < 60; ++i) {
+    const auto status = kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report);
+    if (status != kimia::MeshBallGroundStatus::Advanced) std::printf("ball box failed at %d status=%d x=%g vx=%g\n",i,static_cast<int>(status),ball.position.x,ball.linearVelocity.x);
+    KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+    KIMIA_REQUIRE(ball.position.x < -0.299);
+  }
+}
+
+KIMIA_TEST(physics_sphere_aabb_sweep_relative_motion_edges_and_validation) {
+  kimia::SphereAabbHit hit;
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({-2.0,1.15,0.0},0.25,{1.0,0.0,0.0},
+               {},{1.0,1.0,1.0},{-3.0,0.0,0.0},hit) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(near(hit.time,0.2,1e-6));
+  KIMIA_REQUIRE(near(hit.normal.x,-0.8,1e-5) && near(hit.normal.y,0.6,1e-5));
+  KIMIA_REQUIRE(near(hit.point.x,-1.0-3.0*hit.time,1e-8));
+  const auto saved = hit;
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({},-1.0,{}, {},{1.0,1.0,1.0},{},hit) == kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({},0.25,{}, {},{0.0,1.0,1.0},{},hit) == kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(hit.time == saved.time && hit.point.x == saved.point.x);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_obstacle_failure_preserves_state) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.0,0.5}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {0.0,2.0,0.0}; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position = {-5.0,2.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity = {};
+  settings.obstacles.push_back({{0.0,2.0,0.0},{0.2,1.0,1.0},0.0,0.0,true});
+  kimia::MeshBallGroundReport report; report.ballObstacleImpacts = 42;
+  const auto before = body;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report) == kimia::MeshBallGroundStatus::Unresolved);
+  KIMIA_REQUIRE((before.position-body.position).length() == 0.0 && report.ballObstacleImpacts == 42U);
+  settings.obstacles[0].halfExtents.x = -1.0;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report) == kimia::MeshBallGroundStatus::Invalid);
+  KIMIA_REQUIRE((before.position-body.position).length() == 0.0 && report.ballObstacleImpacts == 42U);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_falls_on_static_obstacle) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-0.5,0.0,-0.5},{0.5,0.0,-0.5},{0.5,0.0,0.5}},
+                            {{-0.5,0.0,-0.5},{0.5,0.0,0.5},{-0.5,0.0,0.5}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {0.0,2.0,0.0}; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position = {4.0,1.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings; settings.ground.restitution = 0.0;
+  settings.obstacles.push_back({{0.0,0.5,0.0},{1.0,0.5,1.0},0.0,0.5,true});
+  kimia::MeshBallGroundReport report; u32 impacts = 0U;
+  for (int i = 0; i < 360; ++i) {
+    const auto status = kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report);
+    if (status != kimia::MeshBallGroundStatus::Advanced) std::printf("falling obstacle step=%d status=%d y=%g\n",i,static_cast<int>(status),body.position.y);
+    KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+    impacts += report.meshObstacleImpacts;
+    KIMIA_REQUIRE(body.position.y > 0.999);
+  }
+  KIMIA_REQUIRE(impacts > 0U && std::abs(body.position.y-1.0) < 0.01);
+}
+
+KIMIA_TEST(physics_mesh_world_falls_on_static_box_and_ball_hits_other_box) {
+  const std::vector<Vec3> vertices{{-0.5,0.0,-0.5},{0.5,0.0,-0.5},{0.5,0.0,0.5},{-0.5,0.0,0.5}};
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(vertices,{0,1,2,0,2,3},{1.0,1.0,1.0},2.0,shell));
+  PhysicsWorld world;
+  KIMIA_REQUIRE(world.removeCharacter(kimia::kPrimaryCharacter));
+  world.addPlane(0.0);
+  world.addBox({0.0,0.5,0.0},{1.0,0.5,1.0});
+  world.addBox({4.0,1.0,0.0},{0.2,1.0,1.0});
+  SphereBody ball;
+  ball.position = {2.0,1.0,0.0}; ball.velocity = {8.0,0.0,0.0};
+  ball.rollingFriction = 0.0; ball.magnusFactor = 0.0; ball.restitution = 0.0;
+  const u32 id = world.addSphere(ball);
+  kimia::MeshBallGroundSettings settings; settings.ground.restitution = 0.0;
+  KIMIA_REQUIRE(world.configureMeshExperiment(id,shell,{{0.0,2.0,0.0},{}},settings) == kimia::MeshWorldStatus::Ready);
+  u32 ballHits = 0, meshHits = 0;
+  for (int i=0; i<300; ++i) {
+    const u32 steps = world.advance(1.0/120.0);
+    if (steps != 1U) std::printf("world obstacle step=%d status=%d\n",i,static_cast<int>(world.meshExperimentStatus()));
+    KIMIA_REQUIRE(steps == 1U);
+    ballHits += world.meshExperimentReport()->ballObstacleImpacts;
+    meshHits += world.meshExperimentReport()->meshObstacleImpacts;
+    KIMIA_REQUIRE(world.sphere(id)->position.x < 4.0);
+  }
+  kimia::TriangleMeshPose pose;
+  KIMIA_REQUIRE(world.meshExperimentModelPose(pose));
+  KIMIA_REQUIRE(ballHits > 0U && meshHits > 0U && std::abs(pose.position.y-1.0) < 0.01);
+}
+
+KIMIA_TEST(physics_sphere_aabb_sweep_randomized_sampled_no_false_miss) {
+  unsigned int state = 190237U;
+  const auto random = [&state]() { state = state * 1664525U + 1013904223U; return static_cast<f64>(state >> 8U) / 16777216.0; };
+  for (int trial = 0; trial < 500; ++trial) {
+    const Vec3 p{random()*6.0-3.0,random()*6.0-3.0,random()*6.0-3.0};
+    const Vec3 sphereDelta{random()*6.0-3.0,random()*6.0-3.0,random()*6.0-3.0};
+    const Vec3 boxDelta{random()-0.5,random()-0.5,random()-0.5};
+    const Vec3 half{0.1+random(),0.1+random(),0.1+random()};
+    const f64 radius = 0.1+0.4*random();
+    kimia::SphereAabbHit hit; hit.time = 42.0;
+    const auto status = kimia::sweepSphereAabb(p,radius,sphereDelta,{},half,boxDelta,hit);
+    KIMIA_REQUIRE(status != kimia::MeshSweepStatus::Invalid);
+    if (status != kimia::MeshSweepStatus::Hit) KIMIA_REQUIRE(hit.time == 42.0);
+    for (int sample = 0; sample <= 300; ++sample) {
+      const f64 t = static_cast<f64>(sample)/300.0;
+      const Vec3 c = p+(sphereDelta-boxDelta)*t;
+      const f64 dx = std::max(0.0,std::abs(c.x)-half.x);
+      const f64 dy = std::max(0.0,std::abs(c.y)-half.y);
+      const f64 dz = std::max(0.0,std::abs(c.z)-half.z);
+      if (dx*dx+dy*dy+dz*dz <= radius*radius && status != kimia::MeshSweepStatus::Indeterminate) {
+        KIMIA_REQUIRE(status == kimia::MeshSweepStatus::Hit && hit.time <= t+1e-8);
+      }
+    }
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_real_goal_opening_then_static_wall) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(model->mesh.positions,model->mesh.indices,{1.0,1.0,1.0},10.0,shell));
+  kimia::RigidContactBody goal, ball;
+  KIMIA_REQUIRE(kimia::meshShellBodyFromModelPose(shell,{{0.0,0.7,0.0},{}},goal));
+  goal.angularVelocity.y = 0.05;
+  ball.position = {0.0,1.2,2.0}; ball.linearVelocity.z = -8.0;
+  ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings;
+  settings.obstacles.push_back({{0.0,1.0,-1.8},{1.0,1.0,0.1},0.0,0.0,true});
+  kimia::MeshBallGroundReport report;
+  u32 wallHits = 0U, meshHits = 0U, groundHits = 0U;
+  for (int i=0; i<150; ++i) {
+    const auto status = kimia::advanceMeshBallGround(shell.collider,goal,ball,0.08,1.0/120.0,settings,report);
+    if (status != kimia::MeshBallGroundStatus::Advanced) std::printf("goal and wall step=%d status=%d\n",i,static_cast<int>(status));
+    KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+    wallHits += report.ballObstacleImpacts; meshHits += report.meshBallImpacts; groundHits += report.meshGroundImpacts;
+    KIMIA_REQUIRE(ball.position.z > -1.621);
+  }
+  KIMIA_REQUIRE(wallHits > 0U && meshHits == 0U && groundHits > 0U && ball.position.z < -1.0);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_moving_obstacle_transfers_velocity_to_mesh) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.0,0.5}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {0.0,2.0,0.0}; body.inverseMass = 1.0; body.inverseInertia = {0.0,0.0,0.0};
+  ball.position = {5.0,2.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity = {};
+  settings.obstacles.push_back({{-1.0,2.0,0.0},{0.2,1.0,1.0},0.0,0.0,false,{120.0,0.0,0.0}});
+  kimia::MeshBallGroundReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report) == kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.meshObstacleImpacts > 0U && body.linearVelocity.x > 119.9);
+  KIMIA_REQUIRE(body.position.x >= 0.199 && body.position.x <= 0.201);
+  KIMIA_REQUIRE(ball.position.x == 5.0 && settings.obstacles[0].center.x == -1.0);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_moving_obstacle_transfers_velocity_to_ball) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.0,0.5}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {5.0,2.0,0.0}; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position = {0.0,2.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity = {};
+  settings.obstacles.push_back({{-1.0,2.0,0.0},{0.2,1.0,1.0},0.0,0.0,true,{120.0,0.0,0.0}});
+  kimia::MeshBallGroundReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report) == kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.ballObstacleImpacts > 0U && ball.linearVelocity.x > 119.9);
+  KIMIA_REQUIRE(ball.position.x >= 0.299 && ball.position.x < 0.301);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_moving_obstacle_never_treats_invalid_as_miss) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.0,0.5}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {0.0,2.0,0.0}; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position = {5.0,2.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings; settings.obstacles.push_back({{-1.0,2.0,0.0},{0.2,1.0,1.0},0.0,0.0,false});
+  settings.obstacles[0].velocity.x = std::numeric_limits<f64>::infinity();
+  kimia::MeshBallGroundReport report; report.meshObstacleImpacts = 42U;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report) == kimia::MeshBallGroundStatus::Invalid);
+  KIMIA_REQUIRE(body.position.x == 0.0 && ball.position.x == 5.0 && report.meshObstacleImpacts == 42U);
+}
+
+KIMIA_TEST(physics_mesh_world_advances_configured_kinematic_obstacles_across_fixed_steps) {
+  const std::vector<Vec3> vertices{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.5,0.5},{0.0,-0.5,0.5}};
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(vertices,{0,1,2,0,2,3},{1.0,1.0,1.0},2.0,shell));
+  PhysicsWorld world;
+  KIMIA_REQUIRE(world.removeCharacter(kimia::kPrimaryCharacter));
+  world.addPlane(0.0);
+  SphereBody ball; ball.position = {5.0,2.0,0.0}; ball.rollingFriction = 0.0; ball.magnusFactor = 0.0;
+  const u32 id = world.addSphere(ball);
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity = {};
+  settings.obstacles.push_back({{-1.0,2.0,0.0},{0.2,1.0,1.0},0.0,0.0,false,{20.0,0.0,0.0}});
+  KIMIA_REQUIRE(world.configureMeshExperiment(id,shell,{{0.0,2.0,0.0},{}},settings) == kimia::MeshWorldStatus::Ready);
+  KIMIA_REQUIRE(world.meshExperimentObstacles() != nullptr && world.meshExperimentObstacles()->at(0).center.x == -1.0);
+  KIMIA_REQUIRE(!world.setMeshExperimentObstacleVelocity(1U,{}));
+  KIMIA_REQUIRE(!world.setMeshExperimentObstacleVelocity(0U,{std::numeric_limits<f64>::infinity(),0.0,0.0}));
+  KIMIA_REQUIRE(world.setMeshExperimentObstacleVelocity(0U,{20.0,0.0,0.0}));
+  world.sphere(id)->position = {0.0,2.0,0.0};
+  KIMIA_REQUIRE(world.advance(1.0/120.0) == 0U && world.meshExperimentStatus() == kimia::MeshWorldStatus::Unresolved);
+  KIMIA_REQUIRE(world.meshExperimentObstacles()->at(0).center.x == -1.0 && world.stepCount() == 0U);
+  world.sphere(id)->position = ball.position;
+  KIMIA_REQUIRE(world.advance(0.0) == 1U);
+  KIMIA_REQUIRE(near(world.meshExperimentObstacles()->at(0).center.x,-1.0+20.0/120.0,1e-12));
+  u32 hits = 0U;
+  for (int i=0; i<7; ++i) {
+    KIMIA_REQUIRE(world.advance(1.0/120.0) == 1U);
+    hits += world.meshExperimentReport()->meshObstacleImpacts;
+  }
+  KIMIA_REQUIRE(hits > 0U && world.meshExperimentBody()->linearVelocity.x > 1.0);
+  KIMIA_REQUIRE(world.meshExperimentBody()->position.x > 0.45);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_kinematic_box_uses_real_goal_opening) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(model->mesh.positions,model->mesh.indices,{1.0,1.0,1.0},10.0,shell));
+  for (int scenario=0; scenario<2; ++scenario) {
+    kimia::RigidContactBody goal, ball;
+    KIMIA_REQUIRE(kimia::meshShellBodyFromModelPose(shell,{{0.0,0.3,0.0},{}},goal));
+    ball.position = {5.0,2.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+    kimia::MeshBallGroundSettings settings; settings.ground.gravity = {};
+    settings.obstacles.push_back({{scenario == 0 ? 0.0 : 0.8,0.8,1.0},{0.1,0.2,0.1},0.0,0.0,false,{0.0,0.0,-8.0}});
+    kimia::MeshBallGroundReport report; u32 hits = 0U;
+    for (int i=0; i<30; ++i) {
+      const auto status = kimia::advanceMeshBallGround(shell.collider,goal,ball,0.08,1.0/120.0,settings,report);
+      if (status != kimia::MeshBallGroundStatus::Advanced) std::printf("kinematic goal scenario=%d step=%d status=%d\n",scenario,i,static_cast<int>(status));
+      KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+      hits += report.meshObstacleImpacts;
+      settings.obstacles[0].center += settings.obstacles[0].velocity * (1.0/120.0);
+    }
+    if (scenario == 0) KIMIA_REQUIRE(hits == 0U && goal.linearVelocity.length() < 1e-9 && settings.obstacles[0].center.z < -0.9);
+    else KIMIA_REQUIRE(hits > 0U && goal.linearVelocity.length() > 0.1);
+  }
+}
+
+KIMIA_TEST(physics_mesh_world_kinematic_obstacle_is_frame_rate_independent) {
+  const std::vector<Vec3> vertices{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.5,0.5},{0.0,-0.5,0.5}};
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(vertices,{0,1,2,0,2,3},{1.0,1.0,1.0},2.0,shell));
+  Vec3 positions[2], velocities[2], boxes[2];
+  for (int scenario=0; scenario<2; ++scenario) {
+    PhysicsWorld world;
+    KIMIA_REQUIRE(world.removeCharacter(kimia::kPrimaryCharacter)); world.addPlane(0.0);
+    SphereBody ball; ball.position = {5.0,2.0,0.0}; ball.rollingFriction = 0.0; ball.magnusFactor = 0.0;
+    const u32 id = world.addSphere(ball);
+    kimia::MeshBallGroundSettings settings; settings.ground.gravity = {};
+    settings.obstacles.push_back({{-1.0,2.0,0.0},{0.2,1.0,1.0},0.0,0.0,false,{20.0,0.0,0.0}});
+    KIMIA_REQUIRE(world.configureMeshExperiment(id,shell,{{0.0,2.0,0.0},{}},settings) == kimia::MeshWorldStatus::Ready);
+    const int frames = scenario == 0 ? 12 : 48;
+    for (int frame=0; frame<frames; ++frame) {
+      world.advance(0.4/static_cast<f64>(frames));
+      KIMIA_REQUIRE(world.meshExperimentStatus() == kimia::MeshWorldStatus::Advanced || world.meshExperimentStatus() == kimia::MeshWorldStatus::Ready);
+    }
+    KIMIA_REQUIRE(world.stepCount() == 48U);
+    positions[scenario] = world.meshExperimentBody()->position;
+    velocities[scenario] = world.meshExperimentBody()->linearVelocity;
+    boxes[scenario] = world.meshExperimentObstacles()->at(0).center;
+  }
+  KIMIA_REQUIRE((positions[0]-positions[1]).length() < 1e-10 && (velocities[0]-velocities[1]).length() < 1e-10);
+  KIMIA_REQUIRE((boxes[0]-boxes[1]).length() < 1e-10);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_moving_box_contacts_falling_goal_while_ball_crosses) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(model->mesh.positions,model->mesh.indices,{1.0,1.0,1.0},10.0,shell));
+  kimia::RigidContactBody goal, ball;
+  KIMIA_REQUIRE(kimia::meshShellBodyFromModelPose(shell,{{0.0,0.7,0.0},{}},goal));
+  ball.position = {0.0,1.2,2.0}; ball.linearVelocity.z = -8.0;
+  ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallGroundSettings settings;
+  settings.obstacles.push_back({{0.8,1.2,1.0},{0.1,0.2,0.1},0.0,0.0,false,{0.0,0.0,-4.0}});
+  kimia::MeshBallGroundReport report; u32 boxHits=0U, ballHits=0U, groundHits=0U;
+  for (int i=0; i<150; ++i) {
+    const auto status = kimia::advanceMeshBallGround(shell.collider,goal,ball,0.08,1.0/120.0,settings,report);
+    if (status != kimia::MeshBallGroundStatus::Advanced) std::printf("falling goal moving box step=%d status=%d\n",i,static_cast<int>(status));
+    KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+    boxHits += report.meshObstacleImpacts; ballHits += report.meshBallImpacts; groundHits += report.meshGroundImpacts;
+    settings.obstacles[0].center += settings.obstacles[0].velocity*(1.0/120.0);
+  }
+  KIMIA_REQUIRE(boxHits > 0U && ballHits == 0U && groundHits > 0U && ball.position.z < -1.0);
+}
+
+KIMIA_TEST(physics_aabb_aabb_sweep_relative_motion_overlap_and_validation) {
+  kimia::AabbAabbHit hit;
+  KIMIA_REQUIRE(kimia::sweepAabbAabb({-2.0,0.0,0.0},{0.5,0.5,0.5},{2.0,0.0,0.0},
+    {2.0,0.0,0.0},{0.5,0.5,0.5},{-2.0,0.0,0.0},hit) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(near(hit.time,0.75,1e-12) && hit.normal.x == 1.0 && near(hit.point.x,0.0,1e-12));
+  KIMIA_REQUIRE(kimia::sweepAabbAabb({},{1.0,1.0,1.0},{},{0.5,0.0,0.0},{1.0,1.0,1.0},{},hit) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(hit.time == 0.0 && near(hit.penetration,1.5,1e-12) && hit.normal.x == 1.0);
+  hit.time = 42.0;
+  KIMIA_REQUIRE(kimia::sweepAabbAabb({},{1.0,1.0,1.0},{}, {3.0,3.0,0.0},{1.0,1.0,1.0},{-4.0,0.0,0.0},hit) == kimia::MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(kimia::sweepAabbAabb({},{-1.0,1.0,1.0},{}, {},{1.0,1.0,1.0},{},hit) == kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(hit.time == 42.0);
+}
+
+KIMIA_TEST(physics_aabb_aabb_sweep_randomized_no_sampled_false_miss) {
+  unsigned int state = 71839U;
+  const auto random = [&state]() { state = state * 1664525U + 1013904223U; return static_cast<f64>(state >> 8U) / 16777216.0; };
+  for (int trial = 0; trial < 500; ++trial) {
+    const Vec3 a{random()*4.0-2.0,random()*4.0-2.0,random()*4.0-2.0};
+    const Vec3 b{random()*4.0-2.0,random()*4.0-2.0,random()*4.0-2.0};
+    const Vec3 da{random()*4.0-2.0,random()*4.0-2.0,random()*4.0-2.0};
+    const Vec3 db{random()*4.0-2.0,random()*4.0-2.0,random()*4.0-2.0};
+    const Vec3 ha{0.1+random(),0.1+random(),0.1+random()}, hb{0.1+random(),0.1+random(),0.1+random()};
+    kimia::AabbAabbHit hit;
+    const auto result = kimia::sweepAabbAabb(a,ha,da,b,hb,db,hit);
+    KIMIA_REQUIRE(result != kimia::MeshSweepStatus::Invalid && result != kimia::MeshSweepStatus::Indeterminate);
+    for (int sample = 0; sample <= 200; ++sample) {
+      const f64 t = static_cast<f64>(sample)/200.0;
+      const Vec3 d = b+db*t-a-da*t;
+      if (std::abs(d.x) <= ha.x+hb.x && std::abs(d.y) <= ha.y+hb.y && std::abs(d.z) <= ha.z+hb.z)
+        KIMIA_REQUIRE(result == kimia::MeshSweepStatus::Hit && hit.time <= t+1e-9);
+    }
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_dynamic_box_mesh_impact_conserves_linear_momentum) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.0,0.5}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {0.0,2.0,0.0}; body.inverseMass = 1.0;
+  ball.position = {5.0,2.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshDynamicBox box; box.body.position = {-1.0,2.0,0.0}; box.body.linearVelocity.x = 120.0;
+  box.body.inverseMass = 1.0; box.halfExtents = {0.2,0.2,0.2}; box.friction = 0.0;
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity = {}; settings.ground.friction = 0.0;
+  kimia::MeshBallGroundReport report;
+  const auto status = kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report,&box);
+  if (status != kimia::MeshBallGroundStatus::Advanced) std::printf("dynamic mesh status=%d\n",static_cast<int>(status));
+  KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.meshDynamicBoxImpacts > 0U && near(body.linearVelocity.x,60.0,1e-7) && near(box.body.linearVelocity.x,60.0,1e-7));
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_dynamic_box_ball_impact_conserves_linear_momentum) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.0,0.5}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {5.0,2.0,0.0}; body.inverseMass = 1.0;
+  ball.position = {-1.0,2.0,0.0}; ball.linearVelocity.x = 120.0; ball.inverseMass = 1.0;
+  ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshDynamicBox box; box.body.position = {0.0,2.0,0.0}; box.body.inverseMass = 1.0;
+  box.halfExtents = {0.2,0.2,0.2}; box.friction = 0.0;
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity = {}; settings.ballFriction = 0.0;
+  kimia::MeshBallGroundReport report;
+  const auto status = kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report,&box);
+  if (status != kimia::MeshBallGroundStatus::Advanced) std::printf("dynamic ball status=%d\n",static_cast<int>(status));
+  KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.ballDynamicBoxImpacts > 0U && near(ball.linearVelocity.x,60.0,1e-7) && near(box.body.linearVelocity.x,60.0,1e-7));
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_dynamic_box_falls_and_rests_on_plane) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.0,0.5}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {5.0,2.0,0.0}; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position = {-5.0,2.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshDynamicBox box; box.body.position = {0.0,2.0,0.0}; box.body.inverseMass = 1.0;
+  box.halfExtents = {0.2,0.2,0.2};
+  kimia::MeshBallGroundSettings settings; kimia::MeshBallGroundReport report; u32 impacts = 0U;
+  for (int i=0; i<300; ++i) {
+    const auto status = kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report,&box);
+    if (status != kimia::MeshBallGroundStatus::Advanced) std::printf("dynamic fall step=%d status=%d\n",i,static_cast<int>(status));
+    KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+    impacts += report.dynamicBoxGroundImpacts; KIMIA_REQUIRE(box.body.position.y >= 0.1999);
+  }
+  KIMIA_REQUIRE(impacts > 0U && near(box.body.position.y,0.2,1e-3) && std::abs(box.body.linearVelocity.y) < 1e-3);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_dynamic_box_sweeps_static_obstacle) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.0,0.5}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {5.0,2.0,0.0}; body.inverseMass = 1.0;
+  ball.position = {-5.0,2.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshDynamicBox box; box.body.position = {-1.0,2.0,0.0}; box.body.linearVelocity.x = 120.0;
+  box.body.inverseMass = 1.0; box.halfExtents = {0.2,0.2,0.2}; box.friction = 0.0;
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity = {};
+  settings.obstacles.push_back({{0.0,2.0,0.0},{0.2,1.0,1.0},0.0,0.0,true});
+  kimia::MeshBallGroundReport report;
+  const auto status = kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report,&box);
+  if (status != kimia::MeshBallGroundStatus::Advanced) std::printf("dynamic obstacle status=%d\n",static_cast<int>(status));
+  KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.dynamicBoxObstacleImpacts > 0U && box.body.position.x < -0.399 && std::abs(box.body.linearVelocity.x) < 1e-8);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_dynamic_box_failure_is_atomic) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.0,0.5}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {0.0,2.0,0.0}; body.inverseMass = 1.0;
+  ball.position = {5.0,2.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshDynamicBox box; box.body.position = {0.0,2.0,0.0}; box.body.inverseMass = 1.0;
+  box.halfExtents = {0.2,0.2,0.2};
+  kimia::MeshBallGroundSettings settings; kimia::MeshBallGroundReport report; report.meshDynamicBoxImpacts = 42U;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report,&box) == kimia::MeshBallGroundStatus::Unresolved);
+  KIMIA_REQUIRE(body.position.y == 2.0 && box.body.position.y == 2.0 && report.meshDynamicBoxImpacts == 42U);
+  box.body.angularVelocity.x = 1.0;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report,&box) == kimia::MeshBallGroundStatus::Invalid);
+  KIMIA_REQUIRE(body.position.y == 2.0 && box.body.position.y == 2.0 && report.meshDynamicBoxImpacts == 42U);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_dynamic_box_supports_ball_while_resting_on_ground) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.0,0.5}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {5.0,2.0,0.0}; body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position = {0.0,0.5,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {10.0,10.0,10.0};
+  kimia::MeshDynamicBox box; box.body.position = {0.0,0.2,0.0}; box.body.inverseMass = 0.5;
+  box.halfExtents = {0.2,0.2,0.2};
+  kimia::MeshBallGroundSettings settings; settings.ballRestitution = 0.0; kimia::MeshBallGroundReport report;
+  for (int i=0; i<300; ++i) {
+    const auto status = kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report,&box);
+    if (status != kimia::MeshBallGroundStatus::Advanced) std::printf("stacked box step=%d status=%d\n",i,static_cast<int>(status));
+    KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+    KIMIA_REQUIRE(box.body.position.y > 0.199 && ball.position.y > 0.498);
+  }
+  KIMIA_REQUIRE(std::abs(ball.position.y-0.5) < 0.002 && std::abs(box.body.position.y-0.2) < 0.002);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_dynamic_box_crosses_real_goal_opening_or_moves_post) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj", error);
+  if (!model) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(model->mesh.positions,model->mesh.indices,{1.0,1.0,1.0},10.0,shell));
+  for (int scenario=0; scenario<2; ++scenario) {
+    kimia::RigidContactBody goal, ball;
+    KIMIA_REQUIRE(kimia::meshShellBodyFromModelPose(shell,{{0.0,0.3,0.0},{}},goal));
+    ball.position = {5.0,2.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+    kimia::MeshDynamicBox box; box.body.position = {scenario == 0 ? 0.0 : 0.8,0.8,1.0};
+    box.body.linearVelocity.z = -8.0; box.body.inverseMass = 1.0; box.halfExtents = {0.1,0.2,0.1};
+    kimia::MeshBallGroundSettings settings; settings.ground.gravity = {}; kimia::MeshBallGroundReport report;
+    u32 hits = 0U;
+    for (int i=0; i<30; ++i) {
+      const auto status = kimia::advanceMeshBallGround(shell.collider,goal,ball,0.08,1.0/120.0,settings,report,&box);
+      if (status != kimia::MeshBallGroundStatus::Advanced) std::printf("dynamic goal scenario=%d step=%d status=%d\n",scenario,i,static_cast<int>(status));
+      KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+      hits += report.meshDynamicBoxImpacts;
+    }
+    if (scenario == 0) KIMIA_REQUIRE(hits == 0U && goal.linearVelocity.length() < 1e-9 && box.body.position.z < -0.9);
+    else KIMIA_REQUIRE(hits > 0U && goal.linearVelocity.length() > 0.1 && box.body.linearVelocity.z > -7.9);
+  }
+}
+
+KIMIA_TEST(physics_mesh_world_dynamic_box_transfers_impulse_and_rejects_unsupported_scenes) {
+  const std::vector<Vec3> vertices{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.5,0.5},{0.0,-0.5,0.5}};
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(vertices,{0,1,2,0,2,3},{1.0,1.0,1.0},2.0,shell));
+  PhysicsWorld world;
+  KIMIA_REQUIRE(world.removeCharacter(kimia::kPrimaryCharacter)); world.addPlane(0.0);
+  SphereBody ball; ball.position = {5.0,2.0,0.0}; ball.rollingFriction = 0.0; ball.magnusFactor = 0.0;
+  const u32 ballId = world.addSphere(ball);
+  DynamicBox box; box.position = {-1.0,2.0,0.0}; box.velocity = {120.0,0.0,0.0};
+  box.halfExtents = {0.2,0.2,0.2}; box.rollingFriction = 0.0; box.friction = 0.0;
+  const u32 boxId = world.addDynamicBox(box);
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity = {}; settings.ground.friction = 0.0;
+  KIMIA_REQUIRE(world.configureMeshExperiment(ballId,shell,{{0.0,2.0,0.0},{}},settings) == kimia::MeshWorldStatus::Ready);
+  KIMIA_REQUIRE(world.advance(1.0/120.0) == 1U);
+  KIMIA_REQUIRE(world.meshExperimentReport()->meshDynamicBoxImpacts > 0U);
+  KIMIA_REQUIRE(world.meshExperimentBody()->linearVelocity.x > 1.0 && world.dynamicBox(boxId)->velocity.x < 119.0);
+  KIMIA_REQUIRE(near(2.0*world.meshExperimentBody()->linearVelocity.x + world.dynamicBox(boxId)->velocity.x,120.0,1e-6));
+  const auto before = *world.dynamicBox(boxId);
+  const auto beforeMesh = *world.meshExperimentBody();
+  const u32 another = world.addDynamicBox(box);
+  KIMIA_REQUIRE(world.advance(1.0/120.0) == 0U && world.meshExperimentStatus() == kimia::MeshWorldStatus::UnsupportedScene);
+  KIMIA_REQUIRE(world.dynamicBox(boxId)->position.x == before.position.x && world.meshExperimentBody()->position.x == beforeMesh.position.x);
+  KIMIA_REQUIRE(world.removeDynamicBox(another));
+  world.dynamicBox(boxId)->rollingFriction = 0.05;
+  KIMIA_REQUIRE(world.advance(0.0) == 0U && world.meshExperimentStatus() == kimia::MeshWorldStatus::UnsupportedScene);
+  world.dynamicBox(boxId)->rollingFriction = 0.0;
+  KIMIA_REQUIRE(world.advance(0.0) == 1U && world.meshExperimentStatus() == kimia::MeshWorldStatus::Advanced);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_dynamic_box_hits_falling_goal_while_ball_uses_opening) {
+  std::string error;
+  const auto model = kimia::assets::loadMesh("assets/street/props/goal_small.obj",error);
+  if (!model) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(model->mesh.positions,model->mesh.indices,{1.0,1.0,1.0},10.0,shell));
+  kimia::RigidContactBody goal, ball;
+  KIMIA_REQUIRE(kimia::meshShellBodyFromModelPose(shell,{{0.0,0.7,0.0},{}},goal));
+  ball.position = {0.0,1.2,2.0}; ball.linearVelocity.z = -8.0;
+  ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshDynamicBox box; box.body.position = {0.8,1.2,1.0}; box.body.linearVelocity.z = -4.0;
+  box.body.inverseMass = 1.0; box.halfExtents = {0.1,0.2,0.1}; box.friction = 0.0;
+  kimia::MeshBallGroundSettings settings;
+  settings.obstacles.push_back({{4.0,0.5,0.0},{0.2,0.5,1.0},0.0,0.0,true});
+  kimia::MeshBallGroundReport report; u32 boxHits=0U, ballHits=0U, groundHits=0U;
+  for (int i=0; i<150; ++i) {
+    const auto status = kimia::advanceMeshBallGround(shell.collider,goal,ball,0.08,1.0/120.0,settings,report,&box);
+    if (status != kimia::MeshBallGroundStatus::Advanced) std::printf("dynamic falling goal step=%d status=%d\n",i,static_cast<int>(status));
+    KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+    boxHits += report.meshDynamicBoxImpacts; ballHits += report.meshBallImpacts; groundHits += report.meshGroundImpacts;
+  }
+  KIMIA_REQUIRE(boxHits > 0U && ballHits == 0U && groundHits > 0U && ball.position.z < -1.0);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_dynamic_box_hit_by_moving_kinematic_obstacle) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.0,0.5}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {5.0,2.0,0.0}; body.inverseMass = 1.0;
+  ball.position = {-5.0,2.0,0.0}; ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshDynamicBox box; box.body.position = {0.0,2.0,0.0}; box.body.inverseMass = 1.0;
+  box.halfExtents = {0.2,0.2,0.2}; box.friction = 0.0;
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity = {};
+  settings.obstacles.push_back({{-1.0,2.0,0.0},{0.2,1.0,1.0},0.0,0.0,true,{120.0,0.0,0.0}});
+  kimia::MeshBallGroundReport report;
+  const auto status = kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report,&box);
+  KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.dynamicBoxObstacleImpacts > 0U && near(box.body.linearVelocity.x,120.0,1e-7));
+  KIMIA_REQUIRE(box.body.position.x > 0.399 && box.body.position.x < 0.401);
+}
+
+KIMIA_TEST(physics_mesh_world_dynamic_box_unresolved_step_keeps_all_positions_and_retries) {
+  const std::vector<Vec3> vertices{{0.0,-0.5,-0.5},{0.0,0.5,-0.5},{0.0,0.5,0.5},{0.0,-0.5,0.5}};
+  kimia::PreparedMeshShell shell;
+  KIMIA_REQUIRE(kimia::prepareMeshShell(vertices,{0,1,2,0,2,3},{1.0,1.0,1.0},2.0,shell));
+  PhysicsWorld world;
+  KIMIA_REQUIRE(world.removeCharacter(kimia::kPrimaryCharacter)); world.addPlane(0.0);
+  SphereBody ball; ball.position = {5.0,2.0,0.0}; ball.rollingFriction = 0.0; ball.magnusFactor = 0.0;
+  const u32 ballId = world.addSphere(ball);
+  DynamicBox box; box.position = {-3.0,2.0,0.0}; box.halfExtents = {0.2,0.2,0.2}; box.rollingFriction = 0.0;
+  const u32 boxId = world.addDynamicBox(box);
+  KIMIA_REQUIRE(world.configureMeshExperiment(ballId,shell,{{0.0,2.0,0.0},{}}) == kimia::MeshWorldStatus::Ready);
+  world.dynamicBox(boxId)->position = {0.0,2.0,0.0};
+  const auto bodyBefore = *world.meshExperimentBody(); const auto ballBefore = *world.sphere(ballId);
+  KIMIA_REQUIRE(world.advance(1.0/120.0) == 0U && world.meshExperimentStatus() == kimia::MeshWorldStatus::Unresolved);
+  KIMIA_REQUIRE(world.dynamicBox(boxId)->position.y == 2.0 && world.sphere(ballId)->position.y == ballBefore.position.y);
+  KIMIA_REQUIRE(world.meshExperimentBody()->position.y == bodyBefore.position.y && world.stepCount() == 0U);
+  world.dynamicBox(boxId)->position = box.position;
+  KIMIA_REQUIRE(world.advance(0.0) == 1U && world.meshExperimentStatus() == kimia::MeshWorldStatus::Advanced);
+  KIMIA_REQUIRE(world.dynamicBox(boxId)->position.y < 2.0 && world.stepCount() == 1U);
+}
+
+KIMIA_TEST(physics_mesh_impact_step_rejects_deep_relative_overlap_at_small_radii) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,-1.0,0.0},{1.0,-1.0,0.0},{0.0,1.0,0.0}}}));
+  for (const double radius : {0.1, 1e-6, 1e-7, 1e-8, 1e-11}) {
+    kimia::RigidContactBody body, ball;
+    body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+    ball.position = {0.0,0.0,0.1*radius}; ball.linearVelocity = {0.0,0.0,-1.0};
+    ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+    kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0;
+    const auto status = kimia::advanceMeshSphereImpact(mesh,body,ball,radius,1.0/120.0,0.5,0.0,result);
+    KIMIA_REQUIRE(status == kimia::MeshImpactStepStatus::UnresolvedContact);
+    KIMIA_REQUIRE(body.position.z == 0.0 && body.linearVelocity.z == 0.0 &&
+                  ball.position.z == 0.1*radius && ball.linearVelocity.z == -1.0 && result.consumedSeconds == 42.0);
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_rejects_deep_relative_overlap_atomically_at_small_radius) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,-1.0,0.0},{1.0,-1.0,0.0},{0.0,1.0,0.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+  ball.position = {0.0,0.0,1e-8}; ball.linearVelocity = {0.0,0.0,-1.0};
+  ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+  kimia::MeshBallSettings settings; settings.gravity = {};
+  kimia::MeshBallStepReport report; report.impacts = 42U;
+  KIMIA_REQUIRE(kimia::advanceMeshBall(mesh,body,ball,1e-7,1.0/120.0,settings,report) ==
+                kimia::MeshBallStepStatus::Unresolved);
+  KIMIA_REQUIRE(body.position.z == 0.0 && body.linearVelocity.z == 0.0 &&
+                ball.position.z == 1e-8 && ball.linearVelocity.z == -1.0 && report.impacts == 42U);
+}
+
+KIMIA_TEST(physics_mesh_impact_step_preserves_approaching_exact_contact_at_small_radii) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,-1.0,0.0},{1.0,-1.0,0.0},{0.0,1.0,0.0}}}));
+  for (const double radius : {0.1, 1e-6, 1e-7, 1e-8, 1e-11}) {
+    kimia::RigidContactBody body, ball;
+    body.inverseMass = 1.0; body.inverseInertia = {1.0,1.0,1.0};
+    ball.position = {0.0,0.0,radius}; ball.linearVelocity = {0.0,0.0,-1.0};
+    ball.inverseMass = 1.0; ball.inverseInertia = {1.0,1.0,1.0};
+    kimia::MeshImpactStepResult result;
+    KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh,body,ball,radius,1.0/120.0,0.5,0.0,result) ==
+                  kimia::MeshImpactStepStatus::Impact);
+    KIMIA_REQUIRE(result.consumedSeconds == 0.0 && ball.linearVelocity.z > -1.0);
+  }
+}
+
+KIMIA_TEST(physics_mesh_closest_sphere_contact_normal_points_toward_tiny_nonzero_offsets) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,-1.0,0.0},{1.0,-1.0,0.0},{0.0,1.0,0.0}}}));
+  for (double z : {-2e-12, -1e-12, -5e-13, -1e-20, -1e-200, 1e-200, 1e-20, 5e-13, 1e-12, 2e-12}) {
+    kimia::MeshSphereContact contact;
+    KIMIA_REQUIRE(mesh.closestSphereContactAtPose({}, {0.0,0.0,z}, 3e-12, 0.0, contact) ==
+                  kimia::MeshSweepStatus::Hit);
+    KIMIA_REQUIRE(contact.point.x == 0.0 && contact.point.y == 0.0 && contact.point.z == 0.0);
+    KIMIA_REQUIRE(contact.normal.x == 0.0 && contact.normal.y == 0.0 && contact.normal.z == (z < 0.0 ? -1.0 : 1.0));
+  }
+  kimia::MeshSphereContact zero;
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose({}, {}, 3e-12, 0.0, zero) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(zero.normal.z == 1.0); // At exact coincidence use winding.
+}
+
+KIMIA_TEST(physics_mesh_closest_sphere_contact_small_normal_respects_winding_and_pose) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,-1.0,0.0},{0.0,1.0,0.0},{1.0,-1.0,0.0}}}));
+  kimia::MeshSphereContact contact;
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose({}, {0.0,0.0,5e-13}, 1e-12, 0.0, contact) ==
+                kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(contact.normal.z == 1.0); // Opposite to the reversed winding.
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose({}, {}, 1e-12, 0.0, contact) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(contact.normal.z == -1.0); // Exact coincidence still uses winding.
+  const kimia::TriangleMeshPose pose{{2.0,0.0,0.0}, {1.0,0.0,0.0,0.0}}; // half-turn around x
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose(pose, {2.0,0.0,-5e-13}, 1e-12, 0.0, contact) ==
+                kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(contact.point.x == 2.0 && contact.normal.z == -1.0);
+}
+
+KIMIA_TEST(physics_mesh_closest_sphere_contact_tiny_diagonal_vertex_normal_is_unit) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,0.0,0.0},{1.0,0.0,0.0},{0.0,1.0,0.0}}}));
+  kimia::MeshSphereContact contact;
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose({}, {-1e-200,0.0,-1e-200}, 1e-12, 0.0, contact) ==
+                kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(near(contact.normal.x, -std::sqrt(0.5), 1e-15));
+  KIMIA_REQUIRE(contact.normal.y == 0.0 && near(contact.normal.z, -std::sqrt(0.5), 1e-15));
+  KIMIA_REQUIRE(near(std::hypot(contact.normal.x,contact.normal.y,contact.normal.z), 1.0, 1e-15));
+}
+
+KIMIA_TEST(physics_sphere_aabb_tiny_corner_gap_has_diagonal_normal_and_nonnegative_penetration) {
+  const double p = 1.0 + 5e-13;
+  const double gap = std::hypot(p-1.0,p-1.0);
+  for (const double radius : {1e-13,1e-12,1e-7}) {
+    for (const double sign : {-1.0,1.0}) {
+      kimia::SphereAabbHit hit; hit.time = 42.0;
+      const auto status = kimia::sweepSphereAabb({sign*p,sign*p,0},radius,{}, {},{1,1,1},{},hit);
+      if (radius < gap) {
+        KIMIA_REQUIRE(status == kimia::MeshSweepStatus::Miss && hit.time == 42.0);
+        continue;
+      }
+      KIMIA_REQUIRE(status == kimia::MeshSweepStatus::Hit);
+      KIMIA_REQUIRE(hit.time == 0.0 && near(hit.normal.x,sign*std::sqrt(0.5),1e-15) &&
+                    near(hit.normal.y,sign*std::sqrt(0.5),1e-15) && hit.normal.z == 0.0);
+      KIMIA_REQUIRE(near(hit.point.x,sign,1e-15) && near(hit.point.y,sign,1e-15));
+      KIMIA_REQUIRE(hit.penetration >= 0.0 && near(hit.penetration,std::max(0.0,radius-gap),1e-20));
+    }
+  }
+  kimia::SphereAabbHit inside;
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({},0.25,{}, {},{1,1,1},{},inside) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(inside.normal.x == 1.0 && inside.penetration == 1.25);
+}
+
+KIMIA_TEST(physics_rotating_mesh_sphere_sweep_tiny_gap_normal_follows_geometry_not_velocity) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1,-1,0},{1,-1,0},{0,1,0}}}));
+  // Keep the nonzero signed normal test within the radius-scaled proximity margin.
+  for (const double z : {-1.0000005e-13,1.0000005e-13}) for (const double velocity : {-1.0,1.0}) {
+    kimia::SphereTriangleHit hit;
+    KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0,0,1},0.01,{0,0,z},1e-13,
+                                          {0,0,velocity*0.01},{},hit) == kimia::MeshSweepStatus::Hit);
+    KIMIA_REQUIRE(hit.time == 0.0 && hit.normal.z == (z<0 ? -1.0 : 1.0));
+  }
+}
+
+KIMIA_TEST(physics_rotating_mesh_sphere_impact_does_not_impulse_separating_tiny_sphere) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1,-1,0},{1,-1,0},{0,1,0}}}));
+  for (const double sign : {-1.0,1.0}) {
+    kimia::RigidContactBody body,ball;
+    body.inverseMass=1; body.inverseInertia={1,1,1}; body.angularVelocity={0,0,1};
+    ball.position={0,0,sign*1.0000005e-13}; ball.inverseMass=1; ball.inverseInertia={1,1,1};
+    ball.linearVelocity={0,0,sign};
+    kimia::MeshImpactStepResult result; result.consumedSeconds=42;
+    KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh,body,ball,1e-13,0.01,0.5,0,result) ==
+                  kimia::MeshImpactStepStatus::UnresolvedContact);
+    KIMIA_REQUIRE(body.linearVelocity.z == 0.0 && body.angularVelocity.z == 1.0 &&
+                  ball.linearVelocity.z == sign && ball.position.z == sign*1.0000005e-13 && result.consumedSeconds == 42);
+  }
+}
+
+KIMIA_TEST(physics_sphere_triangle_stationary_subnormal_squares_do_not_create_false_overlap) {
+  const kimia::CollisionTriangle tri{{-1,-1,0},{1,-1,0},{0,1,0}};
+  for (double sign : {-1.0,1.0}) {
+    kimia::SphereTriangleHit hit; hit.time=42.0; hit.normal={9,8,7};
+    KIMIA_REQUIRE(!kimia::sweepSphereTriangle({0,0,sign*2e-200},1e-200,{},tri,{},hit));
+    KIMIA_REQUIRE(hit.time == 42.0 && hit.normal.x == 9.0);
+    KIMIA_REQUIRE(kimia::sweepSphereTriangle({0,0,sign*0.5e-200},1e-200,{},tri,{},hit));
+    KIMIA_REQUIRE(hit.time == 0.0 && hit.normal.z == sign);
+  }
+}
+
+KIMIA_TEST(physics_sphere_triangle_tiny_nonzero_overlap_normal_follows_center_not_velocity) {
+  const kimia::CollisionTriangle tri{{-1,-1,0},{1,-1,0},{0,1,0}};
+  for (double sign : {-1.0,1.0}) for (double velocity : {-1.0,1.0}) {
+    kimia::SphereTriangleHit hit;
+    KIMIA_REQUIRE(kimia::sweepSphereTriangle({0,0,sign*1e-170},1e-160,{0,0,velocity},tri,{},hit));
+    KIMIA_REQUIRE(hit.time == 0.0 && hit.normal.z == sign);
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_pinch_resting_ball_advances_within_skin) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-0.5,-0.5},{0,0.5,-0.5},{0,0,0.5}}}));
+  for (const u32 passes : {1U,4U}) for (double overlap : {0.0,0.00002}) {
+    kimia::RigidContactBody body,ball;
+    body.position={5,2,0}; body.inverseMass=1; body.inverseInertia={1,1,1};
+    ball.position={0,2,0}; ball.inverseMass=1; ball.inverseInertia={1,1,1};
+    kimia::MeshBallGroundSettings settings; settings.ground.gravity={}; settings.ground.substeps=1;
+    settings.supportPasses=passes;
+    settings.obstacles.push_back({{-0.6+overlap,2,0},{0.5,0.5,0.5},0,0,true});
+    settings.obstacles.push_back({{0.6-overlap,2,0},{0.5,0.5,0.5},0,0,true});
+    kimia::MeshBallGroundReport report;
+    for (int step=0;step<60;++step) {
+      KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120,settings,report) ==
+                    kimia::MeshBallGroundStatus::Advanced);
+      const double leftDepth=overlap-ball.position.x, rightDepth=overlap+ball.position.x;
+      KIMIA_REQUIRE(leftDepth <= 0.000100001 && rightDepth <= 0.000100001);
+      KIMIA_REQUIRE(ball.linearVelocity.x == 0.0 && ball.position.y == 2.0);
+    }
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_pinch_incompatible_constraints_fail_atomically) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-0.5,-0.5},{0,0.5,-0.5},{0,0,0.5}}}));
+  for (int scenario : {0,1,2}) {
+    kimia::RigidContactBody body,ball;
+    body.position={5,2,0}; body.inverseMass=1; body.inverseInertia={1,1,1};
+    ball.position={0,2,0}; ball.inverseMass=1; ball.inverseInertia={1,1,1};
+    kimia::MeshBallGroundSettings settings; settings.ground.gravity={}; settings.ground.substeps=1;
+    settings.supportPasses=4;
+    const double overlap=scenario==0 ? 0.001 : scenario==1 ? 0.00005 : 0.0;
+    if (scenario==2) settings.ground.maxCorrection=0.0;
+    settings.obstacles.push_back({{-0.6+overlap,2,0},{0.5,0.5,0.5},0,0,true});
+    settings.obstacles.push_back({{0.6-overlap,2,0},{0.5,0.5,0.5},0,0,true});
+    kimia::MeshBallGroundReport report; report.meshSupports=42;
+    KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120,settings,report) ==
+                  kimia::MeshBallGroundStatus::Unresolved);
+    KIMIA_REQUIRE(ball.position.x==0.0 && ball.linearVelocity.x==0.0 && body.position.x==5.0 && report.meshSupports==42);
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_leaving_one_wall_still_sweeps_the_next) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-0.5,-0.5},{0,0.5,-0.5},{0,0,0.5}}}));
+  kimia::RigidContactBody body,ball;
+  body.position={5,2,0}; body.inverseMass=1; body.inverseInertia={1,1,1};
+  ball.position={0.100001,2,0}; ball.linearVelocity.x=120;
+  ball.inverseMass=1; ball.inverseInertia={1,1,1};
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity={}; settings.ground.substeps=1;
+  settings.ballRestitution=0; settings.ballFriction=0;
+  settings.obstacles.push_back({{-0.5,2,0},{0.5,0.5,0.5},0,0,true});
+  settings.obstacles.push_back({{1,2,0},{0.2,0.5,0.5},0,0,true});
+  kimia::MeshBallGroundReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120,settings,report) ==
+                kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.ballObstacleImpacts>0 && ball.position.x<0.7001 && std::abs(ball.linearVelocity.x)<1e-8);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_sphere_can_slide_tangentially_past_obstacle) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-0.5,-0.5},{0,0.5,-0.5},{0,0,0.5}}}));
+  kimia::RigidContactBody body,ball;
+  body.position={5,2,0}; body.inverseMass=1; body.inverseInertia={1,1,1};
+  ball.position={0.100001,2,0}; ball.linearVelocity.y=60;
+  ball.inverseMass=1; ball.inverseInertia={1,1,1};
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity={}; settings.ground.substeps=1;
+  settings.ballFriction=0;
+  settings.obstacles.push_back({{-0.5,2,0},{0.5,0.5,0.5},0,0,true});
+  kimia::MeshBallGroundReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120,settings,report) ==
+                kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(near(ball.position.y,2.5,1e-10) && ball.position.x >= 0.1 &&
+                near(ball.linearVelocity.y,60.0,1e-10) && report.ballObstacleImpacts == 0U);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_supported_contact_does_not_hide_repeated_impacts) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-0.5,-0.5},{0,0.5,-0.5},{0,0,0.5}}}));
+  kimia::RigidContactBody body,ball;
+  body.position={5,2,0}; body.inverseMass=1; body.inverseInertia={1,1,1};
+  ball.position={0.100001,2,0}; ball.linearVelocity.x=240;
+  ball.inverseMass=1; ball.inverseInertia={1,1,1};
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity={}; settings.ground.substeps=1;
+  settings.ballFriction=0; settings.ballRestitution=1;
+  settings.obstacles.push_back({{-0.5,2,0},{0.5,0.5,0.5},1,0,true});
+  settings.obstacles.push_back({{0.8,2,0},{0.2,0.5,0.5},1,0,true});
+  kimia::MeshBallGroundReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120,settings,report) ==
+                kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.ballObstacleImpacts >= 2U && ball.position.x >= 0.0999 && ball.position.x <= 0.5001);
+  KIMIA_REQUIRE(near(std::abs(ball.linearVelocity.x),240.0,1e-7));
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_moving_obstacle_pushes_and_incompatible_pinch_is_atomic) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-0.5,-0.5},{0,0.5,-0.5},{0,0,0.5}}}));
+  for (int pinched : {0,1}) {
+    kimia::RigidContactBody body,ball;
+    body.position={5,2,0}; body.inverseMass=1; body.inverseInertia={1,1,1};
+    ball.position={0.100001,2,0}; ball.inverseMass=1; ball.inverseInertia={1,1,1};
+    kimia::MeshBallGroundSettings settings; settings.ground.gravity={}; settings.ground.substeps=1;
+    settings.ballFriction=0; settings.ballRestitution=0;
+    settings.obstacles.push_back({{-0.5,2,0},{0.5,0.5,0.5},0,0,true,{2,0,0}});
+    if (pinched) settings.obstacles.push_back({{0.400001,2,0},{0.2,0.5,0.5},0,0,true});
+    kimia::MeshBallGroundReport report; report.meshSupports=42;
+    const auto status=kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120,settings,report);
+    if (pinched) {
+      KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Unresolved);
+      KIMIA_REQUIRE(ball.position.x == 0.100001 && ball.linearVelocity.x == 0.0 &&
+                    body.position.x == 5.0 && report.meshSupports == 42U);
+    } else {
+      KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+      KIMIA_REQUIRE(report.ballObstacleImpacts > 0U && near(ball.linearVelocity.x,2.0,1e-9));
+      KIMIA_REQUIRE(ball.position.x > 0.116 && ball.position.x < 0.117);
+    }
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_final_mesh_dynamic_penetration_obeys_correction_limit) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-1,-1},{0,1,-1},{0,1,1}},{{0,-1,-1},{0,1,1},{0,-1,1}}}));
+  for (double limit : {0.00001,0.0001}) {
+    kimia::RigidContactBody m,b;
+    m.position={0,3,0};m.inverseMass=0.012922301710159;m.inverseInertia={1,1,1};m.linearVelocity.x=0.0943971698500509;
+    b.position={1.10382019160308,3,0};b.inverseMass=0.0261331466069077;b.inverseInertia={1,1,1};b.linearVelocity.x=-0.0511536384294201;
+    kimia::MeshDynamicBox box;box.body.position={0.499993319437385,3,0};box.body.inverseMass=5.25050362274715;
+    box.body.linearVelocity.x=0.0389019027795062;box.halfExtents={.5,.5,.5};
+    kimia::MeshBallGroundSettings settings;settings.ground.gravity={};settings.ground.substeps=1;settings.supportPasses=1;
+    settings.ground.maxCorrection=limit;settings.obstacles.push_back({{-1.09721660155837,3,0},{.5,.5,.5},0,0,false});
+    kimia::MeshBallGroundReport report;report.meshSupports=42;
+    const auto status=kimia::advanceMeshBallGround(mesh,m,b,.1,1./120,settings,report,&box);
+    if(limit==0.00001){
+      KIMIA_REQUIRE(status==kimia::MeshBallGroundStatus::Unresolved);
+      KIMIA_REQUIRE(m.position.x==0 && m.linearVelocity.x==0.0943971698500509 &&
+                    b.position.x==1.10382019160308 && b.linearVelocity.x==-0.0511536384294201 &&
+                    box.body.position.x==0.499993319437385 && box.body.linearVelocity.x==0.0389019027795062 &&
+                    report.meshSupports==42);
+    } else {
+      KIMIA_REQUIRE(status==kimia::MeshBallGroundStatus::Advanced);
+      kimia::MeshAabbHit hit;
+      KIMIA_REQUIRE(mesh.sweepAabbAtPose({m.position,m.orientation},box.body.position,box.halfExtents,{}, {},hit)==
+                    kimia::MeshSweepStatus::Hit);
+      KIMIA_REQUIRE(hit.penetration>0.00001 && hit.penetration<0.0001);
+    }
+  }
+}
+
+KIMIA_TEST(physics_mesh_deepest_aabb_contact_checks_all_triangles_and_preserves_output) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-1,-1},{0,1,-1},{0,0,1}},{{0.1,-1,-1},{0.1,1,-1},{0.1,0,1}}}));
+  kimia::MeshAabbHit first,deep;
+  KIMIA_REQUIRE(mesh.sweepAabbAtPose({}, {0.5,0,0}, {0.5,0.5,0.5},{},{},first)==kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(first.penetration<1e-12);
+  KIMIA_REQUIRE(mesh.deepestAabbContactAtPose({}, {0.5,0,0}, {0.5,0.5,0.5},deep)==kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(near(deep.penetration,0.1,1e-12) && near(deep.point.x,0.1,1e-12));
+  deep.time=42; deep.penetration=77;
+  KIMIA_REQUIRE(mesh.deepestAabbContactAtPose({}, {5,0,0}, {0.5,0.5,0.5},deep)==kimia::MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(deep.time==42 && deep.penetration==77);
+  KIMIA_REQUIRE(mesh.deepestAabbContactAtPose({}, {}, {0,0.5,0.5},deep)==kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(deep.time==42 && deep.penetration==77);
+}
+
+KIMIA_TEST(physics_mesh_deepest_aabb_matches_exhaustive_triangle_query_across_axes_and_poses) {
+  const std::vector<kimia::CollisionTriangle> triangles{
+    {{0,-1,-1},{0,1,-1},{0,0,1}},{{0.1,-1,-1},{0.1,1,-1},{0.1,0,1}},
+    {{3,-1,-1},{3,1,-1},{3,0,1}},{{-3,-1,-1},{-3,1,-1},{-3,0,1}}};
+  kimia::TriangleCollisionMesh mesh;KIMIA_REQUIRE(mesh.build(triangles));
+  for(const kimia::TriangleMeshPose pose : {kimia::TriangleMeshPose{},kimia::TriangleMeshPose{{2,3,4},{0,0,1,0}}}) {
+    for(const Vec3 center : {Vec3{0.5,0,0},Vec3{0,10,0},Vec3{0,0,10},Vec3{-10,0,0},
+                             Vec3{2,3,4},Vec3{1.9,3,4},Vec3{20,30,40}}) {
+      kimia::MeshAabbHit expected;expected.time=42;expected.penetration=77;bool found=false;
+      for(const auto& t:triangles){
+        const kimia::CollisionTriangle world{pose.position+pose.rotation.rotate(t.a),pose.position+pose.rotation.rotate(t.b),pose.position+pose.rotation.rotate(t.c)};
+        kimia::MeshAabbHit h;const auto s=kimia::sweepAabbTriangle(center,{0.5,0.5,0.5},{},world,{},h);
+        KIMIA_REQUIRE(s!=kimia::MeshSweepStatus::Invalid);
+        if(s==kimia::MeshSweepStatus::Hit&&(!found||h.penetration>expected.penetration)){expected=h;found=true;}
+      }
+      kimia::MeshAabbHit got;got.time=42;got.penetration=77;
+      const auto status=mesh.deepestAabbContactAtPose(pose,center,{0.5,0.5,0.5},got);
+      KIMIA_REQUIRE(status==(found?kimia::MeshSweepStatus::Hit:kimia::MeshSweepStatus::Miss));
+      KIMIA_REQUIRE(got.time==expected.time && got.penetration==expected.penetration);
+      if(found) KIMIA_REQUIRE(got.point.x==expected.point.x && got.point.y==expected.point.y && got.point.z==expected.point.z &&
+                              got.normal.x==expected.normal.x && got.normal.y==expected.normal.y && got.normal.z==expected.normal.z);
+    }
+  }
+}
+
+KIMIA_TEST(physics_mesh_deepest_aabb_extreme_transforms_report_invalid_atomically) {
+  kimia::TriangleCollisionMesh mesh;KIMIA_REQUIRE(mesh.build({{{0,-1,-1},{0,1,-1},{0,0,1}}}));
+  kimia::MeshAabbHit hit;hit.time=42;hit.penetration=77;
+  KIMIA_REQUIRE(mesh.deepestAabbContactAtPose({{1e17,1e17,1e17},{}},{1e17,1e17,1e17},{.5,.5,.5},hit)==
+                kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(hit.time==42 && hit.penetration==77);
+  KIMIA_REQUIRE(mesh.deepestAabbContactAtPose({{1e308,0,0},{}},{-1e308,0,0},{.5,.5,.5},hit)==
+                kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(hit.time==42 && hit.penetration==77);
+}
+
+KIMIA_TEST(physics_mesh_aabb_impact_rejects_small_scale_overlap_atomically) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  for (const double half : {1e-2, 1e-5, 1e-8}) {
+    kimia::RigidContactBody body, box;
+    box.position.x = -0.5*half; box.linearVelocity.x = 1.0; box.inverseMass = 1.0;
+    kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0; result.point = {3.0,4.0,5.0};
+    KIMIA_REQUIRE(kimia::advanceMeshAabbImpact(mesh,body,box,{half,half,half},1.0,0.0,0.0,result) ==
+                  kimia::MeshImpactStepStatus::UnresolvedContact);
+    KIMIA_REQUIRE(box.position.x == -0.5*half && box.linearVelocity.x == 1.0 && body.linearVelocity.x == 0.0);
+    KIMIA_REQUIRE(result.consumedSeconds == 42.0 && result.point.x == 3.0 && result.point.y == 4.0);
+  }
+}
+
+KIMIA_TEST(physics_mesh_aabb_impact_rejects_hidden_initial_penetration) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-0.1,-1.0,-1.0},{-0.1,1.0,-1.0},{-0.1,0.0,1.0}},
+                            {{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, box;
+  box.inverseMass = 1.0; box.linearVelocity.x = -1.0;
+  kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0;
+  KIMIA_REQUIRE(kimia::advanceMeshAabbImpact(mesh,body,box,{0.1,0.1,0.1},1.0,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::UnresolvedContact);
+  KIMIA_REQUIRE(box.position.x == 0.0 && box.linearVelocity.x == -1.0 && body.linearVelocity.x == 0.0);
+  KIMIA_REQUIRE(result.consumedSeconds == 42.0);
+}
+KIMIA_TEST(physics_mesh_aabb_impact_small_shallow_contact_remains_a_single_event) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  const double half = 1e-8;
+  for (const double depth : {0.0, half*0.5e-6, half*2.0e-6}) {
+    kimia::RigidContactBody body, box;
+    box.position.x = -half+depth; box.linearVelocity.x = 1.0; box.inverseMass = 1.0;
+    kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0;
+    const auto status = kimia::advanceMeshAabbImpact(mesh,body,box,{half,half,half},1.0,0.0,0.0,result);
+    if (depth <= half*1e-6) {
+      KIMIA_REQUIRE(status == kimia::MeshImpactStepStatus::Impact);
+      KIMIA_REQUIRE(result.consumedSeconds == 0.0 && box.linearVelocity.x == 0.0);
+    } else {
+      KIMIA_REQUIRE(status == kimia::MeshImpactStepStatus::UnresolvedContact);
+      KIMIA_REQUIRE(result.consumedSeconds == 42.0 && box.linearVelocity.x == 1.0);
+    }
+  }
+}
+
+KIMIA_TEST(physics_mesh_aabb_impact_rotating_mesh_rejects_hidden_overlap) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-0.1,-1.0,-1.0},{-0.1,1.0,-1.0},{-0.1,0.0,1.0}},
+                            {{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, box;
+  body.angularVelocity.x = 0.1;
+  box.inverseMass = 1.0; box.linearVelocity.x = -1.0;
+  kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0;
+  KIMIA_REQUIRE(kimia::advanceMeshAabbImpact(mesh,body,box,{0.1,0.1,0.1},1.0,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::UnresolvedContact);
+  KIMIA_REQUIRE(box.position.x == 0.0 && box.linearVelocity.x == -1.0 && body.angularVelocity.x == 0.1);
+  KIMIA_REQUIRE(result.consumedSeconds == 42.0);
+}
+
+KIMIA_TEST(physics_mesh_sphere_impact_rejects_hidden_initial_overlap) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-0.1,-1.0,-1.0},{-0.1,1.0,-1.0},{-0.1,0.0,1.0}},
+                            {{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  ball.inverseMass = 1.0; ball.linearVelocity.x = -1.0;
+  kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0; result.point = {3.0,4.0,5.0};
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh,body,ball,0.1,1.0,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::UnresolvedContact);
+  KIMIA_REQUIRE(ball.position.x == 0.0 && ball.linearVelocity.x == -1.0 && body.linearVelocity.x == 0.0);
+  KIMIA_REQUIRE(result.consumedSeconds == 42.0 && result.point.x == 3.0 && result.point.y == 4.0);
+}
+
+KIMIA_TEST(physics_mesh_sphere_impact_rotating_mesh_rejects_hidden_initial_overlap) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-0.1,-1.0,-1.0},{-0.1,1.0,-1.0},{-0.1,0.0,1.0}},
+                            {{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.angularVelocity.x = 0.1; ball.inverseMass = 1.0; ball.linearVelocity.x = -1.0;
+  kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0;
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh,body,ball,0.1,1.0,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::UnresolvedContact);
+  KIMIA_REQUIRE(ball.position.x == 0.0 && ball.linearVelocity.x == -1.0 && body.angularVelocity.x == 0.1);
+  KIMIA_REQUIRE(result.consumedSeconds == 42.0);
+}
+
+KIMIA_TEST(physics_mesh_ball_simulation_keeps_hidden_overlap_atomic) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-0.1,-1.0,-1.0},{-0.1,1.0,-1.0},{-0.1,0.0,1.0}},
+                            {{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  ball.inverseMass = 1.0; ball.linearVelocity.x = -1.0;
+  kimia::MeshBallSettings settings; settings.gravity = {};
+  kimia::MeshBallStepReport report; report.impacts = 42U;
+  KIMIA_REQUIRE(kimia::advanceMeshBall(mesh,body,ball,0.1,1.0/120.0,settings,report) ==
+                kimia::MeshBallStepStatus::Unresolved);
+  KIMIA_REQUIRE(ball.position.x == 0.0 && ball.linearVelocity.x == -1.0 && report.impacts == 42U);
+}
+KIMIA_TEST(physics_mesh_sphere_impact_hidden_overlap_at_transformed_pose) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-0.1,-1.0,-1.0},{-0.1,1.0,-1.0},{-0.1,0.0,1.0}},
+                            {{0.02,-1.0,-1.0},{0.02,1.0,-1.0},{0.02,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.position = {2.0,3.0,4.0}; body.orientation = kimia::Quat::fromAxisAngle({0.0,0.0,1.0},kimia::kPi/2.0);
+  ball.position = body.position; ball.inverseMass = 1.0; ball.linearVelocity.y = -1.0;
+  kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0;
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh,body,ball,0.1,1.0,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::UnresolvedContact);
+  KIMIA_REQUIRE(ball.position.y == 3.0 && ball.linearVelocity.y == -1.0 && result.consumedSeconds == 42.0);
+}
+
+KIMIA_TEST(physics_mesh_sphere_impact_preserves_rotating_near_contact) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, ball;
+  body.angularVelocity.x = 0.1; ball.position.x = -0.10000005; ball.linearVelocity.x = 1.0; ball.inverseMass = 1.0;
+  kimia::MeshSphereContact closest;
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose({},ball.position,0.1,0.0,closest) == kimia::MeshSweepStatus::Miss);
+  kimia::MeshImpactStepResult result;
+  KIMIA_REQUIRE(kimia::advanceMeshSphereImpact(mesh,body,ball,0.1,1.0,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::Impact);
+  KIMIA_REQUIRE(result.consumedSeconds == 0.0 && ball.linearVelocity.x == 0.0);
+}
+
+KIMIA_TEST(physics_rotating_sphere_tiny_separated_no_premature_zero_time_hit) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-1,-1},{0,1,-1},{0,0,1}}}));
+  for (const double radius : {1e-8,1e-10}) for (const double speed : {0.0,radius}) {
+    kimia::SphereTriangleHit hit; hit.time = 42.0;
+    const auto status = mesh.sweepSphereRotating({}, {1,0,0},0.1,{-3*radius,0,0},radius,{speed,0,0},{},hit);
+    // The conservative speed bound can run out of iterations; this must not
+    // turn a sphere still two radii from the surface into a zero-time hit.
+    KIMIA_REQUIRE(status == kimia::MeshSweepStatus::Miss || status == kimia::MeshSweepStatus::Indeterminate);
+    KIMIA_REQUIRE(hit.time == 42.0);
+    kimia::RigidContactBody body,ball; body.angularVelocity.x=0.1; ball.inverseMass=1.0;
+    ball.position.x=-3*radius; ball.linearVelocity.x=speed;
+    kimia::MeshImpactStepResult result; result.consumedSeconds=42.0;
+    const auto step = kimia::advanceMeshSphereImpact(mesh,body,ball,radius,1.0,0.0,0.0,result);
+    KIMIA_REQUIRE(step == kimia::MeshImpactStepStatus::Indeterminate || step == kimia::MeshImpactStepStatus::Advanced);
+    if (step == kimia::MeshImpactStepStatus::Indeterminate)
+      KIMIA_REQUIRE(ball.position.x == -3*radius && ball.linearVelocity.x == speed && result.consumedSeconds == 42.0);
+  }
+}
+KIMIA_TEST(physics_rotating_sphere_sweep_actual_rotation_against_analytic_plane) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-3,-3},{0,3,-3},{0,0,3}}}));
+  for (const double radius : {0.01,0.05,0.1}) {
+    kimia::SphereTriangleHit hit;
+    const auto status=mesh.sweepSphereRotating({}, {0,0,1},kimia::kPi/2.0,{1,0,0},radius,{},{},hit);
+    KIMIA_REQUIRE(status == kimia::MeshSweepStatus::Hit);
+    const double expected=std::acos(radius)/(kimia::kPi/2.0);
+    KIMIA_REQUIRE(hit.time <= expected+1e-9 && expected-hit.time < 1e-6);
+  }
+  kimia::SphereTriangleHit hit; hit.time=42.0;
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0,0,1},kimia::kPi/2.0,{1,0,0},0.01,{},{},hit,1U) ==
+                kimia::MeshSweepStatus::Indeterminate);
+  KIMIA_REQUIRE(hit.time == 42.0);
+}
+
+KIMIA_TEST(physics_rotating_sphere_axis_motion_no_longer_stalls) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-2,-2,0},{2,-2,0},{0,2,0}}}));
+  for (const double radius : {1e-8,1e-6,1e-3}) {
+    kimia::SphereTriangleHit hit; hit.time = 42.0;
+    const auto miss=mesh.sweepSphereRotating({}, {0,0,1},0.1,{0,0,3*radius},radius,{},{},hit);
+    KIMIA_REQUIRE(miss == kimia::MeshSweepStatus::Miss && hit.time == 42.0);
+    const auto impact=mesh.sweepSphereRotating({}, {0,0,1},0.1,{0,0,3*radius},radius,{0,0,-4*radius},{},hit);
+    KIMIA_REQUIRE(impact == kimia::MeshSweepStatus::Hit);
+    KIMIA_REQUIRE(hit.time <= 0.5 && hit.time > 0.49999 && hit.normal.z > 0.999999);
+  }
+}
+
+KIMIA_TEST(physics_rotating_sphere_center_bound_preserves_rotation_impact) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-3,-3},{0,3,-3},{0,0,3}}}));
+  kimia::SphereTriangleHit hit;
+  const double radius=0.0001;
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0,0,1},kimia::kPi/2,{1,0,0},radius,{},{},hit) ==
+                kimia::MeshSweepStatus::Hit);
+  const double t=std::acos(radius)/(kimia::kPi/2);
+  KIMIA_REQUIRE(hit.time <= t+1e-9 && t-hit.time < 1e-6);
+}
+
+KIMIA_TEST(physics_sphere_aabb_small_scale_separation_and_face_sweep) {
+  for (const double radius : {1e-3,1e-8,1e-10}) {
+    const Vec3 half{radius,radius,radius};
+    kimia::SphereAabbHit hit; hit.time=42.0; hit.normal={4,5,6};
+    KIMIA_REQUIRE(kimia::sweepSphereAabb({4*radius,0,0},radius,{}, {},half,{},hit) == kimia::MeshSweepStatus::Miss);
+    KIMIA_REQUIRE(hit.time==42.0 && hit.normal.x==4);
+    KIMIA_REQUIRE(kimia::sweepSphereAabb({4*radius,0,0},radius,{-radius,0,0}, {},half,{},hit) == kimia::MeshSweepStatus::Miss);
+    KIMIA_REQUIRE(hit.time==42.0);
+    KIMIA_REQUIRE(kimia::sweepSphereAabb({4*radius,0,0},radius,{-4*radius,0,0}, {},half,{},hit) == kimia::MeshSweepStatus::Hit);
+    KIMIA_REQUIRE(hit.time > 0.49999 && hit.time <= 0.500000001 && hit.normal.x==1.0);
+  }
+}
+
+KIMIA_TEST(physics_sphere_aabb_small_edge_corner_distance_and_outputs) {
+  const double r=1e-8; const Vec3 half{r,r,r};
+  kimia::SphereAabbHit hit;hit.time=42.0;
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({2*r,2*r,0},r,{}, {},half,{},hit)==kimia::MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(hit.time==42.0);
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({2*r,2*r,2*r},r,{}, {},half,{},hit)==kimia::MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(hit.time==42.0);
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({1.5*r,1.5*r,0},r,{}, {},half,{},hit)==kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(hit.time==0.0 && near(hit.normal.x,std::sqrt(0.5),1e-12) && hit.penetration>0.0);
+}
+
+KIMIA_TEST(physics_sphere_aabb_reaches_accepted_endpoint_margin) {
+  const double radius=0.1, tolerance=1e-7, start=1.0+radius+2.0*tolerance;
+  for (const double factor : {1.00000025,1.0000005,1.00000075,1.000002}) {
+    const double delta=-(2.0-factor)*tolerance;
+    kimia::SphereAabbHit hit;hit.time=42.0;
+    const auto status=kimia::sweepSphereAabb({start,0,0},radius,{delta,0,0},{},{1,1,1},{},hit);
+    if (factor<1.000001) {
+      KIMIA_REQUIRE(status==kimia::MeshSweepStatus::Hit && hit.time==1.0);
+    } else {
+      KIMIA_REQUIRE(status==kimia::MeshSweepStatus::Miss && hit.time==42.0);
+    }
+  }
 }

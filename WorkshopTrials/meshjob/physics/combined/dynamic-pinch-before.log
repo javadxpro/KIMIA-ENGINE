@@ -1,0 +1,8 @@
+passes=1 overlap=0 status=0 y=0.499999 penetration=1e-06 report.maxPen=1e-06
+passes=1 overlap=5e-05 status=0 y=0.499949 penetration=5.1e-05 report.maxPen=5.1e-05
+passes=1 overlap=0.0002 status=0 y=0.499799 penetration=0.000201 report.maxPen=0.000201
+passes=1 overlap=0.001 status=0 y=0.498999 penetration=0.001001 report.maxPen=0.001001
+passes=4 overlap=0 status=0 y=0.499999 penetration=1e-06 report.maxPen=1e-06
+passes=4 overlap=5e-05 status=0 y=0.499949 penetration=5.1e-05 report.maxPen=5.1e-05
+passes=4 overlap=0.0002 status=0 y=0.499799 penetration=0.000201 report.maxPen=0.000201
+passes=4 overlap=0.001 status=0 y=0.498999 penetration=0.001001 report.maxPen=0.001001

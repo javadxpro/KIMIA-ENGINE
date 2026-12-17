@@ -1,0 +1,14 @@
+limit=1e-06 passes=1 status=2 depth=6.680562614991281e-06 meshx=0 boxx=0.499993319437385 report=42
+limit=1e-06 passes=4 status=2 depth=6.680562614991281e-06 meshx=0 boxx=0.499993319437385 report=42
+limit=1e-05 passes=1 status=2 depth=6.680562614991281e-06 meshx=0 boxx=0.499993319437385 report=42
+limit=1e-05 passes=4 status=2 depth=6.680562614991281e-06 meshx=0 boxx=0.499993319437385 report=42
+limit=0.0001 passes=1 status=0 depth=1.349088707225388e-05 meshx=0.0007854888328350668 boxx=0.5007864888328351 report=0
+limit=0.0001 passes=4 status=0 depth=0 meshx=0.0007854531865257077 boxx=0.5008009724039996 report=0
+limit=0.05 passes=1 status=0 depth=1.349088707225388e-05 meshx=0.0007854888328350668 boxx=0.5007864888328351 report=0
+limit=0.05 passes=4 status=0 depth=0 meshx=0.0007854531865257077 boxx=0.5008009724039996 report=0
+seed=673241 cases=40000 advanced=2429 unresolved=37571 invalid=0 violations_gt_maxCorrection=0
+seed=994351 scenes=1200 triangles_per_scene=12 failed=0 max_abs_depth_error=2.77555756156e-17
+scenario=ball_over_plate steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=10 maxPen=5e-07 deterministic=1
+scenario=ball_hits_wall steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=12 maxPen=9.9999e-05 deterministic=1
+scenario=ball_over_dynamic_box steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=7 maxPen=3.15193e-06 deterministic=1
+elapsed_ms=26329 (two runs per scenario)

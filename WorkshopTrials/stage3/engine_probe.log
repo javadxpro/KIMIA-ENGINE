@@ -1,0 +1,9 @@
+goal vertices=72 triangles=36 bounds=(-1.55,0,-0.05)..(1.55,2.05,0.05) materials=6 submeshes=1 textures_loaded=0 changed_pixels=1636
+goal_collision opening=0 post=1 post_hit_t=0.46
+ball vertices=760 triangles=360 bounds=(-0.11,-0.11,-0.11)..(0.11,0.11,0.11) materials=6 submeshes=36 textures_loaded=0 changed_pixels=15451
+character_frame0 vertices=144 triangles=72 bounds=(-0.4,0.06,-0.125)..(0.4,1.79,0.125) materials=6 submeshes=4 textures_loaded=0 changed_pixels=5830
+character_frame1 vertices=144 triangles=72 bounds=(-0.4,0.06,-0.27)..(0.4,1.79,0.27) materials=6 submeshes=4 textures_loaded=0 changed_pixels=5677
+character_frame2 vertices=144 triangles=72 bounds=(-0.4,0.06,-0.27)..(0.4,1.79,0.27) materials=6 submeshes=4 textures_loaded=0 changed_pixels=5939
+ground vertices=24 triangles=12 bounds=(-2,-0.05,-2)..(2,0,2) materials=6 submeshes=1 textures_loaded=1 changed_pixels=6085
+wall vertices=24 triangles=12 bounds=(-1.5,0,-0.06)..(1.5,2,0.06) materials=6 submeshes=1 textures_loaded=1 changed_pixels=12369
+kick audio channels=1 rate=22050 duration=0.22

@@ -50,7 +50,7 @@ RoutedInput routeEditorInput(WorldEditor& editor, const InputState& input, f64 d
   for (i32 i = 0; i < 9; ++i) {
     if (input.pressed(kOptionKeys[i])) editor.choose(i);
   }
-  if (input.pressed(Key::R)) editor.resetBall();
+  if (input.pressed(Key::R) && !(editor.arenaMode() && editor.playing())) editor.resetBall();
   if (input.pressed(Key::B)) editor.backToMenu();
   // Transport (the Unity toolbar, on the keyboard): Return starts Play from
   // any editor screen, Tab pauses the sim, Backspace steps a frame.
@@ -112,7 +112,13 @@ RoutedInput routeEditorInput(WorldEditor& editor, const InputState& input, f64 d
   // The football keys around it are harmless there — there is no ball to kick.
   if (editor.arenaMode()) {
     editor.setFireHeld(input.down(Key::F));
+    if (input.pressed(Key::F) && !input.down(Key::F)) editor.fire();
     if (input.pressed(Key::R)) editor.reload();
+    if (input.pressed(Key::H) && editor.lootMode()) editor.useMedkit();
+    if (editor.playing() && !editor.roundOver() && !editor.downed(kPrimaryCharacter) && dt>0.0 && dt<1.0) {
+      const f64 turn=(input.down(Key::Q)?1.0:0.0)-(input.down(Key::E)?1.0:0.0);
+      if (turn!=0.0) editor.setAimYaw(editor.aimYaw()+turn*1.5*dt);
+    }
   }
 
   // --- Skill moves: taps, because you commit to them -----------------------

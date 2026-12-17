@@ -26,6 +26,24 @@ namespace {
 const Vec3 kGhostColor{1.0, 0.85, 0.2};
 const Vec3 kSelectionColor{1.0, 0.9, 0.25};
 
+MeshData makeSafeZoneRing() {
+  MeshData mesh;mesh.name="SafeZoneRing";
+  constexpr u32 segments=64U;
+  for (u32 i=0;i<=segments;++i) {
+    const f64 angle=2.0*kPi*static_cast<f64>(i)/static_cast<f64>(segments);
+    const f64 x=std::cos(angle),z=std::sin(angle);
+    mesh.positions.push_back(Vec3{x,0.0,z});
+    mesh.positions.push_back(Vec3{x*0.985,0.0,z*0.985});
+    mesh.normals.push_back(Vec3{0,1,0});mesh.normals.push_back(Vec3{0,1,0});
+    mesh.uvs.push_back(Vec2{0,0});mesh.uvs.push_back(Vec2{0,0});
+    if (i<segments) {
+      const u32 base=i*2U;
+      mesh.indices.insert(mesh.indices.end(),{base,base+1U,base+2U,base+1U,base+3U,base+2U});
+    }
+  }
+  return mesh;
+}
+
 // The entities a match's computer players are authored on — the same names
 // WorldEditor::characterRoleEntity reads. "Player" is not one of them: that
 // entity IS the human's figure and is drawn, posed, in its place.
@@ -42,6 +60,7 @@ RenderSceneBuilder::RenderSceneBuilder(AssetManager& assets) : assets_(assets) {
   cubeMesh_ = makeCube(1.0);
   planeMesh_ = makePlane(1.0, 1.0);
   sphereMesh_ = makeSphere(16, 8);
+  safeZoneRingMesh_ = makeSafeZoneRing();
   figureRig_ = makeFigureRig(1.7);
 }
 
@@ -146,6 +165,13 @@ void RenderSceneBuilder::addGhostShape(RenderScene& scene, const WorldEditor& ed
     }
     default: break;
   }
+}
+
+void RenderSceneBuilder::addSafeZone(RenderScene& scene,const WorldEditor& editor) const {
+  if (!editor.safeZoneActive()) return;
+  const f64 radius=editor.safeZoneRadius();
+  scene.objects.push_back({&safeZoneRingMesh_,Mat4::translation(Vec3{0,0.035,0}) *
+      Mat4::scaling(Vec3{radius,1,radius}),Vec3{0.15,0.55,1.0},0.8,0.0,nullptr,Vec3{0.05,0.25,0.8}});
 }
 
 // Shot mode: a chain of small markers along the aim direction on the ground.
@@ -454,7 +480,8 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
   // as a template. In the builder it stays visible and selectable, which is
   // how the author gives it a model and its clips in the first place.
   const bool hideRoleTemplates = (editor.playing() || editor.inLobby()) && editor.squadCount() > 1U;
-  editor.world().scene.forEach([&](EntityHandle, const EntityData& entity) {
+  editor.world().scene.forEach([&](EntityHandle handle, const EntityData& entity) {
+    if (editor.playing() && editor.lootPickup(handle) && editor.lootRemaining(handle)==0U) return;
     const ObjectKind kind = objectKindForName(entity.name);
     if (kind == ObjectKind::Goal && !isLegacyGoalPart(entity.name)) {
       addGoalShape(scene, entity);
@@ -626,7 +653,7 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
   // world is an EMPTY stage (an empty Unity scene: a floor and nothing else),
   // so no ball is drawn until the user adds a "Ball" object (or until PLAY,
   // where the game needs one to run).
-  if (editor.world().scene.find("Ball") != 0 || editor.playing()) {
+  if (!editor.arenaMode() && (editor.world().scene.find("Ball") != 0 || editor.playing())) {
     const f64 ballRadius = editor.world().ball.radius;
     scene.objects.push_back(
         {&sphereMesh_,
@@ -647,9 +674,17 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
   }
 
   addSquads(scene, editor);
+  addSafeZone(scene, editor);
+  if (editor.playing() && editor.lootDropsMode()) {
+    for (const auto& entry:editor.lootDrops()) {
+      const Vec3 at=entry.second.position;
+      scene.objects.push_back({&cubeMesh_,Mat4::translation(Vec3{at.x,at.y,at.z}) *
+          Mat4::scaling(Vec3{0.65,0.35,0.65}),Vec3{0.85,0.42,0.08},0.8});
+    }
+  }
   // Arena tracer: a thin line along the last shot, so a firefight is readable
   // instead of invisible.
-  if (editor.arenaMode() && editor.playing()) {
+  if (editor.arenaMode() && editor.shotTracerVisible()) {
     const Vec3 from = editor.lastShotFrom();
     const Vec3 to = editor.lastShotTo();
     const Vec3 along = to - from;

@@ -1,0 +1,56 @@
+diff --git a/Engine/Assets/src/AssetPipeline.cpp b/Engine/Assets/src/AssetPipeline.cpp
+index 59ab960..8feedbc 100644
+--- a/Engine/Assets/src/AssetPipeline.cpp
++++ b/Engine/Assets/src/AssetPipeline.cpp
+@@ -617,8 +617,12 @@ std::optional<SkinnedAsset> loadFBXSkinned(const std::string& path, std::string&
+     bone.inverseBindPose = toMat4(node->node_to_world).inverse();
+     asset.skinned.skeleton.bones.push_back(std::move(bone));
+   }
+-  // bindMesh positions below are already in world metres, so the inverse
+-  // bind must consume world positions too, not local mesh coordinates.
++  // bindMesh positions below are in the mesh's current world coordinates.
++  // FBX clusters map geometry-local to bone bind space. Convert that mapping
++  // to world-input space for the engine's boneWorld * inverseBind skinning.
++  // A single engine skeleton cannot encode different binds for one bone in
++  // different mesh parts: reject instead of silently deforming either part.
++  std::vector<bool> bindAssigned(boneNodes.size(), false);
+   std::map<std::string, usize> materialGroups;
+   for (const auto& part : parts) {
+     const ufbx_mesh* mesh = part.first;
+@@ -628,6 +632,36 @@ std::optional<SkinnedAsset> loadFBXSkinned(const std::string& path, std::string&
+     const ufbx_matrix geometryToWorld =
+         meshNode != nullptr ? meshNode->geometry_to_world : ufbx_identity_matrix;
+     const ufbx_matrix normalMatrix = ufbx_matrix_for_normals(&geometryToWorld);
++    const Mat4 geometryWorld = toMat4(geometryToWorld);
++    const f64 determinant = geometryWorld.determinant();
++    if (!std::isfinite(determinant) || std::abs(determinant) < 1e-12) {
++      ufbx_free_scene(scene);
++      error = "skinned FBX has singular mesh transform: " + path;
++      return std::nullopt;
++    }
++    const Mat4 worldToGeometry = geometryWorld.inverse();
++    for (usize c = 0U; c < skin->clusters.count; ++c) {
++      const ufbx_skin_cluster* cluster = skin->clusters.data[c];
++      if (cluster->bone_node == nullptr || cluster->weights.count == 0U) continue;
++      const auto found = boneIndex.find(cluster->bone_node);
++      if (found == boneIndex.end()) continue;
++      const usize boneSlot = static_cast<usize>(found->second);
++      const Mat4 bind = toMat4(cluster->geometry_to_bone) * worldToGeometry;
++      for (i32 column = 0; column < 4; ++column) {
++        for (i32 row = 0; row < 4; ++row) {
++          const f64 value = bind.at(column, row);
++          if (!std::isfinite(value) ||
++              (bindAssigned[boneSlot] &&
++               std::abs(asset.skinned.skeleton.bones[boneSlot].inverseBindPose.at(column, row) - value) > 1e-7)) {
++            ufbx_free_scene(scene);
++            error = "skinned FBX has invalid or incompatible per-part bind matrices: " + path;
++            return std::nullopt;
++          }
++        }
++      }
++      asset.skinned.skeleton.bones[boneSlot].inverseBindPose = bind;
++      bindAssigned[boneSlot] = true;
++    }
+ 
+     MeshData& out = asset.skinned.bindMesh;
+     out.name = meshNode != nullptr && meshNode->name.length > 0U ? ufbxString(meshNode->name)

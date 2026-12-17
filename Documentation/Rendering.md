@@ -12,7 +12,7 @@
 | GLES 3.0 | اندروید (EGL window surface) | اصلی APK |
 | WebGL2 | مرورگر (Emscripten) | اصلی وب |
 | D3D11 | Windows PC | اصلی PC |
-| رسترایزر نرم‌افزاری | همه‌جا | **تضمینی** (fallback همیشگی) |
+| رسترایزر نرم‌افزاری | مسیر CPU در کد | fallback در مسیرهای متصل؛ اجرا و منابع روی دستگاه باید آزموده شوند |
 
 همهٔ مسیرها یک `RenderScene` می‌گیرند و یک تصویر می‌دهند، و **ریاضیِ رنگ** را از یک منبع می‌خوانند: `Pbr.h` برای Cook–Torrance و `acesToneMap` + `srgbEncode` برای خط لولهٔ نمایش.
 
@@ -44,9 +44,9 @@ HUD روی خودِ فریم کشیده می‌شود (پیش از کدگذار�
 
 ---
 
-## نرم‌افزاری — مسیر تضمینی
+## نرم‌افزاری — مسیر جایگزین
 
-رسترایزر CPU همیشه کامپایل و همیشه در دسترس است: بدون GPU، بدون درایور، روی Termux/PS4/سروِر. ویژگی‌ها:
+رسترایزر CPU به GPU یا درایور GL وابسته نیست؛ وجود کد، اجرای موفق روی همهٔ دستگاه‌ها یا کافی‌بودن حافظه و سرعت را تضمین نمی‌کند. ویژگی‌ها:
 
 - z-buffer با عمق پرسپکتیو-صحیح (`clipZ/clipW` جداگانه درون‌یابی می‌شوند)
 - حذف سطح پشتی با نرمال جهان
@@ -60,3 +60,18 @@ HUD روی خودِ فریم کشیده می‌شود (پیش از کدگذار�
 `Tests/src/RendererTests.cpp`: رنگ پیکسل وجه جلو، پاک‌سازی دقیق، حذف سطح پشتی، ردّ اندازهٔ نامعتبر، و مسیر GL (در نبود EGL تمیز skip می‌شود).
 
 ---
+
+## SSAA آزمایشی برای تصویر نرم‌افزاری World
+
+با تنظیم متغیر محیطی `KIMIA_SOFTWARE_AA=ssaa2x` پیش از اجرای `kimia_world`، فقط اگر تصویر خروجی World از رسترایزر CPU گرفته شود، صحنه با دو برابر عرض و ارتفاع رسم و به اندازهٔ خروجی resolve می‌شود. تنظیم پیش‌فرض هیچ تغییری ندارد و این گزینه نه مسیر D3D11 پنجره و نه capture مسیر GL را ارتقا نمی‌دهد؛ برای capture GL، لاگ صریحاً می‌گوید درخواست غیرفعال است. HUD پس از resolve کشیده می‌شود. این قابلیت فعلاً به APK Android یا WebGL متصل نیست.
+
+برآورد بافرهای پیکسلی در World به ۲۵۶ MiB محدود شده است؛ اگر SSAA از بودجه عبور کند، به native نرم‌افزاری برمی‌گردد و دلیل را لاگ می‌کند. بودجه شامل تمام مصرف حافظهٔ scene و allocator نیست. resolve پس از tone mapping در display-linear انجام می‌شود، نه در HDR؛ SSAA جای MSAA، FXAA یا SDK فروشندگان نیست و می‌تواند بسیار پرهزینه باشد. معیارهای آزمایش و محدودیت‌ها: `WorkshopTrials/imagejob/quality-policy/REPORT.md`.
+
+گزینهٔ آزمایشی جداگانهٔ `KIMIA_SOFTWARE_AA=auto` فقط کیفیت capture نرم‌افزاری را بین native و SSAA تغییر می‌دهد. از native شروع می‌کند، از زمان واقعی raster/resolve و بودجهٔ فریم استفاده می‌کند، و برای نمونه‌های سریع/کند و تلاش مجدد hysteresis و backoff دارد. زمان ساخت صحنه، JPEG، GPU، باتری و دما را اندازه نمی‌گیرد و تضمین FPS یا کیفیت پایدار نیست؛ آزمون headless هنوز تغییر مکرر حالت را نشان داد. هنگام capture از GL غیرفعال است و در D3D11، Android و WebGL آزموده یا یکپارچه نشده است. استفاده نکردن از متغیر، مسیر پیش‌فرض قبلی را حفظ می‌کند؛ `ssaa2x` نیز انتخاب دستی قبلی است. جزئیات: `WorkshopTrials/performance/adaptive-quality/REPORT.md`.
+
+## Culling و LOD نرم‌افزاری در World capture
+
+دو متغیر opt-in دیگر فقط مسیر capture نرم‌افزاری (`renderSoftwareWithQuality`) را تغییر می‌دهند؛ مسیر GL هرگز فیلتر یا LOD نمی‌گیرد و پیام «requested but inactive on GL capture (…)» با برچسب ترکیبی صادقانهٔ قابلیت‌ها چاپ می‌شود. هر سه ویژگی (AA/adaptive، culling، LOD) با هم ترکیب می‌شوند و ساختار state پسوندهای `(culling=side|parallel)` و `(lod=distance)` را نشان می‌دهد.
+
+- `KIMIA_SOFTWARE_CULLING=off|side|parallel` — culling نرم‌افزاری پیش از render با `filterSoftwareSceneSideCulling` (سری یا `JobSystem` همگام، بدون detach؛ `parallel` بدون هستهٔ کارگر رد می‌شود). `side` فقط جسم‌های قطعاً بیرون را حذف می‌کند (sphere از هشت گوشهٔ AABB مدل-فضا در world؛ face-orientation در تصمیم دخیل نیست) و جسم‌های نامشخص می‌مانند. `renderSoftwareWithQuality` با `SoftwareCullingMode`/`SoftwareQualityStatus` همان فیلتر را داخل quality path هم دارد. جزئیات و benchmark ادغام: `WorkshopTrials/performance/software-culling/REPORT.md`.
+- `KIMIA_SOFTWARE_LOD=off|distance` — LOD فاصله‌محور با `MeshLodCache` (cellSize پایهٔ ۰٫۰۸، factor ۲، حداکثر ۳ سطح اضافی، `errorSlope` ۰٫۰۱): فاصلهٔ هر جسم از `scene.cameraPosition` (translation مدل) و درشت‌ترین سطحِ `positionErrorBound ≤ slope × distance` جایگزین `object.mesh` فریم می‌شود؛ سطح ۰ خود mesh اصلی و fail-safe همیشه source است. bound هندسی است نه تضمین تصویری؛ کش نامحدود و thread-safe نیست. جزئیات و benchmark ادغام: `WorkshopTrials/performance/mesh-lod/REPORT.md`.

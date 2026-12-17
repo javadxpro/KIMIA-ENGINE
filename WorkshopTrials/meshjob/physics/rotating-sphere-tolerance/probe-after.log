@@ -1,0 +1,8 @@
+radius=0.1 gap/r=2 velocity=still sweep=1 time=42 step=3 consumed=1 vx=0
+radius=0.1 gap/r=2 velocity=approach sweep=1 time=42 step=3 consumed=1 vx=0.1
+radius=1e-06 gap/r=2 velocity=still sweep=3 time=42 step=1 consumed=42 vx=0
+radius=1e-06 gap/r=2 velocity=approach sweep=3 time=42 step=1 consumed=42 vx=1e-06
+radius=1e-08 gap/r=2 velocity=still sweep=3 time=42 step=1 consumed=42 vx=0
+radius=1e-08 gap/r=2 velocity=approach sweep=3 time=42 step=1 consumed=42 vx=1e-08
+radius=1e-10 gap/r=2 velocity=still sweep=3 time=42 step=1 consumed=42 vx=0
+radius=1e-10 gap/r=2 velocity=approach sweep=3 time=42 step=1 consumed=42 vx=1e-10

@@ -1,0 +1,49 @@
+{
+  "experimental": true,
+  "inputs": [
+    "crate.obj",
+    "crate.png"
+  ],
+  "files": [
+    {
+      "path": "assets/crate.kimi.jpg",
+      "bytes": 2458,
+      "sha256": "5ec3f0447fc5b36565c6399799352443f17f225fd7c9d02e32d0d53c69c7bc8e"
+    },
+    {
+      "path": "assets/crate.kimi.png",
+      "bytes": 390,
+      "sha256": "836f34fafdf25fda7e54cbe0330fc0e9cc57a16efc8e89bf973e3868d5d1da33"
+    },
+    {
+      "path": "assets/crate.kimiamesh",
+      "bytes": 2490,
+      "sha256": "a542bb592d51664dfe83322e130d8de22c87d9c8b754130d66a2a298b661004d"
+    },
+    {
+      "path": "assets/crate.kimiimage",
+      "bytes": 47,
+      "sha256": "1873788762aa872c1cbc98210441995b0702f831b2826e91324cddf1ec2a61d7"
+    },
+    {
+      "path": "assets/crate.mtl",
+      "bytes": 51,
+      "sha256": "bd4de2765fc942b6e315e27661d8466b16e2c8159d1a9979dd897384d7cab7ed"
+    },
+    {
+      "path": "assets/crate.obj",
+      "bytes": 375,
+      "sha256": "de7f165cdfbd8f91c2baeb851ed2f50db8ac9b564be6e4a6e77da2207a83f6d2"
+    },
+    {
+      "path": "assets/crate.png",
+      "bytes": 174,
+      "sha256": "78ba649f0d061b2952f87a9ccd96eca0c1d70681c917120429ab4ff4c81fd4f2"
+    },
+    {
+      "path": "assets/move.json",
+      "bytes": 199,
+      "sha256": "435ccdded16c505c5120a3de7063427dcf82335d1941dbf0f53c2f08f7050c3d"
+    }
+  ]
+}

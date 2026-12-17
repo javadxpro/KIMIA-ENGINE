@@ -9,7 +9,9 @@
 #include <windows.h>
 #else
 #include <dlfcn.h>
-#include <type_traits>
+#ifdef __ANDROID__
+#include <GLES3/gl3.h>
+#endif
 #endif
 
 namespace kimia {
@@ -37,23 +39,31 @@ void* resolve(const char* name) {
 }
 
 #ifdef __ANDROID__
-// Android GLES3: glBufferData's GLsizeiptr is pointer-sized (32-bit on
-// armeabi-v7a, 64-bit on arm64/x86_64) while the engine always passes an
-// i64, and glClearDepth (double) does not exist — it is glClearDepthf.
-// Shim both through the dlopen'd library so the ABI matches on every ABI.
-using NativeGLSize = std::conditional<sizeof(void*) == 8, kimia::i64, kimia::i32>::type;
+// Cache the native entry points while the resolver is valid. The engine's
+// size type is i64; GLES uses a pointer-sized GLsizeiptr.
+PFNGLBUFFERDATAPROC nativeBufferData = nullptr;
+PFNGLCLEARDEPTHFPROC nativeClearDepthf = nullptr;
+
 void bufferDataShim(kimia::GLenum target, kimia::GLsizeiptr size, const void* data, kimia::GLenum usage) {
-  const auto fn = reinterpret_cast<void (*)(kimia::GLenum, NativeGLSize, const void*, kimia::GLenum)>(
-      resolve("glBufferData"));
-  if (fn != nullptr) fn(target, static_cast<NativeGLSize>(size), data, usage);
+  if (nativeBufferData != nullptr) {
+    nativeBufferData(target, static_cast<::GLsizeiptr>(size), data, usage);
+  }
 }
+
 void clearDepthShim(kimia::f64 depth) {
-  const auto fn = reinterpret_cast<void (*)(kimia::GLfloat)>(resolve("glClearDepthf"));
-  if (fn != nullptr) fn(static_cast<kimia::GLfloat>(depth));
+  if (nativeClearDepthf != nullptr) {
+    nativeClearDepthf(static_cast<::GLfloat>(depth));
+  }
 }
 #endif
 
-#define LOAD(name) name##Fn = reinterpret_cast<decltype(name##Fn)>(resolver("gl" #name))
+#define LOAD(name)                                                                             \
+  do {                                                                                         \
+    static_assert(#name[0] >= 'a' && #name[0] <= 'z', "LOAD expects a lowercase member name"); \
+    char symbol[] = "gl" #name;                                                                \
+    symbol[2] = static_cast<char>(symbol[2] - 'a' + 'A');                                      \
+    name##Fn = reinterpret_cast<decltype(name##Fn)>(resolver(symbol));                         \
+  } while (false)
 #endif  // !__EMSCRIPTEN__
 
 #ifdef __EMSCRIPTEN__
@@ -180,6 +190,7 @@ bool GLFunctions::load(GLGetProcFn proc) {
   LOAD(genBuffers);
   LOAD(bindBuffer);
 #ifdef __ANDROID__
+  nativeBufferData = reinterpret_cast<PFNGLBUFFERDATAPROC>(resolver("glBufferData"));
   bufferDataFn = bufferDataShim;
 #else
   LOAD(bufferData);
@@ -203,7 +214,8 @@ bool GLFunctions::load(GLGetProcFn proc) {
   LOAD(clear);
   LOAD(clearColor);
 #ifdef __ANDROID__
-  clearDepthFn = clearDepthShim;
+  nativeClearDepthf = reinterpret_cast<PFNGLCLEARDEPTHFPROC>(resolver("glClearDepthf"));
+  clearDepthFn = nativeClearDepthf != nullptr ? clearDepthShim : nullptr;
 #else
   LOAD(clearDepth);
 #endif
@@ -229,6 +241,13 @@ bool GLFunctions::load(GLGetProcFn proc) {
   gLibraryHandle = nullptr;
 #endif  // !__EMSCRIPTEN__
 
+#if defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+  if (nativeBufferData == nullptr) {
+    unload();
+    return false;
+  }
+#endif
+
   if (createShaderFn == nullptr || createProgramFn == nullptr || drawElementsFn == nullptr ||
       useProgramFn == nullptr || clearFn == nullptr) {
     unload();
@@ -239,6 +258,10 @@ bool GLFunctions::load(GLGetProcFn proc) {
 }
 
 void GLFunctions::unload() {
+#if defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+  nativeBufferData = nullptr;
+  nativeClearDepthf = nullptr;
+#endif
 #ifndef __EMSCRIPTEN__
   if (handle_ != nullptr) {
 #ifdef _WIN32

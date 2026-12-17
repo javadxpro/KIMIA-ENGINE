@@ -662,6 +662,39 @@ Vec3 WorldEditor::aiTargetFor(u32 id, AiPositionDecision* position) const {
   // roles are meaningless here: a "keeper" standing on a goal line in a
   // firefight is just an easy target.
   if (arenaMode()) {
+    // Rudimentary zone survival: run toward the centre when outside. This is
+    // not pathfinding and can still be blocked by obstacles.
+    if (outsideSafeZone(id)) return Vec3{0.0,body->position.y,0.0};
+    // Short-range opportunistic search, not navigation: survival beats combat.
+    // Do not deliberately chase a pickup outside the current safe circle.
+    if (lootMode() && health(id)>0U) {
+      const LootInventory inventory=lootInventory(id);
+      const bool needKit=inventory.medkits==0U && static_cast<f64>(health(id))<=0.6*world_.profile.health;
+      const bool needAmmo=ammo(id)==0U && inventory.reserve==0U;
+      for (const LootKind desired : {LootKind::Medkit, LootKind::Ammo}) {
+        if ((desired==LootKind::Medkit && !needKit) || (desired==LootKind::Ammo && !needAmmo)) continue;
+        bool found=false;
+        Vec3 best{};
+        f64 bestDistance=12.0;
+        const auto consider = [&](const Vec3& at) {
+          if (std::abs(at.y-body->position.y)>1.5) return;
+          if (safeZoneActive() && std::hypot(at.x,at.z)>safeZoneRadius()) return;
+          const f64 distance=std::hypot(at.x-body->position.x,at.z-body->position.z);
+          if (distance<bestDistance) {best=at;bestDistance=distance;found=true;}
+        };
+        for (const auto& item:lootPickups_) {
+          if (!item.second.amount || item.second.kind!=desired) continue;
+          const EntityData* entity=world_.scene.get(item.first);
+          if (entity) consider(entity->transform.position);
+        }
+        if (lootDropsMode()) for (const auto& item:arenaLootDrops_) {
+          const auto& contents=item.second.contents;
+          if ((desired==LootKind::Ammo && contents.reserve) || (desired==LootKind::Medkit && contents.medkits))
+            consider(item.second.position);
+        }
+        if (found) return Vec3{best.x,body->position.y,best.z};
+      }
+    }
     const f64 boundX = world_.halfWidth() - kPlayerMargin;
     const f64 boundZ = world_.halfLength() - kPlayerMargin;
     // Close to the nearest standing enemy, but stop at a fighting distance
@@ -871,6 +904,7 @@ void WorldEditor::updateAi(f64 seconds) {
 
   for (const u32 id : physics_.characterIds()) {
     if (id == kPrimaryCharacter) continue;  // the human drives themself
+    if (eliminationMode() && downed(id)) continue;
     // ...and so do the networked match's other humans, this tick. A seat the
     // ledger handed to the AI is NOT in netDriven_ and keeps its computer
     // brain — that is the takeover, happening right here.

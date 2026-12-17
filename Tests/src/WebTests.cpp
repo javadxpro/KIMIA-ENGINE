@@ -253,6 +253,7 @@ KIMIA_TEST(web_server_errors_share_the_studio_json_shape) {
   const HttpResponse wrongVerb = request(server.port(), "GET", "/api/asset/upload");
   KIMIA_REQUIRE(wrongVerb.status == 405);
   KIMIA_REQUIRE(wrongVerb.body == "{\"ok\":false,\"error\":\"upload with POST\"}");
+  KIMIA_REQUIRE(request(server.port(), "GET", "/api/architecture/import-world").status == 405);
   server.stop();
 }
 
@@ -358,6 +359,8 @@ KIMIA_TEST(web_another_pages_request_cannot_drive_the_api) {
   KIMIA_REQUIRE(requestWithHeaders(port, "POST", "/api/asset/upload?name=a.obj",
                                    host + "Origin: http://evil.example\r\nContent-Length: 0\r\n")
                     .status == 403);
+  KIMIA_REQUIRE(requestWithHeaders(port, "POST", "/api/architecture/import-world",
+                                   host + "Origin: http://evil.example\r\nContent-Length: 0\r\n").status == 403);
   KIMIA_REQUIRE(apiCalls == 3);                // none of those reached the handler
   KIMIA_REQUIRE(server.drain().taps.empty());  // and the foreign tap did not land
 

@@ -1,0 +1,6 @@
+mesh_vertices=24 triangles=12 materials=1 texture=64x64 sphere_hit=1 hit_t=0.6
+frame time=0 translation_x=0
+frame time=0.25 translation_x=0.25
+frame time=0.5 translation_x=0.5
+frame time=0.75 translation_x=0.25
+frame time=1 translation_x=0

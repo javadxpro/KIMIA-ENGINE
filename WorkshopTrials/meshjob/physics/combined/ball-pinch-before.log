@@ -1,0 +1,10 @@
+passes=1 overlap=0 status=0 ball.y=0.099999 penetration=1e-06 report.maxPen=1e-06 ball.v=0
+passes=1 overlap=1e-05 status=0 ball.y=0.099989 penetration=1.1e-05 report.maxPen=1.1e-05 ball.v=0
+passes=1 overlap=5e-05 status=0 ball.y=0.099949 penetration=5.1e-05 report.maxPen=5.1e-05 ball.v=0
+passes=1 overlap=0.0002 status=0 ball.y=0.099799 penetration=0.000201 report.maxPen=0.000201 ball.v=0
+passes=1 overlap=0.001 status=0 ball.y=0.098999 penetration=0.001001 report.maxPen=0.001001 ball.v=0
+passes=4 overlap=0 status=0 ball.y=0.099999 penetration=1e-06 report.maxPen=1e-06 ball.v=0
+passes=4 overlap=1e-05 status=0 ball.y=0.099989 penetration=1.1e-05 report.maxPen=1.1e-05 ball.v=0
+passes=4 overlap=5e-05 status=0 ball.y=0.099949 penetration=5.1e-05 report.maxPen=5.1e-05 ball.v=0
+passes=4 overlap=0.0002 status=0 ball.y=0.099799 penetration=0.000201 report.maxPen=0.000201 ball.v=0
+passes=4 overlap=0.001 status=0 ball.y=0.098999 penetration=0.001001 report.maxPen=0.001001 ball.v=0

@@ -1,0 +1,1 @@
+seed=965284 cases=12000transitions=[((1, 1), 10848), ((2, 2), 1094), ((3, 2), 9), ((3, 3), 49)]old_hit_new_miss_or_old_miss_new_hit_or_invalid=0max_hit_time_difference=6.972200594645983e-14

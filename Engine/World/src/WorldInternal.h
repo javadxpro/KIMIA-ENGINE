@@ -28,6 +28,17 @@
 namespace kimia {
 namespace worldinternal {
 
+// Tags from different pickup types on one entity are ambiguous and ignored.
+// The armor tag is intentionally invisible to legacy loot-only worlds.
+inline int pickupType(const EntityData& entity, bool armorEnabled) {
+  const bool ammo=entity.hasTag("pickup_ammo");
+  const bool kit=entity.hasTag("pickup_medkit");
+  const bool armor=armorEnabled && entity.hasTag("pickup_armor");
+  const int count=static_cast<int>(ammo)+static_cast<int>(kit)+static_cast<int>(armor);
+  if (count!=1) return 0;
+  return ammo ? 1 : (kit ? 2 : 3);
+}
+
 inline constexpr f64 kGoalCelebration = 2.0;  // seconds after a goal (or a holed ball)
 
 // Which side owns a goal, and therefore which side is punished by it. The

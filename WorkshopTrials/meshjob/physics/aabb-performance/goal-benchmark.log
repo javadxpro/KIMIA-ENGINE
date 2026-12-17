@@ -1,0 +1,18 @@
+before run=1
+asset=goal_small scenario=distant vertices=130 triangles=240 queries=2000 hits=0 depth_sum=0 elapsed_ms=107.208
+asset=goal_small scenario=post_overlap vertices=130 triangles=240 queries=2000 hits=2000 depth_sum=154.739 elapsed_ms=204.032
+after run=1
+asset=goal_small scenario=distant vertices=130 triangles=240 queries=2000 hits=0 depth_sum=0 elapsed_ms=46.0826
+asset=goal_small scenario=post_overlap vertices=130 triangles=240 queries=2000 hits=2000 depth_sum=154.739 elapsed_ms=143.951
+before run=2
+asset=goal_small scenario=distant vertices=130 triangles=240 queries=2000 hits=0 depth_sum=0 elapsed_ms=103.473
+asset=goal_small scenario=post_overlap vertices=130 triangles=240 queries=2000 hits=2000 depth_sum=154.739 elapsed_ms=211.344
+after run=2
+asset=goal_small scenario=distant vertices=130 triangles=240 queries=2000 hits=0 depth_sum=0 elapsed_ms=38.6543
+asset=goal_small scenario=post_overlap vertices=130 triangles=240 queries=2000 hits=2000 depth_sum=154.739 elapsed_ms=142.661
+before run=3
+asset=goal_small scenario=distant vertices=130 triangles=240 queries=2000 hits=0 depth_sum=0 elapsed_ms=113.659
+asset=goal_small scenario=post_overlap vertices=130 triangles=240 queries=2000 hits=2000 depth_sum=154.739 elapsed_ms=209.901
+after run=3
+asset=goal_small scenario=distant vertices=130 triangles=240 queries=2000 hits=0 depth_sum=0 elapsed_ms=45.8498
+asset=goal_small scenario=post_overlap vertices=130 triangles=240 queries=2000 hits=2000 depth_sum=154.739 elapsed_ms=129.397

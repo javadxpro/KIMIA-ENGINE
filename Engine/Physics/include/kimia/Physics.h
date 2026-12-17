@@ -4,8 +4,11 @@
 #include <kimia/MathUtils.h>
 #include <kimia/Types.h>
 #include <kimia/Vec.h>
+#include <kimia/MeshBallGroundSimulation.h>
+#include <kimia/MeshMassProperties.h>
 
 #include <cmath>
+#include <optional>
 #include <map>
 #include <utility>
 #include <vector>
@@ -67,6 +70,19 @@ struct SphereBody {
   u32 collisionCount = 0U;  // contacts resolved during the last step
   f64 density = 0.0;        // mass == 0 and density > 0 opts into volume mass
   f64 massKg() const { return mass > 0.0 ? mass : (mass == 0.0 ? sphereMassFromSize(radius, density) : 0.0); }
+};
+
+// A bounded horizontal spring/damper field. This is a gameplay force, not
+// physical magnetism and not a contact: it never changes a body's position
+// directly. Force is zero beyond `range` and fades smoothly to zero there.
+// A moving target can supply its velocity for relative damping. Default is off.
+struct SphereAttractor {
+  Vec3 target{};
+  Vec3 velocity{};
+  f64 range = 0.0;
+  f64 stiffness = 0.0; // N/m
+  f64 damping = 0.0;   // N*s/m
+  f64 maxForce = 0.0;  // N
 };
 
 // Magnus: F/m = kMagnusCoefficient * (spin x velocity). Tuned so a 6 m/s
@@ -392,6 +408,11 @@ inline constexpr f64 kCcdEpsilon = 1e-4;
 // box-box). Fixed dt = 1/120 s; host-rate advance() uses an accumulator with
 // a step cap (default 5) so a slow frame cannot spiral. Bodies are referenced
 // by 1-based ids (0 is null); ids are never reused.
+// Result of the deliberately restricted mesh experiment in PhysicsWorld.
+// Unsupported means the world contains bodies/forces that this solver does
+// not handle; it never silently ignores them or falls back to a box.
+enum class MeshWorldStatus { Disabled, Ready, Advanced, UnsupportedScene, Invalid, Unresolved };
+
 class PhysicsWorld {
  public:
   explicit PhysicsWorld(f64 fixedDt = 1.0 / 120.0, u32 maxStepsPerFrame = 5U);
@@ -400,6 +421,11 @@ class PhysicsWorld {
   bool removeSphere(u32 id);
   SphereBody* sphere(u32 id);
   const SphereBody* sphere(u32 id) const;
+
+  // Installs/replaces a persistent field for this sphere. Invalid parameters
+  // are rejected without changing the old field. clear/remove turn it off.
+  bool setSphereAttractor(u32 id, const SphereAttractor& field);
+  void clearSphereAttractor(u32 id);
 
   u32 addDynamicBox(const DynamicBox& body);
   bool removeDynamicBox(u32 id);
@@ -433,8 +459,10 @@ class PhysicsWorld {
 
   // Casts `direction` (need not be normalised) from `origin` up to
   // `maxDistance`, returning the NEAREST hit. `ignoreCharacter` skips the
-  // shooter so nobody shoots themselves in the foot.
-  RayHit raycast(const Vec3& origin, const Vec3& direction, f64 maxDistance, u32 ignoreCharacter = 0U) const;
+  // shooter so nobody shoots themselves in the foot; the optional list
+  // skips additional character proxies (e.g. eliminated fighters).
+  RayHit raycast(const Vec3& origin, const Vec3& direction, f64 maxDistance, u32 ignoreCharacter = 0U,
+                 const std::vector<u32>& ignoredCharacters = {}) const;
 
   // --- Characters (stage 21: N of them) ---
   //
@@ -549,11 +577,47 @@ class PhysicsWorld {
 
   void clear();
 
+  // Isolated, opt-in integration of ONE prepared dynamic triangle mesh, ONE
+  // sphere and ONE plane into the fixed-step world. It is deliberately NOT a
+  // general world collider: stationary axis-aligned boxes and at most one
+  // dynamic AABB are supported. There must be no characters (including the
+  // default primary), other spheres, attractors, wind, wetness or non-default
+  // surface multipliers. The dynamic box's rollingFriction and the sphere's
+  // rollingFriction and magnusFactor must be zero. Unsupported scenes are refused both at
+  // configuration and each subsequent step; no feature is silently ignored.
+  // The sphere is simulated with solid-sphere rotational inertia. settings'
+  // plane is replaced by the world's plane, and sphere/plane material comes
+  // from SphereBody. Explicit kinematic obstacles in settings move at their
+  // prescribed velocities and cannot be stopped or deflected by contacts;
+  // they are not linked to world characters or dynamic boxes. Their positions
+  // advance only on successful fixed steps. Callers own shell/model assets and may discard them after
+  // success (the world holds a copy). Reconfiguration is atomic on failure.
+  MeshWorldStatus configureMeshExperiment(u32 sphereId, const PreparedMeshShell& shell,
+                                           const TriangleMeshPose& modelPose,
+                                           const MeshBallGroundSettings& settings = {});
+  // Disabling drops the experiment's pending accumulator time, preventing a
+  // refused step from being replayed through the unrelated legacy solver.
+  void disableMeshExperiment();
+  MeshWorldStatus meshExperimentStatus() const { return meshExperimentStatus_; }
+  const RigidContactBody* meshExperimentBody() const;
+  bool meshExperimentModelPose(TriangleMeshPose& model) const;
+  bool setMeshExperimentVelocity(const Vec3& linear, const Vec3& angular);
+  const MeshBallGroundReport* meshExperimentReport() const;
+  // Positions of explicitly configured kinematic obstacles at the current
+  // world time; static boxes owned by the world are not included.
+  const std::vector<MeshKinematicObstacle>* meshExperimentObstacles() const;
+  // Set a configured kinematic obstacle's prescribed velocity for future
+  // fixed steps. Never teleports it; a failed step keeps its position intact.
+  bool setMeshExperimentObstacleVelocity(usize index, const Vec3& velocity);
+
   // One fixed step (fixedDt() seconds).
   void step();
 
   // Host-rate advance: accumulator-fed, capped at maxStepsPerFrame steps.
-  // Returns how many fixed steps ran this frame.
+  // Returns how many fixed steps ran this frame. In mesh experiment mode a
+  // failed step stays pending and is not counted; inspect meshExperimentStatus
+  // and retry after fixing it (advance(0) retries). Backlog is still subject to
+  // the normal max-step discard on recovery.
   u32 advance(f64 hostSeconds);
 
   // --- Broad phase statistics (phase 4) ---
@@ -630,9 +694,22 @@ class PhysicsWorld {
   void characterCollideAndSlide(CharacterBody& character, u32 selfId, f64 dt) const;
   void characterResolveVertical(CharacterBody& character, u32 selfId, f64 dt) const;
 
+  struct MeshExperiment {
+    u32 sphereId = 0U;
+    PreparedMeshShell shell;
+    RigidContactBody body;
+    MeshBallGroundSettings settings;
+    MeshBallGroundReport report;
+  };
+  bool meshExperimentSceneSupported(u32 sphereId) const;
+  MeshWorldStatus stepMeshExperiment(MeshExperiment& experiment, bool commit);
+  std::optional<MeshExperiment> meshExperiment_;
+  MeshWorldStatus meshExperimentStatus_ = MeshWorldStatus::Disabled;
+
   f64 fixedDt_;
   FixedTimeStep accumulator_;
   std::map<u32, SphereBody> spheres_;
+  std::map<u32, SphereAttractor> sphereAttractors_;
   std::map<u32, DynamicBox> dynamicBoxes_;
   std::map<u32, StaticPlane> planes_;
   std::map<u32, StaticBox> boxes_;

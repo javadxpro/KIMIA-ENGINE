@@ -1,0 +1,2 @@
+angle=0 sweep=2 first_dist=0.1 closest=2 signed_gap=-0.1 step=2 velocity=-1 consumed=42
+angle=0.1 sweep=2 first_dist=0.1 closest=2 signed_gap=-0.1 step=2 velocity=-1 consumed=42

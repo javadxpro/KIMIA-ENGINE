@@ -964,3 +964,114 @@ KIMIA_TEST(view_one_material_pose_reuses_geometry) {
   builder.build(editor, scene);
   KIMIA_REQUIRE(builder.report().reusedMaterialPoses == 1U);
 }
+
+KIMIA_TEST(view_arena_reload_does_not_reset_fighters_and_aim_keys_turn) {
+  WorldEditor editor;createWorldFor(editor,"battleground");editor.setAiSkill(0);editor.choose(3);
+  kimia::u32 enemy=0;
+  for (const auto id:editor.squadIds()) if(editor.squadTeam(id)==2U) {enemy=id;break;}
+  KIMIA_REQUIRE(enemy!=0U);
+  editor.setSquadPosition(enemy,Vec3{6,0.5,1});editor.setPlayerPosition(Vec3{4,0.5,6});
+  KIMIA_REQUIRE(editor.fire());const auto before=editor.squadPosition(enemy);
+  InputState reload;reload.tap(Key::R);kimia::routeEditorInput(editor,reload,1.0/60.0);
+  KIMIA_REQUIRE(editor.reloading(kimia::kPrimaryCharacter));
+  KIMIA_REQUIRE(near(editor.squadPosition(enemy).x,before.x) && near(editor.squadPosition(enemy).z,before.z));
+  const f64 yaw=editor.aimYaw();InputState aim;aim.setKeyDown(Key::Q,true);
+  kimia::routeEditorInput(editor,aim,0.2);KIMIA_REQUIRE(editor.aimYaw()>yaw);
+}
+
+KIMIA_TEST(view_arena_camera_follows_the_player_not_the_ball) {
+  WorldEditor editor;createWorldFor(editor,"battleground");editor.setAiSkill(0);editor.choose(3);
+  editor.setPlayerPosition(Vec3{4,0.5,10});editor.setBallPosition(Vec3{-3,0.5,-7});
+  const Vec3 target=editor.cameraTarget(),player=editor.playerPosition();
+  KIMIA_REQUIRE(near(target.x,player.x) && near(target.z,player.z));
+}
+
+KIMIA_TEST(view_arena_touch_fire_tap_consumes_one_round) {
+  WorldEditor editor;createWorldFor(editor,"battleground");editor.setAiSkill(0);editor.choose(3);
+  const auto count=editor.ammo(kimia::kPrimaryCharacter);
+  InputState input;input.tap(Key::F);kimia::routeEditorInput(editor,input,1.0/60.0);
+  KIMIA_REQUIRE(editor.ammo(kimia::kPrimaryCharacter)==count-1U);
+}
+
+KIMIA_TEST(view_safe_zone_draws_one_cached_ring_and_scales_with_radius) {
+  WorldEditor editor;createWorldFor(editor,"battleground");auto profile=editor.profile();
+  profile.elimination=true;profile.teamSize=1;profile.aiSkill=0;profile.matchSeconds=180;
+  profile.safeZone={true,20,10,0,20,0};editor.createWorld(profile);editor.choose(3);
+  AssetManager assets;RenderSceneBuilder builder(assets);RenderScene first;
+  builder.build(editor,first);const kimia::RenderObject* ring=nullptr;
+  for (const auto& object:first.objects) if(object.mesh && object.mesh->name=="SafeZoneRing") {
+    KIMIA_REQUIRE(ring==nullptr);ring=&object;
+  }
+  KIMIA_REQUIRE(ring!=nullptr && ring->mesh->isValid() && ring->mesh->triangleCount()==128);
+  KIMIA_REQUIRE(near(ring->model.at(0,0),20) && near(ring->model.at(2,2),20));
+  const kimia::MeshData* geometry=ring->mesh;editor.update(10);RenderScene second;builder.build(editor,second);
+  ring=nullptr;for(const auto& object:second.objects)if(object.mesh && object.mesh->name=="SafeZoneRing")ring=&object;
+  KIMIA_REQUIRE(ring && ring->mesh==geometry && near(ring->model.at(0,0),15));
+}
+
+KIMIA_TEST(view_loot_pickup_hides_in_play_and_returns_to_builder) {
+  WorldEditor editor;createWorldFor(editor,"battleground");auto profile=editor.profile();
+  profile.loot=true;profile.elimination=true;profile.teamSize=1;profile.aiSkill=0;editor.createWorld(profile);
+  const std::string item=editor.createObject("cube",Vec3{0,0,0});
+  KIMIA_REQUIRE(editor.addEntityTag(item,"pickup_medkit"));editor.choose(3);
+  AssetManager assets;RenderSceneBuilder builder(assets);RenderScene before,after,restored;
+  builder.build(editor,before);editor.setPlayerPosition(Vec3{0,0.5,0});editor.update(0.01);builder.build(editor,after);
+  KIMIA_REQUIRE(editor.lootInventory(kimia::kPrimaryCharacter).medkits==1U);
+  KIMIA_REQUIRE(before.objects.size()==after.objects.size()+1U);
+  editor.backToMenu();builder.build(editor,restored);
+  KIMIA_REQUIRE(editor.world().scene.find(item)!=kimia::kNullEntity);
+  KIMIA_REQUIRE(!restored.objects.empty());
+}
+
+KIMIA_TEST(view_loot_medkit_tap_routes_only_when_unpaused) {
+  WorldEditor editor;createWorldFor(editor,"battleground");auto profile=editor.profile();
+  profile.loot=true;profile.elimination=true;profile.teamSize=1;profile.aiSkill=0;profile.matchSeconds=100;
+  profile.safeZone={true,5,5,0,1,20};editor.createWorld(profile);
+  const auto item=editor.createObject("cube",Vec3{0,0,0});KIMIA_REQUIRE(editor.addEntityTag(item,"pickup_medkit"));
+  editor.choose(3);kimia::u32 enemy=0;for(auto id:editor.squadIds())if(editor.squadTeam(id)==2U)enemy=id;
+  editor.setSquadPosition(enemy,Vec3{0,0.5,-2});editor.setPlayerPosition(Vec3{10,0.5,0});editor.update(1);
+  editor.setPlayerPosition(Vec3{0,0.5,0});editor.update(0.01);KIMIA_REQUIRE(editor.health(kimia::kPrimaryCharacter)==80U);
+  InputState input;input.tap(Key::H);editor.setPaused(true);kimia::routeEditorInput(editor,input,0.01);
+  KIMIA_REQUIRE(editor.health(kimia::kPrimaryCharacter)==80U);
+  editor.setPaused(false);kimia::routeEditorInput(editor,input,0.01);
+  KIMIA_REQUIRE(editor.health(kimia::kPrimaryCharacter)==100U && editor.lootInventory(kimia::kPrimaryCharacter).medkits==0U);
+}
+
+KIMIA_TEST(view_armor_pickup_disappears_only_after_collection) {
+  WorldEditor editor;createWorldFor(editor,"battleground");auto profile=editor.profile();
+  profile.armor=true;profile.loot=true;profile.elimination=true;profile.teamSize=1;profile.aiSkill=0;editor.createWorld(profile);
+  const auto item=editor.createObject("cube",Vec3{4,0,0});KIMIA_REQUIRE(editor.addEntityTag(item,"pickup_armor"));
+  editor.choose(3);AssetManager assets;RenderSceneBuilder builder(assets);RenderScene before,after;
+  builder.build(editor,before);editor.setPlayerPosition(Vec3{4,0.5,0});editor.update(0.01);builder.build(editor,after);
+  KIMIA_REQUIRE(editor.armor(kimia::kPrimaryCharacter)==50U && before.objects.size()==after.objects.size()+1U);
+}
+
+KIMIA_TEST(view_loot_drop_crate_appears_on_death_and_disappears_on_collection) {
+  WorldEditor editor;createWorldFor(editor,"battleground");auto profile=editor.profile();
+  profile.lootDrops=true;profile.loot=true;profile.elimination=true;profile.teamSize=2;profile.aiSkill=0;
+  profile.damage=100;profile.matchSeconds=100;editor.createWorld(profile);editor.choose(3);
+  kimia::u32 enemy=0;
+  for(auto id:editor.squadIds())if(id!=kimia::kPrimaryCharacter){editor.setSquadPosition(id,Vec3{16,0.5,16});if(editor.squadTeam(id)==2U && !enemy)enemy=id;}
+  editor.setPlayerPosition(Vec3{4,0.5,6});editor.setSquadPosition(enemy,Vec3{4,0.5,0});editor.setAimYaw(0);
+  KIMIA_REQUIRE(editor.fire());AssetManager assets;RenderSceneBuilder builder(assets);RenderScene first,second;
+  builder.build(editor,first);
+  auto crates=[](const RenderScene& scene) {
+    kimia::usize count=0;
+    for (const auto& obj:scene.objects) {
+      if (near(obj.color.x,0.85) && near(obj.color.y,0.42) && near(obj.color.z,0.08)) ++count;
+    }
+    return count;
+  };
+  KIMIA_REQUIRE(crates(first)==1U);editor.setPlayerPosition(Vec3{4,0.5,0});editor.update(0.01);builder.build(editor,second);
+  KIMIA_REQUIRE(crates(second)==0U);
+}
+
+KIMIA_TEST(view_arena_tracer_is_transient_not_a_permanent_beam) {
+  WorldEditor editor;createWorldFor(editor,"battleground");auto profile=editor.profile();
+  profile.elimination=true;profile.teamSize=1;profile.aiSkill=0;editor.createWorld(profile);editor.choose(3);
+  KIMIA_REQUIRE(editor.fire());AssetManager assets;RenderSceneBuilder builder(assets);RenderScene first,second;
+  builder.build(editor,first);editor.update(0.2);builder.build(editor,second);
+  auto tracer=[](const RenderScene& scene){kimia::usize count=0;for(const auto& obj:scene.objects){
+    if(near(obj.color.x,1.0) && near(obj.color.y,0.9) && near(obj.color.z,0.4))++count;}return count;};
+  KIMIA_REQUIRE(tracer(first)==12U && tracer(second)==0U);
+}

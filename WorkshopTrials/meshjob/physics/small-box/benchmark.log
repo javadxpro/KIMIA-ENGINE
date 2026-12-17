@@ -1,0 +1,18 @@
+run=1 version=before
+mode=initial triangles=1000 calls=300 ms=34.495 impact=300 sum_time=0.000000
+mode=future triangles=1000 calls=300 ms=33.735 impact=300 sum_time=570.000000
+run=1 version=after
+mode=initial triangles=1000 calls=300 ms=50.906 impact=300 sum_time=0.000000
+mode=future triangles=1000 calls=300 ms=37.402 impact=300 sum_time=570.000000
+run=2 version=before
+mode=initial triangles=1000 calls=300 ms=54.523 impact=300 sum_time=0.000000
+mode=future triangles=1000 calls=300 ms=36.276 impact=300 sum_time=570.000000
+run=2 version=after
+mode=initial triangles=1000 calls=300 ms=66.464 impact=300 sum_time=0.000000
+mode=future triangles=1000 calls=300 ms=38.141 impact=300 sum_time=570.000000
+run=3 version=before
+mode=initial triangles=1000 calls=300 ms=39.320 impact=300 sum_time=0.000000
+mode=future triangles=1000 calls=300 ms=59.526 impact=300 sum_time=570.000000
+run=3 version=after
+mode=initial triangles=1000 calls=300 ms=72.045 impact=300 sum_time=0.000000
+mode=future triangles=1000 calls=300 ms=34.131 impact=300 sum_time=570.000000

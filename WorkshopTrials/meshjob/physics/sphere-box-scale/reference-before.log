@@ -1,0 +1,6 @@
+failure k=2 status=2 truth=2 time=0 scale=4.26059621e-09
+failure k=6 status=2 truth=2 time=0 scale=9.52804912e-10
+failure k=15 status=2 truth=2 time=0 scale=4.12430256e-10
+failure k=20 status=2 truth=2 time=0 scale=6.3295463e-10
+failure k=21 status=2 truth=2 time=0 scale=2.62408734e-09
+seed=284971 cases=40000 reference_hits=3769 hit=12234 miss=27753 indeterminate=13 invalid=0 failures=10365 max_positive_gap_over_radius=46.521611

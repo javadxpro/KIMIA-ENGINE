@@ -1,0 +1,119 @@
+
+KIMIA_TEST(physics_mesh_ball_ground_pinch_resting_ball_advances_within_skin) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-0.5,-0.5},{0,0.5,-0.5},{0,0,0.5}}}));
+  for (const u32 passes : {1U,4U}) for (double overlap : {0.0,0.00002}) {
+    kimia::RigidContactBody body,ball;
+    body.position={5,2,0}; body.inverseMass=1; body.inverseInertia={1,1,1};
+    ball.position={0,2,0}; ball.inverseMass=1; ball.inverseInertia={1,1,1};
+    kimia::MeshBallGroundSettings settings; settings.ground.gravity={}; settings.ground.substeps=1;
+    settings.supportPasses=passes;
+    settings.obstacles.push_back({{-0.6+overlap,2,0},{0.5,0.5,0.5},0,0,true});
+    settings.obstacles.push_back({{0.6-overlap,2,0},{0.5,0.5,0.5},0,0,true});
+    kimia::MeshBallGroundReport report;
+    for (int step=0;step<60;++step) {
+      KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120,settings,report) ==
+                    kimia::MeshBallGroundStatus::Advanced);
+      const double leftDepth=overlap-ball.position.x, rightDepth=overlap+ball.position.x;
+      KIMIA_REQUIRE(leftDepth <= 0.000100001 && rightDepth <= 0.000100001);
+      KIMIA_REQUIRE(ball.linearVelocity.x == 0.0 && ball.position.y == 2.0);
+    }
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_pinch_incompatible_constraints_fail_atomically) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-0.5,-0.5},{0,0.5,-0.5},{0,0,0.5}}}));
+  for (int scenario : {0,1,2}) {
+    kimia::RigidContactBody body,ball;
+    body.position={5,2,0}; body.inverseMass=1; body.inverseInertia={1,1,1};
+    ball.position={0,2,0}; ball.inverseMass=1; ball.inverseInertia={1,1,1};
+    kimia::MeshBallGroundSettings settings; settings.ground.gravity={}; settings.ground.substeps=1;
+    settings.supportPasses=4;
+    const double overlap=scenario==0 ? 0.001 : scenario==1 ? 0.00005 : 0.0;
+    if (scenario==2) settings.ground.maxCorrection=0.0;
+    settings.obstacles.push_back({{-0.6+overlap,2,0},{0.5,0.5,0.5},0,0,true});
+    settings.obstacles.push_back({{0.6-overlap,2,0},{0.5,0.5,0.5},0,0,true});
+    kimia::MeshBallGroundReport report; report.meshSupports=42;
+    KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120,settings,report) ==
+                  kimia::MeshBallGroundStatus::Unresolved);
+    KIMIA_REQUIRE(ball.position.x==0.0 && ball.linearVelocity.x==0.0 && body.position.x==5.0 && report.meshSupports==42);
+  }
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_leaving_one_wall_still_sweeps_the_next) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-0.5,-0.5},{0,0.5,-0.5},{0,0,0.5}}}));
+  kimia::RigidContactBody body,ball;
+  body.position={5,2,0}; body.inverseMass=1; body.inverseInertia={1,1,1};
+  ball.position={0.100001,2,0}; ball.linearVelocity.x=120;
+  ball.inverseMass=1; ball.inverseInertia={1,1,1};
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity={}; settings.ground.substeps=1;
+  settings.ballRestitution=0; settings.ballFriction=0;
+  settings.obstacles.push_back({{-0.5,2,0},{0.5,0.5,0.5},0,0,true});
+  settings.obstacles.push_back({{1,2,0},{0.2,0.5,0.5},0,0,true});
+  kimia::MeshBallGroundReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120,settings,report) ==
+                kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.ballObstacleImpacts>0 && ball.position.x<0.7001 && std::abs(ball.linearVelocity.x)<1e-8);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_sphere_can_slide_tangentially_past_obstacle) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-0.5,-0.5},{0,0.5,-0.5},{0,0,0.5}}}));
+  kimia::RigidContactBody body,ball;
+  body.position={5,2,0}; body.inverseMass=1; body.inverseInertia={1,1,1};
+  ball.position={0.100001,2,0}; ball.linearVelocity.y=60;
+  ball.inverseMass=1; ball.inverseInertia={1,1,1};
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity={}; settings.ground.substeps=1;
+  settings.ballFriction=0;
+  settings.obstacles.push_back({{-0.5,2,0},{0.5,0.5,0.5},0,0,true});
+  kimia::MeshBallGroundReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120,settings,report) ==
+                kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(near(ball.position.y,2.5,1e-10) && ball.position.x >= 0.1 &&
+                near(ball.linearVelocity.y,60.0,1e-10) && report.ballObstacleImpacts == 0U);
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_supported_contact_does_not_hide_repeated_impacts) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-0.5,-0.5},{0,0.5,-0.5},{0,0,0.5}}}));
+  kimia::RigidContactBody body,ball;
+  body.position={5,2,0}; body.inverseMass=1; body.inverseInertia={1,1,1};
+  ball.position={0.100001,2,0}; ball.linearVelocity.x=240;
+  ball.inverseMass=1; ball.inverseInertia={1,1,1};
+  kimia::MeshBallGroundSettings settings; settings.ground.gravity={}; settings.ground.substeps=1;
+  settings.ballFriction=0; settings.ballRestitution=1;
+  settings.obstacles.push_back({{-0.5,2,0},{0.5,0.5,0.5},1,0,true});
+  settings.obstacles.push_back({{0.8,2,0},{0.2,0.5,0.5},1,0,true});
+  kimia::MeshBallGroundReport report;
+  KIMIA_REQUIRE(kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120,settings,report) ==
+                kimia::MeshBallGroundStatus::Advanced);
+  KIMIA_REQUIRE(report.ballObstacleImpacts >= 2U && ball.position.x >= 0.0999 && ball.position.x <= 0.5001);
+  KIMIA_REQUIRE(near(std::abs(ball.linearVelocity.x),240.0,1e-7));
+}
+
+KIMIA_TEST(physics_mesh_ball_ground_moving_obstacle_pushes_and_incompatible_pinch_is_atomic) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-0.5,-0.5},{0,0.5,-0.5},{0,0,0.5}}}));
+  for (int pinched : {0,1}) {
+    kimia::RigidContactBody body,ball;
+    body.position={5,2,0}; body.inverseMass=1; body.inverseInertia={1,1,1};
+    ball.position={0.100001,2,0}; ball.inverseMass=1; ball.inverseInertia={1,1,1};
+    kimia::MeshBallGroundSettings settings; settings.ground.gravity={}; settings.ground.substeps=1;
+    settings.ballFriction=0; settings.ballRestitution=0;
+    settings.obstacles.push_back({{-0.5,2,0},{0.5,0.5,0.5},0,0,true,{2,0,0}});
+    if (pinched) settings.obstacles.push_back({{0.400001,2,0},{0.2,0.5,0.5},0,0,true});
+    kimia::MeshBallGroundReport report; report.meshSupports=42;
+    const auto status=kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120,settings,report);
+    if (pinched) {
+      KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Unresolved);
+      KIMIA_REQUIRE(ball.position.x == 0.100001 && ball.linearVelocity.x == 0.0 &&
+                    body.position.x == 5.0 && report.meshSupports == 42U);
+    } else {
+      KIMIA_REQUIRE(status == kimia::MeshBallGroundStatus::Advanced);
+      KIMIA_REQUIRE(report.ballObstacleImpacts > 0U && near(ball.linearVelocity.x,2.0,1e-9));
+      KIMIA_REQUIRE(ball.position.x > 0.116 && ball.position.x < 0.117);
+    }
+  }
+}

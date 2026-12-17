@@ -28,6 +28,25 @@ def write_png_header(path: Path, width: int, height: int) -> None:
 
 
 class AssetIntakeMobileBudgetTests(unittest.TestCase):
+    def test_flac_is_classified_as_audio_case_insensitively(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "sample.FLAC").write_bytes(b"fLaC")
+            manifest = root.parent / (root.name + "-manifest.json")
+            try:
+                result = subprocess.run(
+                    [sys.executable, str(TOOL), str(root), "--hash", "--json", str(manifest)],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                entry = json.loads(manifest.read_text(encoding="utf-8"))["files"][0]
+                self.assertEqual(entry["kind"], "audio")
+                self.assertEqual(entry["ext"], ".flac")
+                self.assertTrue(entry["loadable"])
+                self.assertEqual(len(entry["sha256"]), 64)
+            finally:
+                manifest.unlink(missing_ok=True)
+
     def test_mobile_profile_flags_texture_above_1024_but_desktop_does_not(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

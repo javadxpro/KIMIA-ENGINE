@@ -1,0 +1,5 @@
+seed=426301 cases=4000 hit=3870 miss=0 indeterminate=130 invalid=0 violations=0 max_time_error=7.35447293065e-08 max_gap_m=1.00000099923e-07
+
+real	0m0.033s
+user	0m0.033s
+sys	0m0.000s

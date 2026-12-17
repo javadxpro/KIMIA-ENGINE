@@ -96,6 +96,8 @@ constexpr i32 kNone = 0x3038;
 constexpr i32 kOpenGLApi = 0x30A2;
 // Used only on Android (no desktop GL there); desktop binds kOpenGLApi.
 [[maybe_unused]] constexpr i32 kOpenGLEsApi = 0x30A0;
+// EGL_OPENGL_ES3_BIT / EGL_OPENGL_ES3_BIT_KHR.
+[[maybe_unused]] constexpr i32 kOpenGLEs3Bit = 0x0040;
 constexpr i32 kContextMajorVersion = 0x3098;
 constexpr i32 kContextMinorVersion = 0x3097;
 constexpr i32 kWidth = 0x3057;
@@ -252,7 +254,7 @@ bool EGLContext::createWindow(void* nativeWindow, i32 width, i32 height, bool ms
     destroy();
     return false;
   }
-  const i32 renderableBit = kOpenGLEsApi;
+  const i32 renderableBit = kOpenGLEs3Bit;
 #else
   if (api.bindAPI(kOpenGLApi) == 0) {
     destroy();

@@ -1,0 +1,4 @@
+[ 28%] Built target kimia_core
+[ 42%] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/TriangleCollision.cpp.o
+[ 42%] Linking CXX static library libkimia_physics.a
+[100%] Built target kimia_physics

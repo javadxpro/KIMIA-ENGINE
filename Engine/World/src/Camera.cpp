@@ -41,6 +41,10 @@ Vec3 WorldEditor::cameraTarget() const {
     if (selectingObject() && selected != nullptr) return selected->transform.position;
     return Vec3{0.0, 0.2, 0.0};
   }
+  if (arenaMode()) {
+    const Vec3 player=playerPosition();
+    return Vec3{player.x,player.y+0.5,player.z};
+  }
   const Vec3 ball = ballPosition();
   if (world_.profile.camera != CameraStyle::Broadcast) return ball;
   // Broadcast: frame the play between the ball and the player, weighted

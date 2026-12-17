@@ -6,6 +6,8 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <limits>
+#include <set>
 #include <sstream>
 
 namespace kimia {
@@ -88,6 +90,11 @@ f64 parseNumber(const std::string& token) {
 }  // namespace
 
 bool WorldIO::save(const WorldData& world, std::string& out) {
+  if (world.profile.safeZone.enabled && !validSafeZone(world.profile.safeZone)) return false;
+  std::set<std::string> levelIds;
+  if (world.architectureLevels.size()>architecture::kMaxLevels) return false;
+  for (const auto& level:world.architectureLevels)
+    if (!architecture::validLevel(level) || !levelIds.insert(level.id).second) return false;
   std::string sceneText;
   if (!SceneIO::save(world.scene, sceneText)) return false;
   std::ostringstream stream;
@@ -113,6 +120,9 @@ bool WorldIO::save(const WorldData& world, std::string& out) {
     stream << "# ai-power " << power.first << ' ' << std::setprecision(17) << power.second << '\n';
   }
   stream << "# world name " << escapeLineText(world.name) << '\n';
+  for (const auto& level:world.architectureLevels)
+    stream << "# architecture-level " << level.id << ' ' << std::setprecision(std::numeric_limits<f64>::max_digits10)
+           << level.elevation << ' ' << escapeLineText(level.name) << '\n';
   for (const std::string& line : ProfileIO::lines(world.profile)) stream << kProfilePrefix << line << '\n';
   stream << "# player speed " << formatFixed6(world.player.speed) << " color "
          << formatFixed6(world.player.color.x) << ' ' << formatFixed6(world.player.color.y) << ' '
@@ -225,6 +235,7 @@ bool WorldIO::load(const std::string& text, WorldData& out, std::string& error) 
   // Scan the comment lines for our metadata; anything unknown is ignored
   // (tolerant load — old v1 files simply use the defaults).
   bool hasField = false;
+  std::set<std::string> levelIds;
   std::istringstream stream(text);
   std::string line;
   while (std::getline(stream, line)) {
@@ -238,6 +249,20 @@ bool WorldIO::load(const std::string& text, WorldData& out, std::string& error) 
       // specific in a world file can only mean the world's name, so it is
       // read now (and a file saved back uses the current spelling).
       out.name = unescapeLineText(line.substr(7U));
+    } else if (line.rfind("# architecture-level ", 0) == 0) {
+      std::istringstream fields(line.substr(21U));
+      std::string id,elevationToken,encodedName;
+      f64 elevation=0;
+      if (!(fields >> id >> elevationToken) || !std::getline(fields,encodedName) || encodedName.empty() ||
+          encodedName.front()!=' ' || !parseF64Token(elevationToken,elevation)) {
+        error="invalid architecture level";return false;
+      }
+      architecture::Level level{id,unescapeLineText(encodedName.substr(1U)),elevation};
+      if (out.architectureLevels.size()>=architecture::kMaxLevels || !architecture::validLevel(level) ||
+          !levelIds.insert(id).second) {
+        error="invalid or duplicate architecture level";return false;
+      }
+      out.architectureLevels.push_back(std::move(level));
     } else if (line.rfind("# ai-power ", 0) == 0) {
       std::istringstream values(line.substr(11U));
       std::string keyToken, powerToken, extra;
@@ -256,7 +281,17 @@ bool WorldIO::load(const std::string& text, WorldData& out, std::string& error) 
       out.characterAiPowers[static_cast<u32>(key)] = power;
     } else if (line.rfind(kProfilePrefix, 0) == 0) {
       const std::string body = line.substr(10U);
-      if (ProfileIO::parseLine(body, out.profile) && body.rfind("field ", 0) == 0) hasField = true;
+      const bool parsed=ProfileIO::parseLine(body, out.profile);
+      if (!parsed && (body=="zone" || body.rfind("zone ",0U)==0U)) {
+        error="invalid safe zone";return false;
+      }
+      if (!parsed) {
+        std::istringstream words(body);std::string key;words >> key;
+        if (key=="loot") {error="invalid loot setting";return false;}
+        if (key=="armor") {error="invalid armor setting";return false;}
+        if (key=="loot-drops") {error="invalid loot-drops setting";return false;}
+      }
+      if (parsed && body.rfind("field ", 0) == 0) hasField = true;
     } else if (line.rfind("# player speed ", 0) == 0) {
       std::istringstream tokens(line.substr(15U));
       std::string speedToken;

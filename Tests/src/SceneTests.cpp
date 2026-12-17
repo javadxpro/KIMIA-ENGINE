@@ -478,3 +478,34 @@ KIMIA_TEST(scene_id_exhaustion_never_reuses_live_handles_regression) {
   scene.clear();
   KIMIA_REQUIRE(scene.create("still exhausted") == kimia::kNullEntity);
 }
+
+KIMIA_TEST(scene_clone_preserves_handle_high_water_even_after_deleting_last_entity) {
+  Scene scene;scene.create("A");const auto old=scene.create("deleted");KIMIA_REQUIRE(scene.destroy(old));
+  Scene copy=scene.clone();
+  KIMIA_REQUIRE(copy.create("new") > old);
+  scene.clear(); Scene empty=scene.clone();KIMIA_REQUIRE(empty.create("next") > old);
+  kimia::EntityData item;item.name="last";
+  KIMIA_REQUIRE(scene.restore(static_cast<kimia::u32>(~kimia::u32{0}),item));
+  KIMIA_REQUIRE(scene.destroy(static_cast<kimia::u32>(~kimia::u32{0})));
+  Scene exhausted=scene.clone();KIMIA_REQUIRE(exhausted.create("no") == kimia::kNullEntity);
+}
+
+KIMIA_TEST(scene_restore_snapshot_preserves_handle_high_water) {
+  Scene scene;const auto a=scene.create("A");Scene snapshot=scene.clone();
+  const auto b=scene.create("B");KIMIA_REQUIRE(b>a);
+  scene.restoreSnapshot(snapshot);
+  KIMIA_REQUIRE(scene.find("A")==a && scene.find("B")==kimia::kNullEntity);
+  KIMIA_REQUIRE(scene.create("C") > b);
+}
+
+KIMIA_TEST(scene_precise_serialization_detects_sub_display_precision_edits) {
+  Scene scene;auto handle=scene.create("A");std::string before,after,legacy;
+  scene.get(handle)->transform.position.x=1;
+  KIMIA_REQUIRE(kimia::SceneIO::saveExact(scene,before));
+  KIMIA_REQUIRE(kimia::SceneIO::save(scene,legacy));
+  scene.get(handle)->transform.position.x=1.000000000001;
+  std::string legacyAfter;KIMIA_REQUIRE(kimia::SceneIO::save(scene,legacyAfter) && legacy==legacyAfter);
+  KIMIA_REQUIRE(kimia::SceneIO::saveExact(scene,after));KIMIA_REQUIRE(before!=after);
+  Scene restored;std::string error;KIMIA_REQUIRE(kimia::SceneIO::load(after,restored,error));
+  KIMIA_REQUIRE(restored.get(handle)->transform.position.x==1.000000000001);
+}

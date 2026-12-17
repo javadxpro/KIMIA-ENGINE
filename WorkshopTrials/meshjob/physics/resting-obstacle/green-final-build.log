@@ -1,0 +1,14 @@
+[1/4] cd /home/user/KIMIA-ENGINE/.local/meshjob5/build && /home/user/KIMIA-ENGINE/.local/meshjob5/tools/cmake/data/bin/cmake -E env KIMIA_ASSET_DIR="/home/user/KIMIA-ENGINE/.local/meshjob5/source/Tests/assets" /home/user/KIMIA-ENGINE/.local/meshjob5/build/bin/kimia_asset_gen
+asset_gen: test assets written to /home/user/KIMIA-ENGINE/.local/meshjob5/source/Tests/assets
+[2/4] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/MeshBallGroundSimulation.cpp.o
+FAILED: CMakeFiles/kimia_physics.dir/Engine/Physics/src/MeshBallGroundSimulation.cpp.o 
+/usr/bin/c++  -I/home/user/KIMIA-ENGINE/.local/meshjob5/source/Engine/Physics/include -I/home/user/KIMIA-ENGINE/.local/meshjob5/source/Engine/Core/include -I/home/user/KIMIA-ENGINE/.local/meshjob5/source/Engine/Math/include -O3 -DNDEBUG -std=c++17 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wdouble-promotion -Werror -MD -MT CMakeFiles/kimia_physics.dir/Engine/Physics/src/MeshBallGroundSimulation.cpp.o -MF CMakeFiles/kimia_physics.dir/Engine/Physics/src/MeshBallGroundSimulation.cpp.o.d -o CMakeFiles/kimia_physics.dir/Engine/Physics/src/MeshBallGroundSimulation.cpp.o -c /home/user/KIMIA-ENGINE/.local/meshjob5/source/Engine/Physics/src/MeshBallGroundSimulation.cpp
+/home/user/KIMIA-ENGINE/.local/meshjob5/source/Engine/Physics/src/MeshBallGroundSimulation.cpp: In function ‘kimia::MeshBallGroundStatus kimia::advanceMeshBallGround(const TriangleCollisionMesh&, RigidContactBody&, RigidContactBody&, f64, f64, const MeshBallGroundSettings&, MeshBallGroundReport&, MeshDynamicBox*)’:
+/home/user/KIMIA-ENGINE/.local/meshjob5/source/Engine/Physics/src/MeshBallGroundSimulation.cpp:443:26: error: declaration of ‘nearStatus’ shadows a previous local [-Werror=shadow]
+  443 |               const auto nearStatus = sweepSphereAabb(b.position,radius+kSkin,{},center,
+      |                          ^~~~~~~~~~
+/home/user/KIMIA-ENGINE/.local/meshjob5/source/Engine/Physics/src/MeshBallGroundSimulation.cpp:423:35: note: shadowed declaration is here
+  423 |             const MeshSweepStatus nearStatus = mesh.sweepAabbAtPose(pose,center,expanded,{}, {},proximity);
+      |                                   ^~~~~~~~~~
+cc1plus: all warnings being treated as errors
+ninja: build stopped: subcommand failed.

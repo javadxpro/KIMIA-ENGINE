@@ -1,0 +1,11 @@
+FAIL physics_mesh_aabb_impact_rejects_small_scale_overlap_atomically: /home/user/KIMIA-ENGINE/.local/meshjob8/source/Tests/src/PhysicsTests.cpp:5486: kimia::advanceMeshAabbImpact(mesh,body,box,{half,half,half},1.0,0.0,0.0,result) == kimia::MeshImpactStepStatus::UnresolvedContact
+FAIL physics_mesh_aabb_impact_rejects_hidden_initial_penetration: /home/user/KIMIA-ENGINE/.local/meshjob8/source/Tests/src/PhysicsTests.cpp:5500: kimia::advanceMeshAabbImpact(mesh,body,box,{0.1,0.1,0.1},1.0,0.0,0.0,result) == kimia::MeshImpactStepStatus::UnresolvedContact
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+NOTE street_iran live action clip observed=1
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions
+SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot
+SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials
+952/954 tests passed, 2 FAILED

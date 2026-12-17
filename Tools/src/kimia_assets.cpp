@@ -6,6 +6,8 @@
 //   .wav / .mp3 / .ogg / .flac -> .kimiaaudio (info) + .kimi.wav (16-bit PCM)
 //
 // Usage: kimia_assets [--quiet] <file> [<file> ...]
+// Existing output files are never overwritten. Conflicting batch names retain
+// the input extension (e.g. ball.wav.kimi.wav and ball.flac.kimi.wav).
 // Exit code: 0 = everything converted, 1 = at least one failure.
 
 #include <kimia/AssetPipeline.h>
@@ -13,8 +15,13 @@
 #include <kimia/Image.h>
 #include <kimia/Mesh.h>
 
+#include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <map>
+#include <set>
 #include <string>
+#include <system_error>
 #include <vector>
 
 using kimia::f64;
@@ -54,16 +61,21 @@ void printUsage() {
       "  .png .jpg .jpeg   -> .kimiimage  (info) + re-encoded .kimi.png / .kimi.jpg\n"
       "  .wav .mp3 .ogg .flac -> .kimiaaudio (info) + .kimi.wav (16-bit PCM)\n"
       "\n"
+      "Existing outputs are never overwritten. For colliding input names the\n"
+      "input extension is retained, e.g. ball.wav.kimi.wav. Outputs are staged\n"
+      "first; a publish error can leave earlier newly-created files in place.\n"
+      "FBX embedded textures may also be extracted beside the input file.\n"
+      "\n"
       "  --skeleton <file.fbx> <out.json>\n"
       "      write the FBX skeleton (rest pose, bone for bone) and its clip\n"
       "      table as JSON, for character generators that must match a rig\n");
 }
 
-int convertMesh(const std::string& path, bool quiet) {
+int convertMesh(const std::string& path, bool quiet, const std::vector<std::string>& outputs) {
   std::string error;
   std::optional<kimia::assets::MeshAsset> asset;
   std::string format;
-  if (path.size() >= 4U && path.compare(path.size() - 4U, 4U, ".obj") == 0) {
+  if (extensionOf(path) == ".obj") {
     asset = kimia::assets::loadOBJAsset(path, error);
     format = "obj";
   } else {
@@ -93,19 +105,22 @@ int convertMesh(const std::string& path, bool quiet) {
     std::fprintf(stderr, "ERROR %s: mesh failed validation\n", path.c_str());
     return 1;
   }
-  const std::string outPath = replaceExtension(path, ".kimiamesh");
+  const std::string& outPath = outputs.at(0);
   std::FILE* file = std::fopen(outPath.c_str(), "wb");
   if (file == nullptr) {
     std::fprintf(stderr, "ERROR: cannot write %s\n", outPath.c_str());
     return 1;
   }
-  std::fwrite(text.data(), 1, text.size(), file);
-  std::fclose(file);
-  if (!quiet) std::printf("  -> wrote %s\n", outPath.c_str());
+  const usize count = std::fwrite(text.data(), 1, text.size(), file);
+  const int closed = std::fclose(file);
+  if (count != text.size() || closed != 0) {
+    std::fprintf(stderr, "ERROR: cannot write %s\n", outPath.c_str());
+    return 1;
+  }
   return 0;
 }
 
-int convertImage(const std::string& path, bool quiet) {
+int convertImage(const std::string& path, bool quiet, const std::vector<std::string>& outputs) {
   std::string error;
   auto image = kimia::assets::loadImage(path, error);
   if (!image.has_value()) {
@@ -117,35 +132,34 @@ int convertImage(const std::string& path, bool quiet) {
                 image->channels);
   }
   int failures = 0;
-  const std::string pngPath = replaceExtension(path, ".kimi.png");
+  const std::string& pngPath = outputs.at(0);
   if (!image->writePNG(pngPath)) {
     std::fprintf(stderr, "ERROR: cannot write %s\n", pngPath.c_str());
     ++failures;
-  } else if (!quiet) {
-    std::printf("  -> wrote %s\n", pngPath.c_str());
   }
-  const std::string jpgPath = replaceExtension(path, ".kimi.jpg");
+  const std::string& jpgPath = outputs.at(1);
   if (!image->writeJPG(jpgPath, 92)) {
     std::fprintf(stderr, "ERROR: cannot write %s\n", jpgPath.c_str());
     ++failures;
-  } else if (!quiet) {
-    std::printf("  -> wrote %s\n", jpgPath.c_str());
   }
-  const std::string infoPath = replaceExtension(path, ".kimiimage");
+  const std::string& infoPath = outputs.at(2);
   std::FILE* file = std::fopen(infoPath.c_str(), "wb");
   if (file == nullptr) {
     std::fprintf(stderr, "ERROR: cannot write %s\n", infoPath.c_str());
     ++failures;
   } else {
-    std::fprintf(file, "# KIMIA image v1\nwidth %d\nheight %d\nchannels %d\n", image->width, image->height,
-                 image->channels);
-    std::fclose(file);
-    if (!quiet) std::printf("  -> wrote %s\n", infoPath.c_str());
+    const int written = std::fprintf(file, "# KIMIA image v1\nwidth %d\nheight %d\nchannels %d\n", image->width, image->height,
+                                     image->channels);
+    const int closed = std::fclose(file);
+    if (written < 0 || closed != 0) {
+      std::fprintf(stderr, "ERROR: cannot write %s\n", infoPath.c_str());
+      ++failures;
+    }
   }
   return failures == 0 ? 0 : 1;
 }
 
-int convertAudio(const std::string& path, bool quiet) {
+int convertAudio(const std::string& path, bool quiet, const std::vector<std::string>& outputs) {
   std::string error;
   auto audio = kimia::assets::loadAudio(path, error);
   if (!audio.has_value()) {
@@ -157,23 +171,24 @@ int convertAudio(const std::string& path, bool quiet) {
                 audio->durationSeconds());
   }
   int failures = 0;
-  const std::string wavPath = replaceExtension(path, ".kimi.wav");
+  const std::string& wavPath = outputs.at(0);
   if (!audio->writeWAV(wavPath)) {
     std::fprintf(stderr, "ERROR: cannot write %s\n", wavPath.c_str());
     ++failures;
-  } else if (!quiet) {
-    std::printf("  -> wrote %s\n", wavPath.c_str());
   }
-  const std::string infoPath = replaceExtension(path, ".kimiaaudio");
+  const std::string& infoPath = outputs.at(1);
   std::FILE* file = std::fopen(infoPath.c_str(), "wb");
   if (file == nullptr) {
     std::fprintf(stderr, "ERROR: cannot write %s\n", infoPath.c_str());
     ++failures;
   } else {
-    std::fprintf(file, "# KIMIA audio v1\nchannels %d\nsampleRate %d\nframes %llu\n", audio->channels,
-                 audio->sampleRate, static_cast<unsigned long long>(audio->frameCount));
-    std::fclose(file);
-    if (!quiet) std::printf("  -> wrote %s\n", infoPath.c_str());
+    const int written = std::fprintf(file, "# KIMIA audio v1\nchannels %d\nsampleRate %d\nframes %llu\n", audio->channels,
+                                     audio->sampleRate, static_cast<unsigned long long>(audio->frameCount));
+    const int closed = std::fclose(file);
+    if (written < 0 || closed != 0) {
+      std::fprintf(stderr, "ERROR: cannot write %s\n", infoPath.c_str());
+      ++failures;
+    }
   }
   return failures == 0 ? 0 : 1;
 }
@@ -222,70 +237,249 @@ int dumpSkeleton(const std::string& path, const std::string& outPath) {
     std::fprintf(stderr, "ERROR: cannot write %s\n", outPath.c_str());
     return 1;
   }
-  std::fwrite(out.data(), 1U, out.size(), file);
-  std::fclose(file);
-  std::printf("SKELETON %s : %llu bones | %llu clips -> %s\n", path.c_str(),
+  const usize count = std::fwrite(out.data(), 1U, out.size(), file);
+  const int closed = std::fclose(file);
+  if (count != out.size() || closed != 0) {
+    std::fprintf(stderr, "ERROR: cannot write %s\n", outPath.c_str());
+    return 1;
+  }
+  std::printf("SKELETON %s : %llu bones | %llu clips\n", path.c_str(),
               static_cast<unsigned long long>(bones.size()),
-              static_cast<unsigned long long>(asset->clips.size()), outPath.c_str());
+              static_cast<unsigned long long>(asset->clips.size()));
   return 0;
 }
 
-int main(int argc, char** argv) {
-  std::vector<std::string> paths;
-  bool quiet = false;
-  for (int i = 1; i < argc; ++i) {
-    const std::string arg = argv[i];
-    if (arg == "--help" || arg == "-h") {
-      printUsage();
-      return 0;
+
+namespace {
+namespace fs = std::filesystem;
+
+struct ConversionPlan {
+  std::string input;
+  AssetType type = AssetType::Mesh;
+  std::vector<std::string> suffixes;
+  std::vector<std::string> destinations;
+};
+
+bool pathKey(const std::string& input, std::string& out) {
+  std::error_code error;
+  const fs::path absolute = fs::absolute(fs::path(input), error);
+  if (error) return false;
+  const fs::path normalized = fs::weakly_canonical(absolute, error);
+  if (error) return false;
+  out = normalized.generic_string();
+  return true;
+}
+
+std::vector<std::string> suffixesFor(AssetType type) {
+  switch (type) {
+    case AssetType::Mesh: return {".kimiamesh"};
+    case AssetType::Image: return {".kimi.png", ".kimi.jpg", ".kimiimage"};
+    case AssetType::Audio: return {".kimi.wav", ".kimiaaudio"};
+  }
+  return {};
+}
+
+bool preflight(const std::vector<std::string>& inputs, std::vector<ConversionPlan>& plans) {
+  std::set<std::string> inputKeys;
+  for (const std::string& path : inputs) {
+    std::error_code error;
+    if (!fs::is_regular_file(path, error) || error) {
+      std::fprintf(stderr, "ERROR: input is not a readable regular file: %s\n", path.c_str());
+      return false;
     }
-    if (arg == "--quiet" || arg == "-q") {
-      quiet = true;
-      continue;
+    std::string key;
+    if (!pathKey(path, key) || !inputKeys.insert(key).second) {
+      std::fprintf(stderr, "ERROR: duplicate or invalid input: %s\n", path.c_str());
+      return false;
     }
-    if (arg == "--skeleton") {
-      if (i + 2 >= argc) {
-        std::fprintf(stderr, "--skeleton needs <file.fbx> <out.json>\n");
-        return 1;
+    for (const ConversionPlan& previous : plans) {
+      if (fs::equivalent(path, previous.input, error) && !error) {
+        std::fprintf(stderr, "ERROR: duplicate input file: %s\n", path.c_str());
+        return false;
       }
-      return dumpSkeleton(argv[i + 1], argv[i + 2]);
+      if (error) {
+        std::fprintf(stderr, "ERROR: cannot compare input files: %s\n", path.c_str());
+        return false;
+      }
     }
-    if (arg.size() >= 2U && arg[0] == '-') {
-      std::fprintf(stderr, "unknown option: %s\n", arg.c_str());
-      printUsage();
-      return 1;
-    }
-    paths.push_back(arg);
-  }
-  if (paths.empty()) {
-    printUsage();
-    return 1;
-  }
-  int failures = 0;
-  for (const std::string& path : paths) {
     const auto type = detectType(path);
     if (!type.has_value()) {
-      if (extensionOf(path) == ".blend") {
-        std::fprintf(
-            stderr,
-            "ERROR %s: .blend files are not read directly. Export the model from Blender "
-            "instead (File > Export > Wavefront .obj with materials, or FBX with embedded textures), "
-            "then run kimia_assets on the exported file. See Documentation/Assets.md.\n",
-            path.c_str());
-      } else {
-        std::fprintf(
-            stderr,
-            "ERROR %s: unsupported extension (expected .obj .fbx .ogg .flac .png .jpg .jpeg .wav .mp3)\n",
-            path.c_str());
-      }
-      ++failures;
-      continue;
+      std::fprintf(stderr, "ERROR %s: unsupported format (use OBJ, FBX, PNG, JPG, WAV, MP3, OGG or FLAC)\n", path.c_str());
+      if (extensionOf(path) == ".blend")
+        std::fprintf(stderr, "Export .blend to OBJ or FBX before importing it.\n");
+      return false;
     }
-    switch (*type) {
-      case AssetType::Mesh: failures += convertMesh(path, quiet); break;
-      case AssetType::Image: failures += convertImage(path, quiet); break;
-      case AssetType::Audio: failures += convertAudio(path, quiet); break;
+    ConversionPlan plan;
+    plan.input = path;
+    plan.type = *type;
+    plan.suffixes = suffixesFor(*type);
+    for (const std::string& suffix : plan.suffixes) plan.destinations.push_back(replaceExtension(path, suffix));
+    plans.push_back(std::move(plan));
+  }
+  // Preserve legacy output names unless multiple inputs would collide. In
+  // that case retain the complete source filename as the prefix. A legacy
+  // output already occupied by a file or symlink is always an error.
+  std::map<std::string, std::vector<usize>> destinationOwners;
+  for (usize i = 0U; i < plans.size(); ++i) {
+    for (const std::string& path : plans[i].destinations) {
+      std::error_code error;
+      const fs::file_status status = fs::symlink_status(path, error);
+      if ((error && error != std::errc::no_such_file_or_directory) ||
+          fs::exists(status) || fs::is_symlink(status)) {
+        std::fprintf(stderr, "ERROR: output already exists or cannot be inspected: %s\n", path.c_str());
+        return false;
+      }
+      std::string key;
+      if (!pathKey(path, key)) return false;
+      destinationOwners[key].push_back(i);
     }
   }
-  return failures == 0 ? 0 : 1;
+  std::set<usize> rename;
+  for (const auto& entry : destinationOwners) {
+    if (entry.second.size() > 1U)
+      rename.insert(entry.second.begin(), entry.second.end());
+  }
+  for (usize index : rename) {
+    ConversionPlan& plan = plans[index];
+    plan.destinations.clear();
+    for (const std::string& suffix : plan.suffixes) plan.destinations.push_back(plan.input + suffix);
+  }
+  std::set<std::string> outputKeys;
+  for (const ConversionPlan& plan : plans) {
+    for (const std::string& output : plan.destinations) {
+      std::string key;
+      if (!pathKey(output, key) || inputKeys.count(key) != 0U || !outputKeys.insert(key).second) {
+        std::fprintf(stderr, "ERROR: output conflicts with an input or another output: %s\n", output.c_str());
+        return false;
+      }
+      std::error_code error;
+      const fs::file_status status = fs::symlink_status(output, error);
+      if (error && error != std::errc::no_such_file_or_directory) {
+        std::fprintf(stderr, "ERROR: cannot inspect output %s: %s\n", output.c_str(), error.message().c_str());
+        return false;
+      }
+      if (fs::exists(status) || fs::is_symlink(status)) {
+        std::fprintf(stderr, "ERROR: output already exists (will not overwrite): %s\n", output.c_str());
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+class TemporaryDirectory {
+ public:
+  bool create() {
+    std::error_code error;
+    const fs::path root = fs::temp_directory_path(error);
+    if (error) return false;
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    for (unsigned int attempt = 0U; attempt < 1000U; ++attempt) {
+      const fs::path candidate = root / ("kimia-assets-" + std::to_string(stamp) + "-" + std::to_string(attempt));
+      error.clear();
+      if (fs::create_directory(candidate, error)) { path_ = candidate; return true; }
+      if (error && error != std::errc::file_exists) return false;
+    }
+    return false;
+  }
+  ~TemporaryDirectory() {
+    if (!path_.empty()) { std::error_code error; fs::remove_all(path_, error); }
+  }
+  const fs::path& path() const { return path_; }
+ private:
+  fs::path path_;
+};
+
+// Exclusive creation prevents an existing file, even one appearing after
+// preflight, from being truncated. A publish error can leave earlier outputs
+// in place; they are reported as written and are never deleted automatically.
+bool publish(const std::string& staged, const std::string& output) {
+  std::FILE* src = std::fopen(staged.c_str(), "rb");
+  if (src == nullptr) { std::fprintf(stderr, "ERROR: cannot read staged output\n"); return false; }
+  std::FILE* dst = std::fopen(output.c_str(), "wbx");
+  if (dst == nullptr) {
+    std::fclose(src);
+    std::fprintf(stderr, "ERROR: cannot create output without overwriting: %s\n", output.c_str());
+    return false;
+  }
+  bool ok = true;
+  char buffer[16384];
+  for (;;) {
+    const usize n = std::fread(buffer, 1U, sizeof(buffer), src);
+    if (n > 0U && std::fwrite(buffer, 1U, n, dst) != n) { ok = false; break; }
+    if (n < sizeof(buffer)) { if (std::ferror(src) != 0) ok = false; break; }
+  }
+  if (std::fclose(src) != 0) ok = false;
+  if (std::fclose(dst) != 0) ok = false;
+  if (!ok) {
+    std::remove(output.c_str());
+    std::fprintf(stderr, "ERROR: failed while writing %s\n", output.c_str());
+  }
+  return ok;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::vector<std::string> paths;
+  bool quiet = false, skeleton = false;
+  std::string skeletonInput, skeletonOutput;
+  for (int i = 1; i < argc; ++i) {
+    const std::string arg = argv[i];
+    if (arg == "--help" || arg == "-h") { printUsage(); return 0; }
+    if (arg == "--quiet" || arg == "-q") { quiet = true; continue; }
+    if (arg == "--skeleton") {
+      if (skeleton || i + 2 >= argc) { std::fprintf(stderr, "--skeleton needs <file.fbx> <out.json>\n"); return 1; }
+      skeleton = true; skeletonInput = argv[++i]; skeletonOutput = argv[++i];
+      continue;
+    }
+    if (arg.size() >= 2U && arg[0] == '-') { std::fprintf(stderr, "unknown option: %s\n", arg.c_str()); return 1; }
+    paths.push_back(arg);
+  }
+  if (skeleton && !paths.empty()) { std::fprintf(stderr, "--skeleton cannot be combined with conversion inputs\n"); return 1; }
+  if (!skeleton && paths.empty()) { printUsage(); return 1; }
+  std::vector<ConversionPlan> plans;
+  if (skeleton) {
+    std::error_code error;
+    if (!fs::is_regular_file(skeletonInput, error) || error || extensionOf(skeletonInput) != ".fbx") {
+      std::fprintf(stderr, "ERROR: skeleton input must be an FBX file\n"); return 1;
+    }
+    std::string inKey, outKey;
+    if (!pathKey(skeletonInput, inKey) || !pathKey(skeletonOutput, outKey) || inKey == outKey) {
+      std::fprintf(stderr, "ERROR: skeleton output conflicts with input\n"); return 1;
+    }
+    const fs::file_status status = fs::symlink_status(skeletonOutput, error);
+    if ((error && error != std::errc::no_such_file_or_directory) || fs::exists(status) || fs::is_symlink(status)) {
+      std::fprintf(stderr, "ERROR: skeleton output already exists or cannot be inspected: %s\n", skeletonOutput.c_str()); return 1;
+    }
+  } else if (!preflight(paths, plans)) return 1;
+  TemporaryDirectory temporary;
+  if (!temporary.create()) { std::fprintf(stderr, "ERROR: cannot create temporary directory\n"); return 1; }
+  if (skeleton) {
+    const std::string staged = (temporary.path() / "skeleton.json").string();
+    if (dumpSkeleton(skeletonInput, staged) != 0 || !publish(staged, skeletonOutput)) return 1;
+    if (!quiet) std::printf("  -> wrote %s\n", skeletonOutput.c_str());
+    return 0;
+  }
+  std::vector<std::pair<std::string,std::string>> outputs;
+  for (usize i = 0U; i < plans.size(); ++i) {
+    const ConversionPlan& plan = plans[i];
+    std::vector<std::string> staged;
+    for (usize j = 0U; j < plan.destinations.size(); ++j) {
+      const std::string tmp = (temporary.path() / (std::to_string(i) + "-" + std::to_string(j))).string();
+      staged.push_back(tmp);
+      outputs.emplace_back(tmp, plan.destinations[j]);
+    }
+    int result = 1;
+    switch (plan.type) {
+      case AssetType::Mesh: result = convertMesh(plan.input, quiet, staged); break;
+      case AssetType::Image: result = convertImage(plan.input, quiet, staged); break;
+      case AssetType::Audio: result = convertAudio(plan.input, quiet, staged); break;
+    }
+    if (result != 0) return 1;
+  }
+  for (const auto& output : outputs) {
+    if (!publish(output.first, output.second)) return 1;
+    if (!quiet) std::printf("  -> wrote %s\n", output.second.c_str());
+  }
+  return 0;
 }

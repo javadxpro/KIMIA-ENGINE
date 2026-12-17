@@ -1,0 +1,2 @@
+gravity=0 steps=1200 twice=1 invalid=0 unresolved=0 impacts=1 minz=0.1 maxpenetration=0 final_z=8.200001 final_v=1 deterministic=1
+gravity=1 steps=1200 twice=1 invalid=0 unresolved=0 impacts=4 minz=0.109167667 maxpenetration=0 final_z=0.743333333 final_v=2.46666667 deterministic=1

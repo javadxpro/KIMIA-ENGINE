@@ -1,0 +1,3345 @@
+#include <kimia/AssetPipeline.h>
+#include <kimia/MathUtils.h>
+#include <kimia/SceneIO.h>
+#include <kimia/Skeleton.h>
+#include <kimia/Sky.h>
+#include <kimia/World.h>
+#include <kimia/WorldIO.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <limits>
+#include <map>
+#include <sstream>
+
+#include "WorldInternal.h"
+
+namespace kimia {
+
+using namespace worldinternal;  // the World module's own toolbox (see the header)
+
+ObjectKind objectKindForName(const std::string& name) {
+  if (name == "Player") return ObjectKind::Player;
+  if (name == "Ball") return ObjectKind::Ball;
+  if (name.rfind("Wall_", 0) == 0) return ObjectKind::Wall;
+  if (name.rfind("Block_", 0) == 0) return ObjectKind::Block;
+  if (name.rfind("Goal", 0) == 0) return ObjectKind::Goal;
+  if (name.rfind("Crate_", 0) == 0) return ObjectKind::Crate;
+  if (name.rfind("Model_", 0) == 0) return ObjectKind::Model;
+  if (name.rfind("Hole_", 0) == 0) return ObjectKind::Hole;
+  return ObjectKind::Decoration;
+}
+
+// Blocks, walls and goals become STATIC colliders; the player, the ball and
+// the crates are dynamic (the crates are simulated, the player is kinematic).
+bool isPhysicsObject(ObjectKind kind) {
+  return kind == ObjectKind::Block || kind == ObjectKind::Wall || kind == ObjectKind::Goal;
+}
+
+bool isLegacyGoalPart(const std::string& name) {
+  return endsWith(name, "PostLeft") || endsWith(name, "PostRight") || endsWith(name, "Bar");
+}
+
+void applyBallType(BallConfig& ball, BallType type) {
+  if (type == BallType::Fantasy) {
+    ball.type = BallType::Fantasy;
+    ball.radius = kWorldFantasyRadius;
+    ball.restitution = kWorldFantasyRestitution;
+    ball.friction = kWorldFantasyFriction;
+    ball.rollingFriction = kWorldFantasyRollingFriction;
+    ball.color = Vec3{0.75, 0.25, 0.9};
+  } else {
+    ball.type = BallType::Accurate;
+    ball.radius = kWorldAccurateRadius;
+    ball.restitution = kWorldAccurateRestitution;
+    ball.friction = kWorldAccurateFriction;
+    ball.rollingFriction = kWorldAccurateRollingFriction;
+    ball.color = Vec3{0.95, 0.95, 0.92};
+  }
+}
+
+EnvironmentColors environmentColors(EnvironmentKind kind) {
+  switch (kind) {
+    case EnvironmentKind::Sand: return EnvironmentColors{Vec3{0.76, 0.70, 0.50}, Vec3{0.78, 0.60, 0.38}};
+    case EnvironmentKind::Night: return EnvironmentColors{Vec3{0.16, 0.26, 0.20}, Vec3{0.03, 0.04, 0.10}};
+    case EnvironmentKind::Asphalt: return EnvironmentColors{Vec3{0.30, 0.30, 0.32}, Vec3{0.62, 0.70, 0.82}};
+    default: return EnvironmentColors{Vec3{0.22, 0.45, 0.24}, Vec3{0.40, 0.62, 0.88}};
+  }
+}
+
+void applyProfileDefaults(WorldData& world) {
+  world.player.speed = world.profile.playerSpeed;
+  applyBallType(world.ball, world.profile.ballDefault);
+  world.environment = world.profile.environment;
+}
+
+void buildEmptyWorldScene(WorldData& world) {
+  world.scene.clear();
+  EntityData ground;
+  ground.name = "Ground";
+  ground.mesh = MeshKind::Plane;
+  ground.transform.scale = Vec3{world.profile.fieldWidth, 1.0, world.profile.fieldLength};
+  ground.color = environmentColors(world.environment).floor;
+  ground.roughness = 0.95;
+  world.scene.create(ground);
+}
+
+Vec3 WorldEditor::ballRest() const {
+  const EntityData* ball = world_.scene.get(ballEntity());
+  if (ball != nullptr) return ball->transform.position;
+  return Vec3{0.0, world_.ball.radius, 0.0};
+}
+
+Vec3 WorldEditor::playerRest() const {
+  const EntityData* player = world_.scene.get(playerEntity());
+  if (player != nullptr) return player->transform.position;
+  return Vec3{0.0, 0.5, 4.0};
+}
+
+WorldEditor::WorldEditor() {
+  // The default import folder and model/image loader must agree even when a
+  // caller constructs the editor directly (the app may later override it).
+  assets_.setProjectRoot(importDir_);
+  refreshProfiles();  // built-ins (plus any *.kimiaprofile next to the app)
+  rebuildPhysics();
+}
+
+std::string WorldEditor::assetPath(const std::string& file) const {
+  if (file.empty()) return std::string();
+  // Resolution lives in the asset manager (order: the path as stored relative
+  // to the working directory, then the project root, with "assets/x" beside a
+  // root already named assets). When the file is nowhere, the caller gets its
+  // own spelling back so a loader's error message stays readable.
+  const std::string resolved = assets_.resolve(file);
+  return resolved.empty() ? file : resolved;
+}
+
+void WorldEditor::rebuildPhysicsForProfile() { rebuildPhysics(); }
+
+void WorldEditor::rebuildPhysics() {
+  physics_.clear();
+  physics_.addPlane(0.0);
+  // The breeze comes from the world's profile, so a world plays in the same
+  // wind it was saved with (calm by default: windSpeed 0).
+  physics_.setWind(makeWind(world_.profile.windSpeed, world_.profile.windDirection));
+  // Weather (stage 24): rain soaks the pitch, so the surface is as slick as
+  // the wetter of «how wet the profile says it is» and «how hard it rains».
+  physics_.setWetness(pitchWetness());
+  // What the pitch is made of (stage 35). Content names it and supplies the
+  // numbers; physics only multiplies them into the ground contact. Grass is
+  // {1.0, 1.0}, so a world that never asked for a material is unchanged.
+  const SurfaceTuning tuning = surfaceTuning(world_.profile.surface);
+  physics_.setSurfaceMaterial(SurfaceMaterial{tuning.grip, tuning.restitution});
+  // Contact play (stage 39): whose decision the feet obey. Off is every world in
+  // this repo — a profile that never wrote `contact on` walks into an opponent
+  // and stops, exactly as it did, because nothing in the solver runs for a body
+  // in Animated mode. On, the pair exchange below decides who moves whom.
+  physics_.setCharacterMotionDefault(world_.profile.contactPhysics ? CharacterMotion::Physics
+                                                                   : CharacterMotion::Animated);
+  crateIds_.clear();
+  crateBodyIds_.clear();
+  std::map<std::string, GoalGroup> goals;
+  scanGoals(world_.scene, goals);
+  // Where the goals are, so the AI knows whether it has a net to shoot at.
+  goalAtPlusEnd_ = false;
+  goalAtMinusEnd_ = false;
+  for (const auto& entry : goals) {
+    if (!entry.second.valid()) continue;
+    (entry.second.z() > 0.0 ? goalAtPlusEnd_ : goalAtMinusEnd_) = true;
+  }
+  world_.scene.forEach([this](EntityHandle, const EntityData& entity) {
+    // A body COMPONENT wins over the name (stage 31). Until now what an
+    // object did was decided entirely by what it was called: "Crate_*" was
+    // pushable, "Block_*" was solid, and an imported model was scenery you
+    // could walk through. A component lets any entity — including one you
+    // imported yourself — be solid, pushable or a rolling ball.
+    if (entity.body.has_value()) {
+      const BodyComponent& body = *entity.body;
+      const Vec3 half = entity.transform.scale * 0.5;
+      switch (body.kind) {
+        case BodyKind::Static: physics_.addBox(entity.transform.position, half); return;
+        case BodyKind::Dynamic: {
+          DynamicBox box;
+          box.position = entity.transform.position;
+          box.halfExtents = half;
+          box.mass = body.mass;
+          box.density = body.density;
+          box.restitution = body.restitution;
+          box.friction = body.friction;
+          box.rollingFriction = body.friction;
+          const u32 id = physics_.addDynamicBox(box);
+          crateIds_[entity.name] = id;
+          crateBodyIds_.push_back(id);
+          return;
+        }
+        case BodyKind::Sphere: {
+          SphereBody sphere;
+          sphere.position = entity.transform.position;
+          // A radius of 0 means "work it out from the transform", so the
+          // editor does not have to keep two numbers in step.
+          sphere.radius = body.radius > 0.0 ? body.radius : std::max(half.x, std::max(half.y, half.z));
+          sphere.mass = body.mass;
+          sphere.density = body.density;
+          sphere.restitution = body.restitution;
+          sphere.friction = body.friction;
+          sphere.rollingFriction = body.friction;
+          physics_.addSphere(sphere);
+          return;
+        }
+        case BodyKind::None: return;  // explicitly decoration: drawn, never collided with
+      }
+    }
+    const ObjectKind kind = objectKindForName(entity.name);
+    if (kind == ObjectKind::Block || kind == ObjectKind::Wall) {
+      physics_.addBox(entity.transform.position, entity.transform.scale * 0.5);
+    } else if (kind == ObjectKind::Goal && !isLegacyGoalPart(entity.name)) {
+      // A single-entity goal: two posts + a crossbar.
+      const f64 width = entity.transform.scale.x;
+      const f64 halfHeight = entity.transform.scale.y * 0.5;
+      const f64 top = entity.transform.position.y + halfHeight;
+      const Vec3 at = entity.transform.position;
+      physics_.addBox(Vec3{at.x - width * 0.5 + 0.06, at.y, at.z}, Vec3{0.06, halfHeight, 0.06});
+      physics_.addBox(Vec3{at.x + width * 0.5 - 0.06, at.y, at.z}, Vec3{0.06, halfHeight, 0.06});
+      physics_.addBox(Vec3{at.x, top, at.z}, Vec3{width * 0.5 + 0.06, 0.06, 0.06});
+    } else if (kind == ObjectKind::Goal && isLegacyGoalPart(entity.name)) {
+      physics_.addBox(entity.transform.position, entity.transform.scale * 0.5);
+    } else if (kind == ObjectKind::Crate) {
+      DynamicBox crate;
+      crate.position = entity.transform.position;
+      crate.halfExtents = entity.transform.scale * 0.5;
+      crate.density = world_.profile.crateDensity;
+      crate.mass = crate.density > 0.0 ? 0.0 : kWorldCrateMass;
+      crate.restitution = kWorldCrateRestitution;
+      crate.friction = kWorldCrateFriction;
+      crate.rollingFriction = kWorldCrateRollingFriction;
+      const u32 id = physics_.addDynamicBox(crate);
+      crateIds_[entity.name] = id;
+      crateBodyIds_.push_back(id);
+    }
+  });
+  SphereBody ball;
+  ball.position = ballRest();
+  ball.radius = world_.ball.radius;
+  ball.density = world_.profile.ballDensity;
+  ball.mass = ball.density > 0.0 ? 0.0 : kWorldBallMass;
+  ball.restitution = world_.ball.restitution;
+  ball.friction = world_.ball.friction;
+  ball.rollingFriction = world_.ball.rollingFriction;
+  // Objects placed on the ball's spawn point must not swallow the ball:
+  // raise it on top of the overlapping colliders instead of spawning inside.
+  const f64 raised = physics_.resolveSpawnHeight(ball.position, ball.radius,
+                                                 std::max(world_.halfLength(), world_.halfWidth()));
+  if (raised > ball.position.y) ball.position.y = raised;
+  ballId_ = physics_.addSphere(ball);
+}
+
+Vec3 WorldEditor::cratePosition(const std::string& name) const {
+  if (playing()) {
+    const auto found = crateIds_.find(name);
+    if (found != crateIds_.end()) {
+      const DynamicBox* crate = physics_.dynamicBox(found->second);
+      if (crate != nullptr) return crate->position;
+    }
+  }
+  const EntityData* entity = world_.scene.get(world_.scene.find(name));
+  return entity != nullptr ? entity->transform.position : Vec3{0.0, 0.0, 0.0};
+}
+
+f64 WorldEditor::ballMassKg() const {
+  const SphereBody* ball = physics_.sphere(ballId_);
+  return ball != nullptr ? ball->massKg() : 0.0;
+}
+
+f64 WorldEditor::crateMassKg(const std::string& name) const {
+  const auto found = crateIds_.find(name);
+  const DynamicBox* crate = found != crateIds_.end() ? physics_.dynamicBox(found->second) : nullptr;
+  return crate != nullptr ? crate->massKg() : 0.0;
+}
+
+Vec3 WorldEditor::ballPosition() const {
+  const SphereBody* ball = physics_.sphere(ballId_);
+  return ball != nullptr ? ball->position : ballRest();
+}
+
+Vec3 WorldEditor::ballVelocity() const {
+  const SphereBody* ball = physics_.sphere(ballId_);
+  return ball != nullptr ? ball->velocity : Vec3{0.0, 0.0, 0.0};
+}
+
+void WorldEditor::setBallPosition(const Vec3& position) {
+  SphereBody* ball = physics_.sphere(ballId_);
+  if (ball != nullptr) ball->position = position;
+}
+
+void WorldEditor::setBallVelocity(const Vec3& velocity) {
+  SphereBody* ball = physics_.sphere(ballId_);
+  if (ball != nullptr) ball->velocity = velocity;
+}
+
+Vec3 WorldEditor::crateVelocity(const std::string& name) const {
+  const auto found = crateIds_.find(name);
+  if (found != crateIds_.end()) {
+    const DynamicBox* crate = physics_.dynamicBox(found->second);
+    if (crate != nullptr) return crate->velocity;
+  }
+  return Vec3{0.0, 0.0, 0.0};
+}
+
+void WorldEditor::setCrateVelocity(const std::string& name, const Vec3& velocity) {
+  const auto found = crateIds_.find(name);
+  if (found != crateIds_.end()) {
+    DynamicBox* crate = physics_.dynamicBox(found->second);
+    if (crate != nullptr) crate->velocity = velocity;
+  }
+}
+
+void WorldEditor::setMoveInput(f64 x, f64 z) {
+  moveInput_.x = x;
+  moveInput_.z = z;
+}
+
+void WorldEditor::resetBallToCenter() {
+  SphereBody* ball = physics_.sphere(ballId_);
+  if (ball == nullptr) return;
+  ball->position = ballRest();
+  ball->velocity = Vec3{0.0, 0.0, 0.0};
+}
+
+void WorldEditor::applyEnvironmentToScene() {
+  EntityData* ground = world_.scene.get(world_.scene.find("Ground"));
+  if (ground != nullptr) ground->color = environmentColors(world_.environment).floor;
+}
+
+void WorldEditor::createWorld() { createWorld(world_.profile); }
+
+void WorldEditor::createWorld(const GameProfile& profile) {
+  sceneHistory_.clear();
+  modelSetupUndo_.reset();
+  aiPower_.clear();
+  world_ = WorldData{};
+  world_.profile = profile;
+  applyProfileDefaults(world_);
+  buildEmptyWorldScene(world_);
+  // An arena needs COVER. Without it every fighter can see every other
+  // fighter from anywhere and the match is decided in seconds — the first
+  // build produced 183 kills a minute in an empty box. These blocks are
+  // real static bodies, so they stop bullets as well as bodies.
+  if (world_.profile.arena) {
+    const f64 spanX = world_.halfWidth() * 0.55;
+    const f64 spanZ = world_.halfLength() * 0.55;
+    const Vec3 spots[] = {
+        {0.0, 0.0, 0.0},          {spanX, 0.0, spanZ},     {-spanX, 0.0, spanZ},
+        {spanX, 0.0, -spanZ},     {-spanX, 0.0, -spanZ},   {0.0, 0.0, spanZ * 1.4},
+        {0.0, 0.0, -spanZ * 1.4}, {spanX * 1.3, 0.0, 0.0}, {-spanX * 1.3, 0.0, 0.0},
+    };
+    i32 index = 1;
+    for (const Vec3& spot : spots) {
+      EntityData block;
+      block.name = "Block_" + std::to_string(index++);
+      block.transform.position = Vec3{spot.x, kWorldBlockMedium * 0.5, spot.z};
+      block.transform.scale = Vec3{kWorldBlockMedium * 1.6, kWorldBlockMedium, kWorldBlockMedium * 1.6};
+      block.mesh = MeshKind::Cube;
+      block.color = Vec3{0.55, 0.48, 0.38};
+      world_.scene.create(block);
+    }
+  }
+  hasWorld_ = true;
+  lastError_.clear();
+  screen_ = Screen::Builder;
+  managed_.clear();
+  managedIndex_ = 0U;
+  rebuildPhysics();
+  resetBallToCenter();
+}
+
+bool WorldEditor::loadWorld(const std::string& path, std::string& error) {
+  WorldData loaded;
+  if (!WorldIO::loadFromFile(path, loaded, error)) {
+    lastError_ = error;
+    return false;
+  }
+  sceneHistory_.clear();
+  modelSetupUndo_.reset();
+  aiPower_.clear();
+  world_ = std::move(loaded);
+  hasWorld_ = true;
+  lastError_.clear();
+  applyEnvironmentToScene();
+  managed_.clear();
+  managedIndex_ = 0U;
+  screen_ = Screen::Builder;
+  rebuildPhysics();
+  resetBallToCenter();
+  return true;
+}
+
+bool WorldEditor::loadWorldText(const std::string& text, std::string& error) {
+  if (playing()) {error="stop play before importing";return false;}
+  if (text.size()>32U*1024U*1024U || text.find('\0')!=std::string::npos) {
+    error="invalid project or project exceeds 32 MB";return false;
+  }
+  const usize lineEnd=text.find('\n');
+  std::string header=text.substr(0,lineEnd);
+  if (!header.empty() && header.back()=='\r') header.pop_back();
+  bool known=false;
+  for (i32 version=1;version<=SceneIO::kVersion;++version)
+    if (header=="# KIMIA scene v"+std::to_string(version)) known=true;
+  if (!known) {error="not a supported KIMIA project header";return false;}
+  WorldData loaded;
+  if (!WorldIO::load(text,loaded,error)) return false;
+  sceneHistory_.clear();modelSetupUndo_.reset();aiPower_.clear();
+  world_=std::move(loaded);hasWorld_=true;lastError_.clear();
+  selected_.clear();applyEnvironmentToScene();managed_.clear();managedIndex_=0U;
+  screen_=Screen::Builder;rebuildPhysics();resetBallToCenter();
+  return true;
+}
+
+bool WorldEditor::saveWorld(const std::string& path, std::string& error) {
+  if (!hasWorld_) {
+    error = "no world to save";
+    lastError_ = error;
+    return false;
+  }
+  if (!WorldIO::saveToFile(world_, path, error)) {
+    lastError_ = error;
+    return false;
+  }
+  lastError_.clear();
+  return true;
+}
+
+SceneHistory::Transaction WorldEditor::beginSceneEdit() { return sceneHistory_.begin(world_.scene); }
+bool WorldEditor::commitSceneEdit(SceneHistory::Transaction transaction) {
+  return hasWorld_ && !playing() && sceneHistory_.commit(std::move(transaction),world_.scene);
+}
+bool WorldEditor::canUndoSceneEdit() const { return hasWorld_ && !playing() && sceneHistory_.canUndo(world_.scene); }
+bool WorldEditor::canRedoSceneEdit() const { return hasWorld_ && !playing() && sceneHistory_.canRedo(world_.scene); }
+bool WorldEditor::undoSceneEdit(std::string& error) {
+  if (!hasWorld_ || playing()) {error="open an editable world first";return false;}
+  if (!sceneHistory_.undo(world_.scene,error)) return false;
+  if (entity(selected_)==nullptr) selected_.clear();
+  modelSetupUndo_.reset();refreshManaged();rebuildPhysics();return true;
+}
+bool WorldEditor::redoSceneEdit(std::string& error) {
+  if (!hasWorld_ || playing()) {error="open an editable world first";return false;}
+  if (!sceneHistory_.redo(world_.scene,error)) return false;
+  if (entity(selected_)==nullptr) selected_.clear();
+  modelSetupUndo_.reset();refreshManaged();rebuildPhysics();return true;
+}
+
+Vec3 WorldEditor::squadPosition(u32 id) const {
+  const CharacterBody* body = physics_.characterById(id);
+  if (body == nullptr) return Vec3{0.0, 0.0, 0.0};
+  return body->position;
+}
+
+void WorldEditor::setSquadPosition(u32 id, const Vec3& position) {
+  CharacterBody* body = physics_.characterById(id);
+  if (body == nullptr) return;
+  body->position = position;
+  body->velocity = Vec3{0.0, 0.0, 0.0};
+}
+
+f64 WorldEditor::squadSpeed(u32 id) const {
+  const CharacterBody* body = physics_.characterById(id);
+  if (body == nullptr) return 0.0;
+  return std::sqrt(body->velocity.x * body->velocity.x + body->velocity.z * body->velocity.z);
+}
+
+f64 WorldEditor::squadFacing(u32 id) const {
+  const CharacterBody* body = physics_.characterById(id);
+  if (body == nullptr) return 0.0;
+  // Face the way you are running. Standing still, the human keeps its aim
+  // and everyone else faces up the pitch, so nobody stares at their feet.
+  const f64 speed = std::sqrt(body->velocity.x * body->velocity.x + body->velocity.z * body->velocity.z);
+  if (id == kPrimaryCharacter && playerMotor() != nullptr) {
+    // The motor turns the body at its own rate, so the heading is state:
+    // what the last frames of movement left it at, not what this frame's
+    // velocity says. Standing still keeps that heading, which is what a
+    // person does.
+    return playerFacing_;
+  }
+  if (speed > 0.15) return std::atan2(body->velocity.x, -body->velocity.z);
+  if (id == kPrimaryCharacter) return aimYaw_;
+  // On the curb, everyone faces the street (team 1 sits on the -x side).
+  if (seatOf_.count(id) > 0U) return body->position.x < 0.0 ? 1.5707963267948966 : -1.5707963267948966;
+  return body->team == 1U ? 3.14159265358979323846 : 0.0;
+}
+
+bool WorldEditor::squadAirborne(u32 id) const {
+  const CharacterBody* body = physics_.characterById(id);
+  return body != nullptr && !body->onGround;
+}
+
+u32 WorldEditor::squadTeam(u32 id) const {
+  const CharacterBody* body = physics_.characterById(id);
+  if (body == nullptr) return 0U;
+  return body->team;
+}
+
+// Line up the two sides. The player (character 1) always keeps team 1 and
+// its own resting spot; the rest are spread evenly across the width of the
+// field, team 1 on the player's half (+Z) and team 2 on the far half (-Z),
+// one third of the way out from the middle so nobody starts inside a wall.
+//
+// With «slot» lines the row becomes a shape: each player takes the place the
+// profile wrote, measured from their OWN goal, and both sides read the same
+// list mirrored. A profile without them gets the row, unchanged, because that
+// is what every saved profile expects.
+u32 WorldEditor::squadIndexFor(u32 id) const {
+  const u32 size = world_.profile.teamSize;
+  if (id == kPrimaryCharacter) return size == 0U ? 0U : size - 1U;  // the human: the last slot
+  const CharacterBody* body = physics_.characterById(id);
+  if (body == nullptr) return 0U;
+  u32 index = 0U;
+  for (const u32 other : physics_.characterIds()) {
+    if (other == id) break;
+    if (other == kPrimaryCharacter) continue;
+    const CharacterBody* mate = physics_.characterById(other);
+    if (mate == nullptr || mate->team != body->team) continue;
+    ++index;
+  }
+  return index;
+}
+
+const SquadSlot* WorldEditor::squadSlotFor(u32 id) const {
+  const std::vector<SquadSlot>& slots = world_.profile.squad;
+  // The human has no slot to hold: they go where the stick sends them, and
+  // reading a slot for them would make the HUD claim a role nobody plays.
+  if (slots.empty() || id == kPrimaryCharacter) return nullptr;
+  const CharacterBody* body = physics_.characterById(id);
+  if (body == nullptr || body->team == 0U) return nullptr;
+  // More players than lines: the shape restarts. A formation is a tuning
+  // number, not a correctness one, so nine lines still line eleven players up.
+  return &slots[squadIndexFor(id) % static_cast<u32>(slots.size())];
+}
+
+void WorldEditor::spawnSquads() {
+  const u32 size = world_.profile.teamSize;
+  const bool duel = size == 1U && matchMode();
+  physics_.character()->team = (size > 1U || duel) ? 1U : 0U;
+  if (size == 0U) return;
+  if (size == 1U && !duel) return;  // single-player profile: nothing to spawn
+
+  const CharacterBody shape;  // default half extents
+  const f64 rowZ = world_.halfLength() / 3.0;
+  const f64 feet = playerRest().y;
+  if (duel) {
+    // A street duel: just the human and one opponent, each in front of
+    // their own goal. The same call runs after every goal, so kickoff
+    // after a goal needs no special case.
+    CharacterBody foe = shape;
+    foe.team = 2U;
+    foe.position = Vec3{0.0, feet, -rowZ};
+    physics_.addCharacter(foe);
+    return;
+  }
+  const std::vector<SquadSlot>& slots = world_.profile.squad;
+  const f64 span = world_.halfWidth() - kPlayerMargin;
+  const f64 limit = world_.halfLength() - kPlayerMargin;
+  for (u32 team = 1U; team <= 2U; ++team) {
+    // Team 1 is a man short: the human player is already on the pitch.
+    const u32 count = team == 1U ? size - 1U : size;
+    const f64 forward = attackDirectionZ(team);
+    const f64 ownGoalZ = -forward * world_.halfLength();
+    for (u32 index = 0U; index < count; ++index) {
+      CharacterBody body = shape;
+      body.team = team;
+      if (!slots.empty()) {
+        // depth -1 is on their own line, +1 on the far one. Goals keep their
+        // own margin because the wall is where the net hangs.
+        const SquadSlot& slot = slots[index % static_cast<u32>(slots.size())];
+        body.position.x = std::min(span, std::max(-span, slot.x * span));
+        body.position.z = ownGoalZ + forward * (0.5 * (slot.depth + 1.0)) * (2.0 * limit);
+      } else {
+        // Evenly spaced slots: (i + 1) / (count + 1) maps to -span..+span.
+        const f64 t = static_cast<f64>(index + 1U) / static_cast<f64>(count + 1U);
+        body.position.x = -span + 2.0 * span * t;
+        body.position.z = team == 1U ? rowZ : -rowZ;
+      }
+      body.position.y = feet;
+      physics_.addCharacter(body);
+    }
+  }
+}
+
+const char* WorldEditor::gaitStateName(Gait gait) {
+  switch (gait) {
+    case Gait::Idle: return "idle";
+    case Gait::Walk: return "walk";
+    case Gait::Run: return "run";
+    case Gait::Sprint: return "sprint";
+    case Gait::Stopping: return "stopping";
+  }
+  return "idle";
+}
+
+WorldEditor::Gait WorldEditor::gaitState(u32 id) const {
+  const auto at = gait_.find(id);
+  return at == gait_.end() ? Gait::Idle : at->second;
+}
+
+f64 WorldEditor::gaitBlend(u32 id) const {
+  const auto at = gaitBlend_.find(id);
+  return at == gaitBlend_.end() ? 1.0 : at->second;
+}
+
+// How everybody is moving, from their REAL velocity (phase 5). Input never
+// enters this function: a player pinned to a wall at full input is Idle, an
+// AI crossing the pitch with no input at all is Sprint. Stopping is a
+// deceleration, which is why the previous frame's speed is remembered — a
+// sudden stop is a state of its own, and the blend ramp under it is what an
+// animation will one day cross-fade.
+void WorldEditor::updateGait(f64 seconds) {
+  const f64 run = world_.player.speed;
+  for (const u32 id : physics_.characterIds()) {
+    const CharacterBody* body = physics_.characterById(id);
+    if (body == nullptr) continue;
+    // Achieved speed, not asked speed: the body's displacement this frame.
+    // A player pinned against a wall at full input has a requested velocity
+    // and goes nowhere, and "Run" for a statue would be a lie — the first
+    // gait test is exactly that statue.
+    f64 speed = 0.0;
+    const auto pit = gaitPrevPos_.find(id);
+    if (pit != gaitPrevPos_.end()) {
+      const f64 mx = body->position.x - pit->second.x;
+      const f64 mz = body->position.z - pit->second.z;
+      speed = seconds > 0.0 ? std::sqrt(mx * mx + mz * mz) / seconds : 0.0;
+    } else {
+      speed = std::sqrt(body->velocity.x * body->velocity.x + body->velocity.z * body->velocity.z);
+    }
+    gaitPrevPos_[id] = body->position;
+    const f64 prev = gaitPrevSpeed_.count(id) > 0U ? gaitPrevSpeed_[id] : speed;
+    const f64 decel = seconds > 0.0 ? (prev - speed) / seconds : 0.0;
+    Gait next = Gait::Idle;
+    if (decel > kGaitStopDecel && prev > run * kGaitWalkFraction) {
+      next = Gait::Stopping;
+    } else if (speed < run * 0.10) {
+      next = Gait::Idle;
+    } else if (speed < run * kGaitWalkFraction) {
+      next = Gait::Walk;
+    } else if (speed < run * kGaitRunFraction) {
+      next = Gait::Run;
+    } else {
+      next = Gait::Sprint;
+    }
+    const auto at = gait_.find(id);
+    if (at == gait_.end() || at->second != next) {
+      gait_[id] = next;
+      gaitBlend_[id] = 0.0;  // a change starts a fresh blend, never a cut
+    } else if (gaitBlend_[id] < 1.0) {
+      gaitBlend_[id] = std::min(1.0, gaitBlend_[id] + seconds / kGaitBlendTime);
+    }
+    gaitPrevSpeed_[id] = speed;
+  }
+}
+
+// The entity a character's locomotion is authored on (see World.h): the human
+// reads "Player", a keeper a world may name "Keeper", and everybody else
+// "Squad" — the same rule the frame already uses for hand-drawn rigs, so a
+// world that re-bones its players can re-skin them the same way.
+const EntityData* WorldEditor::characterRoleEntity(u32 id) const {
+  if (id == kPrimaryCharacter) return entity("Player");
+  const std::string member = "Team" + std::to_string(squadTeam(id)) + "Slot" + std::to_string(squadIndexFor(id));
+  if (const EntityData* authored = entity(member)) return authored;
+  if (aiActive() && aiKeeper(squadTeam(id)) == id) {
+    if (const EntityData* keeper = entity("Keeper")) return keeper;
+  }
+  return entity("Squad");
+}
+
+bool WorldEditor::characterAnimated(u32 id) const {
+  const auto at = characterAnims_.find(id);
+  return at != characterAnims_.end() && at->second.valid && at->second.animator.playing();
+}
+
+const std::string& WorldEditor::characterClip(u32 id) const {
+  static const std::string none;
+  const auto at = characterAnims_.find(id);
+  return at == characterAnims_.end() ? none : at->second.clip;
+}
+
+f64 WorldEditor::characterClipSpeed(u32 id) const {
+  const auto at = characterAnims_.find(id);
+  return at == characterAnims_.end() ? 1.0 : at->second.speed;
+}
+
+// Which clip a gait state plays, walking down the chain when the state itself
+// has no binding: a sprint with no sprint file runs, a run with no run file
+// walks, a walk with no walk file idles, and a braking step borrows the walk
+// it is leaving. Idle is the end of the chain — a character with no idle
+// binding is simply not animated, which is the old behaviour.
+const AnimationComponent* WorldEditor::gaitClipFor(const EntityData& role, Gait state) const {
+  const auto bound = [&role](const char* trigger) -> const AnimationComponent* {
+    for (const AnimationComponent& candidate : role.animations) {
+      if (candidate.trigger == trigger && !candidate.clip.empty()) return &candidate;
+    }
+    return nullptr;
+  };
+  const auto chain = [&bound](const char* first, const char* second, const char* third,
+                              const char* fourth) -> const AnimationComponent* {
+    if (const AnimationComponent* found = bound(first)) return found;
+    if (const AnimationComponent* found = bound(second)) return found;
+    if (const AnimationComponent* found = bound(third)) return found;
+    return bound(fourth);
+  };
+  switch (state) {
+    case Gait::Idle: return bound("idle");
+    case Gait::Walk: return chain("walk", "idle", "idle", "idle");
+    case Gait::Run: return chain("run", "walk", "idle", "idle");
+    case Gait::Sprint: return chain("sprint", "run", "walk", "idle");
+    case Gait::Stopping: return chain("stopping", "walk", "idle", "idle");
+  }
+  return bound("idle");
+}
+
+// The rate a locomotion clip plays at, from the speed the body actually
+// reached. Idle and stopping keep the authored rate; the moving bands scale
+// with real speed against the profile's run speed, clamped so a band change
+// never makes the cycle crawl or race (see kGaitClipSpeedMin/Max).
+f64 WorldEditor::gaitClipSpeed(Gait state, f64 achieved) const {
+  if (state == Gait::Idle || state == Gait::Stopping) return 1.0;
+  const f64 run = world_.player.speed > 0.01 ? world_.player.speed : 1.0;
+  return std::clamp(achieved / run, kGaitClipSpeedMin, kGaitClipSpeedMax);
+}
+
+// Locomotion animation (phase 5, second increment): the pose follows the gait
+// the body is actually in and the playback rate follows the speed it actually
+// reached. Everything heavy — the FBX parse, the retarget map, the cross-fade —
+// is the Animator's, the same one triggered clips use; this only decides WHICH
+// clip and HOW FAST, and only in play mode (updateGait is the caller's sibling).
+void WorldEditor::queueCharacterAction(u32 id, const std::string& trigger) { pendingActions_[id] = trigger; }
+
+const AnimationComponent* WorldEditor::actionClipFor(const EntityData& role,
+                                                     const std::string& trigger) const {
+  for (const AnimationComponent& clip : role.animations) {
+    if (clip.trigger == trigger && !clip.clip.empty()) return &clip;
+  }
+  return nullptr;
+}
+
+bool WorldEditor::bindAnimComponent(CharacterAnimation& anim, const EntityData& role,
+                                    const AnimationComponent& binding, bool loop, f64 blend) {
+  const std::string file = binding.clipFile.empty() ? role.meshFile : binding.clipFile;
+  const assets::SkinnedAsset* source = skinnedFor(file);
+  const AnimationClip* clip = nullptr;
+  if (source != nullptr) {
+    for (const AnimationClip& candidate : source->clips) {
+      if (candidate.name == binding.clip) {
+        clip = &candidate;
+        break;
+      }
+    }
+  }
+  if (clip == nullptr || !Animator::retargetable(source->skinned.skeleton, anim.animator.target() == nullptr
+                                                                               ? source->skinned.skeleton
+                                                                               : *anim.animator.target())) {
+    return false;
+  }
+  const AnimatorClip reference{&source->skinned.skeleton, clip, file};
+  if (!anim.animator.bindAction(binding.clip, reference, loop, 1.0, blend) ||
+      !anim.animator.playAction(binding.clip)) {
+    return false;
+  }
+  anim.clip = binding.clip;
+  anim.file = file;
+  anim.valid = true;
+  return true;
+}
+
+void WorldEditor::updateCharacterAnimation(f64 seconds) {
+  if (physics_.characterCount() == 0U) return;
+  for (const u32 id : physics_.characterIds()) {
+    const EntityData* role = characterRoleEntity(id);
+    const assets::SkinnedAsset* target = role == nullptr ? nullptr : skinnedForEntity(*role);
+    if (target == nullptr) {
+      characterAnims_.erase(id);
+      continue;
+    }
+
+    CharacterAnimation& anim = characterAnims_[id];
+    anim.animator.setTarget(&target->skinned.skeleton);
+
+    // A finished one-shot hands the body back to locomotion: the animator
+    // retires a non-looping clip at its exact end, so "not playing" while an
+    // action was up means the action is over.
+    if (!anim.action.empty() && !anim.animator.playing()) {
+      anim.action.clear();
+      anim.valid = false;  // force a fresh gait bind below
+    }
+
+    // Event-driven action clips (shoot/pass/tackle/save/victory/defeat) play
+    // once, over the gait. Queued by the same code that fires the game event,
+    // so the passer visibly passes and the scorer visibly celebrates.
+    const auto pending = pendingActions_.find(id);
+    if (pending != pendingActions_.end()) {
+      const std::string trigger = pending->second;
+      pendingActions_.erase(pending);
+      const AnimationComponent* binding = actionClipFor(*role, trigger);
+      if (binding != nullptr && bindAnimComponent(anim, *role, *binding, false, 0.12)) {
+        anim.action = trigger;
+        anim.speed = 1.0;
+        anim.state = gaitState(id);
+        anim.animator.update(seconds);
+        continue;
+      }
+    }
+    if (!anim.action.empty()) {
+      // An action is still playing: locomotion waits, the clip runs at its
+      // authored rate.
+      anim.animator.update(seconds);
+      continue;
+    }
+
+    const Gait state = gaitState(id);
+    if (!anim.valid || anim.state != state) {
+      const AnimationComponent* binding = gaitClipFor(*role, state);
+      if (binding != nullptr) bindAnimComponent(anim, *role, *binding, true, kGaitBlendTime);
+      // The state is recorded even when nothing could be bound: an unbound
+      // state must reuse whatever is playing, not retry (and so restart) the
+      // same lookup on every frame of a walk.
+      anim.state = state;
+    }
+    if (!anim.valid) continue;
+
+    const auto speedAt = gaitPrevSpeed_.find(id);
+    const f64 achieved = speedAt == gaitPrevSpeed_.end() ? 0.0 : speedAt->second;
+    anim.speed = gaitClipSpeed(state, achieved);
+    anim.animator.setPlaybackSpeed(anim.speed);
+    anim.animator.update(seconds);
+  }
+}
+
+u32 WorldEditor::teamScore(u32 team) const {
+  if (team == 1U) return world_.scoreTeam1;
+  if (team == 2U) return world_.scoreTeam2;
+  return 0U;
+}
+
+namespace {
+
+// The desync alarm's two halves: fold raw bytes (f64 BITS, never values —
+// the sim is deterministic, so identical states are bit-identical) into an
+// FNV-1a chain. Shared by every arm of stateHash() below.
+void mixBytes(u64& hash, const void* data, usize size) {
+  const u8* bytes = static_cast<const u8*>(data);
+  for (usize i = 0; i < size; ++i) {
+    hash ^= static_cast<u64>(bytes[i]);
+    hash *= 1099511628211ULL;
+  }
+}
+
+void mixU64(u64& hash, u64 value) { mixBytes(hash, &value, sizeof(value)); }
+
+void mixF64(u64& hash, f64 value) { mixBytes(hash, &value, sizeof(value)); }
+
+void mixVec3(u64& hash, const Vec3& value) {
+  mixF64(hash, value.x);
+  mixF64(hash, value.y);
+  mixF64(hash, value.z);
+}
+
+}  // namespace
+
+u64 WorldEditor::stateHash() const {
+  u64 hash = 1469598103934665603ULL;  // FNV-1a offset basis
+  // Every scene transform, in the engine's deterministic handle order. If
+  // two phones disagree about WHERE anything is, it starts here.
+  world_.scene.forEach([&hash](EntityHandle handle, const EntityData& entity) {
+    mixU64(hash, handle);
+    mixVec3(hash, entity.transform.position);
+    mixVec3(hash, entity.transform.scale);
+    mixF64(hash, entity.transform.rotation.x);
+    mixF64(hash, entity.transform.rotation.y);
+    mixF64(hash, entity.transform.rotation.z);
+    mixF64(hash, entity.transform.rotation.w);
+  });
+  // The moving physics state the transforms are drawn from.
+  if (const SphereBody* ball = ballId_ != 0U ? physics_.sphere(ballId_) : nullptr) {
+    mixU64(hash, 1U);
+    mixVec3(hash, ball->position);
+    mixVec3(hash, ball->velocity);
+  }
+  for (u32 id : physics_.characterIds()) {
+    const CharacterBody* body = physics_.characterById(id);
+    if (body == nullptr) continue;
+    mixU64(hash, id);
+    mixVec3(hash, body->position);
+    mixVec3(hash, body->velocity);
+    mixU64(hash, body->onGround ? 1U : 0U);
+  }
+  // And the gameplay scalars that decide what happens next.
+  mixVec3(hash, playerPos_);
+  mixVec3(hash, moveVelocity_);
+  mixF64(hash, playerFacing_);
+  mixF64(hash, matchClock_);
+  mixF64(hash, goalTimer_);
+  mixF64(hash, restartTimer_);
+  mixF64(hash, stamina_);
+  mixF64(hash, aimYaw_);
+  mixF64(hash, curl_);
+  mixU64(hash, world_.score);
+  mixU64(hash, world_.scoreTeam1);
+  mixU64(hash, world_.scoreTeam2);
+  mixU64(hash, goldenGoalActive_ ? 1U : 0U);
+  return hash;
+}
+
+u32 WorldEditor::matchWinner() const {
+  if (world_.scoreTeam1 > world_.scoreTeam2) return 1U;
+  if (world_.scoreTeam2 > world_.scoreTeam1) return 2U;
+  return 0U;  // a draw
+}
+
+std::string WorldEditor::matchClockText() const {
+  // Sudden death wears its name where the minutes were.
+  if (goldenGoalActive_) return "GOLDEN";
+  // Always mm:ss, rounded UP so the clock only shows 0:00 when time is gone.
+  const f64 left = matchClock_ > 0.0 ? matchClock_ : 0.0;
+  const i64 total = static_cast<i64>(std::ceil(left - 1e-9));
+  const i64 minutes = total / 60;
+  const i64 seconds = total % 60;
+  std::ostringstream text;
+  text << minutes << ':' << std::setfill('0') << std::setw(2) << seconds;
+  return text.str();
+}
+
+std::string WorldEditor::matchScoreText() const {
+  return "MA " + std::to_string(world_.scoreTeam1) + " - " + std::to_string(world_.scoreTeam2) + " ANHA";
+}
+
+// One goal for a side. «score» stays the plain goal counter every non-match
+// world has always used, so nothing about a kickabout changed.
+void WorldEditor::creditGoal(u32 team) {
+  ++world_.score;
+  if (!matchMode()) return;
+  if (team == 1U) ++world_.scoreTeam1;
+  if (team == 2U) ++world_.scoreTeam2;
+  // The goal that ends sudden death. The celebration still plays — the
+  // Goal screen's timer ends the match afterwards (it already checks
+  // matchOver_), so the winner is announced over the cheering.
+  if (goldenGoalActive_) matchOver_ = true;
+}
+
+// Kick-off: the ball on the center spot, both squads back in formation and
+// the human on his resting mark. Used at the start and after every goal.
+void WorldEditor::kickOff() {
+  // A restart from the centre spot cancels whatever the whistle was for.
+  stoppage_ = Stoppage::None;
+  restartTimer_ = 0.0;
+  restartTeam_ = 0U;
+  resetBallToCenter();
+  playerPos_ = playerRest();
+  physics_.resetCharacter(playerPos_);
+  moveVelocity_ = Vec3{0.0, 0.0, 0.0};  // nothing carries over between kick-offs
+  // Drop everyone but the player, then lay the formation out again.
+  for (const u32 id : physics_.characterIds()) {
+    if (id != kPrimaryCharacter) physics_.removeCharacter(id);
+  }
+  spawnSquads();
+  if (world_.profile.aiSeed.has_value()) randomizeCharacterAiPower(*world_.profile.aiSeed);
+}
+
+void WorldEditor::enterPlay() {
+  sceneHistory_.clear();
+  seatOf_.clear();  // the alley lobby, when play starts from one, stands up
+  arenaKills1_ = 0U;
+  arenaKills2_ = 0U;
+  fireHeld_ = false;
+  playerPos_ = playerRest();
+  physics_.resetCharacter(playerPos_);  // feet on the ground, velocity zero
+  jumpQueued_ = false;
+  moveInput_ = Vec3{0.0, 0.0, 0.0};
+  moveVelocity_ = Vec3{0.0, 0.0, 0.0};
+  goalTimer_ = 0.0;
+  aimYaw_ = 0.0;
+  power_ = 0.0;
+  charging_ = false;
+  shootHeld_ = false;
+  strokes_ = 0U;
+  startRound();
+  events_.clear();
+  aiPassTraces_.clear();
+  aiPassTraceDropped_ = 0U;
+  ballTouchTraces_.clear();
+  ballTouchTraceDropped_ = 0U;
+  logicEventCursor_ = 0U;
+  // Rebuild the physics world: the ball and every crate reset to their
+  // placed spots and velocities.
+  rebuildPhysics();
+  spawnSquads();
+  if (world_.profile.aiSeed.has_value()) randomizeCharacterAiPower(*world_.profile.aiSeed);
+  // Everyone starts the round whole and loaded (no-op outside arena mode).
+  arenaReset();
+  // A match starts 0-0 with a full clock; an endless kickabout has neither.
+  matchOver_ = false;
+  goldenGoalActive_ = false;
+  matchClock_ = world_.profile.matchSeconds;
+  if (matchMode()) {
+    world_.scoreTeam1 = 0U;
+    world_.scoreTeam2 = 0U;
+    world_.score = 0U;
+  }
+  lastError_.clear();
+  screen_ = Screen::Play;
+}
+
+void WorldEditor::update(f64 hostSeconds) {
+  // Lines count down on real time, before the pause check: a caption is HUD
+  // text with a lifetime, not simulation state, and a paused game that hides
+  // the line it just showed would be a bug of its own.
+  updateDialogue(hostSeconds);
+  if (paused_ && playing()) return;  // toolbar Pause: the sim freezes, the menus don't
+  // The ghost and a live-moved object stay inside the field (same margin
+  // as the inspector nudges) — on a 5-wide street court this matters.
+  const f64 editBoundX = world_.halfWidth() - kEditMargin;
+  const f64 editBoundZ = world_.halfLength() - kEditMargin;
+  if (screen_ == Screen::Place) {  // move the ghost with the arrows
+    const f64 speed = fine_ ? kWorldPlaceSpeedFine : kWorldPlaceSpeed;
+    ghost_.x = std::min(editBoundX, std::max(-editBoundX, ghost_.x + moveInput_.x * speed * hostSeconds));
+    ghost_.z = std::min(editBoundZ, std::max(-editBoundZ, ghost_.z + moveInput_.z * speed * hostSeconds));
+    resetBallToCenter();
+    return;
+  }
+  if (screen_ == Screen::Move) {  // move the selected object live
+    if (managedIndex_ < managed_.size()) {
+      EntityData* entity = world_.scene.get(managed_[managedIndex_]);
+      if (entity != nullptr) {
+        const f64 speed = fine_ ? kWorldPlaceSpeedFine : kWorldPlaceSpeed;
+        Vec3& at = entity->transform.position;
+        at.x = std::min(editBoundX, std::max(-editBoundX, at.x + moveInput_.x * speed * hostSeconds));
+        at.z = std::min(editBoundZ, std::max(-editBoundZ, at.z + moveInput_.z * speed * hostSeconds));
+      }
+    }
+    resetBallToCenter();
+    return;
+  }
+  if (screen_ == Screen::Play && shotMode()) {  // shot mode (golf): aim / charge / roll
+    SphereBody* ball = physics_.sphere(ballId_);
+    const bool resting = ballAtRest();
+    if (resting) {
+      // Left/right turn the aim; the ball waits exactly where it stopped.
+      aimYaw_ -= moveInput_.x * kWorldAimRate * hostSeconds;
+      if (ball != nullptr) ball->velocity = Vec3{0.0, 0.0, 0.0};
+      if (shootHeld_ && !charging_) {
+        charging_ = true;
+        power_ = 0.0;
+      }
+      if (charging_) {
+        if (shootHeld_) {
+          power_ += kWorldChargeRate * hostSeconds;
+          while (power_ >= 1.0) power_ -= 1.0;
+        } else {
+          shoot(power_);
+        }
+      }
+    } else {
+      charging_ = false;  // a moving ball cannot be hit; the button is ignored
+    }
+    const Vec3 previous = ballPosition();
+    physics_.advance(hostSeconds);
+    ball = physics_.sphere(ballId_);
+    if (ball != nullptr) {
+      const f64 ballBoundX = world_.halfWidth() - world_.ball.radius;
+      const f64 ballBoundZ = world_.halfLength() - world_.ball.radius;
+      if (ball->position.x > ballBoundX) {
+        ball->position.x = ballBoundX;
+        if (ball->velocity.x > 0.0) ball->velocity.x = -ball->velocity.x * kWorldBoardRestitution;
+      } else if (ball->position.x < -ballBoundX) {
+        ball->position.x = -ballBoundX;
+        if (ball->velocity.x < 0.0) ball->velocity.x = -ball->velocity.x * kWorldBoardRestitution;
+      }
+      if (ball->position.z > ballBoundZ) {
+        ball->position.z = ballBoundZ;
+        if (ball->velocity.z > 0.0) ball->velocity.z = -ball->velocity.z * kWorldBoardRestitution;
+      } else if (ball->position.z < -ballBoundZ) {
+        ball->position.z = -ballBoundZ;
+        if (ball->velocity.z < 0.0) ball->velocity.z = -ball->velocity.z * kWorldBoardRestitution;
+      }
+      // Rolling is over below the stop speed: the ball rests for the next shot.
+      if (!resting && ball->velocity.length() < kWorldShotStopSpeed &&
+          ball->position.y <= world_.ball.radius + 1e-3) {
+        ball->velocity = Vec3{0.0, 0.0, 0.0};
+      }
+    }
+    const Vec3 position = ballPosition();
+    if (holeScoring()) {
+      if (captureHole(position, ballVelocity().length())) {
+        ++world_.score;
+        screen_ = Screen::Goal;
+        goalTimer_ = kGoalCelebration;
+        events_.push_back(GameEvent::Holed);
+      }
+    } else {
+      std::map<std::string, GoalGroup> goals;
+      scanGoals(world_.scene, goals);
+      for (const auto& entry : goals) {
+        const GoalGroup& goal = entry.second;
+        if (!goal.valid()) continue;
+        // A ball crosses a goal line from either side: -Z through a far
+        // goal, +Z through the player's own net (an own goal).
+        const bool crossedToward = previous.z >= goal.z() && position.z < goal.z();
+        const bool crossedBack = matchMode() && previous.z <= goal.z() && position.z > goal.z();
+        if ((crossedToward || crossedBack) && std::abs(position.x - goal.x()) < goal.width() * 0.5 &&
+            position.y < goal.height()) {
+          creditGoal(scoringTeamForGoalZ(goal.z()));
+          screen_ = Screen::Goal;
+          goalTimer_ = kGoalCelebration;
+          events_.push_back(GameEvent::Goal);
+          if (ball != nullptr) ball->velocity = Vec3{0.0, 0.0, 0.0};
+          break;
+        }
+      }
+    }
+    return;
+  }
+  if (screen_ == Screen::Play) {
+    // The match clock. It only runs while the ball is in play, never during
+    // the goal celebration, and full time waits for the ball to be dead.
+    if (matchMode() && !matchOver_ && !goldenGoalActive_) {
+      matchClock_ -= hostSeconds;
+      if (matchClock_ <= 0.0) {
+        matchClock_ = 0.0;
+        // گلِ طلایی: a draw at full time is sudden death in the alley — the
+        // clock dies, the game does not. A decisive scoreline ends here, as
+        // it always has; the golden goal ends in creditGoal.
+        if (world_.profile.goldenGoal && world_.scoreTeam1 == world_.scoreTeam2) {
+          goldenGoalActive_ = true;
+          events_.push_back(GameEvent::Whistle);
+          return;
+        }
+        matchOver_ = true;
+        screen_ = Screen::RoundEnd;
+        // The final whistle, then the end-of-round cue.
+        events_.push_back(GameEvent::Whistle);
+        events_.push_back(GameEvent::RoundOver);
+        SphereBody* deadBall = physics_.sphere(ballId_);
+        if (deadBall != nullptr) deadBall->velocity = Vec3{0.0, 0.0, 0.0};
+        return;
+      }
+    }
+    // One shared tick (Street Iran phase 0): the ledger has decided what
+    // every human does this frame — seat 0 included, whose drive below is
+    // the primary character's exactly as in single player. A seat the frame
+    // hands to the AI (a bot, or a human the network took over) simply stays
+    // out of netDriven_, and updateAi drives it as it always drove the
+    // computer players. Local one-shots that must not leak into the shared
+    // sim are sealed here: the jump comes back in the frame's buttons, the
+    // curl stick is emptied, and the trick/pass/aim setters refuse work
+    // while a networked match is running.
+    if (netFrameFresh_) {
+      netFrameFresh_ = false;
+      netDriven_.clear();
+      moveInput_ = Vec3{0.0, 0.0, 0.0};
+      curl_ = 0.0;
+      netSprint_ = false;
+      for (usize seat = 0; seat < netFrame_.players.size(); ++seat) {
+        const net::PlayerTick& tick = netFrame_.players[seat];
+        if (tick.bot) continue;  // the AI plays this seat this tick
+        const u32 id = netCharacterOf(seat);
+        if (id == 0U) continue;
+        if (id == kPrimaryCharacter) {
+          moveInput_ = Vec3{static_cast<f64>(tick.input.moveX), 0.0, static_cast<f64>(tick.input.moveY)};
+          dribbleHeld_ = (tick.input.buttons & net::kButtonDribble) != 0U;
+          jumpQueued_ = (tick.input.buttons & net::kButtonJump) != 0U;
+          netSprint_ = (tick.input.buttons & net::kButtonSprint) != 0U;
+        } else {
+          netDriven_[id] = tick.input;
+        }
+      }
+    } else if (netPlay_) {
+      moveInput_ = Vec3{0.0, 0.0, 0.0};
+      netDriven_.clear();
+    }
+    Vec3 direction = moveInput_;
+    if (eliminationMode() && downed(kPrimaryCharacter)) {
+      direction=Vec3{0.0,0.0,0.0};jumpQueued_=false;moveVelocity_=Vec3{0.0,0.0,0.0};
+    }
+    const f64 length = std::sqrt(direction.x * direction.x + direction.z * direction.z);
+    if (length > 1.0) {
+      direction.x /= length;
+      direction.z /= length;
+    }
+    const bool moving = length > kMoveEpsilon;
+
+    // Character controller: gravity, jumping and collisions live in the
+    // physics module; the player shoves and kicks crates/ball as before.
+    //
+    // A motor, when the driven entity carries one, turns "I want to go that
+    // way at this speed" into real acceleration: the desired velocity is
+    // approached at `acceleration` (a fraction of it in the air) instead of
+    // being set in one frame. Without a motor the old step remains, exactly.
+    const CharacterMotorComponent* motor = playerMotor();
+    // Tiredness (stage 29) slows the legs; without a stamina profile this
+    // is exactly the top speed, so nothing else changes.
+    updateStamina(hostSeconds, moving);
+    const f64 netPace = currentPlayerSpeed() * (netPlay_ && netSprint_ ? 1.25 : 1.0);
+    const Vec3 wanted = direction * netPace;
+    if (motor == nullptr || motor->acceleration <= 0.0) {
+      moveVelocity_ = wanted;
+    } else {
+      const CharacterBody* body = physics_.character();
+      const bool onGround = body == nullptr || body->onGround;
+      const f64 control = onGround ? 1.0 : std::max(0.0, motor->airControl);
+      const Vec3 change = wanted - moveVelocity_;
+      const f64 changeLength = std::sqrt(change.x * change.x + change.z * change.z);
+      const f64 step = motor->acceleration * control * hostSeconds;
+      if (changeLength <= step || changeLength <= 1e-9) {
+        moveVelocity_ = wanted;  // arrived, or nothing to change
+      } else {
+        moveVelocity_.x += change.x / changeLength * step;
+        moveVelocity_.z += change.z / changeLength * step;
+      }
+    }
+    physics_.moveCharacter(hostSeconds, moveVelocity_);
+    playerPos_ = physics_.character()->position;
+
+    // A jump pressed in the air is buffered until the feet touch down. The
+    // motor's take-off speed wins when there is one (0 = cannot jump at all);
+    // otherwise the profile's jump height decides, as it always did.
+    if (jumpQueued_) {
+      const bool motorJump = motor != nullptr && motor->jumpSpeed > 0.0;
+      const bool profileJump = motor == nullptr && world_.profile.jumpHeight > 0.0;
+      if (motorJump ? physics_.characterJumpSpeed(motor->jumpSpeed)
+                    : (profileJump && physics_.characterJump(world_.profile.jumpHeight))) {
+        jumpQueued_ = false;
+      }
+    }
+
+    // Which way the body ends up facing. With a motor that turns, the heading
+    // follows the movement at `turnRate` instead of snapping to it; without
+    // one it snaps, which is what every existing world shows.
+    const Vec3 groundVelocity = physics_.character()->velocity;
+    if (std::sqrt(groundVelocity.x * groundVelocity.x + groundVelocity.z * groundVelocity.z) > 0.15) {
+      const f64 heading = std::atan2(groundVelocity.x, -groundVelocity.z);
+      if (motor != nullptr && motor->turnRate > 0.0) {
+        playerFacing_ = turnToward(playerFacing_, heading, motor->turnRate * hostSeconds);
+      } else {
+        playerFacing_ = heading;
+      }
+    }
+    const f64 boundX = world_.halfWidth() - kPlayerMargin;
+    const f64 boundZ = world_.halfLength() - kPlayerMargin;
+    playerPos_.x = std::min(boundX, std::max(-boundX, playerPos_.x));
+    playerPos_.z = std::min(boundZ, std::max(-boundZ, playerPos_.z));
+
+    const Vec3 previous = ballPosition();
+    physics_.advance(hostSeconds);
+
+    // The human stays on the pitch too. The AI clamps itself in updateAi and
+    // the sandbox player's alias is clamped above, but in a match the human is
+    // a squad body that updateAi skips — so without this, holding a direction
+    // walked them clean through the boards and out of the street (a gait test
+    // caught them sprinting at z = 25 on a pitch eight metres long).
+    if (CharacterBody* human = physics_.characterById(kPrimaryCharacter)) {
+      human->position.x = std::min(boundX, std::max(-boundX, human->position.x));
+      human->position.z = std::min(boundZ, std::max(-boundZ, human->position.z));
+    }
+    // The networked match's other humans are held inside the boards the same
+    // way — they are squad bodies updateAi skips, exactly like the human.
+    for (const auto& driven : netDriven_) {
+      if (CharacterBody* body = physics_.characterById(driven.first)) {
+        body->position.x = std::min(boundX, std::max(-boundX, body->position.x));
+        body->position.z = std::min(boundZ, std::max(-boundZ, body->position.z));
+      }
+    }
+
+    // The ball stays on the floor: clamp it inside the play area, and let the
+    // boards give it back its outward speed as inward speed. Killing the
+    // velocity here parks the ball ON the line, and a ball on the line cannot
+    // be played: pushing it back into play needs a player between the ball and
+    // the boards, and the pitch ends first.
+    SphereBody* ball = physics_.sphere(ballId_);
+    const f64 ballBoundX = world_.halfWidth() - world_.ball.radius;
+    const f64 ballBoundZ = world_.halfLength() - world_.ball.radius;
+    if (ball != nullptr) {
+      if (ball->position.x > ballBoundX) {
+        ball->position.x = ballBoundX;
+        if (ball->velocity.x > 0.0) ball->velocity.x = -ball->velocity.x * kWorldBoardRestitution;
+      } else if (ball->position.x < -ballBoundX) {
+        ball->position.x = -ballBoundX;
+        if (ball->velocity.x < 0.0) ball->velocity.x = -ball->velocity.x * kWorldBoardRestitution;
+      }
+      if (ball->position.z > ballBoundZ) {
+        ball->position.z = ballBoundZ;
+        if (ball->velocity.z > 0.0) ball->velocity.z = -ball->velocity.z * kWorldBoardRestitution;
+      } else if (ball->position.z < -ballBoundZ) {
+        ball->position.z = -ballBoundZ;
+        if (ball->velocity.z < 0.0) ball->velocity.z = -ball->velocity.z * kWorldBoardRestitution;
+      }
+    }
+
+    // The player is solid: resolved after physics so the ball is never
+    // rendered inside the player. Walking into the ball kicks it; a still
+    // player deflects a rolling ball.
+    if (ball != nullptr) {
+      const f64 dx = ball->position.x - playerPos_.x;
+      const f64 dz = ball->position.z - playerPos_.z;
+      const f64 distance = std::sqrt(dx * dx + dz * dz);
+      const f64 contact = world_.ball.radius + kWorldPlayerRadius;
+      if (distance < contact) {
+        Vec3 pushNormal{1.0, 0.0, 0.0};
+        if (distance > kMoveEpsilon) {
+          pushNormal = Vec3{dx / distance, 0.0, dz / distance};
+        } else if (moving) {
+          pushNormal = Vec3{direction.x, 0.0, direction.z};
+        }
+        recordBallTouch(BallTouchKind::HumanBody, kPrimaryCharacter);
+        ball->position.x = playerPos_.x + pushNormal.x * contact;
+        ball->position.z = playerPos_.z + pushNormal.z * contact;
+        const f64 velocityNormal = ball->velocity.x * pushNormal.x + ball->velocity.z * pushNormal.z;
+        if (velocityNormal < 0.0) {
+          ball->velocity.x -= (1.0 + kWorldPlayerRestitution) * velocityNormal * pushNormal.x;
+          ball->velocity.z -= (1.0 + kWorldPlayerRestitution) * velocityNormal * pushNormal.z;
+        }
+      }
+      // Dribbling (stage 23): a ball right at the feet of a walking player
+      // is carried, not blasted. It is nudged to stay just ahead of the
+      // player at no more than the player's own pace, so it stays under
+      // control instead of running away on the first touch.
+      const f64 dribbleDistance = world_.ball.radius + kWorldDribbleReach;
+      const bool slowEnough = ball->velocity.length() < kKickMaxSpeed;
+      // While a skill move is running it owns the ball: no ordinary dribble
+      // touch and no accidental kick can interrupt the animation.
+      dribbling_ = !physics_.characterStaggered(kPrimaryCharacter) && !trickActive() && dribbleHeld_ && moving && slowEnough && distance < dribbleDistance &&
+                   ball->position.y <= world_.ball.radius + 1e-3;
+      if (dribbling_) {
+        const f64 pace = world_.player.speed * kWorldDribbleSpeed;
+        const Vec3 ahead{playerPos_.x + direction.x * (contact + kWorldDribbleHold), ball->position.y,
+                         playerPos_.z + direction.z * (contact + kWorldDribbleHold)};
+        const f64 toX = ahead.x - ball->position.x;
+        const f64 toZ = ahead.z - ball->position.z;
+        const f64 toLength = std::sqrt(toX * toX + toZ * toZ);
+        if (toLength > kMoveEpsilon) {
+          const f64 push = std::min(pace, toLength / std::max(hostSeconds, 1e-4));
+          recordBallTouch(BallTouchKind::HumanDribble, kPrimaryCharacter);
+          ball->velocity.x = toX / toLength * push;
+          ball->velocity.z = toZ / toLength * push;
+        }
+      } else if (!trickActive()) {
+        const f64 kickDistance = world_.ball.radius + kWorldKickReach;
+        if (moving && distance < kickDistance && slowEnough) {
+          recordBallTouch(BallTouchKind::HumanWalkKick, kPrimaryCharacter);
+          ball->velocity = direction * kickSpeed() + Vec3{0.0, world_.profile.kickUp, 0.0};
+          ball->spin = takeCurlSpin();
+          events_.push_back(GameEvent::Kick);
+          queueCharacterAction(kPrimaryCharacter, "shoot");
+        }
+      }
+    }
+
+    // The other humans on the pitch walk with the same tick: their seats'
+    // inputs from the shared frame, one simple controller, the same kick on
+    // contact. Everyone else on the pitch is the AI's business below.
+    driveNetSeats(hostSeconds);
+
+    // The walk cycle only runs while the game does.
+    figureClock_ += hostSeconds;
+    particles_.step(hostSeconds);
+
+    // The rules that make this world a game.
+    runLogic(hostSeconds);
+
+    // Triggered clips age out (stage 31).
+    updateTriggers(hostSeconds);
+
+    // Arena mode (stage 30): weapons, reloads and respawns. The football
+    // rules below still run — the pitch, the walls and the characters are
+    // shared — but nothing here depends on the ball.
+    updateArena(hostSeconds);
+    if (screen_ == Screen::RoundEnd) return;
+
+    // The laws of the game (stage 29), checked against where the ball was
+    // BEFORE physics so a ball that shot out and got clamped back is still
+    // spotted. While play is stopped this holds the ball on the spot.
+    updateRules(hostSeconds);
+    if (playStopped()) return;
+
+    // Computer players move before the tricks resolve, so a defender who
+    // arrives this frame can take the ball off a show-off in the same frame.
+    updateAi(hostSeconds);
+    updateGait(hostSeconds);
+    // ...and the pose follows it. Same frame, same numbers: the clip is
+    // chosen from the gait the body is in NOW, not from the input the
+    // player is holding.
+    updateCharacterAnimation(hostSeconds);
+
+    // Skill moves run on the same clock as everything else, after the
+    // ball has been moved and clamped, so a trick that finishes this frame
+    // launches the ball from where it actually is.
+    updateTrick(hostSeconds);
+
+    // Dynamic crates: keep them on the floor area; the player can shove
+    // them by walking into them and kick them like the ball. Crates collide
+    // with the ball through the physics world, so they can push it around.
+    const f64 crateHalf = kWorldCrateSize * 0.5;
+    const f64 crateBoundX = world_.halfWidth() - crateHalf;
+    const f64 crateBoundZ = world_.halfLength() - crateHalf;
+    for (const u32 crateId : crateBodyIds_) {
+      DynamicBox* crate = physics_.dynamicBox(crateId);
+      if (crate == nullptr) continue;
+      if (crate->position.x > crateBoundX) {
+        crate->position.x = crateBoundX;
+        if (crate->velocity.x > 0.0) crate->velocity.x = 0.0;
+      } else if (crate->position.x < -crateBoundX) {
+        crate->position.x = -crateBoundX;
+        if (crate->velocity.x < 0.0) crate->velocity.x = 0.0;
+      }
+      if (crate->position.z > crateBoundZ) {
+        crate->position.z = crateBoundZ;
+        if (crate->velocity.z > 0.0) crate->velocity.z = 0.0;
+      } else if (crate->position.z < -crateBoundZ) {
+        crate->position.z = -crateBoundZ;
+        if (crate->velocity.z < 0.0) crate->velocity.z = 0.0;
+      }
+
+      const f64 dx = crate->position.x - playerPos_.x;
+      const f64 dz = crate->position.z - playerPos_.z;
+      const f64 distance = std::sqrt(dx * dx + dz * dz);
+      // The shove has to keep up with the walk. Pinning the crate at the bare
+      // contact distance puts it inside the character's next step, and the
+      // character controller then pushes the player back out of it: shoving a
+      // crate cost the player a quarter of its speed. The pin therefore leads
+      // by one frame of walking, so the next step lands exactly on the contact
+      // and never inside it. Standing still (moveVelocity_ = 0) gives the old
+      // bare distance, which is all a stationary player needs.
+      const f64 frameReach =
+          std::sqrt(moveVelocity_.x * moveVelocity_.x + moveVelocity_.z * moveVelocity_.z) * hostSeconds;
+      const f64 contact = crateHalf + kWorldPlayerRadius + frameReach;
+      if (distance < contact) {
+        Vec3 pushNormal{1.0, 0.0, 0.0};
+        if (distance > kMoveEpsilon) {
+          pushNormal = Vec3{dx / distance, 0.0, dz / distance};
+        } else if (moving) {
+          pushNormal = Vec3{direction.x, 0.0, direction.z};
+        }
+        crate->position.x = playerPos_.x + pushNormal.x * contact;
+        crate->position.z = playerPos_.z + pushNormal.z * contact;
+        // Walking into the crate shoves it along.
+        if (moving) {
+          crate->velocity.x = direction.x * world_.player.speed;
+          crate->velocity.z = direction.z * world_.player.speed;
+        }
+      }
+      const f64 crateKickDistance = crateHalf + kWorldKickReach;
+      if (moving && distance < crateKickDistance && crate->velocity.length() < kKickMaxSpeed) {
+        crate->velocity =
+            direction * (kickSpeed() * kWorldCrateKickScale) + Vec3{0.0, kWorldCrateKickUp, 0.0};
+      }
+    }
+
+    const Vec3 position = ballPosition();
+    if (holeScoring()) {
+      // Hole scoring with a runner: kick the ball slowly into the cup.
+      if (captureHole(position, ballVelocity().length())) {
+        ++world_.score;
+        screen_ = Screen::Goal;
+        goalTimer_ = kGoalCelebration;
+        events_.push_back(GameEvent::Holed);
+      }
+      return;
+    }
+    // Goal capture: the ball crosses a goal plane (either way — the end it
+    // crossed decides who is credited), inside the posts and below the bar.
+    //
+    // Crossing is an EVENT, and an event can be missed: a character's contact
+    // push and the end-wall clamp both move the ball without a physics step,
+    // and the frame in which it crossed can be swallowed by either. A real goal
+    // — two posts and a bar, an open mouth — is therefore also a STATE: a ball
+    // behind the plane and inside the mouth is in the net, and the net is a
+    // goal however it got there. The solid-box goal keeps the event test alone,
+    // because a ball cannot get inside one: a ball past its plane is a ball
+    // against its front face, which is not a goal.
+    std::map<std::string, GoalGroup> goals;
+    scanGoals(world_.scene, goals);
+    for (const auto& entry : goals) {
+      const GoalGroup& goal = entry.second;
+      if (!goal.valid()) continue;
+      const bool inMouth = std::abs(position.x - goal.x()) < goal.width() * 0.5 && position.y < goal.height();
+      const bool crossedToward = previous.z >= goal.z() && position.z < goal.z();
+      const bool crossedBack = matchMode() && previous.z <= goal.z() && position.z > goal.z();
+      const bool inNet =
+          goal.hasPosts && inMouth && (goal.z() > 0.0 ? position.z > goal.z() : position.z < goal.z());
+      if ((crossedToward || crossedBack || inNet) && inMouth) {
+        creditGoal(scoringTeamForGoalZ(goal.z()));
+        screen_ = Screen::Goal;
+        goalTimer_ = kGoalCelebration;
+        events_.push_back(GameEvent::Goal);
+        if (ball != nullptr) ball->velocity = Vec3{0.0, 0.0, 0.0};
+        // The scoring side celebrates, the conceding side slumps: one event,
+        // two reactions, queued per character so the action layer plays them
+        // once over the gait.
+        if (matchMode()) {
+          const u32 scorer = scoringTeamForGoalZ(goal.z());
+          for (const u32 cid : physics_.characterIds()) {
+            const CharacterBody* cb = physics_.characterById(cid);
+            if (cb != nullptr) {
+              queueCharacterAction(cid, cb->team == scorer ? "victory" : "defeat");
+            }
+          }
+        }
+        break;
+      }
+    }
+    return;
+  }
+  if (screen_ == Screen::Goal) {  // celebration (a goal, or a holed ball)
+    if (holeScoring()) {
+      // The ball sits in the cup while we celebrate.
+      SphereBody* ball = physics_.sphere(ballId_);
+      if (ball != nullptr) ball->velocity = Vec3{0.0, 0.0, 0.0};
+    } else {
+      physics_.advance(hostSeconds);
+    }
+    goalTimer_ -= hostSeconds;
+    if (goalTimer_ <= 0.0) {
+      charging_ = false;
+      power_ = 0.0;
+      if (holeScoring()) {
+        // The course goes on: the next cup is played from the cup just holed
+        // (mini-golf style); after the last cup the round is over.
+        scorecard_.push_back(strokes_);
+        strokes_ = 0U;
+        ++currentHole_;
+        if (currentHole_ >= holeCount()) {
+          // A complete round: every cup was holed, so the total counts as a
+          // record attempt. Lower is better; the first finished round always
+          // sets the record.
+          const u32 total = totalStrokes();
+          bestIsNew_ = total > 0U && (world_.bestRound == 0U || total < world_.bestRound);
+          if (bestIsNew_) world_.bestRound = total;
+          screen_ = Screen::RoundEnd;
+          events_.push_back(GameEvent::RoundOver);
+          return;
+        }
+        SphereBody* ball = physics_.sphere(ballId_);
+        if (ball != nullptr) ball->velocity = Vec3{0.0, 0.0, 0.0};
+        screen_ = Screen::Play;
+        return;
+      }
+      // A match restarts from the center spot with the squads reset; an
+      // endless kickabout just puts the ball back.
+      if (matchMode()) {
+        kickOff();
+        if (matchOver_) {
+          screen_ = Screen::RoundEnd;
+          events_.push_back(GameEvent::RoundOver);
+          return;
+        }
+      } else {
+        resetBallToCenter();
+      }
+      screen_ = Screen::Play;
+    }
+    return;
+  }
+  if (screen_ == Screen::RoundEnd) {  // the scorecard waits for «دور جدید» / «منو»
+    SphereBody* ball = physics_.sphere(ballId_);
+    if (ball != nullptr) ball->velocity = Vec3{0.0, 0.0, 0.0};
+    return;
+  }
+  // All menu screens: the ball waits at its spawn.
+  resetBallToCenter();
+}
+
+void WorldEditor::resetBall() {
+  if (netMode() || netPlay_) return;  // Simulation commands must come from the canonical ledger.
+  resetBallToCenter();
+  goalTimer_ = 0.0;
+  charging_ = false;
+  power_ = 0.0;
+  if (holeScoring()) {
+    // «توپ از نو» on a course restarts the round: back to the tee, cup 1,
+    // a clean scorecard (a penalty-free mulligan of the whole round).
+    strokes_ = 0U;
+    startRound();
+  }
+  if (matchMode() && !matchOver_) {
+    kickOff();
+    events_.push_back(GameEvent::Whistle);  // the restart whistle
+  }
+  if (screen_ == Screen::Goal || (screen_ == Screen::RoundEnd && !matchOver_)) screen_ = Screen::Play;
+}
+
+// --- Shot mode ---
+
+void WorldEditor::setShootHeld(bool held) { shootHeld_ = held; }
+
+bool WorldEditor::ballAtRest() const {
+  const SphereBody* ball = physics_.sphere(ballId_);
+  if (ball == nullptr) return true;
+  return ball->velocity.length() < kWorldShotStopSpeed && ball->position.y <= world_.ball.radius + 1e-3;
+}
+
+Vec3 WorldEditor::aimDirection() const { return Vec3{-std::sin(aimYaw_), 0.0, -std::cos(aimYaw_)}; }
+
+f64 WorldEditor::shotSpeed(f64 power) const {
+  return world_.profile.kickBase + std::min(1.0, std::max(0.0, power)) * world_.profile.kickSpeedScale;
+}
+
+void WorldEditor::setCurl(f64 curl) {
+  // The curl stick is a single-player toy: it would bend one phone's kick and
+  // not the other's. It travels in the ledger's buttons later.
+  if (netPlay_) return;
+  curl_ = std::min(1.0, std::max(-1.0, curl));
+}
+
+Vec3 WorldEditor::ballSpin() const {
+  const SphereBody* ball = physics_.sphere(ballId_);
+  if (ball == nullptr) return Vec3{0.0, 0.0, 0.0};
+  return ball->spin;
+}
+
+// The curl stick becomes spin about the vertical axis: positive curl bends
+// the ball to the right of the aim. Taking the shot spends the stick.
+Vec3 WorldEditor::takeCurlSpin() {
+  const Vec3 spin{0.0, -curl_ * kWorldMaxCurl, 0.0};
+  curl_ = 0.0;
+  return spin;
+}
+
+void WorldEditor::shoot(f64 power) {
+  SphereBody* ball = physics_.sphere(ballId_);
+  charging_ = false;
+  if (ball == nullptr) return;
+  recordBallTouch(BallTouchKind::HumanShot, kPrimaryCharacter);
+  ball->velocity = aimDirection() * shotSpeed(power) + Vec3{0.0, world_.profile.kickUp, 0.0};
+  ball->spin = takeCurlSpin();
+  ++strokes_;
+  power_ = 0.0;
+  events_.push_back(GameEvent::Shot);
+}
+
+// Pick the team-mate a pass should find: on our side, ahead of the aim
+// (within a generous cone) and nearest. 0 when there is nobody to pass to.
+u32 WorldEditor::passTarget() const {
+  const Vec3 aim = aimDirection();
+  u32 best = 0U;
+  f64 bestDistance = 0.0;
+  for (const u32 id : physics_.characterIds()) {
+    if (id == kPrimaryCharacter) continue;
+    const CharacterBody* mate = physics_.characterById(id);
+    if (mate == nullptr || mate->team != 1U) continue;  // only our own side
+    const f64 dx = mate->position.x - playerPos_.x;
+    const f64 dz = mate->position.z - playerPos_.z;
+    const f64 distance = std::sqrt(dx * dx + dz * dz);
+    if (distance < kMoveEpsilon) continue;
+    // Ahead of the aim: at least 45 degrees off is behind us.
+    if ((dx / distance) * aim.x + (dz / distance) * aim.z < 0.70710678) continue;
+    if (best == 0U || distance < bestDistance) {
+      best = id;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+bool WorldEditor::pass() {
+  // A pass is a sim action with no ticket in the ledger yet; in a networked
+  // match the boots on the ball do the passing.
+  if (netPlay_ || screen_ != Screen::Play || paused_ || matchOver() || playStopped() || trickActive()) return false;
+  SphereBody* ball = physics_.sphere(ballId_);
+  if (ball == nullptr) return false;
+  // Like the walking kick, passing needs the ball within the player's reach.
+  // Otherwise pressing P can change a ball on the other side of the pitch.
+  const f64 ballX = ball->position.x - playerPos_.x;
+  const f64 ballZ = ball->position.z - playerPos_.z;
+  const f64 reach = world_.ball.radius + kWorldKickReach;
+  if (ballX * ballX + ballZ * ballZ >= reach * reach) return false;
+  const u32 target = passTarget();
+  if (target == 0U) return false;
+  const CharacterBody* mate = physics_.characterById(target);
+  if (mate == nullptr) return false;
+  const f64 dx = mate->position.x - ball->position.x;
+  const f64 dz = mate->position.z - ball->position.z;
+  const f64 distance = std::sqrt(dx * dx + dz * dz);
+  if (distance < kMoveEpsilon) return false;
+  // A ground pass weighted to arrive: friction eats v^2 / (2*a) of range,
+  // so aim for the speed that dies just past the receiver's feet.
+  // The wet pitch is part of the sum: on a slick surface the ball keeps
+  // running, so the same pass needs less weight on it.
+  const f64 decel = (ball->friction + ball->rollingFriction) * kGravity * physics_.gripFactor();
+  const f64 wanted = std::sqrt(std::max(2.0 * decel * distance * 1.15, 1e-6));
+  recordBallTouch(BallTouchKind::HumanPass, kPrimaryCharacter, target);
+  ball->velocity = Vec3{dx / distance * wanted, 0.0, dz / distance * wanted};
+  ball->spin = takeCurlSpin();
+  // The linesman only watches balls the player actually plays.
+  humanPassedBall_ = true;
+  events_.push_back(GameEvent::Pass);
+  queueCharacterAction(kPrimaryCharacter, "pass");
+  return true;
+}
+
+// --- Skill moves (stage 26) ---
+
+const char* WorldEditor::trickName(Trick trick) {
+  switch (trick) {
+    case Trick::Nutmeg: return "NUTMEG";
+    case Trick::Roulette: return "ROULETTE";
+    case Trick::Juggle: return "JUGGLE";
+    case Trick::None: break;
+  }
+  return "";
+}
+
+f64 WorldEditor::trickDuration(Trick trick) const {
+  switch (trick) {
+    case Trick::Nutmeg: return kTrickNutmegTime;
+    case Trick::Roulette: return kTrickRouletteTime;
+    case Trick::Juggle: return kTrickJuggleTime;
+    case Trick::None: break;
+  }
+  return 0.0;
+}
+
+u32 WorldEditor::trickPoints(Trick trick) const {
+  switch (trick) {
+    case Trick::Nutmeg: return kTrickNutmegPoints;
+    case Trick::Roulette: return kTrickRoulettePoints;
+    case Trick::Juggle: return kTrickJugglePoints;
+    case Trick::None: break;
+  }
+  return 0U;
+}
+
+// Is there an opponent close enough, and in front, to nutmeg? Without one
+// there are no legs to put the ball through.
+bool WorldEditor::opponentInFront(f64 range) const {
+  const Vec3 aim = aimDirection();
+  for (const u32 id : physics_.characterIds()) {
+    if (id == kPrimaryCharacter) continue;
+    const CharacterBody* other = physics_.characterById(id);
+    if (other == nullptr || other->team == 1U) continue;  // only the other side
+    const f64 dx = other->position.x - playerPos_.x;
+    const f64 dz = other->position.z - playerPos_.z;
+    const f64 distance = std::sqrt(dx * dx + dz * dz);
+    if (distance < kMoveEpsilon || distance > range) continue;
+    // Roughly ahead of us: past 45 degrees off the aim they are beside us,
+    // and you cannot nutmeg someone you are not facing.
+    if ((dx / distance) * aim.x + (dz / distance) * aim.z < 0.70710678) continue;
+    return true;
+  }
+  return false;
+}
+
+bool WorldEditor::startTrick(Trick trick) {
+  // Skill moves rewrite the ball mid-flight — single-player flair until the
+  // ledger carries them.
+  if (netPlay_) return false;
+  if (trick == Trick::None) return false;
+  // A serious fixture has no time for showboating.
+  if (!world_.profile.tricks) return false;
+  if (!playing() || roundOver()) return false;
+  // You cannot start a second trick to escape the first: committing is the
+  // whole risk.
+  if (trick_ != Trick::None) return false;
+  const SphereBody* ball = physics_.sphere(ballId_);
+  if (ball == nullptr) return false;
+  // The ball has to be at your feet — you cannot nutmeg thin air.
+  const f64 dx = ball->position.x - playerPos_.x;
+  const f64 dz = ball->position.z - playerPos_.z;
+  const f64 reach = world_.ball.radius + kWorldDribbleReach;
+  if (std::sqrt(dx * dx + dz * dz) > reach) return false;
+  // A nutmeg needs someone to nutmeg.
+  if (trick == Trick::Nutmeg && !opponentInFront(kTrickNutmegRange)) return false;
+
+  trick_ = trick;
+  trickLength_ = trickDuration(trick);
+  trickTimer_ = trickLength_;
+  return true;
+}
+
+f64 WorldEditor::trickProgress() const {
+  if (trick_ == Trick::None || trickLength_ <= 0.0) return 0.0;
+  const f64 done = (trickLength_ - trickTimer_) / trickLength_;
+  return done < 0.0 ? 0.0 : (done > 1.0 ? 1.0 : done);
+}
+
+// Runs the clock on the trick and pays out when it finishes. The payoff
+// happens at the END: start one and lose the ball, and you get nothing.
+void WorldEditor::updateTrick(f64 seconds) {
+  if (trick_ == Trick::None) return;
+  SphereBody* ball = physics_.sphere(ballId_);
+  // Losing the ball mid-trick cancels it, with no points. This is the risk.
+  if (ball != nullptr) {
+    const f64 dx = ball->position.x - playerPos_.x;
+    const f64 dz = ball->position.z - playerPos_.z;
+    const f64 lost = world_.ball.radius + kWorldDribbleReach + kTrickLoseBall;
+    if (std::sqrt(dx * dx + dz * dz) > lost) {
+      trick_ = Trick::None;
+      trickTimer_ = 0.0;
+      trickLength_ = 0.0;
+      return;
+    }
+  }
+
+  trickTimer_ -= seconds;
+  if (trickTimer_ > 0.0) return;
+
+  // --- The trick lands ---
+  const Trick finished = trick_;
+  trick_ = Trick::None;
+  trickTimer_ = 0.0;
+  trickLength_ = 0.0;
+
+  const Vec3 aim = aimDirection();
+  if (ball != nullptr) {
+    recordBallTouch(BallTouchKind::HumanTrick, kPrimaryCharacter);
+    switch (finished) {
+      case Trick::Nutmeg:
+        // Knock it through and past them, along the aim, staying on the deck.
+        ball->velocity = Vec3{aim.x * kTrickNutmegPush, 0.0, aim.z * kTrickNutmegPush};
+        break;
+      case Trick::Roulette:
+        // Spin away: the player turns and takes the ball with them, so the
+        // ball leaves along the NEW facing, gently, still under control.
+        aimYaw_ += kTrickRouletteTurn;
+        {
+          const Vec3 turned = aimDirection();
+          const f64 pace = world_.player.speed * kWorldDribbleSpeed;
+          ball->velocity = Vec3{turned.x * pace, 0.0, turned.z * pace};
+        }
+        break;
+      case Trick::Juggle:
+        // Flick it up and keep it there — pure style, no ground gained.
+        ball->velocity = Vec3{ball->velocity.x * 0.5, kTrickJuggleLift, ball->velocity.z * 0.5};
+        break;
+      case Trick::None: break;
+    }
+  }
+  styleScore_ += trickPoints(finished);
+  lastTrick_ = finished;
+  events_.push_back(GameEvent::Trick);
+}
+
+// --- Publishing ---
+
+bool WorldEditor::startPublished(const std::string& path, std::string& error) {
+  if (!loadWorld(path, error)) return false;
+  playOnly_ = true;
+  enterPlay();
+  return true;
+}
+
+std::string WorldEditor::publish(const std::string& folder, std::string& error) {
+  if (!hasWorld_) {
+    error = "there is no world to publish";
+    return std::string();
+  }
+  const std::string out = folder.empty() ? std::string("published") : folder;
+  // The engine only writes files it was asked to write, and only inside
+  // the folder it was given.
+  std::error_code failed;
+  std::filesystem::create_directories(out, failed);
+  if (failed) {
+    error = "cannot make the folder '" + out + "'";
+    return std::string();
+  }
+
+  // The world carries EVERYTHING — scene, rules, panels, blueprints of
+  // the objects in it — so a published game is one file plus a runner.
+  const std::string worldFile = out + "/game.kimia";
+  std::string saveError;
+  if (!saveWorld(worldFile, saveError)) {
+    error = saveError.empty() ? std::string("could not write the world") : saveError;
+    return std::string();
+  }
+
+  // A player should not have to know any of the engine's options.
+  std::ofstream runner(out + "/play.sh", std::ios::binary);
+  if (!runner) {
+    error = "cannot write the start script";
+    return std::string();
+  }
+  runner << "#!/usr/bin/env bash\n";
+  runner << "# " << world_.name << " — made with KIMIA\n";
+  runner << "# Start the game, then open http://127.0.0.1:8080 in a browser.\n";
+  runner << "cd \"$(dirname \"$0\")\"\n";
+  runner << "exec ./kimia_world --play game.kimia --port \"${1:-8080}\"\n";
+  runner.close();
+
+  std::ofstream readme(out + "/README.txt", std::ios::binary);
+  if (readme) {
+    readme << world_.name << "\n\n";
+    readme << "To play:\n";
+    readme << "  1. copy the kimia_world program into this folder\n";
+    readme << "  2. bash play.sh\n";
+    readme << "  3. open http://127.0.0.1:8080\n\n";
+    readme << "There is no editor in a published game: it opens straight into play.\n";
+  }
+  return out;
+}
+
+// --- Input ---
+
+bool WorldEditor::setControl(const Control& control) {
+  if (control.name.empty()) return false;
+  world_.input.set(control);
+  return true;
+}
+
+bool WorldEditor::removeControl(const std::string& name) { return world_.input.remove(name); }
+
+std::string WorldEditor::actionFromControl(Source source, const std::string& code) const {
+  return world_.input.actionFor(source, code);
+}
+
+bool WorldEditor::fireControl(const std::string& name) {
+  const Control* control = world_.input.find(name);
+  if (control == nullptr) return false;
+  // A control is an event first: rules listen for it by name, so a button
+  // works even before anyone has attached a clip to it.
+  hudEvents_.push_back(name);
+  // Fire any animation component wired to this control's name, which is
+  // how a clip attached to an object in the Dossier responds to it.
+  fireTrigger(name);
+  if (!control->clip.empty()) {
+    // And play the clip the control names directly. The source FBX may be a
+    // separate one-clip export; Animator retargets it onto the selected
+    // character instead of requiring the character mesh and animation to be
+    // in the same file.
+    playClip(control->clipFile, control->clip, control->target);
+  }
+  if (!control->sound.empty()) triggeredSounds_.push_back(control->sound);
+  return true;
+}
+
+// --- Textures on objects ---
+
+bool WorldEditor::setEntityTexture(const std::string& entityName, const std::string& imagePath) {
+  EntityData* target = world_.scene.get(world_.scene.find(entityName));
+  if (target == nullptr || imagePath.empty()) return false;
+  // Refuse a file that is not an image rather than showing a blank object
+  // and leaving the person to wonder why. The saved spelling stays relative
+  // to the project asset folder; only the loader receives the resolved path.
+  if (assets_.texture(imagePath).empty()) return false;
+  target->texture = imagePath;
+  return true;
+}
+
+bool WorldEditor::clearEntityTexture(const std::string& entityName) {
+  EntityData* target = world_.scene.get(world_.scene.find(entityName));
+  if (target == nullptr || target->texture.empty()) return false;
+  target->texture.clear();
+  return true;
+}
+
+// --- Particles ---
+
+bool WorldEditor::setEmitter(const Emitter& emitter) {
+  if (emitter.name.empty()) return false;
+  world_.emitters.set(emitter);
+  return true;
+}
+
+bool WorldEditor::removeEmitter(const std::string& name) { return world_.emitters.remove(name); }
+
+bool WorldEditor::playEffect(const std::string& name, const Vec3& at) {
+  const Emitter* emitter = world_.emitters.find(name);
+  if (emitter == nullptr) return false;
+  // A rising seed makes each burst scatter differently, while a single
+  // burst stays repeatable for a given seed.
+  particles_.burst(*emitter, at, effectSeed_++);
+  return true;
+}
+
+// --- The game's own interface ---
+
+bool WorldEditor::setPanel(const Panel& panel) {
+  if (panel.name.empty()) return false;
+  world_.hud.set(panel);
+  return true;
+}
+
+bool WorldEditor::removePanel(const std::string& name) { return world_.hud.remove(name); }
+
+std::string WorldEditor::pressHudAt(i32 imageWidth, i32 imageHeight, f64 pixelX, f64 pixelY) {
+  const std::string name = buttonAt(world_.hud, imageWidth, imageHeight, pixelX, pixelY);
+  if (name.empty()) return name;
+  const Panel* panel = world_.hud.find(name);
+  // A button with no event still counts as pressed — it swallows the tap
+  // rather than letting it fall through and select whatever is behind it.
+  if (panel != nullptr && !panel->event.empty()) hudEvents_.push_back(panel->event);
+  return name;
+}
+
+// --- Blueprints and stages ---
+
+bool WorldEditor::keepBlueprint(const std::string& entityName, const std::string& blueprintName) {
+  const EntityData* source = entity(entityName);
+  if (source == nullptr || blueprintName.empty()) return false;
+  library_.keep(blueprintName, *source);
+  return true;
+}
+
+bool WorldEditor::forgetBlueprint(const std::string& blueprintName) { return library_.forget(blueprintName); }
+
+std::string WorldEditor::stampBlueprint(const std::string& blueprintName, const Vec3& at) {
+  const std::string name = library_.stamp(blueprintName, world_.scene, at);
+  if (name.empty()) return name;
+  rebuildPhysics();  // a stamped object is solid straight away
+  refreshManaged();
+  return name;
+}
+
+std::vector<std::string> WorldEditor::blueprintNames() const {
+  std::vector<std::string> names;
+  names.reserve(library_.blueprints.size());
+  for (const Blueprint& blueprint : library_.blueprints) names.push_back(blueprint.name);
+  return names;
+}
+
+std::vector<std::string> WorldEditor::stageNames() const {
+  // The stage being edited lives in world_.scene, not in the library, so
+  // it is listed here rather than being absent from its own project.
+  std::vector<std::string> names;
+  names.push_back(currentStage_);
+  for (const Stage& stage : library_.stages) {
+    if (stage.name != currentStage_) names.push_back(stage.name);
+  }
+  return names;
+}
+
+bool WorldEditor::addStage(const std::string& name) {
+  if (name.empty() || name == currentStage_) return false;
+  if (library_.findStage(name) != nullptr) return false;
+  Stage stage;
+  stage.name = name;
+  // A new stage starts as an empty room with a floor, the same as a new
+  // world does — an editor should never open on nothing at all.
+  WorldData scratch;
+  scratch.profile = world_.profile;
+  buildEmptyWorldScene(scratch);
+  stage.scene = std::move(scratch.scene);
+  library_.stages.push_back(std::move(stage));
+  return true;
+}
+
+bool WorldEditor::goToStage(const std::string& name) {
+  if (name == currentStage_) return true;
+  Stage* target = library_.findStage(name);
+  if (target == nullptr) return false;
+
+  // Stash the scene being edited before bringing the other one in, or
+  // switching away would throw the work away.
+  Stage* here = library_.findStage(currentStage_);
+  if (here == nullptr) {
+    Stage saved;
+    saved.name = currentStage_;
+    saved.scene = world_.scene.clone();
+    library_.stages.push_back(std::move(saved));
+    target = library_.findStage(name);  // the vector may have moved
+    if (target == nullptr) return false;
+  } else {
+    here->scene = world_.scene.clone();
+  }
+
+  sceneHistory_.clear();
+  world_.scene = target->scene.clone();
+  currentStage_ = name;
+  selected_.clear();
+  rebuildPhysics();
+  refreshManaged();
+  return true;
+}
+
+bool WorldEditor::removeStage(const std::string& name) {
+  // The stage you are standing on cannot be deleted: there would be
+  // nothing to show.
+  if (name == currentStage_) return false;
+  for (usize i = 0; i < library_.stages.size(); ++i) {
+    if (library_.stages[i].name != name) continue;
+    library_.stages.erase(library_.stages.begin() + static_cast<std::ptrdiff_t>(i));
+    return true;
+  }
+  return false;
+}
+
+// --- The live viewport ---
+
+std::string WorldEditor::pickEntityAt(f64 pixelX, f64 pixelY) const {
+  const pick::Hit hit = pick::pickAt(viewport_, pick::targetsFromScene(world_.scene), pixelX, pixelY);
+  return hit.hit ? hit.name : std::string();
+}
+
+bool WorldEditor::dragEntity(const std::string& name, f64 fromX, f64 fromY, f64 toX, f64 toY, f64 grid) {
+  if (!isFinite(fromX) || !isFinite(fromY) || !isFinite(toX) || !isFinite(toY) || !isFinite(grid)) {
+    return false;  // see setEntityTransform
+  }
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  Vec3 delta;
+  // Drag along the plane at the OBJECT'S OWN height, so something on a
+  // table slides across the table rather than jumping to the floor.
+  if (!pick::dragDelta(viewport_, fromX, fromY, toX, toY, target->transform.position.y, delta)) {
+    return false;
+  }
+  target->transform.position = pick::snapTo(target->transform.position + delta, grid);
+  rebuildPhysics();  // an editor shows the result now, not after a reload
+  return true;
+}
+
+// --- Visual logic: the rules that make a scene into a game ---
+
+usize WorldEditor::addRule(const Rule& rule) {
+  world_.logic.rules.push_back(rule);
+  return world_.logic.rules.size() - 1U;
+}
+
+bool WorldEditor::replaceRule(usize index, const Rule& rule) {
+  if (index >= world_.logic.rules.size()) return false;
+  world_.logic.rules[index] = rule;
+  return true;
+}
+
+bool WorldEditor::removeRule(usize index) {
+  if (index >= world_.logic.rules.size()) return false;
+  world_.logic.rules.erase(world_.logic.rules.begin() + static_cast<std::ptrdiff_t>(index));
+  return true;
+}
+
+bool WorldEditor::enableRule(usize index, bool enabled) {
+  if (index >= world_.logic.rules.size()) return false;
+  world_.logic.rules[index].enabled = enabled;
+  return true;
+}
+
+bool WorldEditor::moveRule(usize index, bool up) {
+  if (index >= world_.logic.rules.size()) return false;
+  if (up && index == 0U) return false;
+  if (!up && index + 1U >= world_.logic.rules.size()) return false;
+  const usize other = up ? index - 1U : index + 1U;
+  const Rule swapped = world_.logic.rules[index];
+  world_.logic.rules[index] = world_.logic.rules[other];
+  world_.logic.rules[other] = swapped;
+  return true;
+}
+
+void WorldEditor::setVariable(const std::string& name, f64 value) { world_.logic.setNumber(name, value); }
+
+void WorldEditor::setVariableText(const std::string& name, const std::string& text) {
+  world_.logic.setText(name, text);
+}
+
+bool WorldEditor::removeVariable(const std::string& name) {
+  for (usize i = 0; i < world_.logic.variables.size(); ++i) {
+    if (world_.logic.variables[i].name != name) continue;
+    world_.logic.variables.erase(world_.logic.variables.begin() + static_cast<std::ptrdiff_t>(i));
+    return true;
+  }
+  return false;
+}
+
+void WorldEditor::setLogicKeys(const std::vector<std::string>& pressed,
+                               const std::vector<std::string>& held) {
+  logicKeysPressed_ = pressed;
+  logicKeysHeld_ = held;
+}
+
+void WorldEditor::runLogic(f64 seconds) {
+  if (world_.logic.rules.empty()) { logicEventCursor_ = events_.size(); return; }
+
+  LogicInput input;
+  input.seconds = seconds;
+  input.keysPressed = logicKeysPressed_;
+  input.keysHeld = logicKeysHeld_;
+
+  // Built-in game events are logic events too, so a rule can listen for
+  // "goal" without the engine knowing that rule exists.
+  for (usize i = logicEventCursor_; i < events_.size(); ++i)
+    input.events.push_back(eventTriggerName(events_[i]));
+  logicEventCursor_ = events_.size();
+  // So are HUD button presses: tapping a button the user drew is exactly
+  // as good a trigger as pressing a key.
+  for (const std::string& pressed : hudEvents_) input.events.push_back(pressed);
+  hudEvents_.clear();
+
+  // Which characters are standing inside which entity's area. The radius
+  // is the rule's own `number`, so "near the goal" is the user's call.
+  for (const Rule& rule : world_.logic.rules) {
+    if (rule.trigger != Trigger::AreaEnter && rule.trigger != Trigger::AreaExit) continue;
+    const EntityData* area = entity(rule.other);
+    if (area == nullptr) continue;
+    const f64 radius = rule.number > 0.0 ? rule.number : 1.0;
+    const Vec3 centre = area->transform.position;
+    const EntityData* who = entity(rule.subject);
+    // "Player" means the character the person is driving, not a scene
+    // entity that happens to share the name.
+    const Vec3 at = rule.subject == "Player"
+                        ? playerPos_
+                        : (who != nullptr ? who->transform.position : Vec3{1e9, 1e9, 1e9});
+    const f64 dx = at.x - centre.x;
+    const f64 dz = at.z - centre.z;
+    if (std::sqrt(dx * dx + dz * dz) <= radius) {
+      input.areaPairs.push_back(rule.subject + "|" + rule.other);
+    }
+  }
+
+  std::vector<Effect> effects;
+  logicRuntime_.step(world_.logic, input, effects);
+  // "Pressed" lasts one frame. Held keys persist until the app says
+  // otherwise, so they are left alone.
+  logicKeysPressed_.clear();
+
+  // Carry out what the rules decided. The runtime never touches the world
+  // itself, so everything the engine does is in one place.
+  for (const Effect& effect : effects) {
+    switch (effect.act) {
+      case Act::Move: {
+        EntityData* target = world_.scene.get(world_.scene.find(effect.target));
+        if (target != nullptr) {
+          // A nudge per second, so a rule reads in units a person expects.
+          target->transform.position += effect.amount * seconds;
+        } else if (effect.target == "Player") {
+          setPlayerPosition(playerPos_ + effect.amount * seconds);
+        }
+        break;
+      }
+      case Act::MoveTo: {
+        EntityData* target = world_.scene.get(world_.scene.find(effect.target));
+        if (target != nullptr) {
+          target->transform.position = effect.amount;
+        } else if (effect.target == "Player") {
+          setPlayerPosition(effect.amount);
+        }
+        break;
+      }
+      case Act::Rotate: {
+        EntityData* target = world_.scene.get(world_.scene.find(effect.target));
+        if (target != nullptr) {
+          const f64 radians = effect.number * seconds * 3.14159265358979323846 / 180.0;
+          target->transform.rotation =
+              target->transform.rotation * Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, radians);
+        }
+        break;
+      }
+      case Act::Spawn: {
+        const EntityData* source = entity(effect.target);
+        if (source != nullptr) {
+          EntityData copy = *source;
+          // A unique name, so spawning twice gives two things.
+          u32 index = 1U;
+          std::string name = source->name + "_" + std::to_string(index);
+          while (world_.scene.find(name) != kNullEntity) {
+            ++index;
+            name = source->name + "_" + std::to_string(index);
+          }
+          copy.name = name;
+          copy.transform.position = effect.amount;
+          world_.scene.create(copy);
+          rebuildPhysics();
+        }
+        break;
+      }
+      case Act::Destroy: deleteEntity(effect.target); break;
+      case Act::PlaySound: triggeredSounds_.push_back(effect.text); break;
+      case Act::PlayAnimation: fireTrigger(effect.text); break;
+      case Act::ShowMessage: logicMessage_ = effect.text; break;
+      case Act::Effect_: {
+        // At the named object if there is one, otherwise at the spot the
+        // rule gave — so "explode at the barrel" and "explode here" both
+        // read naturally.
+        const EntityData* where = entity(effect.target);
+        playEffect(effect.text, where != nullptr ? where->transform.position : effect.amount);
+        break;
+      }
+      case Act::GoToScene:
+        // A rule can send the player from a menu to a level, which is
+        // what makes several stages worth having.
+        goToStage(effect.text);
+        break;
+      default: break;  // variables and events are the runtime's own business
+    }
+  }
+}
+
+// --- Components, tags and triggers (stage 31) ---
+//
+// This is the layer the editor talks to. Everything is addressed by entity
+// NAME so a user interface can stay stringly-typed and never needs to know
+// about handles, physics ids or the scene's internals.
+
+std::vector<std::string> WorldEditor::entityNames() const {
+  std::vector<std::string> names;
+  world_.scene.forEach([&names](EntityHandle, const EntityData& entity) { names.push_back(entity.name); });
+  return names;
+}
+
+std::vector<std::string> WorldEditor::entitiesWithTag(const std::string& tag) const {
+  std::vector<std::string> names;
+  if (tag.empty()) return names;
+  world_.scene.forEach([&names, &tag](EntityHandle, const EntityData& entity) {
+    if (entity.hasTag(tag)) names.push_back(entity.name);
+  });
+  return names;
+}
+
+std::vector<std::string> WorldEditor::allTags() const {
+  std::vector<std::string> tags;
+  world_.scene.forEach([&tags](EntityHandle, const EntityData& entity) {
+    for (const std::string& tag : entity.tags) {
+      bool seen = false;
+      for (const std::string& known : tags) {
+        if (known == tag) seen = true;
+      }
+      if (!seen) tags.push_back(tag);
+    }
+  });
+  std::sort(tags.begin(), tags.end());
+  return tags;
+}
+
+const EntityData* WorldEditor::entity(const std::string& name) const {
+  return world_.scene.get(world_.scene.find(name));
+}
+
+bool WorldEditor::setEntityTransform(const std::string& name, const Vec3& position, const Vec3& scale) {
+  // A NaN or an infinity is refused at the door, not stored: a position that
+  // is not a number poisons every physics step that touches it, shows up as
+  // an object that vanished, and is written to the file as "nan", which the
+  // loader then drops. The editor says no; the object stays where it was.
+  if (!isFinite(position) || !isFinite(scale)) return false;
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  target->transform.position = position;
+  target->transform.scale = scale;
+  rebuildPhysics();  // an editor shows you the result, it does not ask you to restart
+  return true;
+}
+
+bool WorldEditor::setEntityMaterial(const std::string& name, f64 roughness, f64 metallic) {
+  if (!std::isfinite(roughness) || !std::isfinite(metallic) || roughness < 0 || roughness > 1 ||
+      metallic < 0 || metallic > 1) return false;
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  target->roughness = roughness;
+  target->metallic = metallic;
+  return true;
+}
+
+bool WorldEditor::setEntityColor(const std::string& name, const Vec3& color) {
+  if (!isFinite(color)) return false;  // same door as setEntityTransform
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  target->color = color;
+  return true;
+}
+
+bool WorldEditor::addEntityTag(const std::string& name, const std::string& tag) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr || tag.empty()) return false;
+  target->addTag(tag);
+  return true;
+}
+
+bool WorldEditor::removeEntityTag(const std::string& name, const std::string& tag) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  return target->removeTag(tag);
+}
+
+bool WorldEditor::setEntityBody(const std::string& name, const BodyComponent& body) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr || !std::isfinite(body.density) || body.density < 0.0 || body.density > 1000000.0)
+    return false;
+  target->body = body;
+  rebuildPhysics();  // solid immediately, not after a reload
+  return true;
+}
+
+bool WorldEditor::clearEntityBody(const std::string& name) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr || !target->body.has_value()) return false;
+  target->body.reset();
+  rebuildPhysics();
+  return true;
+}
+
+bool WorldEditor::addEntityAnimation(const std::string& name, const AnimationComponent& clip) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr || clip.clip.empty()) return false;
+  target->animations.push_back(clip);
+  return true;
+}
+
+bool WorldEditor::addEntitySound(const std::string& name, const SoundComponent& sound) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr || sound.sound.empty()) return false;
+  target->sounds.push_back(sound);
+  return true;
+}
+
+bool WorldEditor::addEntityDialogue(const std::string& name, const DialogueComponent& line) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr || line.line.empty()) return false;
+  target->dialogue.push_back(line);
+  return true;
+}
+
+std::vector<DialogueComponent> WorldEditor::entityDialogue(const std::string& name) const {
+  const EntityData* target = world_.scene.get(world_.scene.find(name));
+  return target != nullptr ? target->dialogue : std::vector<DialogueComponent>();
+}
+
+bool WorldEditor::clearEntityDialogue(const std::string& name) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr || target->dialogue.empty()) return false;
+  target->dialogue.clear();
+  return true;
+}
+
+bool WorldEditor::setEntityMotor(const std::string& name, const CharacterMotorComponent& motorValue) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  target->motor = motorValue;
+  // Attaching a motor to the driven entity also makes its top speed the
+  // world's pace: kick strength, dribbling and the opponents' closing speed
+  // are all tuned against that one number, and a player who walked at half of
+  // it while everyone else moved at the old pace would be playing a different
+  // game than the one the world was built for. Editing the motor from here on
+  // (inspector, the کند/معمولی/تند menu) keeps the two in step.
+  if (target->name == "Player") {
+    world_.player.speed = motorValue.maxSpeed;
+  }
+  return true;
+}
+
+bool WorldEditor::clearEntityMotor(const std::string& name) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr || !target->motor.has_value()) return false;
+  // Back to the world's own pace: the number the motor had been overriding.
+  target->motor.reset();
+  return true;
+}
+
+const CharacterMotorComponent* WorldEditor::characterMotor(const std::string& name) const {
+  const EntityData* target = world_.scene.get(world_.scene.find(name));
+  return target != nullptr && target->motor.has_value() ? &(*target->motor) : nullptr;
+}
+
+bool WorldEditor::setEntityCameraTarget(const std::string& name, const CameraTargetComponent& targetValue) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  target->cameraTarget = targetValue;
+  return true;
+}
+
+bool WorldEditor::clearEntityCameraTarget(const std::string& name) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr || !target->cameraTarget.has_value()) return false;
+  target->cameraTarget.reset();
+  return true;
+}
+
+bool WorldEditor::setEntityBone(const std::string& name, const RigBone& bone) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr || bone.name.empty()) return false;
+  for (RigBone& existing : target->rig) {
+    if (existing.name != bone.name) continue;
+    existing = bone;  // moving a bone is a replace, not a second bone
+    authorRigCache_.erase("@entity-rig:" + name);
+    return true;
+  }
+  target->rig.push_back(bone);
+  authorRigCache_.erase("@entity-rig:" + name);
+  return true;
+}
+
+bool WorldEditor::removeEntityBone(const std::string& name, const std::string& bone) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  for (usize i = 0; i < target->rig.size(); ++i) {
+    if (target->rig[i].name != bone) continue;
+    // Anything parented to it becomes a root rather than vanishing.
+    for (RigBone& child : target->rig) {
+      if (child.parent == bone) child.parent.clear();
+    }
+    target->rig.erase(target->rig.begin() + static_cast<std::ptrdiff_t>(i));
+    authorRigCache_.erase("@entity-rig:" + name);
+    return true;
+  }
+  return false;
+}
+
+bool WorldEditor::clearEntityRig(const std::string& name) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  target->rig.clear();
+  authorRigCache_.erase("@entity-rig:" + name);
+  return true;
+}
+
+bool WorldEditor::fitDefaultRig(const std::string& name, f64 height) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  if (height <= 0.0) height = 1.7;
+  // Build the engine's figure, then write it out as editable bones. The
+  // point is to give the user something real to drag, not to hide it.
+  const Skeleton figure = makeFigureRig(height);
+  std::vector<Transform3D> pose;
+  poseFigure(figure, FigureMotion{}, pose);
+  std::vector<FigureLimb> limbs;
+  figureLimbs(figure, pose, Vec3{0.0, 0.0, 0.0}, 0.0, limbs);
+
+  // Same order as figureLimbs builds them.
+  static const char* kNames[] = {"Torso",   "Neck",     "LeftArm",  "LeftHand",  "RightArm", "RightHand",
+                                 "LeftLeg", "LeftFoot", "RightLeg", "RightFoot", "Head"};
+  static const char* kParents[] = {"", "Torso",   "Torso", "LeftArm",  "Torso", "RightArm",
+                                   "", "LeftLeg", "",      "RightLeg", "Neck"};
+  // Arms swing against the legs, the body does not swing at all.
+  static const f64 kSwing[] = {0.0, 0.0, -0.8, -0.8, 0.8, 0.8, 1.0, 0.9, -1.0, -0.9, 0.0};
+
+  target->rig.clear();
+  for (usize i = 0; i < limbs.size() && i < sizeof(kNames) / sizeof(kNames[0]); ++i) {
+    RigBone bone;
+    bone.name = kNames[i];
+    bone.parent = kParents[i];
+    bone.from = limbs[i].from;
+    bone.to = limbs[i].to;
+    bone.thickness = limbs[i].thickness;
+    bone.swing = kSwing[i];
+    target->rig.push_back(bone);
+  }
+  authorRigCache_.erase("@entity-rig:" + name);
+  return true;
+}
+
+bool WorldEditor::clearEntityAnimations(const std::string& name) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  target->animations.clear();
+  return true;
+}
+
+bool WorldEditor::clearEntitySounds(const std::string& name) {
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  target->sounds.clear();
+  return true;
+}
+
+std::string WorldEditor::importModel(const std::string& file, f64 size, std::string& error) {
+  if (!hasWorld_) {
+    error = "no world open";
+    return std::string();
+  }
+  if (file.empty()) {
+    error = "no file given";
+    return std::string();
+  }
+  // One parse, through the manager: the imported entity and every frame that
+  // draws it then share the same copy of the model.
+  const assets::MeshAsset* loadedAsset = assets_.meshAsset(file);
+  // A bare rig (an animation-only FBX) has no mesh to load, but its live
+  // stick figure still gives the world something to show and to play.
+  const assets::SkinnedAsset* riggedAsset = nullptr;
+  if (loadedAsset == nullptr) {
+    const assets::SkinnedAsset* candidate = assets_.skinned(file);
+    if (candidate != nullptr && !candidate->skinned.skeleton.isEmpty() &&
+        candidate->skinned.bindMesh.positions.empty()) {
+      riggedAsset = candidate;
+    }
+  }
+  if (loadedAsset == nullptr && riggedAsset == nullptr) {
+    error = assets_.lastError();
+    return std::string();
+  }
+  const assets::SkinnedAsset rig = riggedAsset != nullptr ? *riggedAsset : assets::SkinnedAsset{};
+
+  EntityData model;
+  // A unique name, so importing the same file twice gives two objects.
+  u32 index = 1U;
+  std::string name = "Model_1";
+  while (world_.scene.find(name) != kNullEntity) {
+    ++index;
+    name = "Model_" + std::to_string(index);
+  }
+  model.name = name;
+  model.meshFile = file;
+  model.mesh = MeshKind::Cube;  // fallback shape while the mesh loads
+  model.transform.position = Vec3{0.0, 0.0, 0.0};
+
+  // Fit the model's largest dimension to the requested size, so any file
+  // becomes a prop of a predictable size whatever units it was authored in.
+  // A bare rig measures its rest-pose joints instead of mesh vertices.
+  const bool skeletonOnly = riggedAsset != nullptr;
+  const std::vector<Vec3> rigJoints =
+      skeletonOnly ? restJointPositions(rig.skinned.skeleton) : std::vector<Vec3>();
+  const std::vector<Vec3>& fitPoints = skeletonOnly ? rigJoints : loadedAsset->mesh.positions;
+  if (!fitPoints.empty()) {
+    Vec3 lo = fitPoints[0];
+    Vec3 hi = fitPoints[0];
+    for (const Vec3& point : fitPoints) {
+      lo.x = std::min(lo.x, point.x);
+      lo.y = std::min(lo.y, point.y);
+      lo.z = std::min(lo.z, point.z);
+      hi.x = std::max(hi.x, point.x);
+      hi.y = std::max(hi.y, point.y);
+      hi.z = std::max(hi.z, point.z);
+    }
+    const f64 largest = std::max(hi.x - lo.x, std::max(hi.y - lo.y, hi.z - lo.z));
+    if (largest > 1e-6 && size > 0.0) {
+      const f64 fit = size / largest;
+      model.transform.scale = Vec3{fit, fit, fit};
+    }
+  }
+  world_.scene.create(model);
+  rebuildPhysics();
+  return name;
+}
+
+bool WorldEditor::autoConfigureCharacterModel(const std::string& targetName, const std::string& modelFile,
+                                                    const std::vector<AnimationComponent>& animations,
+                                                    std::string& error) {
+  constexpr f64 kTargetCharacterHeight = 1.65;
+  if (!hasWorld_ || targetName.empty() || modelFile.empty()) {
+    error = "choose a world, target entity, and model file";
+    return false;
+  }
+  if (playing()) {
+    error = "stop the match before configuring a character";
+    return false;
+  }
+  if (animations.empty() || animations.size() > 16U) {
+    error = "no usable animation set was proposed";
+    return false;
+  }
+  EntityData* target = world_.scene.get(world_.scene.find(targetName));
+  if (target == nullptr) {
+    error = "the target entity does not exist";
+    return false;
+  }
+  const assets::SkinnedAsset* model = assets_.skinned(modelFile);
+  if (model == nullptr || !model->hasSkeleton() || !model->skinned.isValid()) {
+    error = "the chosen model is not a valid skinned character";
+    return false;
+  }
+
+  f64 minY = model->skinned.bindMesh.positions.front().y;
+  f64 maxY = minY;
+  for (const Vec3& point : model->skinned.bindMesh.positions) {
+    if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z)) {
+      error = "the model has a non-finite vertex position";
+      return false;
+    }
+    minY = std::min(minY, point.y);
+    maxY = std::max(maxY, point.y);
+  }
+  const f64 sourceHeight = maxY - minY;
+  if (!(sourceHeight > 1e-5) || !std::isfinite(sourceHeight)) {
+    error = "the model has no measurable height";
+    return false;
+  }
+  const f64 fit = kTargetCharacterHeight / sourceHeight;
+  if (!std::isfinite(fit) || fit < 1e-5 || fit > 1e4) {
+    error = "the model scale is outside the safe range";
+    return false;
+  }
+
+  bool hasIdle = false;
+  bool hasLocomotion = false;
+  std::vector<std::string> triggers;
+  for (const AnimationComponent& binding : animations) {
+    if (binding.trigger.empty() || binding.clip.empty() || binding.clipFile.empty() ||
+        !std::isfinite(binding.speed) || binding.speed < 0.01 || binding.speed > 4.0) {
+      error = "an animation suggestion has invalid fields";
+      return false;
+    }
+    if (std::find(triggers.begin(), triggers.end(), binding.trigger) != triggers.end()) {
+      error = "the animation suggestions contain a duplicate trigger";
+      return false;
+    }
+    triggers.push_back(binding.trigger);
+    hasIdle = hasIdle || binding.trigger == "idle";
+    hasLocomotion = hasLocomotion || binding.trigger == "walk" || binding.trigger == "run";
+
+    const assets::SkinnedAsset* source = assets_.skinned(binding.clipFile);
+    if (source == nullptr || !Animator::retargetable(source->skinned.skeleton, model->skinned.skeleton)) {
+      error = "animation '" + binding.clip + "' cannot be retargeted onto this model";
+      return false;
+    }
+    const bool foundClip = std::any_of(source->clips.begin(), source->clips.end(),
+                                       [&binding](const AnimationClip& clip) {
+                                         return clip.name == binding.clip;
+                                       });
+    if (!foundClip) {
+      error = "animation clip '" + binding.clip + "' was not found in " + binding.clipFile;
+      return false;
+    }
+  }
+  if (!hasIdle || !hasLocomotion) {
+    error = "a playable character needs compatible idle and walk/run clips";
+    return false;
+  }
+
+  ModelSetupUndoState undo;
+  undo.target = targetName;
+  undo.previousFile = target->meshFile;
+  undo.configuredFile = modelFile;
+  undo.previousScale = target->transform.scale;
+  undo.configuredScale = Vec3{fit, fit, fit};
+  undo.previousAnimations = target->animations;
+  undo.configuredAnimations = animations;
+  target->meshFile = modelFile;
+  target->transform.scale = undo.configuredScale;
+  target->animations = animations;
+  modelSetupUndo_ = std::move(undo);
+  rebuildPhysics();
+  error.clear();
+  return true;
+}
+
+bool WorldEditor::undoAutoModelSetup() {
+  if (!modelSetupUndo_.has_value()) return false;
+  const ModelSetupUndoState& undo = *modelSetupUndo_;
+  EntityData* target = world_.scene.get(world_.scene.find(undo.target));
+  if (target == nullptr || target->meshFile != undo.configuredFile ||
+      std::abs(target->transform.scale.x - undo.configuredScale.x) > 1e-12 ||
+      std::abs(target->transform.scale.y - undo.configuredScale.y) > 1e-12 ||
+      std::abs(target->transform.scale.z - undo.configuredScale.z) > 1e-12 ||
+      target->animations.size() != undo.configuredAnimations.size()) {
+    return false;  // the user has edited the result; do not stomp their work
+  }
+  for (usize i = 0; i < target->animations.size(); ++i) {
+    const AnimationComponent& current = target->animations[i];
+    const AnimationComponent& configured = undo.configuredAnimations[i];
+    if (current.clip != configured.clip || current.trigger != configured.trigger ||
+        current.loop != configured.loop || current.speed != configured.speed ||
+        current.clipFile != configured.clipFile) {
+      return false;
+    }
+  }
+  target->meshFile = undo.previousFile;
+  target->transform.scale = undo.previousScale;
+  target->animations = undo.previousAnimations;
+  modelSetupUndo_.reset();
+  rebuildPhysics();
+  return true;
+}
+
+bool WorldEditor::deleteEntity(const std::string& name) {
+  const EntityHandle handle = world_.scene.find(name);
+  if (handle == kNullEntity) return false;
+  world_.scene.destroy(handle);
+  rebuildPhysics();
+  refreshManaged();
+  return true;
+}
+
+bool WorldEditor::rotateEntity(const std::string& name, f64 dyaw, f64 dpitch) {
+  if (!isFinite(dyaw) || !isFinite(dpitch)) return false;  // see setEntityTransform
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  // Turntable yaw about the world Y, tilt about the model's own X — the
+  // two drags of the rotate tool. No physics rebuild: colliders stay
+  // axis-aligned (documented on the declaration).
+  const Quat yaw = Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, dyaw);
+  const Quat pitch = Quat::fromAxisAngle(Vec3{1.0, 0.0, 0.0}, dpitch);
+  target->transform.rotation = (yaw * target->transform.rotation * pitch).normalized();
+  return true;
+}
+
+bool WorldEditor::scaleEntity(const std::string& name, f64 factor) {
+  if (!(factor > 0.0) || !isFinite(factor)) return false;  // NaN fails the first test, inf the second
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  if (objectKindForName(target->name) == ObjectKind::Hole) return false;  // cups have one size
+  const Vec3& s = target->transform.scale;
+  // Same bounds as the Inspector's own scale nudge.
+  target->transform.scale =
+      Vec3{clamp(s.x * factor, 0.1, 10.0), clamp(s.y * factor, 0.1, 10.0), clamp(s.z * factor, 0.1, 10.0)};
+  rebuildPhysics();
+  return true;
+}
+
+bool WorldEditor::setEntityRotation(const std::string& name, const Quat& rotation) {
+  if (!isFinite(rotation)) return false;  // see setEntityTransform
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  target->transform.rotation = rotation.normalized();
+  return true;
+}
+
+Vec3 WorldEditor::entityEulerDegrees(const std::string& name) const {
+  const EntityData* target = entity(name);
+  if (target == nullptr) return Vec3{0.0, 0.0, 0.0};
+  const Vec3 euler = eulerFromQuat(target->transform.rotation);
+  return Vec3{degrees(euler.x), degrees(euler.y), degrees(euler.z)};
+}
+
+bool WorldEditor::setEntityEulerDegrees(const std::string& name, const Vec3& degreesValue) {
+  // Checked here as well as in setEntityRotation: sin(inf) is NaN, so an
+  // infinite angle would otherwise be refused one step later for a reason
+  // the caller cannot see.
+  if (!isFinite(degreesValue)) return false;
+  return setEntityRotation(
+      name, quatFromEuler(radians(degreesValue.x), radians(degreesValue.y), radians(degreesValue.z)));
+}
+
+std::string WorldEditor::trickHudText() const {
+  if (!world_.profile.tricks) return std::string();
+  // A trick in progress is the more urgent thing to show.
+  if (trick_ != Trick::None) return std::string(trickName(trick_)) + "!";
+  if (styleScore_ == 0U) return std::string();
+  return "STYLE " + std::to_string(styleScore_);
+}
+
+// Hole capture: within kWorldHoleCapture of a cup centre (horizontally) and
+// slower than kWorldHoleCaptureSpeed — a fast ball rolls over the cup. The
+// ball is parked in the cup so the render shows it there.
+bool WorldEditor::captureHole(const Vec3& position, f64 speed) {
+  if (speed >= kWorldHoleCaptureSpeed) return false;
+  // Only the cup being played captures: the others are just marks on the
+  // course until their turn comes (a ball rolling over Hole_2 while playing
+  // Hole_1 keeps rolling).
+  const EntityData* hole = world_.scene.get(world_.scene.find(currentHoleName()));
+  if (hole == nullptr) return false;
+  const f64 dx = position.x - hole->transform.position.x;
+  const f64 dz = position.z - hole->transform.position.z;
+  if (std::sqrt(dx * dx + dz * dz) >= kWorldHoleCapture) return false;
+  SphereBody* ball = physics_.sphere(ballId_);
+  if (ball != nullptr) {
+    ball->position = Vec3{hole->transform.position.x, world_.ball.radius, hole->transform.position.z};
+    ball->velocity = Vec3{0.0, 0.0, 0.0};
+  }
+  return true;
+}
+
+// --- The course: cups in name order ---
+
+std::vector<std::string> WorldEditor::sortedHoleNames() const {
+  std::vector<std::pair<u32, std::string>> cups;
+  world_.scene.forEach([&cups](EntityHandle, const EntityData& entity) {
+    if (objectKindForName(entity.name) != ObjectKind::Hole) return;
+    u32 number = 0U;
+    for (usize i = 5U; i < entity.name.size(); ++i) {  // after "Hole_"
+      const char c = entity.name[i];
+      if (c < '0' || c > '9') {
+        number = 0U;
+        break;
+      }
+      number = number * 10U + static_cast<u32>(c - '0');
+    }
+    cups.emplace_back(number, entity.name);
+  });
+  std::sort(cups.begin(), cups.end());
+  std::vector<std::string> names;
+  names.reserve(cups.size());
+  for (const auto& cup : cups) names.push_back(cup.second);
+  return names;
+}
+
+std::string WorldEditor::currentHoleName() const {
+  const std::vector<std::string> cups = sortedHoleNames();
+  return currentHole_ < cups.size() ? cups[currentHole_] : std::string{};
+}
+
+void WorldEditor::startRound() {
+  currentHole_ = 0U;
+  scorecard_.clear();
+  bestIsNew_ = false;  // the new round has not beaten anything yet
+}
+
+// --- Wind ---
+
+Vec3 WorldEditor::windVector() const {
+  if (!windActive()) return Vec3{0.0, 0.0, 0.0};
+  return Vec3{-std::sin(world_.profile.windDirection), 0.0, -std::cos(world_.profile.windDirection)};
+}
+
+// Rain wets the pitch by itself, but a profile can also start it wet (a
+// pitch soaked before kick-off) — so the slickness is whichever is greater.
+f64 WorldEditor::pitchWetness() const {
+  const f64 fromRain = world_.profile.rain;
+  const f64 fromProfile = world_.profile.wetness;
+  return fromRain > fromProfile ? fromRain : fromProfile;
+}
+
+bool WorldEditor::raining() const { return world_.profile.rain > 0.0; }
+
+// Night is before sunrise or after sunset. The hours are deliberately plain
+// numbers rather than a solar model: this is a game, not an almanac. The rule
+// itself lives in kimia/Sky.h, because the offline renderer has to agree with
+// this editor about what "night" means (see that header).
+bool WorldEditor::night() const { return isNightAt(world_.profile.hour); }
+
+// How high the sun sits, -1 (deep night) .. 1 (noon). It follows a simple
+// cosine over the day so dawn and dusk are gentle rather than a switch.
+f64 WorldEditor::sunHeight() const { return sunHeightAt(world_.profile.hour); }
+
+// Daylight, 0 (pitch dark) .. 1 (full noon sun). Floodlights mean a night
+// match is never truly black, so it floors at kWorldNightLight. The rain
+// attenuation is the shared one, so a still renders as dim as the pitch plays.
+f64 WorldEditor::daylight() const { return daylightAt(world_.profile.hour, world_.profile.rain); }
+
+std::string WorldEditor::skyHudText() const {
+  // Only worth a line when the weather or the hour is actually notable.
+  const bool wet = pitchWetness() > 0.0;
+  if (!raining() && !wet && !night()) return std::string{};
+  std::ostringstream out;
+  out << clockTextAt(world_.profile.hour);
+  if (night()) out << " NIGHT";
+  if (raining()) out << " RAIN";
+  if (wet) out << " WET";
+  return out.str();
+}
+
+std::string WorldEditor::windHudText() const {
+  if (!windActive()) return std::string{};
+  // Turn the wind into the player's frame: the camera looks along the aim,
+  // so a wind blowing across the aim reads as left/right and one blowing
+  // along it reads as head/tail.
+  const f64 relative = world_.profile.windDirection - aimYaw_;
+  const f64 forward = std::cos(relative);  // +1 = blowing where I aim (tail)
+  const f64 side = std::sin(relative);     // +1 = blowing to my left
+  const char* arrow = "^";                 // tailwind: pushes the ball on
+  if (std::abs(side) > std::abs(forward)) {
+    arrow = side > 0.0 ? "<-" : "->";
+  } else if (forward < 0.0) {
+    arrow = "v";  // headwind: holds the ball back
+  }
+  // The strength is shown rounded to the nearest whole m/s^2 — the player
+  // needs "how much", not six decimals.
+  const i64 strength = static_cast<i64>(std::llround(world_.profile.windSpeed));
+  return "WIND " + std::to_string(strength) + " " + arrow;
+}
+
+u32 WorldEditor::totalStrokes() const {
+  u32 total = 0U;
+  for (const u32 strokes : scorecard_) total += strokes;
+  return total;
+}
+
+i32 WorldEditor::scoreToPar() const {
+  return static_cast<i32>(totalStrokes()) - static_cast<i32>(par() * static_cast<u32>(scorecard_.size()));
+}
+
+usize WorldEditor::holeCount() const {
+  usize count = 0U;
+  world_.scene.forEach([&count](EntityHandle, const EntityData& entity) {
+    if (objectKindForName(entity.name) == ObjectKind::Hole) ++count;
+  });
+  return count;
+}
+
+void WorldEditor::backToMenu() {
+  if (playOnly_ || netMode() || netPlay_) return;
+  if (playing()) {
+    resetBallToCenter();
+    goalTimer_ = 0.0;
+    screen_ = Screen::Builder;
+  }
+}
+
+usize WorldEditor::goalCount() const {
+  std::map<std::string, GoalGroup> goals;
+  scanGoals(world_.scene, goals);
+  usize count = 0U;
+  for (const auto& entry : goals) {
+    if (entry.second.valid()) ++count;
+  }
+  return count;
+}
+
+usize WorldEditor::objectCount() const {
+  usize count = 0U;
+  world_.scene.forEach([&count](EntityHandle, const EntityData& entity) {
+    if (entity.name != "Ground") ++count;
+  });
+  return count;
+}
+
+f64 WorldEditor::kickSpeed() const {
+  return world_.profile.kickBase + world_.player.speed * world_.profile.kickSpeedScale;
+}
+
+// --- HUD / events / camera ---
+
+std::vector<std::string> WorldEditor::hudLines() const {
+  std::vector<std::string> lines;
+  // A spoken line is on screen whenever it is live, playing or not: a
+  // tutorial line while the editor builds a scene is exactly as useful as one
+  // during a match.
+  for (const std::string& line : dialogueLines()) lines.push_back(line);
+  if (!playing()) return lines;
+  // Whatever the user's rules asked to say goes FIRST, on every kind of
+  // game. Putting it inside one branch meant a win message was invisible
+  // in a match, which is exactly where somebody would use it.
+  if (!logicMessage_.empty()) lines.push_back(logicMessage_);
+  if (holeScoring()) {
+    const usize cups = holeCount();
+    if (screen_ == Screen::RoundEnd) {
+      const u32 coursePar = par() * static_cast<u32>(scorecard_.size());
+      const i32 diff = scoreToPar();
+      std::string verdict = "EVEN";
+      if (diff < 0) verdict = std::to_string(-diff) + " UNDER";
+      if (diff > 0) verdict = std::to_string(diff) + " OVER";
+      lines.push_back("ROUND OVER  " + std::to_string(totalStrokes()) + " (PAR " + std::to_string(coursePar) +
+                      ")  " + verdict);
+      std::string card = "CARD";
+      for (const u32 strokes : scorecard_) card += " " + std::to_string(strokes);
+      lines.push_back(card);
+      // The personal record: shouted when this round just set it, quiet
+      // otherwise. Nothing at all until a round has ever been finished.
+      if (bestIsNew_) {
+        lines.push_back("NEW BEST " + std::to_string(world_.bestRound));
+      } else if (world_.bestRound > 0U) {
+        lines.push_back("BEST " + std::to_string(world_.bestRound));
+      }
+      return lines;
+    }
+    lines.push_back("HOLE " + std::to_string(std::min(currentHole_ + 1U, cups)) + "/" + std::to_string(cups) +
+                    "  PAR " + std::to_string(par()));
+    if (screen_ == Screen::Goal) {
+      lines.push_back("IN! " + std::to_string(strokes_) + (strokes_ == 1U ? " STROKE" : " STROKES"));
+    } else {
+      lines.push_back("STROKE " + std::to_string(strokes_) + "  TOTAL " +
+                      std::to_string(totalStrokes() + strokes_));
+    }
+    const std::string wind = windHudText();
+    if (!wind.empty()) lines.push_back(wind);
+    {
+      const std::string sky = skyHudText();
+      if (!sky.empty()) lines.push_back(sky);
+      const std::string trick = trickHudText();
+      if (!trick.empty()) lines.push_back(trick);
+    }
+    return lines;
+  }
+  if (arenaMode()) {
+    // A shooter's HUD is health and ammo, not a football score.
+    if (eliminationMode()) {
+      lines.push_back("ALIVE  " + std::to_string(arenaAlive(1U)) + " - " + std::to_string(arenaAlive(2U)) +
+                      "  " + matchClockText());
+    } else {
+      lines.push_back("MA " + std::to_string(arenaKills1_) + " - " + std::to_string(arenaKills2_) + " ANHA  " +
+                      matchClockText());
+    }
+    const std::string arena = arenaHudText();
+    if (!arena.empty()) lines.push_back(arena);
+    if (screen_ == Screen::RoundEnd) {
+      const u32 winner = eliminationMode() ? arenaWinner() :
+          (arenaKills1_ > arenaKills2_ ? 1U : (arenaKills2_ > arenaKills1_ ? 2U : 0U));
+      lines.push_back(winner == 0U ? "DRAW" : (winner == 1U ? "MA BORDIM" : "ANHA BORDAND"));
+    }
+    const std::string sky = skyHudText();
+    if (!sky.empty()) lines.push_back(sky);
+    return lines;
+  }
+  if (matchMode()) {
+    if (screen_ == Screen::RoundEnd) {
+      const u32 winner = matchWinner();
+      lines.push_back("FULL TIME  " + matchScoreText());
+      lines.push_back(winner == 0U ? "DRAW" : (winner == 1U ? "MA BORDIM" : "ANHA BORDAND"));
+      return lines;
+    }
+    lines.push_back(matchScoreText() + "  " + matchClockText());
+    if (screen_ == Screen::Goal) lines.push_back("GOAL!");
+    // A stoppage is the most urgent thing on the screen: the player needs
+    // to know why the ball has stopped.
+    const std::string rules = rulesHudText();
+    if (!rules.empty()) lines.push_back(rules);
+    // The closing stretch: tell the player the clock is nearly gone, the
+    // way a stadium clock turns red.
+    if (!matchOver_ && matchClock_ > 0.0 && matchClock_ <= kMatchFinalWhistleWarning) {
+      lines.push_back("LAST " + std::to_string(static_cast<i64>(std::ceil(matchClock_ - 1e-9))) + "S");
+    }
+    const std::string matchWind = windHudText();
+    if (!matchWind.empty()) lines.push_back(matchWind);
+    {
+      const std::string sky = skyHudText();
+      if (!sky.empty()) lines.push_back(sky);
+      const std::string trick = trickHudText();
+      if (!trick.empty()) lines.push_back(trick);
+    }
+    return lines;
+  }
+  lines.push_back("SCORE " + std::to_string(world_.score));
+  if (screen_ == Screen::Goal) lines.push_back("GOAL!");
+  const std::string wind = windHudText();
+  if (!wind.empty()) lines.push_back(wind);
+  {
+    const std::string sky = skyHudText();
+    if (!sky.empty()) lines.push_back(sky);
+    const std::string trick = trickHudText();
+    if (!trick.empty()) lines.push_back(trick);
+  }
+  return lines;
+}
+
+// Built-in events are trigger names too (stage 31): attach an animation to
+// "goal" in the editor and it plays when a goal is scored, with no code.
+const char* WorldEditor::eventTriggerName(GameEvent event) {
+  switch (event) {
+    case GameEvent::Shot: return "shot";
+    case GameEvent::Kick: return "kick";
+    case GameEvent::Pass: return "pass";
+    case GameEvent::Save: return "save";
+    case GameEvent::Holed: return "holed";
+    case GameEvent::Goal: return "goal";
+    case GameEvent::RoundOver: return "roundover";
+    case GameEvent::Whistle: return "whistle";
+    case GameEvent::Tackle: return "tackle";
+    case GameEvent::Trick: return "trick";
+  }
+  return "";
+}
+
+std::vector<WorldEditor::GameEvent> WorldEditor::drainEvents() {
+  std::vector<GameEvent> drained;
+  drained.swap(events_);
+  logicEventCursor_ = 0U;
+  return drained;
+}
+
+void WorldEditor::recordBallTouch(BallTouchKind kind, u32 actor, u32 intendedReceiver) {
+  if (!ballTouchTraceEnabled_) return;
+  constexpr usize maxTouches = 4096U;
+  if (ballTouchTraces_.size() >= maxTouches) {
+    if (ballTouchTraceDropped_ < std::numeric_limits<u32>::max()) ++ballTouchTraceDropped_;
+    return;
+  }
+  const CharacterBody* body = physics_.characterById(actor);
+  const SphereBody* ball = physics_.sphere(ballId_);
+  if (body != nullptr && ball != nullptr)
+    ballTouchTraces_.push_back(BallTouchTrace{kind, actor, body->team, intendedReceiver, ball->position});
+}
+
+std::vector<WorldEditor::BallTouchTrace> WorldEditor::drainBallTouchTraces() {
+  std::vector<BallTouchTrace> drained;
+  drained.swap(ballTouchTraces_);
+  return drained;
+}
+
+std::vector<WorldEditor::AiPassTrace> WorldEditor::drainAiPassTraces() {
+  std::vector<AiPassTrace> drained;
+  drained.swap(aiPassTraces_);
+  return drained;
+}
+
+const char* WorldEditor::screenName(Screen screen) {
+  switch (screen) {
+    case Screen::Main: return "MAIN";
+    case Screen::Builder: return "BUILDER";
+    case Screen::Catalog: return "CATALOG";
+    case Screen::AskPlayer: return "PLAYER";
+    case Screen::AskBall: return "BALL";
+    case Screen::AskBlock: return "BLOCK";
+    case Screen::AskWallLen: return "WALLLEN";
+    case Screen::AskWallAxis: return "WALLAXIS";
+    case Screen::AskGoal: return "GOALQ";
+    case Screen::Place: return "PLACE";
+    case Screen::Manage: return "MANAGE";
+    case Screen::Move: return "MOVE";
+    case Screen::ConfirmDelete: return "DELETE";
+    case Screen::AskColor: return "COLOR";
+    case Screen::AskEnvironment: return "ENV";
+    case Screen::Play: return "PLAY";
+    case Screen::Goal: return "GOAL";
+    case Screen::AskModelFile: return "MODELFILE";
+    case Screen::AskModelSize: return "MODELSIZE";
+    case Screen::Inspector: return "INSPECTOR";
+    case Screen::AskProfile: return "PROFILE";
+    case Screen::RoundEnd: return "ROUNDEND";
+    case Screen::Lobby: return "LOBBY";
+  }
+  return "ROUNDEND";
+}
+
+// --- The alley lobby ---------------------------------------------------------
+
+Vec3 WorldEditor::lobbySeatPosition(usize index) const {
+  const usize size =
+      std::max<usize>(1U, lobbyRoster_.teamSize == 0U ? world_.profile.teamSize : lobbyRoster_.teamSize);
+  const bool left = index < size;
+  const usize slot = left ? index : index - size;
+  // The curb: just outside the touchline, where a street's walls leave a
+  // strip to sit on. The row is centred on the halfway line.
+  const f64 x = (world_.halfWidth() + kLobbyCurbInset) * (left ? -1.0 : 1.0);
+  const f64 z =
+      -0.5 * kLobbySeatSpacing * static_cast<f64>(size - 1U) + kLobbySeatSpacing * static_cast<f64>(slot);
+  return Vec3{x, playerRest().y, z};
+}
+
+void WorldEditor::showLobby(const net::Roster& roster, const std::string& myClientId, bool host) {
+  if (screen_ != Screen::Lobby) {
+    // Walking in: a clean street, the ball on the spot, nobody on it yet.
+    rebuildPhysics();
+    resetBallToCenter();
+    lobbyWishes_.clear();
+  }
+  lobbyRoster_ = roster;
+  lobbyClientId_ = myClientId;
+  lobbyHost_ = host;
+  // Everyone sits down again from the new roster. The bodies are cheap and
+  // the roster is small, so re-seating is simpler than diffing, and a body
+  // that moved seats (a team change) is placed right by construction.
+  for (const auto& seated : seatOf_) physics_.removeCharacter(seated.first);
+  seatOf_.clear();
+  for (usize index = 0; index < roster.seats.size(); ++index) {
+    const net::Seat& seat = roster.seats[index];
+    if (seat.kind == net::SeatKind::Empty) continue;
+    CharacterBody body;  // default half extents, like a squad member
+    body.team = seat.team;
+    body.position = lobbySeatPosition(index);
+    body.onGround = true;  // nothing drops them: physics is idle in the lobby
+    seatOf_[physics_.addCharacter(body)] = index;
+  }
+  // My own figure is one of them; the controllable character waits at its
+  // rest spot, out of the picture, until the match starts.
+  playerPos_ = playerRest();
+  physics_.resetCharacter(playerPos_);
+  screen_ = Screen::Lobby;
+}
+
+void WorldEditor::leaveLobby() {
+  if (screen_ != Screen::Lobby) return;
+  for (const auto& seated : seatOf_) physics_.removeCharacter(seated.first);
+  seatOf_.clear();
+  lobbyRoster_ = net::Roster{};
+  // The wishes stay: «خروج» is itself one, and the transport has not read
+  // it yet.
+  rebuildPhysics();
+  resetBallToCenter();
+  screen_ = hasWorld_ ? Screen::Builder : Screen::Main;
+}
+
+bool WorldEditor::startLobbyMatch() {
+  if (screen_ != Screen::Lobby) return false;
+  lobbyWishes_.clear();
+  enterPlay();  // clears the seats itself
+  return true;
+}
+
+const net::Seat* WorldEditor::squadSeat(u32 id) const {
+  const auto at = seatOf_.find(id);
+  if (at == seatOf_.end() || at->second >= lobbyRoster_.seats.size()) return nullptr;
+  return &lobbyRoster_.seats[at->second];
+}
+
+bool WorldEditor::squadSeated(u32 id) const {
+  // Ready means standing: the seat is the same, the figure is on its feet.
+  const net::Seat* seat = squadSeat(id);
+  return seat != nullptr && !(seat->kind == net::SeatKind::Human && seat->ready);
+}
+
+Vec3 WorldEditor::playerPosition() const {
+  if (!netMode()) return playerPos_;
+  const CharacterBody* body = physics_.characterById(localCharacter());
+  return body == nullptr ? playerPos_ : body->position;
+}
+
+u32 WorldEditor::netCharacterOf(usize seat) const {
+  // Positional and identical on every phone: the characters in creation
+  // order (primary first, then the squads spawnSquads added team by team) BE
+  // the roster's seats in order. A seat beyond the world's players has no
+  // character — the ledger still carries it, nobody moves.
+  const std::vector<u32> ids = physics_.characterIds();
+  return seat < ids.size() ? ids[seat] : 0U;
+}
+
+u32 WorldEditor::localCharacter() const {
+  return netMode() ? netCharacterOf(static_cast<usize>(netSeat_)) : kPrimaryCharacter;
+}
+
+void WorldEditor::applyNetTick(const net::TickFrame& frame) {
+  netFrame_ = frame;
+  netFrameFresh_ = true;
+  netPlay_ = true;
+}
+
+// The other humans' controller: the wanted velocity is the velocity (no
+// motor — the same treatment everywhere is the point), and walking into the
+// ball kicks it exactly like the primary player's touch above. Dribble and
+// jump for these seats come with the input polish later; a street kickabout
+// is playable with the boot alone.
+void WorldEditor::driveNetSeats(f64 seconds) {
+  if (netDriven_.empty() || seconds <= 0.0) return;
+  SphereBody* ball = physics_.sphere(ballId_);
+  for (const auto& driven : netDriven_) {
+    CharacterBody* body = physics_.characterById(driven.first);
+    if (body == nullptr) continue;
+    Vec3 direction{static_cast<f64>(driven.second.moveX), 0.0, static_cast<f64>(driven.second.moveY)};
+    const f64 length = std::sqrt(direction.x * direction.x + direction.z * direction.z);
+    if (length > 1.0) {
+      direction.x /= length;
+      direction.z /= length;
+    }
+    const bool moving = length > kMoveEpsilon;
+    const bool sprint = (driven.second.buttons & net::kButtonSprint) != 0U;
+    physics_.moveCharacter(driven.first, seconds, direction * currentPlayerSpeed() * (sprint ? 1.25 : 1.0));
+    if ((driven.second.buttons & net::kButtonJump) != 0U) {
+      physics_.characterJump(driven.first, world_.profile.jumpHeight);
+    }
+    if (ball == nullptr || trickActive()) continue;
+    const f64 dx = ball->position.x - body->position.x;
+    const f64 dz = ball->position.z - body->position.z;
+    const f64 distance = std::sqrt(dx * dx + dz * dz);
+    const f64 kickDistance = world_.ball.radius + kWorldKickReach;
+    const bool slowEnough = ball->velocity.length() < kKickMaxSpeed;
+    const bool dribble = (driven.second.buttons & net::kButtonDribble) != 0U;
+    if (moving && distance < kickDistance && slowEnough && dribble) {
+      const Vec3 ahead{body->position.x + direction.x * (kickDistance + 0.18), ball->position.y,
+                       body->position.z + direction.z * (kickDistance + 0.18)};
+      const f64 dxAhead = ahead.x - ball->position.x;
+      const f64 dzAhead = ahead.z - ball->position.z;
+      const f64 aheadLength = std::sqrt(dxAhead * dxAhead + dzAhead * dzAhead);
+      if (aheadLength > kMoveEpsilon) {
+        recordBallTouch(BallTouchKind::NetworkDribble, driven.first);
+        ball->velocity.x = dxAhead / aheadLength * currentPlayerSpeed();
+        ball->velocity.z = dzAhead / aheadLength * currentPlayerSpeed();
+      }
+    } else if (moving && distance < kickDistance && slowEnough) {
+      recordBallTouch(BallTouchKind::NetworkKick, driven.first);
+      ball->velocity = direction * kickSpeed() + Vec3{0.0, world_.profile.kickUp, 0.0};
+      events_.push_back(GameEvent::Kick);
+      queueCharacterAction(driven.first, "shoot");
+    }
+  }
+}
+
+std::vector<WorldEditor::LobbyWish> WorldEditor::drainLobbyWishes() {
+  std::vector<LobbyWish> wishes;
+  wishes.swap(lobbyWishes_);
+  return wishes;
+}
+
+std::string WorldEditor::statsLine() const {
+  std::ostringstream line;
+  line << "KIMIA WORLD | " << screenName(screen_) << " | world " << world_.name << " | game "
+       << world_.profile.name << " | player " << playerSpeedName(world_.player.speed) << " | ball "
+       << ballTypeName(world_.ball.type) << " | env " << environmentName(world_.environment) << " | score "
+       << world_.score << " | objects " << objectCount();
+  if (shotMode()) {
+    line << " | stroke " << strokes_ << " | power " << static_cast<i32>(power_ * 100.0) << "%";
+  }
+  if (holeScoring()) {
+    const usize cups = holeCount();
+    line << " | hole " << std::min(currentHole_ + 1U, cups) << "/" << cups << " | total " << totalStrokes()
+         << " | par " << par() << " | best " << world_.bestRound;
+  }
+  if (arenaMode()) {
+    line << " | " << arenaHudText();
+    if (eliminationMode()) line << " | alive " << arenaAlive(1U) << "-" << arenaAlive(2U);
+    if (matchMode()) line << " | clock " << matchClockText();
+  } else if (matchMode()) {
+    line << " | match " << world_.scoreTeam1 << "-" << world_.scoreTeam2 << " | clock " << matchClockText();
+    // The shape, so a player can see the formation is actually driving the
+    // match. A profile with no `slot` lines has no shape to report, and says
+    // so by staying out of the line entirely.
+    if (!world_.profile.squad.empty()) line << " | shape on";
+  }
+  if (windActive()) {
+    line << " | wind " << static_cast<i32>(std::llround(world_.profile.windSpeed));
+  }
+  if (!lastError_.empty()) line << " | note " << lastError_;
+  return line.str();
+}
+
+}  // namespace kimia

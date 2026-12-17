@@ -1,0 +1,15 @@
+passes=1 overlap=0 status=2 x=0 leftDepth=0 rightDepth=0 report=0
+passes=1 overlap=5e-05 status=2 x=0 leftDepth=5e-05 rightDepth=5e-05 report=0
+passes=1 overlap=0.0002 status=2 x=0 leftDepth=0.0002 rightDepth=0.0002 report=0
+passes=1 overlap=0.001 status=2 x=0 leftDepth=0.001 rightDepth=0.001 report=0
+passes=1 overlap=0.005 status=2 x=0 leftDepth=0.005 rightDepth=0.005 report=0
+passes=4 overlap=0 status=2 x=0 leftDepth=0 rightDepth=0 report=0
+passes=4 overlap=5e-05 status=2 x=0 leftDepth=5e-05 rightDepth=5e-05 report=0
+passes=4 overlap=0.0002 status=2 x=0 leftDepth=0.0002 rightDepth=0.0002 report=0
+passes=4 overlap=0.001 status=2 x=0 leftDepth=0.001 rightDepth=0.001 report=0
+passes=4 overlap=0.005 status=2 x=0 leftDepth=0.005 rightDepth=0.005 report=0
+passes=16 overlap=0 status=2 x=0 leftDepth=0 rightDepth=0 report=0
+passes=16 overlap=5e-05 status=2 x=0 leftDepth=5e-05 rightDepth=5e-05 report=0
+passes=16 overlap=0.0002 status=2 x=0 leftDepth=0.0002 rightDepth=0.0002 report=0
+passes=16 overlap=0.001 status=2 x=0 leftDepth=0.001 rightDepth=0.001 report=0
+passes=16 overlap=0.005 status=2 x=0 leftDepth=0.005 rightDepth=0.005 report=0

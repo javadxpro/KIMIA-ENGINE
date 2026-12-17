@@ -1,0 +1,17 @@
+[1/16] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/MeshBallSimulation.cpp.o
+[2/16] cd /home/user/KIMIA-ENGINE/.local/meshjob3/build && /home/user/KIMIA-ENGINE/.local/meshjob3/tools/cmake/data/bin/cmake -E env KIMIA_ASSET_DIR="/home/user/KIMIA-ENGINE/.local/meshjob3/source/Tests/assets" /home/user/KIMIA-ENGINE/.local/meshjob3/build/bin/kimia_asset_gen
+asset_gen: test assets written to /home/user/KIMIA-ENGINE/.local/meshjob3/source/Tests/assets
+[3/16] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/MeshImpactStep.cpp.o
+[4/16] Linking CXX static library libkimia_physics.a
+[5/16] Linking CXX executable bin/kimia_bench_physics
+[6/16] Linking CXX executable bin/kimia_bench_frame
+[7/16] Linking CXX executable bin/kimia_train_football
+[8/16] Linking CXX executable bin/kimia_raytrace
+[9/16] Linking CXX executable bin/kimia_kgl
+[10/16] Linking CXX executable bin/kimia_kwg
+[11/16] Linking CXX executable bin/kimia
+[12/16] Linking CXX executable bin/KTests
+[13/16] Linking CXX executable bin/kimia_world
+[14/16] Linking CXX executable bin/kimia_golf
+[15/16] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/PhysicsTests.cpp.o
+[16/16] Linking CXX executable bin/kimia_tests

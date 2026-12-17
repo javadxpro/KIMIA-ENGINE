@@ -1,5 +1,6 @@
 #include <kimia/AssetPipeline.h>
 #include <kimia/MathUtils.h>
+#include <kimia/SceneIO.h>
 #include <kimia/Skeleton.h>
 #include <kimia/Sky.h>
 #include <kimia/World.h>
@@ -153,6 +154,9 @@ void WorldEditor::rebuildPhysics() {
     (entry.second.z() > 0.0 ? goalAtPlusEnd_ : goalAtMinusEnd_) = true;
   }
   world_.scene.forEach([this](EntityHandle, const EntityData& entity) {
+    // Pickup visuals never leave a collider behind when collected. Ambiguous
+    // tags are not pickups and retain their authored physics.
+    if (lootMode() && pickupType(entity,armorMode())!=0) return;
     // A body COMPONENT wins over the name (stage 31). Until now what an
     // object did was decided entirely by what it was called: "Crate_*" was
     // pushable, "Block_*" was solid, and an imported model was scenery you
@@ -318,8 +322,10 @@ void WorldEditor::applyEnvironmentToScene() {
 void WorldEditor::createWorld() { createWorld(world_.profile); }
 
 void WorldEditor::createWorld(const GameProfile& profile) {
+  sceneHistory_.clear();
   modelSetupUndo_.reset();
   aiPower_.clear();
+  arenaLootDrops_.clear();
   world_ = WorldData{};
   world_.profile = profile;
   applyProfileDefaults(world_);
@@ -362,8 +368,10 @@ bool WorldEditor::loadWorld(const std::string& path, std::string& error) {
     lastError_ = error;
     return false;
   }
+  sceneHistory_.clear();
   modelSetupUndo_.reset();
   aiPower_.clear();
+  arenaLootDrops_.clear();
   world_ = std::move(loaded);
   hasWorld_ = true;
   lastError_.clear();
@@ -373,6 +381,28 @@ bool WorldEditor::loadWorld(const std::string& path, std::string& error) {
   screen_ = Screen::Builder;
   rebuildPhysics();
   resetBallToCenter();
+  return true;
+}
+
+bool WorldEditor::loadWorldText(const std::string& text, std::string& error) {
+  if (playing()) {error="stop play before importing";return false;}
+  if (text.size()>32U*1024U*1024U || text.find('\0')!=std::string::npos) {
+    error="invalid project or project exceeds 32 MB";return false;
+  }
+  const usize lineEnd=text.find('\n');
+  std::string header=text.substr(0,lineEnd);
+  if (!header.empty() && header.back()=='\r') header.pop_back();
+  bool known=false;
+  for (i32 version=1;version<=SceneIO::kVersion;++version)
+    if (header=="# KIMIA scene v"+std::to_string(version)) known=true;
+  if (!known) {error="not a supported KIMIA project header";return false;}
+  WorldData loaded;
+  if (!WorldIO::load(text,loaded,error)) return false;
+  sceneHistory_.clear();modelSetupUndo_.reset();aiPower_.clear();
+  arenaLootDrops_.clear();
+  world_=std::move(loaded);hasWorld_=true;lastError_.clear();
+  selected_.clear();applyEnvironmentToScene();managed_.clear();managedIndex_=0U;
+  screen_=Screen::Builder;rebuildPhysics();resetBallToCenter();
   return true;
 }
 
@@ -388,6 +418,25 @@ bool WorldEditor::saveWorld(const std::string& path, std::string& error) {
   }
   lastError_.clear();
   return true;
+}
+
+SceneHistory::Transaction WorldEditor::beginSceneEdit() { return sceneHistory_.begin(world_.scene); }
+bool WorldEditor::commitSceneEdit(SceneHistory::Transaction transaction) {
+  return hasWorld_ && !playing() && sceneHistory_.commit(std::move(transaction),world_.scene);
+}
+bool WorldEditor::canUndoSceneEdit() const { return hasWorld_ && !playing() && sceneHistory_.canUndo(world_.scene); }
+bool WorldEditor::canRedoSceneEdit() const { return hasWorld_ && !playing() && sceneHistory_.canRedo(world_.scene); }
+bool WorldEditor::undoSceneEdit(std::string& error) {
+  if (!hasWorld_ || playing()) {error="open an editable world first";return false;}
+  if (!sceneHistory_.undo(world_.scene,error)) return false;
+  if (entity(selected_)==nullptr) selected_.clear();
+  modelSetupUndo_.reset();refreshManaged();rebuildPhysics();return true;
+}
+bool WorldEditor::redoSceneEdit(std::string& error) {
+  if (!hasWorld_ || playing()) {error="open an editable world first";return false;}
+  if (!sceneHistory_.redo(world_.scene,error)) return false;
+  if (entity(selected_)==nullptr) selected_.clear();
+  modelSetupUndo_.reset();refreshManaged();rebuildPhysics();return true;
 }
 
 Vec3 WorldEditor::squadPosition(u32 id) const {
@@ -845,6 +894,28 @@ u64 WorldEditor::stateHash() const {
   mixU64(hash, world_.scoreTeam1);
   mixU64(hash, world_.scoreTeam2);
   mixU64(hash, goldenGoalActive_ ? 1U : 0U);
+  if (eliminationMode()) {
+    mixF64(hash,safeZoneElapsed_);
+    for (const auto& item:arenaHealth_) {mixU64(hash,item.first);mixU64(hash,item.second);}
+    for (const auto& item:safeZoneDamageRemainder_) {mixU64(hash,item.first);mixF64(hash,item.second);}
+  }
+  if (lootMode()) {
+    for (const auto& item:lootInventories_) {mixU64(hash,item.first);mixU64(hash,item.second.reserve);mixU64(hash,item.second.medkits);}
+    for (const auto& item:lootPickups_) {mixU64(hash,item.first);mixU64(hash,static_cast<u64>(item.second.kind));mixU64(hash,item.second.amount);}
+    for (const auto& item:arenaAmmo_) {mixU64(hash,item.first);mixU64(hash,item.second);}
+    for (const auto& item:arenaReload_) {mixU64(hash,item.first);mixF64(hash,item.second);}
+    for (const auto& item:arenaCooldown_) {mixU64(hash,item.first);mixF64(hash,item.second);}
+  }
+  if (armorMode()) {
+    for (const auto& item:armorDurability_) {mixU64(hash,item.first);mixU64(hash,item.second);}
+    for (const auto& item:armorPickups_) {mixU64(hash,item.first);mixU64(hash,item.second);}
+  }
+  if (lootDropsMode()) {
+    for (const auto& item:arenaLootDrops_) {
+      mixU64(hash,item.first);mixVec3(hash,item.second.position);
+      mixU64(hash,item.second.contents.reserve);mixU64(hash,item.second.contents.medkits);
+    }
+  }
   return hash;
 }
 
@@ -904,6 +975,7 @@ void WorldEditor::kickOff() {
 }
 
 void WorldEditor::enterPlay() {
+  sceneHistory_.clear();
   seatOf_.clear();  // the alley lobby, when play starts from one, stands up
   arenaKills1_ = 0U;
   arenaKills2_ = 0U;
@@ -952,6 +1024,7 @@ void WorldEditor::update(f64 hostSeconds) {
   // the line it just showed would be a bug of its own.
   updateDialogue(hostSeconds);
   if (paused_ && playing()) return;  // toolbar Pause: the sim freezes, the menus don't
+  ageArenaEffects(hostSeconds);
   // The ghost and a live-moved object stay inside the field (same margin
   // as the inspector nudges) — on a 5-wide street court this matters.
   const f64 editBoundX = world_.halfWidth() - kEditMargin;
@@ -1056,6 +1129,13 @@ void WorldEditor::update(f64 hostSeconds) {
     return;
   }
   if (screen_ == Screen::Play) {
+    // Apply the zone over the time that actually remains in the match. Its
+    // position sample is the start of this simulation step, before movement.
+    if (safeZoneActive()) {
+      const f64 zoneStep=matchMode()?std::min(hostSeconds,std::max(0.0,matchClock_)):hostSeconds;
+      updateSafeZone(zoneStep);
+      if (screen_ == Screen::RoundEnd) return;
+    }
     // The match clock. It only runs while the ball is in play, never during
     // the goal celebration, and full time waits for the ball to be dead.
     if (matchMode() && !matchOver_ && !goldenGoalActive_) {
@@ -1065,7 +1145,7 @@ void WorldEditor::update(f64 hostSeconds) {
         // گلِ طلایی: a draw at full time is sudden death in the alley — the
         // clock dies, the game does not. A decisive scoreline ends here, as
         // it always has; the golden goal ends in creditGoal.
-        if (world_.profile.goldenGoal && world_.scoreTeam1 == world_.scoreTeam2) {
+        if (!eliminationMode() && world_.profile.goldenGoal && world_.scoreTeam1 == world_.scoreTeam2) {
           goldenGoalActive_ = true;
           events_.push_back(GameEvent::Whistle);
           return;
@@ -1114,6 +1194,9 @@ void WorldEditor::update(f64 hostSeconds) {
       netDriven_.clear();
     }
     Vec3 direction = moveInput_;
+    if (eliminationMode() && downed(kPrimaryCharacter)) {
+      direction=Vec3{0.0,0.0,0.0};jumpQueued_=false;moveVelocity_=Vec3{0.0,0.0,0.0};
+    }
     const f64 length = std::sqrt(direction.x * direction.x + direction.z * direction.z);
     if (length > 1.0) {
       direction.x /= length;
@@ -1306,6 +1389,7 @@ void WorldEditor::update(f64 hostSeconds) {
     // rules below still run — the pitch, the walls and the characters are
     // shared — but nothing here depends on the ball.
     updateArena(hostSeconds);
+    if (screen_ == Screen::RoundEnd) return;
 
     // The laws of the game (stage 29), checked against where the ball was
     // BEFORE physics so a ball that shot out and got clamped back is still
@@ -1992,6 +2076,7 @@ bool WorldEditor::goToStage(const std::string& name) {
     here->scene = world_.scene.clone();
   }
 
+  sceneHistory_.clear();
   world_.scene = target->scene.clone();
   currentStage_ = name;
   selected_.clear();
@@ -2261,6 +2346,16 @@ bool WorldEditor::setEntityTransform(const std::string& name, const Vec3& positi
   target->transform.position = position;
   target->transform.scale = scale;
   rebuildPhysics();  // an editor shows you the result, it does not ask you to restart
+  return true;
+}
+
+bool WorldEditor::setEntityMaterial(const std::string& name, f64 roughness, f64 metallic) {
+  if (!std::isfinite(roughness) || !std::isfinite(metallic) || roughness < 0 || roughness > 1 ||
+      metallic < 0 || metallic > 1) return false;
+  EntityData* target = world_.scene.get(world_.scene.find(name));
+  if (target == nullptr) return false;
+  target->roughness = roughness;
+  target->metallic = metallic;
   return true;
 }
 
@@ -2870,10 +2965,11 @@ usize WorldEditor::holeCount() const {
 }
 
 void WorldEditor::backToMenu() {
-  if (netMode() || netPlay_) return;
+  if (playOnly_ || netMode() || netPlay_) return;
   if (playing()) {
     resetBallToCenter();
     goalTimer_ = 0.0;
+    arenaLootDrops_.clear();
     screen_ = Screen::Builder;
   }
 }
@@ -2955,12 +3051,25 @@ std::vector<std::string> WorldEditor::hudLines() const {
   }
   if (arenaMode()) {
     // A shooter's HUD is health and ammo, not a football score.
-    lines.push_back("MA " + std::to_string(arenaKills1_) + " - " + std::to_string(arenaKills2_) + " ANHA  " +
-                    matchClockText());
+    if (eliminationMode()) {
+      lines.push_back("ALIVE  " + std::to_string(arenaAlive(1U)) + " - " + std::to_string(arenaAlive(2U)) +
+                      "  " + matchClockText());
+    } else {
+      lines.push_back("MA " + std::to_string(arenaKills1_) + " - " + std::to_string(arenaKills2_) + " ANHA  " +
+                      matchClockText());
+    }
     const std::string arena = arenaHudText();
     if (!arena.empty()) lines.push_back(arena);
+    const std::string hit = hitFeedbackText();
+    if (!hit.empty()) lines.push_back(hit);
+    if (safeZoneActive()) {
+      std::string zone="ZONE " + std::to_string(static_cast<i32>(std::ceil(safeZoneRadius()))) + "M";
+      if (outsideSafeZone(kPrimaryCharacter)) zone+="  OUTSIDE";
+      lines.push_back(zone);
+    }
     if (screen_ == Screen::RoundEnd) {
-      const u32 winner = arenaKills1_ > arenaKills2_ ? 1U : (arenaKills2_ > arenaKills1_ ? 2U : 0U);
+      const u32 winner = eliminationMode() ? arenaWinner() :
+          (arenaKills1_ > arenaKills2_ ? 1U : (arenaKills2_ > arenaKills1_ ? 2U : 0U));
       lines.push_back(winner == 0U ? "DRAW" : (winner == 1U ? "MA BORDIM" : "ANHA BORDAND"));
     }
     const std::string sky = skyHudText();
@@ -3259,7 +3368,14 @@ std::string WorldEditor::statsLine() const {
     line << " | hole " << std::min(currentHole_ + 1U, cups) << "/" << cups << " | total " << totalStrokes()
          << " | par " << par() << " | best " << world_.bestRound;
   }
-  if (matchMode()) {
+  if (arenaMode()) {
+    line << " | " << arenaHudText();
+    if (!hitFeedbackText().empty()) line << " | " << hitFeedbackText();
+    if (eliminationMode()) line << " | alive " << arenaAlive(1U) << "-" << arenaAlive(2U);
+    if (safeZoneActive()) line << " | zone " << safeZoneRadius() << "m" <<
+        (outsideSafeZone(kPrimaryCharacter)?" OUTSIDE":" SAFE");
+    if (matchMode()) line << " | clock " << matchClockText();
+  } else if (matchMode()) {
     line << " | match " << world_.scoreTeam1 << "-" << world_.scoreTeam2 << " | clock " << matchClockText();
     // The shape, so a player can see the formation is actually driving the
     // match. A profile with no `slot` lines has no shape to report, and says

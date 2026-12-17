@@ -1,0 +1,9 @@
+model=candidate bones=20 valid_hierarchy=1 src_bones=65 matched=20 parent_mismatches=0 max_rotation_deg=0.00218949 max_translation=3.77058e-07
+weights vertices=612 weighted=612 unweighted=0 nonunit=0 first_full=612 min=1 max=1
+bind_bounds_low=-0.822636,-0.037671,-0.138855 high=0.82178,1.79587,0.132994 rest_skin_error=4.47545e-16
+clip=walk_existing duration=1 tracks=52 retargetable=1
+sample_t=0 max_delta_from_bind=0.858396
+sample_t=0.2 max_delta_from_bind=0.952045
+sample_t=0.4 max_delta_from_bind=1.07094
+sample_t=0.6 max_delta_from_bind=1.13475
+sample_t=0.8 max_delta_from_bind=1.40982

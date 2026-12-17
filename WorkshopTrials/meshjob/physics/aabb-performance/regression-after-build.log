@@ -1,0 +1,5 @@
+[1/4] cd /home/user/KIMIA-ENGINE/.local/meshjob7/build && /home/user/KIMIA-ENGINE/.local/meshjob7/tools/cmake/data/bin/cmake -E env KIMIA_ASSET_DIR="/home/user/KIMIA-ENGINE/.local/meshjob7/source/Tests/assets" /home/user/KIMIA-ENGINE/.local/meshjob7/build/bin/kimia_asset_gen
+asset_gen: test assets written to /home/user/KIMIA-ENGINE/.local/meshjob7/source/Tests/assets
+[2/4] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/TriangleCollision.cpp.o
+[3/4] Linking CXX static library libkimia_physics.a
+[4/4] Linking CXX executable bin/kimia_tests

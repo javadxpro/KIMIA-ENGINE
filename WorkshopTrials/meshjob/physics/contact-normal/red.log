@@ -1,0 +1,11 @@
+FAIL physics_mesh_closest_sphere_contact_normal_points_toward_tiny_nonzero_offsets: /home/user/KIMIA-ENGINE/.local/meshjob4/source/Tests/src/PhysicsTests.cpp:5181: contact.normal.x == 0.0 && contact.normal.y == 0.0 && contact.normal.z == (z < 0.0 ? -1.0 : 1.0)
+FAIL physics_mesh_closest_sphere_contact_small_normal_respects_winding_and_pose: /home/user/KIMIA-ENGINE/.local/meshjob4/source/Tests/src/PhysicsTests.cpp:5194: contact.normal.z == 1.0
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+NOTE street_iran live action clip observed=1
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions
+SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot
+SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials
+934/936 tests passed, 2 FAILED

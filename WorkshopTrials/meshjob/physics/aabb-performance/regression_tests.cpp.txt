@@ -1,0 +1,36 @@
+
+KIMIA_TEST(physics_mesh_deepest_aabb_matches_exhaustive_triangle_query_across_axes_and_poses) {
+  const std::vector<kimia::CollisionTriangle> triangles{
+    {{0,-1,-1},{0,1,-1},{0,0,1}},{{0.1,-1,-1},{0.1,1,-1},{0.1,0,1}},
+    {{3,-1,-1},{3,1,-1},{3,0,1}},{{-3,-1,-1},{-3,1,-1},{-3,0,1}}};
+  kimia::TriangleCollisionMesh mesh;KIMIA_REQUIRE(mesh.build(triangles));
+  for(const kimia::TriangleMeshPose pose : {kimia::TriangleMeshPose{},kimia::TriangleMeshPose{{2,3,4},{0,0,1,0}}}) {
+    for(const Vec3 center : {Vec3{0.5,0,0},Vec3{0,10,0},Vec3{0,0,10},Vec3{-10,0,0},
+                             Vec3{2,3,4},Vec3{1.9,3,4},Vec3{20,30,40}}) {
+      kimia::MeshAabbHit expected;expected.time=42;expected.penetration=77;bool found=false;
+      for(const auto& t:triangles){
+        const kimia::CollisionTriangle world{pose.position+pose.rotation.rotate(t.a),pose.position+pose.rotation.rotate(t.b),pose.position+pose.rotation.rotate(t.c)};
+        kimia::MeshAabbHit h;const auto s=kimia::sweepAabbTriangle(center,{0.5,0.5,0.5},{},world,{},h);
+        KIMIA_REQUIRE(s!=kimia::MeshSweepStatus::Invalid);
+        if(s==kimia::MeshSweepStatus::Hit&&(!found||h.penetration>expected.penetration)){expected=h;found=true;}
+      }
+      kimia::MeshAabbHit got;got.time=42;got.penetration=77;
+      const auto status=mesh.deepestAabbContactAtPose(pose,center,{0.5,0.5,0.5},got);
+      KIMIA_REQUIRE(status==(found?kimia::MeshSweepStatus::Hit:kimia::MeshSweepStatus::Miss));
+      KIMIA_REQUIRE(got.time==expected.time && got.penetration==expected.penetration);
+      if(found) KIMIA_REQUIRE(got.point.x==expected.point.x && got.point.y==expected.point.y && got.point.z==expected.point.z &&
+                              got.normal.x==expected.normal.x && got.normal.y==expected.normal.y && got.normal.z==expected.normal.z);
+    }
+  }
+}
+
+KIMIA_TEST(physics_mesh_deepest_aabb_extreme_transforms_report_invalid_atomically) {
+  kimia::TriangleCollisionMesh mesh;KIMIA_REQUIRE(mesh.build({{{0,-1,-1},{0,1,-1},{0,0,1}}}));
+  kimia::MeshAabbHit hit;hit.time=42;hit.penetration=77;
+  KIMIA_REQUIRE(mesh.deepestAabbContactAtPose({{1e17,1e17,1e17},{}},{1e17,1e17,1e17},{.5,.5,.5},hit)==
+                kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(hit.time==42 && hit.penetration==77);
+  KIMIA_REQUIRE(mesh.deepestAabbContactAtPose({{1e308,0,0},{}},{-1e308,0,0},{.5,.5,.5},hit)==
+                kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(hit.time==42 && hit.penetration==77);
+}

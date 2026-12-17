@@ -1,0 +1,14 @@
+
+KIMIA_TEST(physics_sphere_aabb_reaches_accepted_endpoint_margin) {
+  const double radius=0.1, tolerance=1e-7, start=1.0+radius+2.0*tolerance;
+  for (const double factor : {1.00000025,1.0000005,1.00000075,1.000002}) {
+    const double delta=-(2.0-factor)*tolerance;
+    kimia::SphereAabbHit hit;hit.time=42.0;
+    const auto status=kimia::sweepSphereAabb({start,0,0},radius,{delta,0,0},{},{1,1,1},{},hit);
+    if (factor<1.000001) {
+      KIMIA_REQUIRE(status==kimia::MeshSweepStatus::Hit && hit.time==1.0);
+    } else {
+      KIMIA_REQUIRE(status==kimia::MeshSweepStatus::Miss && hit.time==42.0);
+    }
+  }
+}

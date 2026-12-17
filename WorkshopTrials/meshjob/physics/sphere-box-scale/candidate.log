@@ -1,0 +1,10 @@
+FAIL physics_sphere_aabb_tiny_corner_gap_has_diagonal_normal_and_nonnegative_penetration: /home/user/KIMIA-ENGINE/.local/meshjob12/source/Tests/src/PhysicsTests.cpp:5220: kimia::sweepSphereAabb({sign*p,sign*p,0},radius,{}, {},{1,1,1},{},hit) == kimia::MeshSweepStatus::Hit
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+NOTE street_iran live action clip observed=1
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions
+SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot
+SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials
+966/967 tests passed, 1 FAILED

@@ -1,0 +1,41 @@
+
+KIMIA_TEST(physics_mesh_closest_sphere_contact_normal_points_toward_tiny_nonzero_offsets) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,-1.0,0.0},{1.0,-1.0,0.0},{0.0,1.0,0.0}}}));
+  for (double z : {-2e-12, -1e-12, -5e-13, -1e-20, -1e-200, 1e-200, 1e-20, 5e-13, 1e-12, 2e-12}) {
+    kimia::MeshSphereContact contact;
+    KIMIA_REQUIRE(mesh.closestSphereContactAtPose({}, {0.0,0.0,z}, 3e-12, 0.0, contact) ==
+                  kimia::MeshSweepStatus::Hit);
+    KIMIA_REQUIRE(contact.point.x == 0.0 && contact.point.y == 0.0 && contact.point.z == 0.0);
+    KIMIA_REQUIRE(contact.normal.x == 0.0 && contact.normal.y == 0.0 && contact.normal.z == (z < 0.0 ? -1.0 : 1.0));
+  }
+  kimia::MeshSphereContact zero;
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose({}, {}, 3e-12, 0.0, zero) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(zero.normal.z == 1.0); // At exact coincidence use winding.
+}
+
+KIMIA_TEST(physics_mesh_closest_sphere_contact_small_normal_respects_winding_and_pose) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-1.0,-1.0,0.0},{0.0,1.0,0.0},{1.0,-1.0,0.0}}}));
+  kimia::MeshSphereContact contact;
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose({}, {0.0,0.0,5e-13}, 1e-12, 0.0, contact) ==
+                kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(contact.normal.z == 1.0); // Opposite to the reversed winding.
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose({}, {}, 1e-12, 0.0, contact) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(contact.normal.z == -1.0); // Exact coincidence still uses winding.
+  const kimia::TriangleMeshPose pose{{2.0,0.0,0.0}, {1.0,0.0,0.0,0.0}}; // half-turn around x
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose(pose, {2.0,0.0,-5e-13}, 1e-12, 0.0, contact) ==
+                kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(contact.point.x == 2.0 && contact.normal.z == -1.0);
+}
+
+KIMIA_TEST(physics_mesh_closest_sphere_contact_tiny_diagonal_vertex_normal_is_unit) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,0.0,0.0},{1.0,0.0,0.0},{0.0,1.0,0.0}}}));
+  kimia::MeshSphereContact contact;
+  KIMIA_REQUIRE(mesh.closestSphereContactAtPose({}, {-1e-200,0.0,-1e-200}, 1e-12, 0.0, contact) ==
+                kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(near(contact.normal.x, -std::sqrt(0.5), 1e-15));
+  KIMIA_REQUIRE(contact.normal.y == 0.0 && near(contact.normal.z, -std::sqrt(0.5), 1e-15));
+  KIMIA_REQUIRE(near(std::hypot(contact.normal.x,contact.normal.y,contact.normal.z), 1.0, 1e-15));
+}

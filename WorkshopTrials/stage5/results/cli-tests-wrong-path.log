@@ -1,0 +1,138 @@
+test_aliased_parent_and_input_named_like_output (__main__.AssetCliSafety.test_aliased_parent_and_input_named_like_output) ... ERROR
+test_aliases_and_duplicate_input (__main__.AssetCliSafety.test_aliases_and_duplicate_input) ... ERROR
+test_batch_collisions_and_repeat (__main__.AssetCliSafety.test_batch_collisions_and_repeat) ... ERROR
+test_existing_output_and_dangling_symlink (__main__.AssetCliSafety.test_existing_output_and_dangling_symlink) ... ERROR
+test_image_collision (__main__.AssetCliSafety.test_image_collision) ... ERROR
+test_invalid_later_input_does_not_publish_earlier (__main__.AssetCliSafety.test_invalid_later_input_does_not_publish_earlier) ... ERROR
+test_previous_formats_and_skeleton (__main__.AssetCliSafety.test_previous_formats_and_skeleton) ... ERROR
+
+======================================================================
+ERROR: test_aliased_parent_and_input_named_like_output (__main__.AssetCliSafety.test_aliased_parent_and_input_named_like_output)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/KIMIA-ENGINE/.local/stage5/source/Tests/test_asset_cli_safety.py", line 99, in test_aliased_parent_and_input_named_like_output
+    self.run_cli(directory / 'tone.wav', alias / 'tone.flac')
+  File "/home/user/KIMIA-ENGINE/.local/stage5/source/Tests/test_asset_cli_safety.py", line 43, in run_cli
+    result = subprocess.run([BINARY, *map(str, args)], capture_output=True, text=True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 1024, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.11/subprocess.py", line 1901, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/user/KIMIA-ENGINE/.local/stage5/build/bin/kimia_assets'
+
+======================================================================
+ERROR: test_aliases_and_duplicate_input (__main__.AssetCliSafety.test_aliases_and_duplicate_input)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/KIMIA-ENGINE/.local/stage5/source/Tests/test_asset_cli_safety.py", line 77, in test_aliases_and_duplicate_input
+    self.run_cli(a, alias, ok=False)
+  File "/home/user/KIMIA-ENGINE/.local/stage5/source/Tests/test_asset_cli_safety.py", line 43, in run_cli
+    result = subprocess.run([BINARY, *map(str, args)], capture_output=True, text=True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 1024, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.11/subprocess.py", line 1901, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/user/KIMIA-ENGINE/.local/stage5/build/bin/kimia_assets'
+
+======================================================================
+ERROR: test_batch_collisions_and_repeat (__main__.AssetCliSafety.test_batch_collisions_and_repeat)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/KIMIA-ENGINE/.local/stage5/source/Tests/test_asset_cli_safety.py", line 51, in test_batch_collisions_and_repeat
+    self.run_cli(a, b)
+  File "/home/user/KIMIA-ENGINE/.local/stage5/source/Tests/test_asset_cli_safety.py", line 43, in run_cli
+    result = subprocess.run([BINARY, *map(str, args)], capture_output=True, text=True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 1024, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.11/subprocess.py", line 1901, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/user/KIMIA-ENGINE/.local/stage5/build/bin/kimia_assets'
+
+======================================================================
+ERROR: test_existing_output_and_dangling_symlink (__main__.AssetCliSafety.test_existing_output_and_dangling_symlink)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/KIMIA-ENGINE/.local/stage5/source/Tests/test_asset_cli_safety.py", line 64, in test_existing_output_and_dangling_symlink
+    self.run_cli(a, ok=False)
+  File "/home/user/KIMIA-ENGINE/.local/stage5/source/Tests/test_asset_cli_safety.py", line 43, in run_cli
+    result = subprocess.run([BINARY, *map(str, args)], capture_output=True, text=True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 1024, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.11/subprocess.py", line 1901, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/user/KIMIA-ENGINE/.local/stage5/build/bin/kimia_assets'
+
+======================================================================
+ERROR: test_image_collision (__main__.AssetCliSafety.test_image_collision)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/KIMIA-ENGINE/.local/stage5/source/Tests/test_asset_cli_safety.py", line 145, in test_image_collision
+    self.run_cli(other / 'one.png')
+  File "/home/user/KIMIA-ENGINE/.local/stage5/source/Tests/test_asset_cli_safety.py", line 43, in run_cli
+    result = subprocess.run([BINARY, *map(str, args)], capture_output=True, text=True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 1024, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.11/subprocess.py", line 1901, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/user/KIMIA-ENGINE/.local/stage5/build/bin/kimia_assets'
+
+======================================================================
+ERROR: test_invalid_later_input_does_not_publish_earlier (__main__.AssetCliSafety.test_invalid_later_input_does_not_publish_earlier)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/KIMIA-ENGINE/.local/stage5/source/Tests/test_asset_cli_safety.py", line 114, in test_invalid_later_input_does_not_publish_earlier
+    self.run_cli(a, invalid, ok=False)
+  File "/home/user/KIMIA-ENGINE/.local/stage5/source/Tests/test_asset_cli_safety.py", line 43, in run_cli
+    result = subprocess.run([BINARY, *map(str, args)], capture_output=True, text=True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 1024, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.11/subprocess.py", line 1901, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/user/KIMIA-ENGINE/.local/stage5/build/bin/kimia_assets'
+
+======================================================================
+ERROR: test_previous_formats_and_skeleton (__main__.AssetCliSafety.test_previous_formats_and_skeleton)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/KIMIA-ENGINE/.local/stage5/source/Tests/test_asset_cli_safety.py", line 127, in test_previous_formats_and_skeleton
+    self.run_cli(obj, png, flac, mp3, ogg, fbx, wav)
+  File "/home/user/KIMIA-ENGINE/.local/stage5/source/Tests/test_asset_cli_safety.py", line 43, in run_cli
+    result = subprocess.run([BINARY, *map(str, args)], capture_output=True, text=True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/subprocess.py", line 1024, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.11/subprocess.py", line 1901, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/user/KIMIA-ENGINE/.local/stage5/build/bin/kimia_assets'
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.014s
+
+FAILED (errors=7)

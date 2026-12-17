@@ -1,0 +1,36 @@
+before run=1
+obstacles=0 steps=400 elapsed_ms=0.57205
+obstacles=1 steps=400 elapsed_ms=1.28027
+obstacles=8 steps=400 elapsed_ms=6.30376
+obstacles=32 steps=400 elapsed_ms=21.9378
+obstacles=128 steps=400 elapsed_ms=82.5062
+after run=1
+obstacles=0 steps=400 elapsed_ms=0.548806
+obstacles=1 steps=400 elapsed_ms=1.28463
+obstacles=8 steps=400 elapsed_ms=6.21191
+obstacles=32 steps=400 elapsed_ms=23.1359
+obstacles=128 steps=400 elapsed_ms=127.282
+before run=2
+obstacles=0 steps=400 elapsed_ms=1.23024
+obstacles=1 steps=400 elapsed_ms=1.82169
+obstacles=8 steps=400 elapsed_ms=5.88526
+obstacles=32 steps=400 elapsed_ms=22.1966
+obstacles=128 steps=400 elapsed_ms=83.3664
+after run=2
+obstacles=0 steps=400 elapsed_ms=0.63474
+obstacles=1 steps=400 elapsed_ms=1.27677
+obstacles=8 steps=400 elapsed_ms=6.07731
+obstacles=32 steps=400 elapsed_ms=22.3056
+obstacles=128 steps=400 elapsed_ms=87.7677
+before run=3
+obstacles=0 steps=400 elapsed_ms=0.524004
+obstacles=1 steps=400 elapsed_ms=1.28787
+obstacles=8 steps=400 elapsed_ms=5.79551
+obstacles=32 steps=400 elapsed_ms=21.1356
+obstacles=128 steps=400 elapsed_ms=88.822
+after run=3
+obstacles=0 steps=400 elapsed_ms=0.581015
+obstacles=1 steps=400 elapsed_ms=1.36113
+obstacles=8 steps=400 elapsed_ms=6.18421
+obstacles=32 steps=400 elapsed_ms=22.6206
+obstacles=128 steps=400 elapsed_ms=87.8902

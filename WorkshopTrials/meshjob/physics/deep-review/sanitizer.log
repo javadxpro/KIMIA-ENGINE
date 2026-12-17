@@ -1,0 +1,23 @@
+z=-2e-200 radius=1e-200 hit=0 time=42 normal_z=0
+z=-4.9999999999999999e-201 radius=1e-200 hit=1 time=0 normal_z=-1
+z=4.9999999999999999e-201 radius=1e-200 hit=1 time=0 normal_z=1
+z=2e-200 radius=1e-200 hit=0 time=42 normal_z=0
+z=-9.9999999999999998e-171 v=-1 hit=1 time=0 normal_z=-1
+z=-9.9999999999999998e-171 v=1 hit=1 time=0 normal_z=-1
+z=0 v=-1 hit=1 time=0 normal_z=1
+z=0 v=1 hit=1 time=0 normal_z=-1
+z=9.9999999999999998e-171 v=-1 hit=1 time=0 normal_z=1
+z=9.9999999999999998e-171 v=1 hit=1 time=0 normal_z=1
+r=1e-13 gap=7.0716964339117224e-13 status=2 normal=0.70710678118654746,0.70710678118654746,0 penetration=0 point=1,1
+r=9.9999999999999998e-13 gap=7.0716964339117224e-13 status=2 normal=0.70710678118654746,0.70710678118654746,0 penetration=2.9283035660882764e-13 point=1,1
+r=9.9999999999999995e-08 gap=7.0716964339117224e-13 status=2 normal=0.70710678118654746,0.70710678118654746,0 penetration=9.999929283035661e-08 point=1,1
+z=-4.9999999999999999e-13 v=-1 query=2 normal_z=-1 step=2 ball_v=-1 mesh_v=0 consumed=42
+z=-4.9999999999999999e-13 v=1 query=2 normal_z=-1 step=4 ball_v=0.25 mesh_v=0.75 consumed=0
+z=0 v=-1 query=2 normal_z=1 step=2 ball_v=-1 mesh_v=0 consumed=42
+z=0 v=1 query=2 normal_z=-1 step=2 ball_v=1 mesh_v=0 consumed=42
+z=4.9999999999999999e-13 v=-1 query=2 normal_z=1 step=4 ball_v=-0.25 mesh_v=-0.75 consumed=0
+z=4.9999999999999999e-13 v=1 query=2 normal_z=1 step=2 ball_v=1 mesh_v=0 consumed=42
+scenario=ball_over_plate steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=10 maxPen=5e-07 deterministic=1
+scenario=ball_hits_wall steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=12 maxPen=9.9999e-05 deterministic=1
+scenario=ball_over_dynamic_box steps=1200 unresolved=0 invalid=0 invariant_violations=0 impacts=7 maxPen=3.15193e-06 deterministic=1
+elapsed_ms=18560 (two runs per scenario)

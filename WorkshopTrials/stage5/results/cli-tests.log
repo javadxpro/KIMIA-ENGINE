@@ -1,0 +1,12 @@
+test_aliased_parent_and_input_named_like_output (__main__.AssetCliSafety.test_aliased_parent_and_input_named_like_output) ... ok
+test_aliases_and_duplicate_input (__main__.AssetCliSafety.test_aliases_and_duplicate_input) ... ok
+test_batch_collisions_and_repeat (__main__.AssetCliSafety.test_batch_collisions_and_repeat) ... ok
+test_existing_output_and_dangling_symlink (__main__.AssetCliSafety.test_existing_output_and_dangling_symlink) ... ok
+test_image_collision (__main__.AssetCliSafety.test_image_collision) ... ok
+test_invalid_later_input_does_not_publish_earlier (__main__.AssetCliSafety.test_invalid_later_input_does_not_publish_earlier) ... ok
+test_previous_formats_and_skeleton (__main__.AssetCliSafety.test_previous_formats_and_skeleton) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.056s
+
+OK

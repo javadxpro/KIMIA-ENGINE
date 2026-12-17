@@ -4,6 +4,8 @@
 #include <world_test_helpers.h>
 #include <kimia/MathUtils.h>
 #include <kimia/WorldIO.h>
+#include <kimia/SceneMeshBody.h>
+#include <kimia/SceneIO.h>
 
 #include <string>
 #include <vector>
@@ -496,4 +498,126 @@ KIMIA_TEST(world_density_component_reloads_into_the_live_solver) {
   body.density = std::nan("");
   KIMIA_REQUIRE(!loaded.setEntityBody("Crate_1", body));
   KIMIA_REQUIRE(near(loaded.crateMassKg("Crate_1"), 500.0));
+}
+
+KIMIA_TEST(world_scene_mesh_body_prepares_same_geometry_as_rendered_saved_model) {
+  kimia::AssetManager assets;
+  assets.setProjectRoot("assets/street/props");
+  const kimia::MeshData* source = assets.mesh("goal_small.obj");
+  if (!source) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  EntityData model;
+  model.name = "Imported goal"; model.meshFile = "goal_small.obj";
+  model.transform.position = {2.0,1.0,-3.0}; model.transform.scale = {1.2,0.8,-1.1};
+  model.transform.rotation = kimia::Quat::fromAxisAngle({0.0,1.0,0.0},0.5);
+  kimia::Scene scene; scene.create(model);
+  std::string text, error; kimia::Scene loaded;
+  KIMIA_REQUIRE(kimia::SceneIO::save(scene,text) && kimia::SceneIO::load(text,loaded,error));
+  const EntityData* saved = loaded.get(loaded.find(model.name));
+  KIMIA_REQUIRE(saved != nullptr);
+  kimia::SceneMeshBody prepared;
+  KIMIA_REQUIRE(kimia::prepareSceneMeshBody(assets,*saved,10.0,prepared,error));
+  KIMIA_REQUIRE(error.empty() && prepared.shell.collider.triangleCount() == source->triangleCount());
+  KIMIA_REQUIRE(near3(prepared.renderScale,model.transform.scale,1e-9));
+  const Vec3 vertex = source->positions.at(source->indices.at(0));
+  const Vec3 scaled{vertex.x*saved->transform.scale.x,vertex.y*saved->transform.scale.y,vertex.z*saved->transform.scale.z};
+  const Vec3 expected = saved->transform.position + saved->transform.rotation.rotate(scaled);
+  kimia::MeshSphereContact contact;
+  KIMIA_REQUIRE(prepared.shell.collider.closestSphereContactAtPose({prepared.body.position,prepared.body.orientation},
+                expected,0.001,0.0,contact) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE((contact.point-expected).length() < 1e-6);
+  kimia::TriangleMeshPose recovered;
+  KIMIA_REQUIRE(kimia::meshShellModelPoseFromBody(prepared.shell,prepared.body,recovered));
+  KIMIA_REQUIRE((recovered.position-saved->transform.position).length() < 1e-8);
+}
+
+KIMIA_TEST(world_scene_mesh_body_rejects_unsupported_models_atomically) {
+  kimia::AssetManager assets;
+  EntityData model; model.meshFile = "Tests/assets/cube.obj";
+  kimia::SceneMeshBody result; result.renderScale = {7.0,8.0,9.0};
+  std::string error;
+  KIMIA_REQUIRE(!kimia::prepareSceneMeshBody(assets,model,0.0,result,error) && !error.empty());
+  KIMIA_REQUIRE(result.renderScale.x == 7.0);
+  model.meshFile = "Tests/assets/missing-mesh.obj";
+  KIMIA_REQUIRE(!kimia::prepareSceneMeshBody(assets,model,1.0,result,error) && !error.empty());
+  KIMIA_REQUIRE(result.renderScale.x == 7.0);
+  model.meshFile = "Tests/assets/cube.obj";
+  model.animations.push_back({});
+  KIMIA_REQUIRE(!kimia::prepareSceneMeshBody(assets,model,1.0,result,error) && error.find("animated") != std::string::npos);
+  model.animations.clear(); model.transform.rotation = {0.0,0.0,0.0,0.0};
+  KIMIA_REQUIRE(!kimia::prepareSceneMeshBody(assets,model,1.0,result,error) && !error.empty());
+  model.transform.rotation = {}; model.transform.scale.x = 0.0;
+  KIMIA_REQUIRE(!kimia::prepareSceneMeshBody(assets,model,1.0,result,error) && !error.empty());
+  KIMIA_REQUIRE(result.renderScale.x == 7.0);
+  model.transform.scale = {2.0,2.0,2.0}; model.mesh = kimia::MeshKind::Sphere;
+  KIMIA_REQUIRE(kimia::prepareSceneMeshBody(assets,model,1.0,result,error));
+  KIMIA_REQUIRE(result.renderScale.x == 1.0 && result.renderScale.y == 1.0 && result.renderScale.z == 1.0);
+}
+
+KIMIA_TEST(world_scene_mesh_preparation_saved_model_drives_experimental_world_pose) {
+  kimia::AssetManager assets;
+  assets.setProjectRoot("assets/street/props");
+  if (!assets.mesh("goal_small.obj")) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  EntityData model; model.name = "GoalMesh"; model.meshFile = "goal_small.obj";
+  model.transform.position = {0.0,0.7,0.0};
+  kimia::Scene scene; scene.create(model);
+  std::string text, error; kimia::Scene loaded;
+  KIMIA_REQUIRE(kimia::SceneIO::save(scene,text) && kimia::SceneIO::load(text,loaded,error));
+  const EntityData* restored = loaded.get(loaded.find(model.name));
+  KIMIA_REQUIRE(restored != nullptr);
+  kimia::SceneMeshBody prepared;
+  KIMIA_REQUIRE(kimia::prepareSceneMeshBody(assets,*restored,10.0,prepared,error));
+  kimia::PhysicsWorld world;
+  KIMIA_REQUIRE(world.removeCharacter(kimia::kPrimaryCharacter));
+  world.addPlane(0.0);
+  kimia::SphereBody ball; ball.position = {0.0,1.2,2.0}; ball.velocity.z = -8.0; ball.radius = 0.08;
+  ball.rollingFriction = 0.0; ball.magnusFactor = 0.0;
+  const kimia::u32 ballId = world.addSphere(ball);
+  KIMIA_REQUIRE(world.configureMeshExperiment(ballId,prepared.shell,
+    {restored->transform.position,restored->transform.rotation}) == kimia::MeshWorldStatus::Ready);
+  KIMIA_REQUIRE(world.setMeshExperimentVelocity({}, {0.0,0.05,0.0}));
+  kimia::u32 groundHits = 0U, meshHits = 0U;
+  for (int i=0; i<150; ++i) {
+    KIMIA_REQUIRE(world.advance(1.0/120.0) == 1U);
+    groundHits += world.meshExperimentReport()->meshGroundImpacts;
+    meshHits += world.meshExperimentReport()->meshBallImpacts;
+  }
+  kimia::TriangleMeshPose renderPose;
+  KIMIA_REQUIRE(world.meshExperimentModelPose(renderPose));
+  KIMIA_REQUIRE(groundHits > 0U && meshHits == 0U && world.sphere(ballId)->position.z < -1.0);
+  KIMIA_REQUIRE(renderPose.position.y < restored->transform.position.y);
+}
+
+KIMIA_TEST(world_scene_mesh_saved_model_with_dynamic_box_in_experimental_world) {
+  kimia::AssetManager assets; assets.setProjectRoot("assets/street/props");
+  if (!assets.mesh("goal_small.obj")) { std::printf("SKIP: assets/street not next to the test runner\n"); return; }
+  EntityData model; model.name = "GoalMesh"; model.meshFile = "goal_small.obj"; model.transform.position = {0.0,0.7,0.0};
+  kimia::Scene scene; scene.create(model);
+  std::string text, error; kimia::Scene loaded;
+  KIMIA_REQUIRE(kimia::SceneIO::save(scene,text) && kimia::SceneIO::load(text,loaded,error));
+  const EntityData* restored = loaded.get(loaded.find(model.name));
+  KIMIA_REQUIRE(restored != nullptr);
+  kimia::SceneMeshBody prepared;
+  KIMIA_REQUIRE(kimia::prepareSceneMeshBody(assets,*restored,10.0,prepared,error));
+  kimia::PhysicsWorld world;
+  KIMIA_REQUIRE(world.removeCharacter(kimia::kPrimaryCharacter)); world.addPlane(0.0);
+  kimia::SphereBody ball; ball.position = {0.0,1.2,2.0}; ball.velocity.z = -8.0; ball.radius = 0.08;
+  ball.rollingFriction = 0.0; ball.magnusFactor = 0.0; const kimia::u32 ballId = world.addSphere(ball);
+  kimia::DynamicBox box; box.position = {0.8,1.2,1.0}; box.velocity.z = -4.0;
+  box.halfExtents = {0.1,0.2,0.1}; box.friction = 0.0; box.rollingFriction = 0.0;
+  const kimia::u32 boxId = world.addDynamicBox(box);
+  KIMIA_REQUIRE(world.configureMeshExperiment(ballId,prepared.shell,
+    {restored->transform.position,restored->transform.rotation}) == kimia::MeshWorldStatus::Ready);
+  kimia::u32 boxHits = 0U, ballHits = 0U, groundHits = 0U;
+  for (int i=0; i<150; ++i) {
+    const auto steps = world.advance(1.0/120.0);
+    if (steps != 1U) std::printf("scene dynamic goal step=%d status=%d\n",i,static_cast<int>(world.meshExperimentStatus()));
+    KIMIA_REQUIRE(steps == 1U);
+    boxHits += world.meshExperimentReport()->meshDynamicBoxImpacts;
+    ballHits += world.meshExperimentReport()->meshBallImpacts;
+    groundHits += world.meshExperimentReport()->meshGroundImpacts;
+  }
+  kimia::TriangleMeshPose pose;
+  KIMIA_REQUIRE(world.meshExperimentModelPose(pose));
+  KIMIA_REQUIRE(boxHits > 0U && ballHits == 0U && groundHits > 0U && world.sphere(ballId)->position.z < -1.0);
+  KIMIA_REQUIRE(world.dynamicBox(boxId)->velocity.z > -4.0 && pose.position.y < restored->transform.position.y);
 }

@@ -1,0 +1,10 @@
+FAIL physics_mesh_ball_ground_final_mesh_dynamic_penetration_obeys_correction_limit: /home/user/KIMIA-ENGINE/.local/meshjob6/source/Tests/src/PhysicsTests.cpp:5413: status==kimia::MeshBallGroundStatus::Unresolved
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+NOTE street_iran live action clip observed=1
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions
+SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot
+SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials
+948/949 tests passed, 1 FAILED

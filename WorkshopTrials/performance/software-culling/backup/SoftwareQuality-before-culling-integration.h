@@ -1,0 +1,51 @@
+#pragma once
+
+#include <kimia/Renderer.h>
+
+#include <string>
+
+namespace kimia {
+
+// Opt-in 2x-per-axis supersampling for the CPU rasterizer. Renders a scene at
+// twice the output width and height, then box-filters 2x2 sRGB pixels in
+// display-linear space. This is not MSAA, FXAA or a GPU/vendor technique.
+// The rasterizer has already tone-mapped and composited transparency; this is
+// not an HDR resolve. Draw UI after this call to keep text sharp.
+//
+// maxPixelBufferBytes limits the conservative sum of the 2x RGB buffer,
+// its depth buffer, and output RGB buffer, not all scene/allocator overhead.
+// Dimensions must be positive and <=4096 per axis (the existing rasterizer's
+// maximum is 8192). On validation, render or allocation failure, out is
+// unchanged, error explains the failure, and the caller may choose native
+// renderSoftware explicitly. No existing render path enables this implicitly.
+bool renderSoftwareSupersampled2x(const RenderScene& scene, i32 width, i32 height,
+                                  const Vec3& clearColor, usize maxPixelBufferBytes,
+                                  Image& out, std::string& error);
+
+// Per-call software-only selection. Native and SSAA produce RGB images at the
+// requested output dimensions; neither feature relies on a vendor SDK. The
+// byte budget covers only estimated colour/depth pixel buffers, not all
+// allocations. SSAA fallback is explicit; an invalid mode is never accepted.
+enum class SoftwareAAMode { None, Native, Supersample2x };
+
+struct SoftwareQualityRequest {
+  SoftwareAAMode mode = SoftwareAAMode::Native;
+  bool allowNativeFallback = true;
+  usize maxPixelBufferBytes = 0;
+};
+
+struct SoftwareQualityStatus {
+  SoftwareAAMode requested = SoftwareAAMode::None;
+  SoftwareAAMode active = SoftwareAAMode::None;  // None until a frame succeeds
+  bool usedFallback = false;
+  // Reason for a fallback or a failed call; empty on direct success.
+  std::string reason;
+};
+
+// Transactional: output is unchanged on failure. Status is replaced each
+// call and distinguishes the requested method from the method that actually
+// rendered the frame. History is not used. Does not render any UI.
+bool renderSoftwareWithQuality(const RenderScene& scene, i32 width, i32 height, const Vec3& clearColor,
+                               const SoftwareQualityRequest& request, Image& out, SoftwareQualityStatus& status);
+
+}  // namespace kimia

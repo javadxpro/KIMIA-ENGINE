@@ -1,0 +1,12 @@
+FAIL physics_sphere_aabb_tiny_corner_gap_has_diagonal_normal_and_nonnegative_penetration: /home/user/KIMIA-ENGINE/.local/meshjob5/source/Tests/src/PhysicsTests.cpp:5222: hit.time == 0.0 && near(hit.normal.x,sign*std::sqrt(0.5),1e-15) && near(hit.normal.y,sign*std::sqrt(0.5),1e-15) && hit.normal.z == 0.0
+FAIL physics_rotating_mesh_sphere_sweep_tiny_gap_normal_follows_geometry_not_velocity: /home/user/KIMIA-ENGINE/.local/meshjob5/source/Tests/src/PhysicsTests.cpp:5240: hit.time == 0.0 && hit.normal.z == (z<0 ? -1.0 : 1.0)
+FAIL physics_rotating_mesh_sphere_impact_does_not_impulse_separating_tiny_sphere: /home/user/KIMIA-ENGINE/.local/meshjob5/source/Tests/src/PhysicsTests.cpp:5253: kimia::advanceMeshSphereImpact(mesh,body,ball,1e-13,0.01,0.5,0,result) == kimia::MeshImpactStepStatus::UnresolvedContact
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+NOTE street_iran live action clip observed=1
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions
+SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot
+SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials
+937/940 tests passed, 3 FAILED

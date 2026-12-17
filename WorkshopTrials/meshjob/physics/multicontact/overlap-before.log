@@ -1,0 +1,5 @@
+radius=0.1 initial_depth=0.09 status=2 sphere_velocity_z=-1 consumed=42
+radius=1e-06 initial_depth=9e-07 status=2 sphere_velocity_z=-1 consumed=42
+radius=1e-07 initial_depth=9e-08 status=4 sphere_velocity_z=-0.25 consumed=0
+radius=1e-08 initial_depth=9e-09 status=4 sphere_velocity_z=-0.25 consumed=0
+radius=1e-11 initial_depth=9e-12 status=4 sphere_velocity_z=-0.25 consumed=0

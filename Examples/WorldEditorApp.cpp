@@ -13,6 +13,10 @@
 #include <kimia/MathUtils.h>
 #include <kimia/Mesh.h>
 #include <kimia/Renderer.h>
+#include <kimia/SoftwareQuality.h>
+#include <kimia/AdaptiveSoftwareQuality.h>
+#include <kimia/JobSystem.h>
+#include <kimia/MeshLod.h>
 #include <kimia/RuntimeLoop.h>
 #include <kimia/WebViewer.h>
 #include <kimia/AssetManager.h>
@@ -813,7 +817,7 @@ int runWorldServer(const WorldServerOptions& opts) {
       "'7':'t:num7','8':'t:num8','9':'t:num9',"
       "'r':'t:r','b':'t:b','j':'t:j',' ':'h:space','ArrowUp':'h:up','ArrowDown':'h:down','ArrowLeft':'h:left',"
       "'ArrowRight':'h:right','Shift':'h:shift',"
-      "'c':'h:c','q':'h:q','e':'h:e','p':'t:p'};\n"
+      "'c':'h:c','q':'h:q','e':'h:e','f':'h:f','h':'t:h','p':'t:p'};\n"
       "function kmd(e,down){if(down&&e.target&&e.target.closest&&e.target.closest('#music-control'))return;var m=km[e.key];if(!m)return;e.preventDefault();"
       "if(m[0]==='h')post('key='+m.slice(2)+'&down='+(down?1:0));else if(down)post('tap='+m.slice(2));}\n"
       "window.addEventListener('keydown',function(e){kmd(e,true);});\n"
@@ -850,7 +854,8 @@ int runWorldServer(const WorldServerOptions& opts) {
           kimia::web::makePageHtml(
               publishedGame ? editor.world().name : std::string("KIMIA World"), {}, keymapJs,
               publishedGame
-                  ? std::string("arrows move, Space = jump, and the pads below are your controls")
+                  ? (editor.arenaMode() ? (editor.lootMode() ? std::string("arrows move; Q/E aim; hold F to fire; R reloads; H uses medkit; 1 starts a new round") : std::string("arrows move; Q/E aim; hold F to fire; R reloads; 1 starts a new round"))
+                                        : std::string("arrows move, Space = jump, and the pads below are your controls"))
                   : std::string("everything is menus: tap 1-9 for the options, arrows move, Shift = fine, "
                                 "r resets, b opens the menu, Space = jump (or hold to charge a shot), "
                                 "hold c = dribble, hold q/e = curl, p = pass"),
@@ -902,6 +907,7 @@ int runWorldServer(const WorldServerOptions& opts) {
   // anyone you gave the game to open the builder and take it apart.
   if (!publishedGame) {
     engine.server()->setPage("/bench", kimia::studio::benchPage());
+    engine.server()->setPage("/architecture", kimia::studio::architecturePage());
   }
   engine.server()->setApiHandler(
       [&editor, &editorMutex, models, publishedGame, onlineRequested = !opts.broker.empty()](
@@ -932,11 +938,12 @@ int runWorldServer(const WorldServerOptions& opts) {
         return result;
       });
   engine.server()->setUploadHandler(
-      [&editor, &editorMutex, publishedGame](const std::string& /*path*/,
+      [&editor, &editorMutex, publishedGame](const std::string& path,
                                              const std::map<std::string, std::string>& params,
                                              const std::string& body) {
         if (publishedGame) return std::string("{\"ok\":false,\"error\":\"published game\"}");
         std::lock_guard<std::mutex> lock(editorMutex);
+        if (path == "/api/architecture/import-world") return kimia::studio::importWorldText(editor,body);
         return kimia::studio::saveAssetFile(editor, params, body);
       });
 
@@ -962,6 +969,68 @@ int runWorldServer(const WorldServerOptions& opts) {
   const std::chrono::microseconds frameBudget(1000000 / maxFps);
   kimia::RuntimeLoop runtimeLoop;
   bool d3dFailed = false;
+  // Experimental opt-in for the software capture path only. The existing
+  // command-line interface and the default renderer remain unchanged.
+  const char* softwareAAEnv = std::getenv("KIMIA_SOFTWARE_AA");
+  const bool softwareAARequested = softwareAAEnv != nullptr && std::string(softwareAAEnv) == "ssaa2x";
+  const bool softwareAutoRequested = softwareAAEnv != nullptr && std::string(softwareAAEnv) == "auto";
+  if (softwareAAEnv != nullptr && softwareAAEnv[0] != '\0' && !softwareAARequested && !softwareAutoRequested) {
+    std::printf("software AA: unknown KIMIA_SOFTWARE_AA value; using existing rendering path\n");
+  }
+  kimia::SoftwareQualityRequest softwareQuality;
+  softwareQuality.mode = kimia::SoftwareAAMode::Supersample2x;
+  softwareQuality.allowNativeFallback = true;
+  softwareQuality.maxPixelBufferBytes = 256U * 1024U * 1024U;
+  // Experimental opt-in software color-pass culling, also capture-only and
+  // off by default. Works with ssaa2x/auto or on its own (Native quality
+  // path); it is not a GPU feature and does not touch the D3D11/GL paths.
+  const char* softwareCullingEnv = std::getenv("KIMIA_SOFTWARE_CULLING");
+  if (softwareCullingEnv != nullptr && softwareCullingEnv[0] != '\0') {
+    const std::string cullingValue(softwareCullingEnv);
+    if (cullingValue == "off") {
+      softwareQuality.culling = kimia::SoftwareCullingMode::Off;
+    } else if (cullingValue == "side") {
+      softwareQuality.culling = kimia::SoftwareCullingMode::SideCulling;
+    } else if (cullingValue == "parallel") {
+      softwareQuality.culling = kimia::SoftwareCullingMode::ParallelSideCulling;
+    } else {
+      std::printf("software culling: unknown KIMIA_SOFTWARE_CULLING value; culling stays off\n");
+    }
+  }
+  const bool softwareCullingRequested = softwareQuality.culling != kimia::SoftwareCullingMode::Off;
+  std::unique_ptr<kimia::JobSystem> softwareCullingJobs;
+  if (softwareQuality.culling == kimia::SoftwareCullingMode::ParallelSideCulling) {
+    softwareCullingJobs = std::make_unique<kimia::JobSystem>(4U, 64U);
+    softwareQuality.jobs = softwareCullingJobs.get();
+  }
+  // Experimental opt-in distance-based mesh LOD for the software capture
+  // path. Each object's mesh is replaced by the coarsest cached LOD level
+  // whose measured position error stays within slope * camera distance.
+  // Default off; images intentionally differ from the source mesh, only the
+  // declared error bound is guaranteed. No GPU, Android or D3D11 coverage.
+  const char* softwareLodEnv = std::getenv("KIMIA_SOFTWARE_LOD");
+  bool softwareLodRequested = false;
+  if (softwareLodEnv != nullptr && softwareLodEnv[0] != '\0') {
+    const std::string lodValue(softwareLodEnv);
+    if (lodValue == "off") {
+      softwareLodRequested = false;
+    } else if (lodValue == "distance") {
+      softwareLodRequested = true;
+    } else {
+      std::printf("software LOD: unknown KIMIA_SOFTWARE_LOD value; LOD stays off\n");
+    }
+  }
+  std::unique_ptr<kimia::MeshLodCache> softwareLodCache;
+  if (softwareLodRequested) {
+    kimia::MeshLodCacheOptions lodOptions;
+    lodOptions.baseCellSize = 0.08;
+    lodOptions.cellSizeFactor = 2.0;
+    lodOptions.maxAdditionalLevels = 3;
+    lodOptions.errorSlope = 0.01;  // allowed position error = 1% of distance
+    softwareLodCache = std::make_unique<kimia::MeshLodCache>(lodOptions);
+  }
+  kimia::AdaptiveSoftwareQuality adaptiveSoftwareQuality(std::chrono::duration<f64, std::milli>(frameBudget).count());
+  std::string lastSoftwareAAState;
 
   while (running.load() && !editor.quitRequested()) {
     const auto now = std::chrono::steady_clock::now();
@@ -1054,7 +1123,81 @@ int runWorldServer(const WorldServerOptions& opts) {
       renderer.render(scene, width, height);
       if (!renderer.captureImage(width, height, image)) image = Image{};
     }
-    if (image.isEmpty()) kimia::renderSoftware(scene, width, height, colors.clear, image);
+    if (image.isEmpty()) {
+      if (softwareAARequested || softwareAutoRequested || softwareCullingRequested || softwareLodRequested) {
+        if (softwareAutoRequested) {
+          softwareQuality.mode = adaptiveSoftwareQuality.requestForFrame(width, height, softwareQuality.maxPixelBufferBytes);
+        } else if (!softwareAARequested) {
+          softwareQuality.mode = kimia::SoftwareAAMode::Native;  // feature-only request (no AA)
+        }
+        kimia::RenderScene lodScene;
+        const kimia::RenderScene* qualityScene = &scene;
+        if (softwareLodCache) {
+          lodScene = scene;
+          for (auto& object : lodScene.objects) {
+            if (object.mesh == nullptr) continue;
+            const f64 dx = object.model.at(3, 0) - scene.cameraPosition.x;
+            const f64 dy = object.model.at(3, 1) - scene.cameraPosition.y;
+            const f64 dz = object.model.at(3, 2) - scene.cameraPosition.z;
+            const auto lod = softwareLodCache->select(*object.mesh, std::sqrt(dx * dx + dy * dy + dz * dz));
+            object.mesh = lod.mesh;
+          }
+          qualityScene = &lodScene;
+        }
+        kimia::SoftwareQualityStatus qualityStatus;
+        const auto qualityStart = std::chrono::steady_clock::now();
+        const bool rendered = kimia::renderSoftwareWithQuality(*qualityScene, width, height, colors.clear,
+                                                               softwareQuality, image, qualityStatus);
+        const f64 qualityMilliseconds =
+            std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - qualityStart).count();
+        if (softwareAutoRequested) adaptiveSoftwareQuality.observe(qualityMilliseconds, rendered, qualityStatus);
+        std::string state;
+        if (!rendered) {
+          state = "failed: " + qualityStatus.reason;
+        } else if (qualityStatus.usedFallback) {
+          state = "native fallback: " + qualityStatus.reason;
+        } else if (softwareAutoRequested && qualityStatus.active == kimia::SoftwareAAMode::Native) {
+          state = "auto software Native active";
+        } else if (softwareAutoRequested) {
+          state = "auto software SSAA 2x active";
+        } else if (softwareAARequested) {
+          state = "software SSAA 2x active";
+        } else {
+          state = "software Native active";
+        }
+        if (qualityStatus.activeCulling == kimia::SoftwareCullingMode::SideCulling) {
+          state += " (culling=side)";
+        } else if (qualityStatus.activeCulling == kimia::SoftwareCullingMode::ParallelSideCulling) {
+          state += " (culling=parallel)";
+        }
+        if (softwareLodCache) state += " (lod=distance)";
+        if (state != lastSoftwareAAState) {
+          std::printf("software AA: %s\n", state.c_str());
+          std::fflush(stdout);
+          lastSoftwareAAState = state;
+        }
+        if (!rendered) {
+          editorLock.unlock();
+          std::this_thread::sleep_for(frameBudget);
+          continue;  // never publish a failed or partially rendered frame
+        }
+      } else {
+        kimia::renderSoftware(scene, width, height, colors.clear, image);
+      }
+    } else if (softwareAARequested || softwareAutoRequested || softwareCullingRequested || softwareLodRequested) {
+      if (softwareAutoRequested) adaptiveSoftwareQuality.reset();
+      std::string featureLabel;
+      if (softwareAARequested || softwareAutoRequested) featureLabel = "AA";
+      if (softwareCullingRequested) featureLabel += featureLabel.empty() ? "culling" : "+culling";
+      if (softwareLodRequested) featureLabel += featureLabel.empty() ? "LOD" : "+LOD";
+      const std::string inactiveState = "inactive: GL capture (" + featureLabel + ")";
+      if (lastSoftwareAAState != inactiveState) {
+        lastSoftwareAAState = inactiveState;
+        std::printf("software %s: requested but inactive on GL capture (not a GPU feature)\n",
+                    featureLabel.c_str());
+        std::fflush(stdout);
+      }
+    }
     drawHud(image, editor);
     // The interface the USER laid out, over the engine's own corner text.
     // Drawn second so a panel can deliberately sit on top of it.

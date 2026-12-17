@@ -1,0 +1,7 @@
+---reference-san---
+seed=676412 cases=6000 static hit=0 miss=1313 indeterminate=1687 approaching hit=839 miss=0 indeterminate=2161 invalid=0 failures=0 max_early_over_radius=1.000001e-06
+---rotation-san---
+seed=426301 cases=4000 hit=3870 miss=0 indeterminate=130 invalid=0 violations=0 max_time_error=7.35447293065e-08 max_gap_m=1.00000099923e-07
+---stress-san---
+gravity=0 steps=1200 twice=1 invalid=0 unresolved=0 impacts=1 minz=0.1 maxpenetration=0 final_z=8.200001 final_v=1 deterministic=1
+gravity=1 steps=1200 twice=1 invalid=0 unresolved=0 impacts=4 minz=0.109167667 maxpenetration=0 final_z=0.743333333 final_v=2.46666667 deterministic=1

@@ -1,0 +1,152 @@
+{
+  "experimental": true,
+  "inputs": [
+    "goal.obj",
+    "ball.obj",
+    "character_frame0.obj",
+    "character_frame1.obj",
+    "character_frame2.obj",
+    "ground.obj",
+    "wall.obj",
+    "street.png",
+    "concrete.png",
+    "kick.wav"
+  ],
+  "files": [
+    {
+      "path": "assets/ball.kimiamesh",
+      "bytes": 78285,
+      "sha256": "752bd8aeea50b3b65785f738d2fe5e1e2e837f988c9a166f5de2ab176539fc79"
+    },
+    {
+      "path": "assets/ball.obj",
+      "bytes": 11854,
+      "sha256": "fb364c33d0155ac70d21957ec8e2ad2e14130bbc13c991ef003c4d2d6643b7ec"
+    },
+    {
+      "path": "assets/character_frame0.kimiamesh",
+      "bytes": 14751,
+      "sha256": "248105f5867d1386410525e93c1ef008b94b1a0c91b768b0f5bf40fd1e6c581c"
+    },
+    {
+      "path": "assets/character_frame0.obj",
+      "bytes": 2366,
+      "sha256": "ef95899f74dc74224ac11968f84f6e2e5195cac000263246c82f7e8d6a71f76e"
+    },
+    {
+      "path": "assets/character_frame1.kimiamesh",
+      "bytes": 14751,
+      "sha256": "ae11d765b77886ec30ecf28f5d12bec254e7619000e4ae876d2b5f6d7d1f8d2b"
+    },
+    {
+      "path": "assets/character_frame1.obj",
+      "bytes": 2366,
+      "sha256": "78f5037ed64e6a75e784ba35a7f4b73b26f758f2864c91a0967dbe67f6d8e602"
+    },
+    {
+      "path": "assets/character_frame2.kimiamesh",
+      "bytes": 14751,
+      "sha256": "10a3e25668b325f3bb72c86be2b975960b3e909f8a67d2a2d0a8c705efbb6f78"
+    },
+    {
+      "path": "assets/character_frame2.obj",
+      "bytes": 2366,
+      "sha256": "3f65b2daf75c54a79892e6dfcb8241d80f7bcea9d61fd9fe02043488a11a5fe6"
+    },
+    {
+      "path": "assets/character_frames.json",
+      "bytes": 157,
+      "sha256": "ed88d63ec32d930e79b6479672f9af1991fc3e8324de37ad74ea2a44d96dc22a"
+    },
+    {
+      "path": "assets/concrete.kimi.jpg",
+      "bytes": 7178,
+      "sha256": "1cabf5af9ff0a20d84807008f9bb8c9aee066d59f2c1fe2380e2beb2ce1a9cd1"
+    },
+    {
+      "path": "assets/concrete.kimi.png",
+      "bytes": 29071,
+      "sha256": "96713998e45da36cf9fcdbcb5f7d8874174c2092658c30c3578871eda0cb05ff"
+    },
+    {
+      "path": "assets/concrete.kimiimage",
+      "bytes": 49,
+      "sha256": "113a7e74fad99d70f9406dda6437a726b3e07ab31d0115b6c785755b53ee3cc3"
+    },
+    {
+      "path": "assets/concrete.png",
+      "bytes": 15078,
+      "sha256": "e74350c2095192ad9527bdf9bbebf37a4e6f04b351932fc69e9acad7311cb55d"
+    },
+    {
+      "path": "assets/goal.kimiamesh",
+      "bytes": 7362,
+      "sha256": "98e1c27b58766efc49af02cafddf5380e4f1e29c5bde7d5ca3195c07a1d207c7"
+    },
+    {
+      "path": "assets/goal.obj",
+      "bytes": 1202,
+      "sha256": "29f8b2b7db591db420eea0b61ba736a32f2faad2bde53e7753a184693ce7e90d"
+    },
+    {
+      "path": "assets/ground.kimiamesh",
+      "bytes": 2503,
+      "sha256": "3cd81810a4be51f1dacddef82ac445aae7e68362fdafee6db813e239c2a181ed"
+    },
+    {
+      "path": "assets/ground.obj",
+      "bytes": 468,
+      "sha256": "fb91715972b189ea804c2b9f874b0b6056f0ec649fd95547650612e186ebfcbb"
+    },
+    {
+      "path": "assets/kick.kimi.wav",
+      "bytes": 9746,
+      "sha256": "d204fc6cc38d73bf96f78b60cf366c96404a869e3b879885ae9647d3e86e7195"
+    },
+    {
+      "path": "assets/kick.kimiaaudio",
+      "bytes": 57,
+      "sha256": "4d7306c415c2c3e10f5717bcbd4d2a69000aa204c5e0b8956706de0840d3cfed"
+    },
+    {
+      "path": "assets/kick.wav",
+      "bytes": 9746,
+      "sha256": "d204fc6cc38d73bf96f78b60cf366c96404a869e3b879885ae9647d3e86e7195"
+    },
+    {
+      "path": "assets/materials.mtl",
+      "bytes": 207,
+      "sha256": "3c346cd3d4248cb1160eeb03abb2cc5f928f996ce943975d1fe70afb93e87e66"
+    },
+    {
+      "path": "assets/street.kimi.jpg",
+      "bytes": 7424,
+      "sha256": "6aad79f7b85d7d45ec0543d7b3bca6e56f6209dc5e7804da7a820ce0f85d29d7"
+    },
+    {
+      "path": "assets/street.kimi.png",
+      "bytes": 28924,
+      "sha256": "15d31adb36c2b69c1173d48c9be67240d4be0c4c74e1f7a99de9ca055f90753c"
+    },
+    {
+      "path": "assets/street.kimiimage",
+      "bytes": 49,
+      "sha256": "113a7e74fad99d70f9406dda6437a726b3e07ab31d0115b6c785755b53ee3cc3"
+    },
+    {
+      "path": "assets/street.png",
+      "bytes": 15127,
+      "sha256": "c6f10a233ed01f8854d883969d493766137b6333e63d60bda0d4173fcefe2324"
+    },
+    {
+      "path": "assets/wall.kimiamesh",
+      "bytes": 2489,
+      "sha256": "43caeb5bb0cdbb0df1fea71f13a4b90ecee01bbfda8bd9f544f93466ca6e74b3"
+    },
+    {
+      "path": "assets/wall.obj",
+      "bytes": 464,
+      "sha256": "54c181cc58df6d07abe93708087933a062b3f69db30613806be1059d478f80d8"
+    }
+  ]
+}

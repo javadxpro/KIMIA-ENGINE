@@ -634,7 +634,8 @@ std::vector<std::string> WorldEditor::optionLabels() const {
       return {"جابه‌جایی با جهت", "رنگ", "حذف", "بازگشت"};
     }
     case Screen::Move: return {"پایان"};
-    case Screen::RoundEnd: return {"دور جدید", "منو"};
+    case Screen::RoundEnd: return playOnly_ ? std::vector<std::string>{"دور جدید"} :
+                                             std::vector<std::string>{"دور جدید", "منو"};
     case Screen::Lobby: {
       // The same four buttons for everyone, so a seat never surprises: a
       // guest's third button is the team swap, the host's is the kick-off.
@@ -669,7 +670,8 @@ std::vector<std::pair<std::string, std::string>> WorldEditor::holdPad() const {
     }
     if (arenaMode()) {
       // Hold to fire, like a real trigger; the arrows aim and move.
-      return {{"↑", "up"}, {"←", "left"}, {"↓", "down"}, {"→", "right"}, {"شلیک", "f"}};
+      return {{"↑", "up"}, {"←", "left"}, {"↓", "down"}, {"→", "right"},
+              {"نشانه ←", "q"}, {"نشانه →", "e"}, {"شلیک", "f"}};
     }
     if (teamSize() > 1U) {
       return {{"↑", "up"},    {"←", "left"},  {"↓", "down"}, {"→", "right"},
@@ -690,6 +692,7 @@ std::vector<std::pair<std::string, std::string>> WorldEditor::tapPad() const {
     if (arenaMode()) {
       pads.push_back({"شلیک", "f"});
       pads.push_back({"خشاب", "r"});
+      if (lootMode()) pads.push_back({"درمان", "h"});
       return pads;
     }
     if (shotMode()) return pads;
@@ -708,6 +711,7 @@ std::vector<std::pair<std::string, std::string>> WorldEditor::tapPad() const {
   if (!playing() || screen_ == Screen::RoundEnd) return {};
   // Arena mode (stage 30): a rifle, not a ball.
   if (arenaMode()) {
+    if (lootMode()) return {{"شلیک", "f"}, {"خشاب", "r"}, {"درمان", "h"}, {"منو", "b"}};
     return {{"شلیک", "f"}, {"خشاب", "r"}, {"منو", "b"}};
   }
   if (shotMode()) return {{"توپ از نو", "r"}, {"منو", "b"}};
@@ -1033,7 +1037,8 @@ void WorldEditor::choose(i32 optionIndex) {
     }
     case Screen::RoundEnd: {
       if (optionIndex == 0) {
-        resetBall();  // a new round: tee, cup 1, clean scorecard
+        if (eliminationMode()) enterPlay();
+        else resetBall();  // a new round: tee, cup 1, clean scorecard
       } else if (optionIndex == 1) {
         backToMenu();
       }

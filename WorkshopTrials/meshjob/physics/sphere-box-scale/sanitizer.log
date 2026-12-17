@@ -1,0 +1,4 @@
+---reference-san---
+seed=284971 cases=40000 reference_hits=3769 hit=3747 miss=36231 indeterminate=22 invalid=0 failures=0 max_positive_gap_over_radius=1.000001e-06
+---corner-san---
+seed=834017 tests=8000 failures=0 max_normal_error=2.4825342e-16 max_penetration_error=3.3087225e-24

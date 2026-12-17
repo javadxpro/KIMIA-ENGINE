@@ -1,0 +1,11 @@
+FAIL physics_sphere_aabb_small_scale_separation_and_face_sweep: /home/user/KIMIA-ENGINE/.local/meshjob12/source/Tests/src/PhysicsTests.cpp:5671: hit.time > 0.49999 && hit.time <= 0.500000001 && hit.normal.x==1.0
+FAIL physics_sphere_aabb_small_edge_corner_distance_and_outputs: /home/user/KIMIA-ENGINE/.local/meshjob12/source/Tests/src/PhysicsTests.cpp:5678: kimia::sweepSphereAabb({2*r,2*r,0},r,{}, {},half,{},hit)==kimia::MeshSweepStatus::Miss
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+NOTE street_iran live action clip observed=1
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions
+SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot
+SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials
+965/967 tests passed, 2 FAILED

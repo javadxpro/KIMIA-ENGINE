@@ -1,0 +1,204 @@
+KIMIA_TESTS 1
+
+# KTests runs this KGL suite; it contains engine and tooling checks,
+# never tests of KGL's own parser or the KTests runner.
+test "KIMIA C++ engine unit suite" {
+  exec "{build}/bin/kimia_tests"
+  expect-exit 0
+}
+
+test "every version written down is the engine's, and the package contract holds" {
+  requires python
+  exec "{python}" Tools/check_release_versions.py --root "{root}" --quiet
+  expect-exit 0
+}
+
+test "WebRTC browser bridge" {
+  requires node
+  exec "{node}" Tests/WebGLPeerTests.cjs
+  expect-exit 0
+}
+
+test "WebGL touch joystick" {
+  requires node
+  exec "{node}" Tests/WebGLTouchStickTests.cjs
+  expect-exit 0
+}
+
+test "WebGL audio bridge" {
+  requires node
+  exec "{node}" Tests/WebGLAudioTests.cjs
+  expect-exit 0
+}
+
+test "KWG web loader" {
+  requires node
+  exec "{node}" Tests/KwgLoaderTests.cjs
+  expect-exit 0
+}
+
+test "KWG bundle (manifest + module -> one page)" {
+  exec "{build}/bin/kimia_kwg" bundle --root "{root}" --project Games/street_iran.kgame --wasm Tests/assets/kwg-stub.wasm --out "{build}/kwg-street.html" --view 480x270 --verify
+  expect-exit 0
+}
+
+test "KWG bundle refuses a module that cannot boot" {
+  exec "{build}/bin/kimia_kwg" bundle --root "{root}" --project Games/street_iran.kgame --wasm Tests/assets/kwg-stub-bad.wasm --out "{build}/kwg-rejected.html"
+  expect-exit 1
+}
+
+test "KWG page verifies against its module" {
+  exec "{build}/bin/kimia_kwg" verify --page "{build}/kwg-street.html" --wasm Tests/assets/kwg-stub.wasm
+  expect-exit 0
+}
+
+# KNG: a native package, built by a real toolchain and run, in one suite entry.
+# The guard is `unix`, not a compiler name: the KGL grammar wants an identifier
+# and `g++` is not one, and a compiler is already proven to exist — these very
+# binaries were compiled to get here. Which compiler is then the pipeline's own
+# probe (zig, clang++, g++), so the entry passes with any of them.
+test "KNG frontends answer without touching a compiler" {
+  exec "{build}/bin/kimia" frontends
+  expect-exit 0
+}
+
+test "KNG refuses a format it does not have" {
+  exec "{build}/bin/kimia" build --format dmg --project Examples/KngSmoke/kng-smoke.kngproj
+  expect-exit 2
+}
+
+test "KNG builds a native package and runs it (cxx frontend)" {
+  requires unix
+  exec "{build}/bin/kimia" build --format kng --toolchain g++ --project Examples/KngSmoke/kng-smoke.kngproj --out "{build}/kng-smoke.kng" --run
+  expect-exit 0
+}
+
+test "KNG runtime verifies the package a build wrote" {
+  requires unix
+  exec "{build}/bin/kimia_kng" verify "{build}/kng-smoke.kng"
+  expect-exit 0
+}
+
+test "KNG runtime extracts a package to a directory it is told" {
+  requires unix
+  exec "{build}/bin/kimia_kng" extract "{build}/kng-smoke.kng" "{build}/kng-smoke-extracted"
+  expect-exit 0
+}
+
+test "KNG runtime runs the package it verified" {
+  requires unix
+  exec "{build}/bin/kimia_kng" run "{build}/kng-smoke.kng" --dir "{build}/kng-smoke-run" --fresh
+  expect-exit 0
+}
+
+# The KGL half of the format: a real game project goes in, KGL's own parser
+# validates it, the manifest and world are packaged as `program`, the asset
+# directories the world opens go in beside them, and the payload — a host that
+# links the engine's KGL library — re-validates the project from inside the
+# package. This entry needs `build/libkimia_*.a`, so it follows a real
+# `cmake --build build`; that is what `link =` means and the pipeline says so.
+test "KNG packages a real KGL game and its host re-validates it" {
+  requires unix
+  exec "{build}/bin/kimia" build --format kng --project Examples/KngSmoke/kng-kgl.kngproj --out "{build}/kng-street-host.kng" --run
+  expect-exit 0
+}
+
+test "KNG refuses a recipe whose language has no frontend" {
+  exec "{build}/bin/kimia" build --format kng --project Tests/assets/kng-csharp.kngproj --out "{build}/kng-csharp.kng"
+  expect-exit 1
+}
+
+test "world asset references" {
+  requires python
+  exec "{python}" Tools/check_world_assets.py --root "{root}"
+  expect-exit 0
+}
+
+test "First3DScene capture and input" {
+  requires python
+  exec "{python}" Tests/test_first3d_example.py "{build}/bin/kimia_first3d"
+  expect-exit 0
+}
+
+test "mobile asset texture budget" {
+  requires python
+  exec "{python}" Tests/test_asset_intake.py
+  expect-exit 0
+}
+
+test "OBJ material dependencies" {
+  requires python
+  exec "{python}" Tests/test_obj_material_check.py
+  expect-exit 0
+}
+
+test "asset image optimizer" {
+  requires python
+  exec "{python}" Tests/test_asset_optimizer.py
+  expect-exit 0
+}
+
+test "asset audio optimizer" {
+  requires python
+  requires ffmpeg
+  exec "{python}" Tests/test_audio_optimizer.py
+  expect-exit 0
+}
+
+test "verified IFS asset fetch" {
+  requires python
+  exec "{python}" Tests/test_ifs_fetch.py
+  expect-exit 0
+}
+
+test "WebGL mobile texture preload mapping" {
+  requires python
+  exec "{python}" Tests/test_webgl_mobile_preload.py
+  expect-exit 0
+}
+
+test "WebGL artifact checker fixtures" {
+  requires python
+  exec "{python}" Tests/test_webgl_artifact_checker.py
+  expect-exit 0
+}
+
+test "static web package fixture" {
+  requires unix
+  requires python
+  exec "{python}" Tests/test_package_street_web_release.py
+  expect-exit 0
+}
+
+test "local HTTPS hosting helper" {
+  requires python
+  requires openssl
+  exec "{python}" Tests/test_serve_webgl_lan.py
+  expect-exit 0
+}
+
+test "complete IFS game assembly contract" {
+  requires python
+  exec "{python}" Tests/test_build_ifs_game.py
+  expect-exit 0
+}
+
+test "frame benchmark published-match contract" {
+  requires python
+  exec "{python}" Tests/test_bench_frame.py --binary "{build}/bin/kimia_bench_frame"
+  expect-exit 0
+}
+
+
+test "neural football training contract" {
+  requires python
+  exec "{python}" Tests/test_neural_train.py --binary "{build}/bin/kimia_train_football"
+  expect-exit 0
+}
+
+
+test "neural mode published-game integration" {
+  requires python
+  exec "{python}" Tests/test_neural_cli.py --binary "{build}/bin/kimia_world"
+  expect-exit 0
+}

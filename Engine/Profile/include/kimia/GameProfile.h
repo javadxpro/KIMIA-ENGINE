@@ -14,6 +14,18 @@ enum class BallType { Accurate, Fantasy };
 // Ground/sky presets. Asphalt is the street-football surface.
 enum class EnvironmentKind { Grass, Sand, Night, Asphalt };
 
+// An opt-in, fixed-centre safe circle for an elimination round, in metres
+// and seconds. Disabled by default, so old profiles keep their behaviour.
+struct SafeZoneSpec {
+  bool enabled = false;
+  f64 startRadius = 28.0;
+  f64 endRadius = 6.0;
+  f64 waitSeconds = 30.0;
+  f64 shrinkSeconds = 90.0;
+  f64 damagePerSecond = 6.0;
+};
+bool validSafeZone(const SafeZoneSpec& spec);
+
 // Where a player of a squad lives on the pitch (stage 38). Four labels
 // because that is all a game needs to feel organised: a keeper who is always
 // the keeper, defenders who hold, mids who link, and a striker who stays on.
@@ -263,6 +275,12 @@ struct GameProfile {
   // the weapon, the profile only supplies numbers — no pay-to-win, because
   // there is nothing to buy.
   bool arena = false;
+  // Team elimination is opt-in; ordinary arenas keep their respawn rules.
+  bool elimination = false;
+  SafeZoneSpec safeZone;
+  bool loot = false;  // optional finite reserve and pickup inventory in elimination arena
+  bool armor = false; // optional armor pickups and bullet mitigation, requires loot
+  bool lootDrops = false; // drop remaining reserve and kits after elimination
   u32 health = 100U;   // hit points each fighter starts with
   u32 magazine = 30U;  // rounds before a reload
   f64 fireRate = 6.0;  // shots per second

@@ -1,0 +1,5 @@
+seed=676412 cases=6000 static hit=578 miss=1310 indeterminate=1112 approaching hit=1405 miss=0 indeterminate=1595 invalid=0 failures=0 max_early_over_radius=4.99729361
+
+real	0m0.076s
+user	0m0.076s
+sys	0m0.000s

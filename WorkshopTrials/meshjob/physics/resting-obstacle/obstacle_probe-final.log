@@ -1,0 +1,4 @@
+case=touching status=0 x=-1.00000000003e-06 vx=0 impacts=0 maxPen=1.00000000006e-06 report=0
+case=shallow_pinch status=2 x=0 vx=0 impacts=0 maxPen=0 report=42
+case=deep_pinch status=2 x=0 vx=0 impacts=0 maxPen=0 report=42
+case=leave_and_hit status=0 x=0.6999989 vx=0 impacts=1 maxPen=0 report=0

@@ -1,0 +1,67 @@
+[  2%] Built target kimia_core
+[  4%] Built target kimia_scene
+[  5%] Built target kimia_ufbx
+[  6%] Built target kimia_stb_vorbis
+[  7%] Built target kimia_dr
+[  8%] Built target kimia_stb_image
+[  9%] Built target kimia_stb_image_write
+[ 11%] Built target kimia_kng_format
+[ 12%] Built target kimia_runtime
+[ 17%] Built target kimia_physics
+[ 18%] Built target kimia_profile
+[ 21%] Built target kimia_net
+[ 26%] Built target kimia_assets
+[ 27%] Built target kimia_golf
+[ 27%] Building CXX object CMakeFiles/kimia_bench_physics.dir/Tools/src/kimia_bench_physics.cpp.o
+[ 27%] Building CXX object CMakeFiles/kimia_assets_cli.dir/Tools/src/kimia_assets.cpp.o
+[ 28%] Linking CXX executable bin/kimia_bench_physics
+[ 28%] Built target kimia_bench_physics
+[ 28%] Building CXX object CMakeFiles/kimia_kng_runtime.dir/Engine/KNG/src/KngRuntimeMain.cpp.o
+[ 29%] Linking CXX executable bin/kimia_kng
+[ 29%] Built target kimia_kng_runtime
+[ 29%] Building CXX object CMakeFiles/kimia_broker.dir/Tools/src/kimia_broker.cpp.o
+[ 30%] Linking CXX executable bin/kimia_broker
+[ 31%] Linking CXX executable bin/kimia_assets_cli
+[ 31%] Built target kimia_broker
+[ 32%] Building CXX object CMakeFiles/kimia_lobby.dir/Tools/src/kimia_lobby.cpp.o
+[ 32%] Built target kimia_assets_cli
+[ 44%] Built target kimia_world
+[ 49%] Built target kimia_renderer
+[ 51%] Built target kimia_platform
+[ 52%] Built target kimia_raytracer
+[ 53%] Built target kimia_asset_gen
+[ 56%] Built target kimia_view
+[ 59%] Built target kimia_kgl
+[ 60%] Built target kimia_bench_frame
+[ 61%] Built target kimia_train_football
+[ 61%] Building CXX object CMakeFiles/kimia_raytrace_cli.dir/Tools/src/kimia_raytrace.cpp.o
+[ 61%] Linking CXX executable bin/kimia_lobby
+[ 61%] Built target kimia_lobby
+[ 61%] Building CXX object CMakeFiles/kimia_kgl_tool.dir/Tools/src/kimia_kgl.cpp.o
+[ 62%] Linking CXX executable bin/kimia_raytrace
+[ 62%] Built target kimia_raytrace_cli
+[ 63%] Building CXX object CMakeFiles/kimia_kwg_tool.dir/Tools/src/kimia_kwg.cpp.o
+[ 64%] Linking CXX executable bin/kimia_kgl
+[ 64%] Built target kimia_kgl_tool
+[ 65%] Built target kimia_ktests_tool
+[ 68%] Built target kimia_app
+asset_gen: test assets written to /home/user/KIMIA-ENGINE/.local/meshjob/source/Tests/assets
+[ 68%] Built target kimia_generate_assets
+[ 69%] Built target kimia_kng_build
+[ 70%] Building CXX object CMakeFiles/kimia_hello.dir/Examples/HelloWindow.cpp.o
+[ 70%] Linking CXX executable bin/kimia_hello
+[ 70%] Built target kimia_hello
+[ 71%] Built target kimia_first3d
+[ 71%] Building CXX object CMakeFiles/kimia_remote.dir/Examples/RemoteView.cpp.o
+[ 71%] Linking CXX executable bin/kimia_kwg
+[ 71%] Built target kimia_kwg_tool
+[ 71%] Building CXX object CMakeFiles/kimia_cli.dir/Tools/src/kimia.cpp.o
+[ 72%] Linking CXX executable bin/kimia_remote
+[ 72%] Built target kimia_remote
+[ 74%] Built target kimia_world_app
+[ 75%] Building CXX object CMakeFiles/kimia_golf_app.dir/Examples/GolfGame.cpp.o
+[ 76%] Linking CXX executable bin/kimia
+[ 76%] Built target kimia_cli
+[100%] Built target kimia_tests
+[100%] Linking CXX executable bin/kimia_golf
+[100%] Built target kimia_golf_app

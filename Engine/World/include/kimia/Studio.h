@@ -38,10 +38,15 @@ std::string handleApi(WorldEditor& editor, const std::string& path,
 // outside the assets.
 std::string saveAssetFile(WorldEditor& editor, const std::map<std::string, std::string>& params,
                           const std::string& bytes);
+// Parse a project into memory; never writes the configured project file.
+std::string importWorldText(WorldEditor& editor, const std::string& text);
 
 // The Workbench page itself: one self-contained HTML document with no
 // external files, so it works offline on a phone exactly as on a desktop.
 std::string benchPage();
+
+// Architecture sandbox UI backed by the same WorldEditor and KIMIA renderer.
+std::string architecturePage();
 
 }  // namespace studio
 }  // namespace kimia

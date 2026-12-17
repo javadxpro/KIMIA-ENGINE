@@ -1,0 +1,36 @@
+run=1 version=before
+seed=676412 cases=6000 static hit=578 miss=1310 indeterminate=1112 approaching hit=1405 miss=0 indeterminate=1595 invalid=0 failures=0 max_early_over_radius=4.99729361
+
+real	0m0.085s
+user	0m0.085s
+sys	0m0.000s
+run=1 version=after
+seed=676412 cases=6000 static hit=0 miss=1313 indeterminate=1687 approaching hit=839 miss=0 indeterminate=2161 invalid=0 failures=0 max_early_over_radius=1.000001e-06
+
+real	0m0.107s
+user	0m0.103s
+sys	0m0.004s
+run=2 version=before
+seed=676412 cases=6000 static hit=578 miss=1310 indeterminate=1112 approaching hit=1405 miss=0 indeterminate=1595 invalid=0 failures=0 max_early_over_radius=4.99729361
+
+real	0m0.076s
+user	0m0.076s
+sys	0m0.000s
+run=2 version=after
+seed=676412 cases=6000 static hit=0 miss=1313 indeterminate=1687 approaching hit=839 miss=0 indeterminate=2161 invalid=0 failures=0 max_early_over_radius=1.000001e-06
+
+real	0m0.103s
+user	0m0.103s
+sys	0m0.000s
+run=3 version=before
+seed=676412 cases=6000 static hit=578 miss=1310 indeterminate=1112 approaching hit=1405 miss=0 indeterminate=1595 invalid=0 failures=0 max_early_over_radius=4.99729361
+
+real	0m0.077s
+user	0m0.076s
+sys	0m0.000s
+run=3 version=after
+seed=676412 cases=6000 static hit=0 miss=1313 indeterminate=1687 approaching hit=839 miss=0 indeterminate=2161 invalid=0 failures=0 max_early_over_radius=1.000001e-06
+
+real	0m0.102s
+user	0m0.102s
+sys	0m0.000s

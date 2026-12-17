@@ -1,0 +1,226 @@
+[1/2] cd /home/user/KIMIA-ENGINE/.local/meshjob12/build && /home/user/KIMIA-ENGINE/.local/meshjob12/tools/cmake/data/bin/cmake -E env KIMIA_ASSET_DIR="/home/user/KIMIA-ENGINE/.local/meshjob12/source/Tests/assets" /home/user/KIMIA-ENGINE/.local/meshjob12/build/bin/kimia_asset_gen
+asset_gen: test assets written to /home/user/KIMIA-ENGINE/.local/meshjob12/source/Tests/assets
+[1/2] KIMIA: running the KTests suite
+[RUN ] KIMIA C++ engine unit suite
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+NOTE street_iran live action clip observed=1
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions
+SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot
+SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials
+968/968 tests passed
+[PASS] KIMIA C++ engine unit suite (exit 0)
+[RUN ] every version written down is the engine's, and the package contract holds
+46/46 release-version and package checks passed
+[PASS] every version written down is the engine's, and the package contract holds (exit 0)
+[RUN ] WebRTC browser bridge
+WebRTC peer mock flow passed (SDP, QR, hello/ready lobby, seat startup and binary packets).
+[PASS] WebRTC browser bridge (exit 0)
+[RUN ] WebGL touch joystick
+WebGL touch-stick tests passed
+[PASS] WebGL touch joystick (exit 0)
+[RUN ] WebGL audio bridge
+[kimia] Audio decode failed: bad Error: bad wav
+    at BrokenAudio.decodeAudioData (/home/user/KIMIA-ENGINE/.local/meshjob12/source/Tests/WebGLAudioTests.cjs:36:79)
+    at /home/user/KIMIA-ENGINE/.local/meshjob12/source/Web/game-audio.js:31:62
+[kimia] Audio decode failed: bad Error: synchronous error
+    at ThrowingAudio.decodeAudioData (/home/user/KIMIA-ENGINE/.local/meshjob12/source/Tests/WebGLAudioTests.cjs:42:65)
+    at /home/user/KIMIA-ENGINE/.local/meshjob12/source/Web/game-audio.js:31:62
+WebGL audio bridge tests passed
+[PASS] WebGL audio bridge (exit 0)
+[RUN ] KWG web loader
+KWG loader tests passed
+[PASS] KWG web loader (exit 0)
+[RUN ] KWG bundle (manifest + module -> one page)
+KWG bundle ok: فوتبال خیابونی ایران (street-iran)
+  module 103 bytes inlined yes, page 12929 bytes, assets checked 32
+[PASS] KWG bundle (manifest + module -> one page) (exit 0)
+[RUN ] KWG bundle refuses a module that cannot boot
+Games/street_iran.kgame: error: module does not export the KWG ABI: kwg_step, kwg_frame, kwg_frame_width, kwg_frame_height — the page would boot and sit there, so the build stops here
+missing export: kwg_step
+missing export: kwg_frame
+missing export: kwg_frame_width
+missing export: kwg_frame_height
+[PASS] KWG bundle refuses a module that cannot boot (exit 1)
+[RUN ] KWG page verifies against its module
+exports (7): kwg_init kwg_step kwg_frame kwg_frame_width kwg_frame_height kwg_event memory
+KWG ABI: complete (input wired)
+page check ok: /home/user/KIMIA-ENGINE/.local/meshjob12/build/kwg-street.html carries this module byte for byte
+[PASS] KWG page verifies against its module (exit 0)
+[RUN ] KNG frontends answer without touching a compiler
+KNG language frontends — what a build actually does today:
+
+  cxx
+    state  implemented
+    how    every `source =` is compiled and linked by the detected toolchain, and the payload's first bytes must be a real PE/ELF/Mach-O image for the declared target or the build stops
+    needs  nothing — this is the pipeline that runs today
+
+  kgl
+    state  partial
+    how    the KGL manifest is read by Engine/KGL's own parser (no second reader here); its world and every model, texture and clip it references are validated before anything is written, and all of it is packaged under its repo-relative path; the native half is the `source =` host that boots the engine
+    needs  an ahead-of-time path for KGL programs. Today a KGL program runs on LogicRuntime, so a KNG built this way carries native engine code and interpreted game logic — which is exactly what the runtime records in its notes, because 'KGL compiled to machine code' would be the rename-the-extension trick this format exists to refuse
+
+  csharp
+    state  not implemented
+    how    nothing: `kimia build` stops with this row's `needs` text rather than emit a package
+    needs  a real NativeAOT toolchain (`dotnet publish /p:PublishAot`) plus a bridge from KIMIA's engine calls to the AOT runtime. There is no dotnet on this box, so a frontend here would be a wrapper with a new name — the one thing the brief rules out
+
+A frontend that is not implemented stops the build with this text. KNG does not
+emit a package whose payload is not native machine code for the target it names.
+[PASS] KNG frontends answer without touching a compiler (exit 0)
+[RUN ] KNG refuses a format it does not have
+XX --format dmg does not exist. KNG is the only package format; a second one would need its own magic, its own
+   runtime and its own tests, which is a decision (Documentation/KNG.md), not a flag.
+[PASS] KNG refuses a format it does not have (exit 2)
+[RUN ] KNG builds a native package and runs it (cxx frontend)
+KNG-SMOKE payload alive, target=linux
+KNG-SMOKE asset scene=street grid=16x12 player=kian
+KNG-SMOKE tick 0 t=0
+KNG-SMOKE tick 1 t=0.0166667
+KNG-SMOKE tick 2 t=0.0333333
+KNG-SMOKE tick 3 t=0.05
+KNG-SMOKE tick 4 t=0.0666667
+KNG-SMOKE done
+==> building Examples/KngSmoke/kng-smoke.kngproj for auto as KNG
+ ok  /home/user/KIMIA-ENGINE/.local/meshjob12/build/kng-smoke.kng
+      target     linux-x64
+      toolchain  g++ (g++ (Debian 12.2.0-14+deb12u1) 12.2.0)
+      payload    18.4 KiB  (1 translation units)
+      assets     1 file(s), 0 shader(s), 36 B stored
+      package    18.8 KiB
+      time       compile 0.50s, link 0.05s, total 0.55s
+ ok  ran the payload: exit 0 (the game printed above)
+[PASS] KNG builds a native package and runs it (cxx frontend) (exit 0)
+[RUN ] KNG runtime verifies the package a build wrote
+ ok  /home/user/KIMIA-ENGINE/.local/meshjob12/build/kng-smoke.kng — 2 entries, 18.4 KiB stored, payload is a native image for linux-x64
+[PASS] KNG runtime verifies the package a build wrote (exit 0)
+[RUN ] KNG runtime extracts a package to a directory it is told
+ ok  /home/user/KIMIA-ENGINE/.local/meshjob12/build/kng-smoke-extracted — 2 file(s) written, 0 already current
+[PASS] KNG runtime extracts a package to a directory it is told (exit 0)
+[RUN ] KNG runtime runs the package it verified
+KNG-SMOKE payload alive, target=linux
+KNG-SMOKE asset scene=street grid=16x12 player=kian
+KNG-SMOKE tick 0 t=0
+KNG-SMOKE tick 1 t=0.0166667
+KNG-SMOKE tick 2 t=0.0333333
+KNG-SMOKE tick 3 t=0.05
+KNG-SMOKE tick 4 t=0.0666667
+KNG-SMOKE done
+[PASS] KNG runtime runs the package it verified (exit 0)
+[RUN ] KNG packages a real KGL game and its host re-validates it
+KNG-HOST native payload ran KGL's own parser
+KNG-HOST game=street-iran title=فوتبال خیابونی ایران world=Worlds/street_iran.kimia target=web assets_checked=32
+==> building Examples/KngSmoke/kng-kgl.kngproj for auto as KNG
+ ok  /home/user/KIMIA-ENGINE/.local/meshjob12/build/kng-street-host.kng
+      target     linux-x64
+      toolchain  g++ (g++ (Debian 12.2.0-14+deb12u1) 12.2.0)
+      payload    2.35 MB  (1 translation units)
+      assets     29 file(s), 0 shader(s), 5.52 MB stored
+      package    7.87 MB
+      time       compile 0.47s, link 0.08s, total 0.62s
+ ok  ran the payload: exit 0 (the game printed above)
+[PASS] KNG packages a real KGL game and its host re-validates it (exit 0)
+[RUN ] KNG refuses a recipe whose language has no frontend
+==> building Tests/assets/kng-csharp.kngproj for auto as KNG
+XX csharp-refused: csharp frontend is not implemented: a real NativeAOT toolchain (`dotnet publish /p:PublishAot`) plus a bridge from KIMIA's engine calls to the AOT runtime. There is no dotnet on this box, so a frontend here would be a wrapper with a new name — the one thing the brief rules out
+[PASS] KNG refuses a recipe whose language has no frontend (exit 1)
+[RUN ] world asset references
+World asset reference check passed: 30 references in 1 world(s)
+[PASS] world asset references (exit 0)
+[RUN ] First3DScene capture and input
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.816s
+
+OK
+[PASS] First3DScene capture and input (exit 0)
+[RUN ] mobile asset texture budget
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.088s
+
+OK
+[PASS] mobile asset texture budget (exit 0)
+[RUN ] OBJ material dependencies
+.............
+----------------------------------------------------------------------
+Ran 13 tests in 0.594s
+
+OK
+[PASS] OBJ material dependencies (exit 0)
+[RUN ] asset image optimizer
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.626s
+
+OK
+[PASS] asset image optimizer (exit 0)
+[SKIP] asset audio optimizer (missing ffmpeg)
+[RUN ] verified IFS asset fetch
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.003s
+
+OK
+[PASS] verified IFS asset fetch (exit 0)
+[RUN ] WebGL mobile texture preload mapping
+.
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+OK
+[PASS] WebGL mobile texture preload mapping (exit 0)
+[RUN ] WebGL artifact checker fixtures
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.084s
+
+OK
+[PASS] WebGL artifact checker fixtures (exit 0)
+[RUN ] static web package fixture
+.
+----------------------------------------------------------------------
+Ran 1 test in 0.074s
+
+OK
+[PASS] static web package fixture (exit 0)
+[RUN ] local HTTPS hosting helper
+....WebGL output not found: /tmp/tmpvo89420r/webgl-release/kimia_webgl.html
+Build it first with the webgl-release CMake preset.
+.
+----------------------------------------------------------------------
+Ran 5 tests in 1.061s
+
+OK
+[PASS] local HTTPS hosting helper (exit 0)
+[RUN ] complete IFS game assembly contract
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 0.016s
+
+OK
+[PASS] complete IFS game assembly contract (exit 0)
+[RUN ] frame benchmark published-match contract
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.027s
+
+OK
+[PASS] frame benchmark published-match contract (exit 0)
+[RUN ] neural football training contract
+......
+----------------------------------------------------------------------
+Ran 6 tests in 2.253s
+
+OK
+[PASS] neural football training contract (exit 0)
+[RUN ] neural mode published-game integration
+......
+----------------------------------------------------------------------
+Ran 6 tests in 1.114s
+
+OK
+[PASS] neural mode published-game integration (exit 0)
+Test suite: 31 passed, 0 failed, 1 skipped

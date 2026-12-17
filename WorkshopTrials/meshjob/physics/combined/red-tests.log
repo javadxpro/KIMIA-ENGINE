@@ -1,0 +1,11 @@
+FAIL physics_mesh_ball_ground_rejects_ball_pinned_through_ground_atomically: /home/user/KIMIA-ENGINE/.local/meshjob2/source/Tests/src/PhysicsTests.cpp:3787: kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report) == kimia::MeshBallGroundStatus::Unresolved
+FAIL physics_mesh_ball_ground_rejects_dynamic_box_pinned_through_ground_atomically: /home/user/KIMIA-ENGINE/.local/meshjob2/source/Tests/src/PhysicsTests.cpp:3823: kimia::advanceMeshBallGround(mesh,body,ball,0.1,1.0/120.0,settings,report,&box) == kimia::MeshBallGroundStatus::Unresolved
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+NOTE street_iran live action clip observed=1
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions
+SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot
+SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials
+929/931 tests passed, 2 FAILED

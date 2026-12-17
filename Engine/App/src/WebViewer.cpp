@@ -606,7 +606,7 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
 
   std::string response;
   // --- File uploads: the one route with a POST body ---
-  if (path == "/api/asset/upload") {
+  if (path == "/api/asset/upload" || path == "/api/architecture/import-world") {
     if (method != "POST") {
       response = errorResponse(405, "upload with POST");
     } else {

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <kimia/Loot.h>
 #include <kimia/Animator.h>
+#include <kimia/Architecture.h>
 #include <kimia/AssetManager.h>
 #include <kimia/AssetPipeline.h>
 #include <kimia/GameProfile.h>
@@ -15,6 +17,7 @@
 #include <kimia/Picking.h>
 #include <kimia/Physics.h>
 #include <kimia/Scene.h>
+#include <kimia/SceneHistory.h>
 #include <kimia/Types.h>
 #include <kimia/Vec.h>
 #include <kimia/WorldTuning.h>
@@ -91,6 +94,7 @@ struct WorldData {
   // The game's controls: actions and how they are triggered.
   InputMap input;
   std::map<u32, f64> characterAiPowers;  // stable team/formation-slot keys, authored overrides
+  std::vector<architecture::Level> architectureLevels;
   GameProfile profile;  // the game this world belongs to (copied on create)
   PlayerConfig player;
   BallConfig ball;
@@ -120,6 +124,13 @@ void applyProfileDefaults(WorldData& world);
 // Fills world.scene with an EMPTY ground (just the floor plane, sized by the
 // profile's field) — the user builds their game on it object by object.
 void buildEmptyWorldScene(WorldData& world);
+
+// Runtime-only belongings from one eliminated fighter. Never serialized as
+// scene geometry. The map key used by WorldEditor is the fighter ID.
+struct ArenaLootDrop {
+  Vec3 position;
+  LootInventory contents;
+};
 
 // The option-driven editor / builder. Every interaction is a menu option
 // (Num1..Num6 taps) or a named action; nothing requires a keyboard.
@@ -193,8 +204,28 @@ class WorldEditor {
   void createWorld();                            // fresh EMPTY ground with the current profile
   void createWorld(const GameProfile& profile);  // fresh EMPTY ground for this game
   bool loadWorld(const std::string& path, std::string& error);
+  // Import project text transactionally without changing the configured save path.
+  bool loadWorldText(const std::string& text, std::string& error);
   bool saveWorld(const std::string& path, std::string& error);
   std::string lastError() const { return lastError_; }
+
+  // Scene-only edit transactions. Call under the editor lock, and do not
+  // mutate the scene between begin and commit except for the intended edit.
+  SceneHistory::Transaction beginSceneEdit();
+  bool commitSceneEdit(SceneHistory::Transaction transaction);
+  bool undoSceneEdit(std::string& error);
+  bool redoSceneEdit(std::string& error);
+  bool canUndoSceneEdit() const;
+  bool canRedoSceneEdit() const;
+  bool sceneHistoryLimited() const { return sceneHistory_.limited(); }
+  void clearSceneHistory() { sceneHistory_.clear(); }
+
+  const std::vector<architecture::Level>& architectureLevels() const { return world_.architectureLevels; }
+  bool createArchitectureLevel(const std::string& name, f64 elevation, std::string& id, std::string& error);
+  bool updateArchitectureLevel(const std::string& id, const std::string& name, f64 elevation, std::string& error);
+  bool deleteArchitectureLevel(const std::string& id, std::string& error);
+  // Empty id unassigns. Validates the entire batch before changing any tag.
+  bool assignArchitectureLevel(const std::string& id, const std::vector<std::string>& names, std::string& error);
 
   // --- Builder info (for rendering) ---
   Vec3 ghostPosition() const { return ghost_; }
@@ -900,6 +931,8 @@ class WorldEditor {
   // nothing changed): a position that is not a number poisons the physics
   // and is written to the file as "nan", which the loader then drops.
   bool setEntityTransform(const std::string& name, const Vec3& position, const Vec3& scale);
+  // PBR material factors, both finite and in [0, 1].
+  bool setEntityMaterial(const std::string& name, f64 roughness, f64 metallic);
   bool setEntityColor(const std::string& name, const Vec3& color);
   bool addEntityTag(const std::string& name, const std::string& tag);
   bool removeEntityTag(const std::string& name, const std::string& tag);
@@ -1037,6 +1070,22 @@ class WorldEditor {
   // The third-person shooter the battleground profile asks for. Off
   // everywhere else, so every football world behaves exactly as before.
   bool arenaMode() const { return world_.profile.arena; }
+  bool eliminationMode() const { return arenaMode() && world_.profile.elimination; }
+  bool lootMode() const { return eliminationMode() && world_.profile.loot; }
+  bool armorMode() const { return lootMode() && world_.profile.armor; }
+  bool lootDropsMode() const { return lootMode() && world_.profile.lootDrops; }
+  const std::map<u32, ArenaLootDrop>& lootDrops() const { return arenaLootDrops_; }
+  u32 armor(u32 id) const;
+  LootInventory lootInventory(u32 id) const;
+  u32 lootRemaining(EntityHandle handle) const;
+  bool lootPickup(EntityHandle handle) const;
+  bool useMedkit();
+  u32 arenaAlive(u32 team) const;
+  u32 arenaWinner() const;
+  bool safeZoneActive() const;
+  f64 safeZoneElapsed() const { return safeZoneElapsed_; }
+  f64 safeZoneRadius() const;
+  bool outsideSafeZone(u32 id) const;
 
   // Hit points left for a fighter (the human is kPrimaryCharacter).
   u32 health(u32 id) const;
@@ -1056,6 +1105,11 @@ class WorldEditor {
   // Held trigger, like the dribble button: the app sets it every frame.
   void setFireHeld(bool held) { fireHeld_ = held; }
   bool fireHeld() const { return fireHeld_; }
+  // A transient presentation cue, distinct from the persistent last-shot query.
+  enum class HitFeedback { None, Hit, ArmorHit, Elimination };
+  HitFeedback hitFeedback() const { return hitFeedbackTime_ > 0.0 ? hitFeedback_ : HitFeedback::None; }
+  std::string hitFeedbackText() const;
+  bool shotTracerVisible() const { return shotTracerTime_ > 0.0 && playing(); }
   // Where the last shot landed and whether it hit somebody — the app draws
   // a tracer along it.
   Vec3 lastShotFrom() const { return lastShotFrom_; }
@@ -1171,6 +1225,11 @@ class WorldEditor {
   void updateAi(f64 seconds);        // drive every computer player one step
   void driveNetSeats(f64 seconds);   // the ledger's humans, one shared tick
   void updateArena(f64 seconds);     // weapons, reloads, respawns
+  void updateSafeZone(f64 seconds);
+  void updateLoot();
+  void dropEliminatedInventory(u32 id);
+  void ageArenaEffects(f64 seconds);
+  LootLimits lootLimits() const;
   void updateTriggers(f64 seconds);  // advance and retire playing clips
   // The skeleton + clips of a model file, parsed once and kept: parsing
   // an FBX per frame would stall the phone. Null when the file holds none.
@@ -1201,6 +1260,7 @@ class WorldEditor {
   EntityHandle ballEntity() const { return world_.scene.find("Ball"); }
 
   WorldData world_;
+  SceneHistory sceneHistory_;
   bool hasWorld_ = false;
   Screen screen_ = Screen::Main;
   std::string worldPath_ = "my_world.kimia";
@@ -1315,12 +1375,22 @@ class WorldEditor {
   std::map<u32, f64> arenaReload_;    // seconds left, 0 = not reloading
   std::map<u32, f64> arenaCooldown_;  // seconds until the next shot is allowed
   std::map<u32, f64> arenaRespawn_;   // seconds until a downed fighter returns
+  f64 safeZoneElapsed_ = 0.0;
+  std::map<u32, f64> safeZoneDamageRemainder_;
+  std::map<u32, LootInventory> lootInventories_;
+  std::map<EntityHandle, LootStack> lootPickups_;
+  std::map<u32, u32> armorDurability_;
+  std::map<EntityHandle, u32> armorPickups_;
+  std::map<u32, ArenaLootDrop> arenaLootDrops_;
   u32 arenaKills1_ = 0U;
   u32 arenaKills2_ = 0U;
   bool fireHeld_ = false;
   Vec3 lastShotFrom_{0.0, 0.0, 0.0};
   Vec3 lastShotTo_{0.0, 0.0, 0.0};
   bool lastShotHit_ = false;
+  f64 shotTracerTime_ = 0.0;
+  f64 hitFeedbackTime_ = 0.0;
+  HitFeedback hitFeedback_ = HitFeedback::None;
   // Per-character jam detection: where it was, how long it has failed to
   // get anywhere, and how long it should keep sidestepping.
   u32 characterAiKey(u32 id) const;

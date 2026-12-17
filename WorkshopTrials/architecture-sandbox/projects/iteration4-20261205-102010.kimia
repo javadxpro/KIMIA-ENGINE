@@ -1,0 +1,44 @@
+# KIMIA scene v1
+# world name ArchitectureSandbox
+# profile name sandbox
+# profile title Architecture Sandbox
+# profile field 40.000000 40.000000
+# profile environment grass
+# profile player speed 4.000000 jump 1.200000
+# profile ball accurate choice on
+# profile kick 2.000000 0.500000 1.200000
+# profile mode kick
+# profile scoring gate
+# profile par 3
+# profile wind 0.000000 0.000000
+# profile team 1
+# profile match 0.000000
+# profile weather 0.000000 0.000000
+# profile time 12.000000
+# profile tricks off
+# profile ai 0.000000
+# profile camera orbit
+# profile rules off
+# profile stamina 0.000000
+# profile arena off
+# profile weapon 100 30 6.000000 17 60.000000 1.800000
+# player speed 4.000000 color 0.200000 0.500000 0.900000
+# ball type accurate
+# env grass
+# score 0
+e "Ground" mesh plane pos 0 0 0 scale 40 1 40 color 0.22 0.45 0.24 rough 0.95
+e "Foundation" mesh cube pos 0 0.15 0 scale 8 0.3 6 color 0.63 0.59 0.52 rough 0.9
+e "Floor" mesh cube pos 0 0.33 0 scale 7.8 0.08 5.8 color 0.73 0.64 0.5 rough 0.75
+e "Back wall" mesh cube pos 0 1.83 -2.88 scale 8 3 0.24 color 0.83 0.8 0.73 rough 0.9
+e "Left wall" mesh cube pos -3.88 1.83 0 scale 0.24 3 6 color 0.81 0.78 0.72 rough 0.9
+e "Right wall" mesh cube pos 3.88 1.83 -1.65 scale 0.24 3 2.7 color 0.8 0.78 0.72 rough 0.9
+e "Right low wall" mesh cube pos 3.88 0.9 1.5 scale 0.24 1.1 3 color 0.8 0.78 0.72 rough 0.9
+e "Front pillar left" mesh cube pos -3.45 1.83 2.88 scale 0.9 3 0.24 color 0.82 0.79 0.73 rough 0.9
+e "Front pillar right" mesh cube pos 3.2 1.83 2.88 scale 1.35 3 0.24 color 0.82 0.79 0.73 rough 0.9
+e "Front lintel" mesh cube pos 0 3.08 2.88 scale 8 0.5 0.24 color 0.82 0.79 0.73 rough 0.9
+e "Interior partition" mesh cube pos 0.9 1.43 -1.05 scale 0.18 2.2 3.5 color 0.88 0.85 0.78 rough 0.9
+e "Tabletop" mesh cube pos -1.8 1.07 0.35 scale 1.9 0.12 1.05 color 0.42 0.28 0.16 rough 0.8
+e "Table base" mesh cube pos -1.8 0.7 0.35 scale 0.2 0.7 0.2 color 0.32 0.27 0.2 rough 0.8
+e "Kitchen counter" mesh cube pos -1.9 0.8 -2.2 scale 2.8 0.9 0.6 color 0.54 0.56 0.49 rough 0.8
+e "Counter top" mesh cube pos -1.9 1.3 -2.2 scale 2.9 0.1 0.65 color 0.87 0.84 0.78 rough 0.6
+e "Terrace" mesh cube pos 0 0.22 4.3 scale 6 0.16 2.7 color 0.68 0.62 0.52 rough 0.9

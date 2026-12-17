@@ -1,0 +1,10 @@
+passes=1 overlap=0 status=2 meshX=0 ballX=0.1 gap=0 reportPen=0
+passes=1 overlap=5e-05 status=2 meshX=0 ballX=0.1 gap=0 reportPen=0
+passes=1 overlap=0.0002 status=2 meshX=0 ballX=0.1 gap=0 reportPen=0
+passes=1 overlap=0.001 status=2 meshX=0 ballX=0.1 gap=0 reportPen=0
+passes=1 overlap=0.01 status=2 meshX=0 ballX=0.1 gap=0 reportPen=0
+passes=4 overlap=0 status=0 meshX=-1.98828e-06 ballX=0.099999 gap=9.88281e-07 reportPen=5e-07
+passes=4 overlap=5e-05 status=2 meshX=0 ballX=0.1 gap=0 reportPen=0
+passes=4 overlap=0.0002 status=2 meshX=0 ballX=0.1 gap=0 reportPen=0
+passes=4 overlap=0.001 status=2 meshX=0 ballX=0.1 gap=0 reportPen=0
+passes=4 overlap=0.01 status=2 meshX=0 ballX=0.1 gap=0 reportPen=0

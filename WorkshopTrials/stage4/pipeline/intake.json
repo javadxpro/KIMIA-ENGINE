@@ -1,0 +1,62 @@
+{
+ "files": [
+  {
+   "bytes": 51,
+   "ext": ".mtl",
+   "kind": "unknown extension",
+   "loadable": false,
+   "over_budget": [],
+   "path": "crate.mtl",
+   "sha256": "bd4de2765fc942b6e315e27661d8466b16e2c8159d1a9979dd897384d7cab7ed"
+  },
+  {
+   "bytes": 375,
+   "ext": ".obj",
+   "kind": "mesh",
+   "loadable": true,
+   "over_budget": [],
+   "path": "crate.obj",
+   "sha256": "de7f165cdfbd8f91c2baeb851ed2f50db8ac9b564be6e4a6e77da2207a83f6d2"
+  },
+  {
+   "bytes": 174,
+   "ext": ".png",
+   "kind": "texture",
+   "loadable": true,
+   "over_budget": [],
+   "path": "crate.png",
+   "px": [
+    64,
+    64
+   ],
+   "sha256": "78ba649f0d061b2952f87a9ccd96eca0c1d70681c917120429ab4ff4c81fd4f2"
+  },
+  {
+   "bytes": 199,
+   "ext": ".json",
+   "kind": "logic_or_scene_data",
+   "loadable": true,
+   "over_budget": [],
+   "path": "move.json",
+   "sha256": "435ccdded16c505c5120a3de7063427dcf82335d1941dbf0f53c2f08f7050c3d"
+  }
+ ],
+ "summary": {
+  "budget_profile": "mobile",
+  "bytes_by_kind": {
+   "logic_or_scene_data": 199,
+   "mesh": 375,
+   "texture": 174,
+   "unknown extension": 51
+  },
+  "file_count": 4,
+  "foreign_bytes": 51,
+  "loadable_bytes": 748,
+  "over_budget_count": 0,
+  "over_budget_files": [],
+  "root": "WorkshopTrials/stage4/pipeline/ready",
+  "texture_limit_px": 1024,
+  "total_bytes": 799,
+  "total_mb": 0.0
+ }
+}

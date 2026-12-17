@@ -1,0 +1,4 @@
+z=-2e-200 radius=1e-200 hit=0 time=42 normal_z=0
+z=-4.9999999999999999e-201 radius=1e-200 hit=1 time=0 normal_z=-1
+z=4.9999999999999999e-201 radius=1e-200 hit=1 time=0 normal_z=1
+z=2e-200 radius=1e-200 hit=0 time=42 normal_z=0

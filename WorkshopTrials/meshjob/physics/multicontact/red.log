@@ -1,0 +1,11 @@
+FAIL physics_mesh_impact_step_rejects_deep_relative_overlap_at_small_radii: /home/user/KIMIA-ENGINE/.local/meshjob3/source/Tests/src/PhysicsTests.cpp:5137: status == kimia::MeshImpactStepStatus::UnresolvedContact
+FAIL physics_mesh_ball_rejects_deep_relative_overlap_atomically_at_small_radius: /home/user/KIMIA-ENGINE/.local/meshjob3/source/Tests/src/PhysicsTests.cpp:5152: kimia::advanceMeshBall(mesh,body,ball,1e-7,1.0/120.0,settings,report) == kimia::MeshBallStepStatus::Unresolved
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+NOTE street_iran live action clip observed=1
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions
+SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot
+SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials
+931/933 tests passed, 2 FAILED

@@ -1,0 +1,44 @@
+
+KIMIA_TEST(physics_mesh_ball_ground_final_mesh_dynamic_penetration_obeys_correction_limit) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-1,-1},{0,1,-1},{0,1,1}},{{0,-1,-1},{0,1,1},{0,-1,1}}}));
+  for (double limit : {0.00001,0.0001}) {
+    kimia::RigidContactBody m,b;
+    m.position={0,3,0};m.inverseMass=0.012922301710159;m.inverseInertia={1,1,1};m.linearVelocity.x=0.0943971698500509;
+    b.position={1.10382019160308,3,0};b.inverseMass=0.0261331466069077;b.inverseInertia={1,1,1};b.linearVelocity.x=-0.0511536384294201;
+    kimia::MeshDynamicBox box;box.body.position={0.499993319437385,3,0};box.body.inverseMass=5.25050362274715;
+    box.body.linearVelocity.x=0.0389019027795062;box.halfExtents={.5,.5,.5};
+    kimia::MeshBallGroundSettings settings;settings.ground.gravity={};settings.ground.substeps=1;settings.supportPasses=1;
+    settings.ground.maxCorrection=limit;settings.obstacles.push_back({{-1.09721660155837,3,0},{.5,.5,.5},0,0,false});
+    kimia::MeshBallGroundReport report;report.meshSupports=42;
+    const auto status=kimia::advanceMeshBallGround(mesh,m,b,.1,1./120,settings,report,&box);
+    if(limit==0.00001){
+      KIMIA_REQUIRE(status==kimia::MeshBallGroundStatus::Unresolved);
+      KIMIA_REQUIRE(m.position.x==0 && m.linearVelocity.x==0.0943971698500509 &&
+                    b.position.x==1.10382019160308 && b.linearVelocity.x==-0.0511536384294201 &&
+                    box.body.position.x==0.499993319437385 && box.body.linearVelocity.x==0.0389019027795062 &&
+                    report.meshSupports==42);
+    } else {
+      KIMIA_REQUIRE(status==kimia::MeshBallGroundStatus::Advanced);
+      kimia::MeshAabbHit hit;
+      KIMIA_REQUIRE(mesh.sweepAabbAtPose({m.position,m.orientation},box.body.position,box.halfExtents,{}, {},hit)==
+                    kimia::MeshSweepStatus::Hit);
+      KIMIA_REQUIRE(hit.penetration>0.00001 && hit.penetration<0.0001);
+    }
+  }
+}
+
+KIMIA_TEST(physics_mesh_deepest_aabb_contact_checks_all_triangles_and_preserves_output) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-1,-1},{0,1,-1},{0,0,1}},{{0.1,-1,-1},{0.1,1,-1},{0.1,0,1}}}));
+  kimia::MeshAabbHit first,deep;
+  KIMIA_REQUIRE(mesh.sweepAabbAtPose({}, {0.5,0,0}, {0.5,0.5,0.5},{},{},first)==kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(first.penetration<1e-12);
+  KIMIA_REQUIRE(mesh.deepestAabbContactAtPose({}, {0.5,0,0}, {0.5,0.5,0.5},deep)==kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(near(deep.penetration,0.1,1e-12) && near(deep.point.x,0.1,1e-12));
+  deep.time=42; deep.penetration=77;
+  KIMIA_REQUIRE(mesh.deepestAabbContactAtPose({}, {5,0,0}, {0.5,0.5,0.5},deep)==kimia::MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(deep.time==42 && deep.penetration==77);
+  KIMIA_REQUIRE(mesh.deepestAabbContactAtPose({}, {}, {0,0.5,0.5},deep)==kimia::MeshSweepStatus::Invalid);
+  KIMIA_REQUIRE(deep.time==42 && deep.penetration==77);
+}

@@ -1,0 +1,6 @@
+file=WorkshopTrials/stage5/fixtures/blender_293_half_skinned.fbx bones=2 vertices=6 weighted=3 multi=0 max_error=0 mean=0 clips=0
+file=WorkshopTrials/stage5/fixtures/max_transformed.fbx bones=5 vertices=528 weighted=528 multi=4 max_error=2.54384e-16 mean=1.41141e-16 clips=1
+file=WorkshopTrials/stage5/fixtures/maya_advanced.fbx bones=3 vertices=108 weighted=108 multi=108 max_error=3.57622e-18 mean=1.40987e-18 clips=0
+file=WorkshopTrials/stage5/fixtures/maya_transformed.fbx bones=3 vertices=108 weighted=108 multi=108 max_error=1.44097e-17 mean=6.92481e-18 clips=0
+file=WorkshopTrials/stage5/fixtures/synthetic_bind_root.fbx bones=2 vertices=240 weighted=240 multi=240 max_error=2.81266e-17 mean=4.07574e-18 clips=1
+file=WorkshopTrials/stage5/fixtures/synthetic_sausage.fbx bones=3 vertices=132 weighted=132 multi=0 max_error=0 mean=0 clips=1

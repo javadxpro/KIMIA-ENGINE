@@ -1,0 +1,13 @@
+FAIL physics_sphere_aabb_tiny_corner_gap_has_diagonal_normal_and_nonnegative_penetration: /home/user/KIMIA-ENGINE/.local/meshjob12/source/Tests/src/PhysicsTests.cpp:5222: status == kimia::MeshSweepStatus::Miss && hit.time == 42.0
+FAIL physics_sphere_aabb_small_scale_separation_and_face_sweep: /home/user/KIMIA-ENGINE/.local/meshjob12/source/Tests/src/PhysicsTests.cpp:5675: hit.time > 0.49999 && hit.time <= 0.500000001 && hit.normal.x==1.0
+FAIL physics_sphere_aabb_small_edge_corner_distance_and_outputs: /home/user/KIMIA-ENGINE/.local/meshjob12/source/Tests/src/PhysicsTests.cpp:5682: kimia::sweepSphereAabb({2*r,2*r,0},r,{}, {},half,{},hit)==kimia::MeshSweepStatus::Miss
+FAIL physics_sphere_aabb_reaches_accepted_endpoint_margin: /home/user/KIMIA-ENGINE/.local/meshjob12/source/Tests/src/PhysicsTests.cpp:5697: status==kimia::MeshSweepStatus::Hit && hit.time==1.0
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+NOTE street_iran live action clip observed=1
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions
+SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot
+SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials
+964/968 tests passed, 4 FAILED

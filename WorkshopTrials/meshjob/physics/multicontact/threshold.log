@@ -1,0 +1,6 @@
+radius=0.1 slop=1e-07 fraction=0.5 status=4
+radius=0.1 slop=1e-07 fraction=2 status=2
+radius=1e-07 slop=1e-13 fraction=0.5 status=4
+radius=1e-07 slop=1e-13 fraction=2 status=2
+radius=1e-11 slop=1e-17 fraction=0.5 status=4
+radius=1e-11 slop=1e-17 fraction=2 status=2

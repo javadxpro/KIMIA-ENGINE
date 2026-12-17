@@ -1,0 +1,3 @@
+file=WorkshopTrials/stage5/fixtures/max_transformed.fbx duration=3.33333 sampled_frames=100 vertices_compared=52800 max_error=5.05921e-16 mean_error=1.26881e-16
+file=WorkshopTrials/stage5/fixtures/synthetic_bind_root.fbx duration=4.95833 sampled_frames=148 vertices_compared=35520 max_error=3.46945e-17 mean_error=8.69541e-18
+file=WorkshopTrials/stage5/fixtures/synthetic_sausage.fbx duration=0.791667 sampled_frames=23 vertices_compared=3036 max_error=1.96262e-17 mean_error=3.75789e-18

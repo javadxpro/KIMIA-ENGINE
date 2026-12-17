@@ -12,6 +12,15 @@
 
 namespace kimia {
 
+bool validSafeZone(const SafeZoneSpec& spec) {
+  return std::isfinite(spec.startRadius) && std::isfinite(spec.endRadius) &&
+         std::isfinite(spec.waitSeconds) && std::isfinite(spec.shrinkSeconds) &&
+         std::isfinite(spec.damagePerSecond) && spec.startRadius>0.0 && spec.startRadius<=1000000.0 &&
+         spec.endRadius>0.0 && spec.endRadius<=spec.startRadius && spec.waitSeconds>=0.0 &&
+         spec.waitSeconds<=86400.0 && spec.shrinkSeconds>=0.001 && spec.shrinkSeconds<=86400.0 &&
+         spec.damagePerSecond>=0.0 && spec.damagePerSecond<=1000.0;
+}
+
 namespace {
 
 constexpr const char* kHeader = "# KIMIA profile v1";
@@ -483,6 +492,16 @@ std::vector<std::string> ProfileIO::lines(const GameProfile& profile) {
   // reads and writes exactly the bytes it already had (the `golden` rule again).
   if (profile.contactPhysics) out.push_back("contact on");
   out.push_back(std::string("arena ") + (profile.arena ? "on" : "off"));
+  if (profile.elimination) out.push_back("elimination on");
+  if (profile.loot) out.push_back("loot on");
+  if (profile.armor) out.push_back("armor on");
+  if (profile.lootDrops) out.push_back("loot-drops on");
+  if (profile.safeZone.enabled && validSafeZone(profile.safeZone)) {
+    const auto& zone=profile.safeZone;
+    out.push_back("zone " + densityText(zone.startRadius) + ' ' + densityText(zone.endRadius) + ' ' +
+                  densityText(zone.waitSeconds) + ' ' + densityText(zone.shrinkSeconds) + ' ' +
+                  densityText(zone.damagePerSecond));
+  }
   out.push_back("weapon " + std::to_string(profile.health) + ' ' + std::to_string(profile.magazine) + ' ' +
                 formatFixed6(profile.fireRate) + ' ' + std::to_string(profile.damage) + ' ' +
                 formatFixed6(profile.range) + ' ' + formatFixed6(profile.reloadTime));
@@ -666,6 +685,44 @@ bool ProfileIO::parseLine(const std::string& rawLine, GameProfile& out) {
     out.arena = value == "on";
     return true;
   }
+  if (key == "loot-drops") {
+    std::string value, extra;
+    if (!(tokens >> value) || (value != "on" && value != "off") || (tokens >> extra)) return false;
+    out.lootDrops = value == "on";
+    return true;
+  }
+  if (key == "armor") {
+    std::string value, extra;
+    if (!(tokens >> value) || (value != "on" && value != "off") || (tokens >> extra)) return false;
+    out.armor = value == "on";
+    return true;
+  }
+  if (key == "loot") {
+    std::string value, extra;
+    if (!(tokens >> value) || (value != "on" && value != "off") || (tokens >> extra)) return false;
+    out.loot = value == "on";
+    return true;
+  }
+  if (key == "zone") {
+    std::string a,b,c,d,e,extra;
+    if (!(tokens >> a)) return false;
+    if (a=="off") {
+      if (tokens >> extra) return false;
+      out.safeZone.enabled=false;return true;
+    }
+    SafeZoneSpec zone;zone.enabled=true;
+    if (!(tokens >> b >> c >> d >> e) || (tokens >> extra) ||
+        !parseF64Token(a,zone.startRadius) || !parseF64Token(b,zone.endRadius) ||
+        !parseF64Token(c,zone.waitSeconds) || !parseF64Token(d,zone.shrinkSeconds) ||
+        !parseF64Token(e,zone.damagePerSecond) || !validSafeZone(zone)) return false;
+    out.safeZone=zone;return true;
+  }
+  if (key == "elimination") {
+    std::string value, extra;
+    if (!(tokens >> value) || (value != "on" && value != "off") || (tokens >> extra)) return false;
+    out.elimination = value == "on";
+    return true;
+  }
   if (key == "weapon") {
     // All six numbers or none: a half-written weapon line is ignored whole
     // rather than leaving a rifle with someone else's reload time.
@@ -795,12 +852,14 @@ bool ProfileIO::parseLine(const std::string& rawLine, GameProfile& out) {
 }
 
 std::string ProfileIO::save(const GameProfile& profile) {
+  if (profile.safeZone.enabled && !validSafeZone(profile.safeZone)) return {};
   std::string out = std::string(kHeader) + '\n';
   for (const std::string& line : lines(profile)) out += line + '\n';
   return out;
 }
 
 bool ProfileIO::saveToFile(const GameProfile& profile, const std::string& path, std::string& error) {
+  if (profile.safeZone.enabled && !validSafeZone(profile.safeZone)) {error="invalid safe zone";return false;}
   std::ofstream file(path, std::ios::binary);
   if (!file) {
     error = "failed to write profile file: " + path;
@@ -823,7 +882,15 @@ bool ProfileIO::load(const std::string& text, GameProfile& out, std::string& err
     line = stripCR(line);
     if (line.empty() || line[0] == '#') continue;
     const bool wasName = line.rfind("name ", 0) == 0;
-    if (parseLine(line, parsed) && wasName) named = true;
+    const bool valid=parseLine(line, parsed);
+    if (!valid && (line=="zone" || line.rfind("zone ",0U)==0U)) {error="invalid safe zone";return false;}
+    if (!valid) {
+      std::istringstream words(line);std::string key;words >> key;
+      if (key=="loot") {error="invalid loot setting";return false;}
+      if (key=="armor") {error="invalid armor setting";return false;}
+      if (key=="loot-drops") {error="invalid loot-drops setting";return false;}
+    }
+    if (valid && wasName) named = true;
   }
   if (!named) {
     error = "profile has no name line";

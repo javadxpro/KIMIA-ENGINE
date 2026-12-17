@@ -253,6 +253,9 @@ class Scene {
   // (scene v2), an entity's id is part of what it is, and a stage switch must
   // not renumber it.
   Scene clone() const;
+  // Restore a snapshot while never reissuing IDs allocated since it was made.
+  // Entities in the snapshot regain their original identity.
+  void restoreSnapshot(const Scene& snapshot);
 
   EntityHandle create(const std::string& name = "Entity");
   EntityHandle create(const EntityData& data);

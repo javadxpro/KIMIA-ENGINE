@@ -1,0 +1,8 @@
+test_animation_at_30fps (__main__.ReferenceTest.test_animation_at_30fps) ... ok
+test_real_rest_pose_assets (__main__.ReferenceTest.test_real_rest_pose_assets) ... ok
+test_synthetic_and_unchanged_reference (__main__.ReferenceTest.test_synthetic_and_unchanged_reference) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.044s
+
+OK

@@ -1,0 +1,5 @@
+radius=0.1 initial_depth=0.09 status=2 ball_velocity_x=-1 ball.x=0.01 mesh.x=0 relative.x=0.01 meshSupports=42
+radius=1e-06 initial_depth=9e-07 status=0 ball_velocity_x=-0.3 ball.x=-0.00249895 mesh.x=-0.00583428 relative.x=0.00333533 meshSupports=0
+radius=1e-07 initial_depth=9e-08 status=0 ball_velocity_x=-0.3 ball.x=-0.00249945 mesh.x=-0.00583388 relative.x=0.00333443 meshSupports=0
+radius=1e-08 initial_depth=9e-09 status=0 ball_velocity_x=-0.3 ball.x=-0.00249949 mesh.x=-0.00583384 relative.x=0.00333434 meshSupports=0
+radius=1e-11 initial_depth=9e-12 status=2 ball_velocity_x=-1 ball.x=1e-12 mesh.x=0 relative.x=1e-12 meshSupports=42

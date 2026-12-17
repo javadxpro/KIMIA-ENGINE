@@ -1,0 +1,30 @@
+before run=1
+triangles=10 steps=10 elapsed_ms=0.168062
+triangles=100 steps=10 elapsed_ms=1.1348
+triangles=1000 steps=10 elapsed_ms=10.6843
+triangles=10000 steps=10 elapsed_ms=93.3874
+after run=1
+triangles=10 steps=10 elapsed_ms=0.122459
+triangles=100 steps=10 elapsed_ms=0.803117
+triangles=1000 steps=10 elapsed_ms=8.11597
+triangles=10000 steps=10 elapsed_ms=82.3093
+before run=2
+triangles=10 steps=10 elapsed_ms=0.15172
+triangles=100 steps=10 elapsed_ms=0.957887
+triangles=1000 steps=10 elapsed_ms=9.62362
+triangles=10000 steps=10 elapsed_ms=94.0225
+after run=2
+triangles=10 steps=10 elapsed_ms=0.11886
+triangles=100 steps=10 elapsed_ms=0.838099
+triangles=1000 steps=10 elapsed_ms=8.08943
+triangles=10000 steps=10 elapsed_ms=82.8154
+before run=3
+triangles=10 steps=10 elapsed_ms=0.131957
+triangles=100 steps=10 elapsed_ms=1.03776
+triangles=1000 steps=10 elapsed_ms=14.5025
+triangles=10000 steps=10 elapsed_ms=113.452
+after run=3
+triangles=10 steps=10 elapsed_ms=0.146368
+triangles=100 steps=10 elapsed_ms=0.830251
+triangles=1000 steps=10 elapsed_ms=8.31957
+triangles=10000 steps=10 elapsed_ms=96.5714

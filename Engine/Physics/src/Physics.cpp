@@ -109,7 +109,22 @@ u32 PhysicsWorld::addSphere(const SphereBody& body) {
   return id;
 }
 
-bool PhysicsWorld::removeSphere(u32 id) { return spheres_.erase(id) > 0U; }
+bool PhysicsWorld::removeSphere(u32 id) {
+  sphereAttractors_.erase(id);
+  return spheres_.erase(id) > 0U;
+}
+
+bool PhysicsWorld::setSphereAttractor(u32 id, const SphereAttractor& field) {
+  if (spheres_.count(id) == 0U || !isFinite(field.target) || !isFinite(field.velocity) ||
+      !std::isfinite(field.range) || !(field.range > 0.0) ||
+      !std::isfinite(field.stiffness) || field.stiffness < 0.0 ||
+      !std::isfinite(field.damping) || field.damping < 0.0 ||
+      !std::isfinite(field.maxForce) || !(field.maxForce > 0.0)) return false;
+  sphereAttractors_[id] = field;
+  return true;
+}
+
+void PhysicsWorld::clearSphereAttractor(u32 id) { sphereAttractors_.erase(id); }
 
 SphereBody* PhysicsWorld::sphere(u32 id) {
   const auto found = spheres_.find(id);
@@ -164,7 +179,9 @@ u32 PhysicsWorld::addBox(const Vec3& center, const Vec3& halfExtents) {
 }
 
 void PhysicsWorld::clear() {
+  disableMeshExperiment();
   spheres_.clear();
+  sphereAttractors_.clear();
   dynamicBoxes_.clear();
   planes_.clear();
   boxes_.clear();
@@ -178,6 +195,196 @@ void PhysicsWorld::clear() {
   addCharacter(primary);
   time_ = 0.0;
   steps_ = 0U;
+}
+
+bool PhysicsWorld::meshExperimentSceneSupported(u32 sphereId) const {
+  if (spheres_.size() != 1U || spheres_.count(sphereId) == 0U || planes_.size() != 1U ||
+      dynamicBoxes_.size() > 1U || !characters_.empty() || !sphereAttractors_.empty() ||
+      wind_.active() || wetness_ != 0.0 || surface_.grip != 1.0 || surface_.restitution != 1.0 || !ccd_ ||
+      !std::isfinite(fixedDt_) || fixedDt_ <= 0.0 || fixedDt_ > 1.0 / 30.0) return false;
+  const SphereBody& sphere = spheres_.at(sphereId);
+  // The coupled solver intentionally uses physical angular contact rather
+  // than legacy rolling drag or Magnus. Refuse instead of dropping forces.
+  return sphere.rollingFriction == 0.0 && sphere.magnusFactor == 0.0 &&
+         (dynamicBoxes_.empty() || dynamicBoxes_.begin()->second.rollingFriction == 0.0);
+}
+
+MeshWorldStatus PhysicsWorld::stepMeshExperiment(MeshExperiment& experiment, bool commit) {
+  if (!meshExperimentSceneSupported(experiment.sphereId)) return MeshWorldStatus::UnsupportedScene;
+  const SphereBody& sphere = spheres_.at(experiment.sphereId);
+  const f64 mass = sphere.massKg();
+  const f64 radiusSquared = sphere.radius * sphere.radius;
+  if (!std::isfinite(mass) || mass <= 0.0 || !std::isfinite(radiusSquared) || radiusSquared <= 0.0 ||
+      !isFinite(sphere.position) || !isFinite(sphere.velocity) || !isFinite(sphere.spin) ||
+      !std::isfinite(sphere.restitution) || sphere.restitution < 0.0 || sphere.restitution > 1.0 ||
+      !std::isfinite(sphere.friction) || sphere.friction < 0.0) return MeshWorldStatus::Invalid;
+  RigidContactBody ball;
+  ball.position = sphere.position;
+  ball.linearVelocity = sphere.velocity;
+  ball.angularVelocity = sphere.spin;
+  ball.inverseMass = 1.0 / mass;
+  const f64 inverseInertia = (2.5 / radiusSquared) / mass;
+  if (!std::isfinite(ball.inverseMass) || !std::isfinite(inverseInertia)) return MeshWorldStatus::Invalid;
+  ball.inverseInertia = {inverseInertia, inverseInertia, inverseInertia};
+  RigidContactBody body = experiment.body;
+  MeshBallGroundSettings settings = experiment.settings;
+  settings.ground.planeNormal = planes_.begin()->second.normal;
+  settings.ground.planeOffset = planes_.begin()->second.offset;
+  settings.ballRestitution = sphere.restitution;
+  settings.ballFriction = sphere.friction;
+  for (const auto& entry : boxes_) {
+    const StaticBox& box = entry.second;
+    settings.obstacles.push_back({box.center, box.halfExtents, 1.0, 1.0, true});
+  }
+  MeshDynamicBox dynamic;
+  MeshDynamicBox* dynamicPtr = nullptr;
+  if (!dynamicBoxes_.empty()) {
+    const DynamicBox& source = dynamicBoxes_.begin()->second;
+    const f64 boxMass = source.massKg();
+    if (!std::isfinite(boxMass) || boxMass <= 0.0) return MeshWorldStatus::Invalid;
+    dynamic.body.position = source.position;
+    dynamic.body.linearVelocity = source.velocity;
+    dynamic.body.inverseMass = 1.0 / boxMass;
+    dynamic.halfExtents = source.halfExtents;
+    dynamic.restitution = source.restitution;
+    dynamic.friction = source.friction;
+    dynamicPtr = &dynamic;
+  }
+  MeshBallGroundReport result;
+  const MeshBallGroundStatus status = advanceMeshBallGround(experiment.shell.collider, body, ball, sphere.radius,
+                                                             fixedDt_, settings, result, dynamicPtr);
+  if (status == MeshBallGroundStatus::Invalid) return MeshWorldStatus::Invalid;
+  if (status == MeshBallGroundStatus::Unresolved) return MeshWorldStatus::Unresolved;
+  MeshSphereContact contact;
+  const MeshSweepStatus contactStatus = experiment.shell.collider.closestSphereContactAtPose(
+      {body.position, body.orientation}, ball.position, sphere.radius, 1e-4, contact);
+  if (contactStatus == MeshSweepStatus::Invalid) return MeshWorldStatus::Invalid;
+  const StaticPlane& plane = planes_.begin()->second;
+  const f64 planeDistance = plane.signedDistance(ball.position) - sphere.radius;
+  if (!std::isfinite(planeDistance)) return MeshWorldStatus::Invalid;
+  bool ballNearObstacle = false;
+  for (const MeshStaticObstacle& obstacle : settings.obstacles) {
+    if (!obstacle.ballCollision) continue;
+    SphereAabbHit hit;
+    const Vec3 finalCenter = obstacle.center + obstacle.velocity * fixedDt_;
+    const MeshSweepStatus obstacleStatus = sweepSphereAabb(ball.position, sphere.radius + 1e-4, {},
+      finalCenter, obstacle.halfExtents, {}, hit);
+    if (obstacleStatus == MeshSweepStatus::Invalid) return MeshWorldStatus::Invalid;
+    if (obstacleStatus == MeshSweepStatus::Indeterminate) return MeshWorldStatus::Unresolved;
+    ballNearObstacle = ballNearObstacle || obstacleStatus == MeshSweepStatus::Hit;
+  }
+  bool ballNearDynamic = false, dynamicNearContact = false;
+  if (dynamicPtr != nullptr) {
+    SphereAabbHit sphereBox;
+    const auto sphereBoxStatus = sweepSphereAabb(ball.position,sphere.radius+1e-4,{},dynamic.body.position,
+                                                  dynamic.halfExtents,{},sphereBox);
+    if (sphereBoxStatus == MeshSweepStatus::Invalid) return MeshWorldStatus::Invalid;
+    if (sphereBoxStatus == MeshSweepStatus::Indeterminate) return MeshWorldStatus::Unresolved;
+    ballNearDynamic = sphereBoxStatus == MeshSweepStatus::Hit;
+    MeshAabbHit meshBox;
+    const auto meshBoxStatus = experiment.shell.collider.sweepAabbAtPose({body.position,body.orientation},
+      dynamic.body.position,dynamic.halfExtents+Vec3{1e-4,1e-4,1e-4},{},{},meshBox);
+    if (meshBoxStatus == MeshSweepStatus::Invalid) return MeshWorldStatus::Invalid;
+    const Vec3 half = dynamic.halfExtents;
+    const f64 extent = std::abs(plane.normal.x)*half.x + std::abs(plane.normal.y)*half.y +
+                       std::abs(plane.normal.z)*half.z;
+    const f64 distance = plane.signedDistance(dynamic.body.position)-extent;
+    if (!std::isfinite(distance)) return MeshWorldStatus::Invalid;
+    dynamicNearContact = ballNearDynamic || meshBoxStatus == MeshSweepStatus::Hit || distance <= 1e-4;
+    for (const auto& obstacle : settings.obstacles) {
+      AabbAabbHit contactBox;
+      const auto boxStatus = sweepAabbAabb(dynamic.body.position,half+Vec3{1e-4,1e-4,1e-4},{},
+        obstacle.center+obstacle.velocity*fixedDt_,obstacle.halfExtents,{},contactBox);
+      if (boxStatus == MeshSweepStatus::Invalid) return MeshWorldStatus::Invalid;
+      dynamicNearContact = dynamicNearContact || boxStatus == MeshSweepStatus::Hit;
+    }
+  }
+  // Explicitly supplied kinematic obstacles persist across fixed steps. Compute
+  // their end poses before committing anything, including when ballCollision
+  // is disabled, so overflow cannot partially mutate world state.
+  for (const MeshKinematicObstacle& obstacle : experiment.settings.obstacles) {
+    if (!isFinite(obstacle.center + obstacle.velocity * fixedDt_)) return MeshWorldStatus::Invalid;
+  }
+  if (commit) {
+    for (MeshKinematicObstacle& obstacle : experiment.settings.obstacles)
+      obstacle.center += obstacle.velocity * fixedDt_;
+    SphereBody& target = spheres_.at(experiment.sphereId);
+    target.position = ball.position;
+    target.velocity = ball.linearVelocity;
+    target.spin = ball.angularVelocity;
+    target.collisionCount = result.meshBallImpacts + result.ballGroundImpacts + result.ballObstacleImpacts +
+                            result.ballDynamicBoxImpacts +
+                            (contactStatus == MeshSweepStatus::Hit || planeDistance <= 1e-4 || ballNearObstacle ||
+                             ballNearDynamic ? 1U : 0U);
+    if (dynamicPtr != nullptr) {
+      DynamicBox& targetBox = dynamicBoxes_.begin()->second;
+      targetBox.position = dynamic.body.position;
+      targetBox.velocity = dynamic.body.linearVelocity;
+      targetBox.collisionCount = result.meshDynamicBoxImpacts + result.ballDynamicBoxImpacts +
+        result.dynamicBoxGroundImpacts + result.dynamicBoxObstacleImpacts + (dynamicNearContact ? 1U : 0U);
+    }
+    experiment.body = body;
+    experiment.report = result;
+    time_ += fixedDt_;
+    ++steps_;
+    ++stats_.steps;
+  }
+  return MeshWorldStatus::Advanced;
+}
+
+MeshWorldStatus PhysicsWorld::configureMeshExperiment(u32 sphereId, const PreparedMeshShell& shell,
+                                                       const TriangleMeshPose& modelPose,
+                                                       const MeshBallGroundSettings& settings) {
+  if (!meshExperimentSceneSupported(sphereId)) return MeshWorldStatus::UnsupportedScene;
+  MeshExperiment next;
+  next.sphereId = sphereId;
+  next.shell = shell;
+  next.settings = settings;
+  if (!meshShellBodyFromModelPose(next.shell, modelPose, next.body)) return MeshWorldStatus::Invalid;
+  const MeshWorldStatus trial = stepMeshExperiment(next, false);
+  if (trial != MeshWorldStatus::Advanced) return trial;
+  meshExperiment_ = std::move(next);
+  meshExperimentStatus_ = MeshWorldStatus::Ready;
+  return meshExperimentStatus_;
+}
+
+void PhysicsWorld::disableMeshExperiment() {
+  // A refused fixed step belongs to the experimental world. Do not replay its
+  // pending time later through the unrelated legacy solver after disabling it.
+  if (meshExperiment_) accumulator_.reset();
+  meshExperiment_.reset();
+  meshExperimentStatus_ = MeshWorldStatus::Disabled;
+}
+
+const RigidContactBody* PhysicsWorld::meshExperimentBody() const {
+  return meshExperiment_ ? &meshExperiment_->body : nullptr;
+}
+
+bool PhysicsWorld::meshExperimentModelPose(TriangleMeshPose& model) const {
+  return meshExperiment_ && meshShellModelPoseFromBody(meshExperiment_->shell, meshExperiment_->body, model);
+}
+
+bool PhysicsWorld::setMeshExperimentVelocity(const Vec3& linear, const Vec3& angular) {
+  if (!meshExperiment_ || !isFinite(linear) || !isFinite(angular)) return false;
+  meshExperiment_->body.linearVelocity = linear;
+  meshExperiment_->body.angularVelocity = angular;
+  meshExperimentStatus_ = MeshWorldStatus::Ready;
+  return true;
+}
+
+const MeshBallGroundReport* PhysicsWorld::meshExperimentReport() const {
+  return meshExperiment_ ? &meshExperiment_->report : nullptr;
+}
+
+const std::vector<MeshKinematicObstacle>* PhysicsWorld::meshExperimentObstacles() const {
+  return meshExperiment_ ? &meshExperiment_->settings.obstacles : nullptr;
+}
+
+bool PhysicsWorld::setMeshExperimentObstacleVelocity(usize index, const Vec3& velocity) {
+  if (!meshExperiment_ || index >= meshExperiment_->settings.obstacles.size() || !isFinite(velocity)) return false;
+  meshExperiment_->settings.obstacles[index].velocity = velocity;
+  meshExperimentStatus_ = MeshWorldStatus::Ready;
+  return true;
 }
 
 //
@@ -783,6 +990,10 @@ f64 PhysicsWorld::resolveSpawnHeight(const Vec3& center, f64 radius, f64 maxHeig
 }
 
 void PhysicsWorld::step() {
+  if (meshExperiment_) {
+    meshExperimentStatus_ = stepMeshExperiment(*meshExperiment_, true);
+    return;
+  }
   for (auto& spherePair : spheres_) {
     SphereBody& body = spherePair.second;
     // Wind pushes a MOVING ball, never a resting one (see Wind). The
@@ -796,6 +1007,26 @@ void PhysicsWorld::step() {
     const f64 arrivedHorizontal =
         std::sqrt(body.velocity.x * body.velocity.x + body.velocity.z * body.velocity.z);
     body.velocity.y -= kGravity * fixedDt_;
+    const auto field = sphereAttractors_.find(spherePair.first);
+    if (field != sphereAttractors_.end()) {
+      const SphereAttractor& f = field->second;
+      const Vec3 delta{f.target.x - body.position.x, 0.0, f.target.z - body.position.z};
+      const f64 distance = delta.length();
+      const f64 mass = body.massKg();
+      if (std::isfinite(distance) && distance < f.range && std::isfinite(mass) && mass > 1e-12) {
+        const Vec3 relative{body.velocity.x - f.velocity.x, 0.0, body.velocity.z - f.velocity.z};
+        Vec3 force = delta * f.stiffness - relative * f.damping;
+        // Smooth falloff avoids a force discontinuity at the edge of the field.
+        const f64 falloff = 1.0 - distance / f.range;
+        force = force * (falloff * falloff * (3.0 - 2.0 * falloff));
+        const f64 magnitude = force.length();
+        if (std::isfinite(magnitude) && magnitude > 0.0) {
+          if (magnitude > f.maxForce) force = force * (f.maxForce / magnitude);
+          const Vec3 dv = force * (fixedDt_ / mass);
+          if (isFinite(dv) && isFinite(body.velocity + dv)) body.velocity += dv;
+        }
+      }
+    }
     if (body.windFactor != 0.0 && wind_.active()) {
       // A ball at rest is held by friction: the breeze can never start it
       // moving, which is what stops a still ball creeping across the course
@@ -886,6 +1117,12 @@ void PhysicsWorld::step() {
 }
 
 u32 PhysicsWorld::advance(f64 hostSeconds) {
+  if (meshExperiment_) {
+    return accumulator_.advanceWhile(hostSeconds, [this](f64) {
+      step();
+      return meshExperimentStatus_ == MeshWorldStatus::Advanced;
+    });
+  }
   return accumulator_.advance(hostSeconds, [this](f64) { step(); });
 }
 
@@ -1452,7 +1689,7 @@ bool rayBox(const Vec3& origin, const Vec3& direction, const Vec3& center, const
 }  // namespace
 
 PhysicsWorld::RayHit PhysicsWorld::raycast(const Vec3& origin, const Vec3& direction, f64 maxDistance,
-                                           u32 ignoreCharacter) const {
+                                           u32 ignoreCharacter, const std::vector<u32>& ignoredCharacters) const {
   RayHit best;
   const f64 length = direction.length();
   if (length < 1e-12 || maxDistance <= 0.0) return best;
@@ -1483,7 +1720,8 @@ PhysicsWorld::RayHit PhysicsWorld::raycast(const Vec3& origin, const Vec3& direc
   // --- Characters: the targets ---
   // A character is its axis-aligned box proxy, so the same slab test does.
   for (const auto& entry : characters_) {
-    if (entry.first == ignoreCharacter) continue;  // never shoot yourself
+    if (entry.first == ignoreCharacter ||
+        std::find(ignoredCharacters.begin(),ignoredCharacters.end(),entry.first)!=ignoredCharacters.end()) continue;
     f64 distance = 0.0;
     Vec3 normal{0.0, 0.0, 0.0};
     if (!rayBox(origin, ray, entry.second.position, entry.second.halfExtents, maxDistance, distance,

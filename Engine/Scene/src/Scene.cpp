@@ -1,5 +1,7 @@
 #include <kimia/Scene.h>
 
+#include <utility>
+
 namespace kimia {
 
 namespace {
@@ -23,7 +25,21 @@ Scene Scene::clone() const {
     static_cast<void>(copy.restore(handle, entity));
   });
   copy.demoShot = demoShot;
+  // Preserve deleted and exhausted IDs too: restoring only live entities
+  // would otherwise let a clone hand an old handle to a different object.
+  copy.nextHandle_ = nextHandle_;
   return copy;
+}
+
+void Scene::restoreSnapshot(const Scene& snapshot) {
+  if (this == &snapshot) return;
+  Scene restored = snapshot.clone();
+  // Zero is exhaustion, greater than every usable counter.
+  if (nextHandle_ == kNullEntity || restored.nextHandle_ == kNullEntity)
+    restored.nextHandle_ = kNullEntity;
+  else if (nextHandle_ > restored.nextHandle_)
+    restored.nextHandle_ = nextHandle_;
+  *this = std::move(restored);
 }
 
 EntityHandle Scene::create(const std::string& name) {

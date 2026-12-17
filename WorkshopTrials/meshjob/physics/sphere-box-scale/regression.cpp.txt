@@ -1,0 +1,24 @@
+
+KIMIA_TEST(physics_sphere_aabb_small_scale_separation_and_face_sweep) {
+  for (const double radius : {1e-3,1e-8,1e-10}) {
+    const Vec3 half{radius,radius,radius};
+    kimia::SphereAabbHit hit; hit.time=42.0; hit.normal={4,5,6};
+    KIMIA_REQUIRE(kimia::sweepSphereAabb({4*radius,0,0},radius,{}, {},half,{},hit) == kimia::MeshSweepStatus::Miss);
+    KIMIA_REQUIRE(hit.time==42.0 && hit.normal.x==4);
+    KIMIA_REQUIRE(kimia::sweepSphereAabb({4*radius,0,0},radius,{-radius,0,0}, {},half,{},hit) == kimia::MeshSweepStatus::Miss);
+    KIMIA_REQUIRE(hit.time==42.0);
+    KIMIA_REQUIRE(kimia::sweepSphereAabb({4*radius,0,0},radius,{-4*radius,0,0}, {},half,{},hit) == kimia::MeshSweepStatus::Hit);
+    KIMIA_REQUIRE(hit.time > 0.49999 && hit.time <= 0.500000001 && hit.normal.x==1.0);
+  }
+}
+
+KIMIA_TEST(physics_sphere_aabb_small_edge_corner_distance_and_outputs) {
+  const double r=1e-8; const Vec3 half{r,r,r};
+  kimia::SphereAabbHit hit;hit.time=42.0;
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({2*r,2*r,0},r,{}, {},half,{},hit)==kimia::MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(hit.time==42.0);
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({2*r,2*r,2*r},r,{}, {},half,{},hit)==kimia::MeshSweepStatus::Miss);
+  KIMIA_REQUIRE(hit.time==42.0);
+  KIMIA_REQUIRE(kimia::sweepSphereAabb({1.5*r,1.5*r,0},r,{}, {},half,{},hit)==kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(hit.time==0.0 && near(hit.normal.x,std::sqrt(0.5),1e-12) && hit.penetration>0.0);
+}

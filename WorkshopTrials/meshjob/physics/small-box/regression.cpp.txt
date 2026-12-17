@@ -1,0 +1,60 @@
+
+KIMIA_TEST(physics_mesh_aabb_impact_rejects_small_scale_overlap_atomically) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  for (const double half : {1e-2, 1e-5, 1e-8}) {
+    kimia::RigidContactBody body, box;
+    box.position.x = -0.5*half; box.linearVelocity.x = 1.0; box.inverseMass = 1.0;
+    kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0; result.point = {3.0,4.0,5.0};
+    KIMIA_REQUIRE(kimia::advanceMeshAabbImpact(mesh,body,box,{half,half,half},1.0,0.0,0.0,result) ==
+                  kimia::MeshImpactStepStatus::UnresolvedContact);
+    KIMIA_REQUIRE(box.position.x == -0.5*half && box.linearVelocity.x == 1.0 && body.linearVelocity.x == 0.0);
+    KIMIA_REQUIRE(result.consumedSeconds == 42.0 && result.point.x == 3.0 && result.point.y == 4.0);
+  }
+}
+
+KIMIA_TEST(physics_mesh_aabb_impact_rejects_hidden_initial_penetration) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-0.1,-1.0,-1.0},{-0.1,1.0,-1.0},{-0.1,0.0,1.0}},
+                            {{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, box;
+  box.inverseMass = 1.0; box.linearVelocity.x = -1.0;
+  kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0;
+  KIMIA_REQUIRE(kimia::advanceMeshAabbImpact(mesh,body,box,{0.1,0.1,0.1},1.0,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::UnresolvedContact);
+  KIMIA_REQUIRE(box.position.x == 0.0 && box.linearVelocity.x == -1.0 && body.linearVelocity.x == 0.0);
+  KIMIA_REQUIRE(result.consumedSeconds == 42.0);
+}
+
+KIMIA_TEST(physics_mesh_aabb_impact_small_shallow_contact_remains_a_single_event) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  const double half = 1e-8;
+  for (const double depth : {0.0, half*0.5e-6, half*2.0e-6}) {
+    kimia::RigidContactBody body, box;
+    box.position.x = -half+depth; box.linearVelocity.x = 1.0; box.inverseMass = 1.0;
+    kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0;
+    const auto status = kimia::advanceMeshAabbImpact(mesh,body,box,{half,half,half},1.0,0.0,0.0,result);
+    if (depth <= half*1e-6) {
+      KIMIA_REQUIRE(status == kimia::MeshImpactStepStatus::Impact);
+      KIMIA_REQUIRE(result.consumedSeconds == 0.0 && box.linearVelocity.x == 0.0);
+    } else {
+      KIMIA_REQUIRE(status == kimia::MeshImpactStepStatus::UnresolvedContact);
+      KIMIA_REQUIRE(result.consumedSeconds == 42.0 && box.linearVelocity.x == 1.0);
+    }
+  }
+}
+
+KIMIA_TEST(physics_mesh_aabb_impact_rotating_mesh_rejects_hidden_overlap) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-0.1,-1.0,-1.0},{-0.1,1.0,-1.0},{-0.1,0.0,1.0}},
+                            {{0.0,-1.0,-1.0},{0.0,1.0,-1.0},{0.0,0.0,1.0}}}));
+  kimia::RigidContactBody body, box;
+  body.angularVelocity.x = 0.1;
+  box.inverseMass = 1.0; box.linearVelocity.x = -1.0;
+  kimia::MeshImpactStepResult result; result.consumedSeconds = 42.0;
+  KIMIA_REQUIRE(kimia::advanceMeshAabbImpact(mesh,body,box,{0.1,0.1,0.1},1.0,0.0,0.0,result) ==
+                kimia::MeshImpactStepStatus::UnresolvedContact);
+  KIMIA_REQUIRE(box.position.x == 0.0 && box.linearVelocity.x == -1.0 && body.angularVelocity.x == 0.1);
+  KIMIA_REQUIRE(result.consumedSeconds == 42.0);
+}

@@ -1,0 +1,15 @@
+Standalone blender:
+not found
+bpy 4.2.23 missing libraries:
+	libXrender.so.1 => not found
+	libXxf86vm.so.1 => not found
+	libXfixes.so.3 => not found
+	libXi.so.6 => not found
+	libxkbcommon.so.0 => not found
+	libSM.so.6 => not found
+	libICE.so.6 => not found
+	libGL.so.1 => not found
+bpy import:
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ImportError: libXrender.so.1: cannot open shared object file: No such file or directory

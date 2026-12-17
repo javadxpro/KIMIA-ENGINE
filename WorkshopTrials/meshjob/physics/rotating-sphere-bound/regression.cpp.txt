@@ -1,0 +1,24 @@
+
+KIMIA_TEST(physics_rotating_sphere_axis_motion_no_longer_stalls) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{-2,-2,0},{2,-2,0},{0,2,0}}}));
+  for (const double radius : {1e-8,1e-6,1e-3}) {
+    kimia::SphereTriangleHit hit; hit.time = 42.0;
+    const auto miss=mesh.sweepSphereRotating({}, {0,0,1},0.1,{0,0,3*radius},radius,{},{},hit);
+    KIMIA_REQUIRE(miss == kimia::MeshSweepStatus::Miss && hit.time == 42.0);
+    const auto impact=mesh.sweepSphereRotating({}, {0,0,1},0.1,{0,0,3*radius},radius,{0,0,-4*radius},{},hit);
+    KIMIA_REQUIRE(impact == kimia::MeshSweepStatus::Hit);
+    KIMIA_REQUIRE(hit.time <= 0.5 && hit.time > 0.49999 && hit.normal.z > 0.999999);
+  }
+}
+
+KIMIA_TEST(physics_rotating_sphere_center_bound_preserves_rotation_impact) {
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build({{{0,-3,-3},{0,3,-3},{0,0,3}}}));
+  kimia::SphereTriangleHit hit;
+  const double radius=0.0001;
+  KIMIA_REQUIRE(mesh.sweepSphereRotating({}, {0,0,1},kimia::kPi/2,{1,0,0},radius,{},{},hit) ==
+                kimia::MeshSweepStatus::Hit);
+  const double t=std::acos(radius)/(kimia::kPi/2);
+  KIMIA_REQUIRE(hit.time <= t+1e-9 && t-hit.time < 1e-6);
+}

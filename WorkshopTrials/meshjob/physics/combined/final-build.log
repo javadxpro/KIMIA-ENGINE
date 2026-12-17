@@ -1,0 +1,67 @@
+[1/66] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/MeshBallGroundSimulation.cpp.o
+[2/66] Building CXX object CMakeFiles/kimia_bench_physics.dir/Tools/src/kimia_bench_physics.cpp.o
+[3/66] Building CXX object CMakeFiles/kimia_physics.dir/Engine/Physics/src/Physics.cpp.o
+[4/66] Linking CXX static library libkimia_physics.a
+[5/66] Building CXX object CMakeFiles/kimia_golf.dir/Engine/Golf/src/Golf.cpp.o
+[6/66] Linking CXX executable bin/kimia_bench_physics
+[7/66] Building CXX object CMakeFiles/kimia_raytracer.dir/Engine/Raytracer/src/Raytracer.cpp.o
+[8/66] Building CXX object CMakeFiles/kimia_bench_frame.dir/Tools/src/kimia_bench_frame.cpp.o
+[9/66] Building CXX object CMakeFiles/kimia_train_football.dir/Tools/src/kimia_train_football.cpp.o
+[10/66] Building CXX object CMakeFiles/kimia_raytrace_cli.dir/Tools/src/kimia_raytrace.cpp.o
+[11/66] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Ai.cpp.o
+[12/66] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Rules.cpp.o
+[13/66] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Camera.cpp.o
+[14/66] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Dialogue.cpp.o
+[15/66] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Arena.cpp.o
+[16/66] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/World.cpp.o
+[17/66] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Animation.cpp.o
+[18/66] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/WorldBuilder.cpp.o
+[19/66] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/WorldIO.cpp.o
+[20/66] Building CXX object CMakeFiles/kimia_kgl.dir/Engine/KGL/src/KGL.cpp.o
+[21/66] Building CXX object CMakeFiles/kimia_world.dir/Engine/World/src/Studio.cpp.o
+[22/66] Linking CXX static library libkimia_world.a
+[23/66] Linking CXX static library libkimia_raytracer.a
+[24/66] Linking CXX executable bin/kimia_train_football
+[25/66] Linking CXX executable bin/kimia_raytrace
+[26/66] Linking CXX static library libkimia_kgl.a
+[27/66] Linking CXX executable bin/kimia_kgl
+[28/66] Linking CXX executable bin/kimia_kwg
+[29/66] Linking CXX executable bin/kimia
+[30/66] Linking CXX executable bin/KTests
+[31/66] Building CXX object CMakeFiles/kimia_view.dir/Engine/View/src/RenderSceneBuilder.cpp.o
+[32/66] Building CXX object CMakeFiles/kimia_view.dir/Engine/View/src/CameraController.cpp.o
+[33/66] Building CXX object CMakeFiles/kimia_view.dir/Engine/View/src/InputRouter.cpp.o
+[34/66] Building CXX object CMakeFiles/kimia_view.dir/Engine/View/src/GameplayEvents.cpp.o
+[35/66] Linking CXX static library libkimia_view.a
+[36/66] Linking CXX executable bin/kimia_bench_frame
+[37/66] Linking CXX static library libkimia_golf.a
+[38/66] Building CXX object CMakeFiles/kimia_golf_app.dir/Examples/GolfGame.cpp.o
+[39/66] Linking CXX executable bin/kimia_golf
+[40/66] cd /home/user/KIMIA-ENGINE/.local/meshjob2/build && /home/user/KIMIA-ENGINE/.local/meshjob2/tools/cmake/data/bin/cmake -E env KIMIA_ASSET_DIR="/home/user/KIMIA-ENGINE/.local/meshjob2/source/Tests/assets" /home/user/KIMIA-ENGINE/.local/meshjob2/build/bin/kimia_asset_gen
+asset_gen: test assets written to /home/user/KIMIA-ENGINE/.local/meshjob2/source/Tests/assets
+[41/66] Building CXX object CMakeFiles/kimia_world_app.dir/Examples/WorldEditorApp.cpp.o
+[42/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/SceneFileTests.cpp.o
+[43/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/ComponentTests.cpp.o
+[44/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/GolfTests.cpp.o
+[45/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/PhysicsTests.cpp.o
+[46/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldBuilderTests.cpp.o
+[47/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldPlayerTests.cpp.o
+[48/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldGolfTests.cpp.o
+[49/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldMatchTests.cpp.o
+[50/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldPresentationTests.cpp.o
+[51/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/FootballOutcomeTests.cpp.o
+[52/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldAiTests.cpp.o
+[53/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldArenaTests.cpp.o
+[54/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldModelTests.cpp.o
+[55/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldEntityTests.cpp.o
+[56/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/RaytracerTests.cpp.o
+[57/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/ViewTests.cpp.o
+[58/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/ProfileTests.cpp.o
+[59/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/StudioTests.cpp.o
+[60/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldLobbyTests.cpp.o
+[61/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/NetSessionTests.cpp.o
+[62/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/NetMatchTests.cpp.o
+[63/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/KoocheTests.cpp.o
+[64/66] Linking CXX executable bin/kimia_world
+[65/66] Building CXX object CMakeFiles/kimia_tests.dir/Tests/src/WorldSquadTests.cpp.o
+[66/66] Linking CXX executable bin/kimia_tests

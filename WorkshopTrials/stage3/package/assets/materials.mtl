@@ -1,0 +1,14 @@
+newmtl white
+Kd 0.88 0.88 0.84
+newmtl dark
+Kd 0.05 0.05 0.05
+newmtl shirt
+Kd 0.1 0.34 0.75
+newmtl skin
+Kd 0.65 0.38 0.25
+newmtl street
+Kd 1 1 1
+map_Kd street.png
+newmtl concrete
+Kd 1 1 1
+map_Kd concrete.png

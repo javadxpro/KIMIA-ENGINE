@@ -1,7 +1,9 @@
+#include <kimia/Architecture.h>
 #include <kimia/AssetPipeline.h>
 #include <kimia/Hud.h>
 #include <kimia/Input.h>
 #include <kimia/Library.h>
+#include <kimia/RenderSceneBuilder.h>
 #include <kimia/Studio.h>
 #include <kimia/WorldIO.h>
 #include <kimia_test.h>
@@ -11,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <string>
 
@@ -1662,4 +1665,466 @@ KIMIA_TEST(studio_game_ai_mode_requires_model_and_refuses_network_play) {
   KIMIA_REQUIRE(has(ask(editor, "/api/game/ai"), "\"network\":true"));
   KIMIA_REQUIRE(has(ask(editor, "/api/game/ai"), "\"mode\":\"code\""));
   KIMIA_REQUIRE(has(ask(editor, "/api/game/ai/set", {{"mode", "neural"}}), "\"ok\":false"));
+}
+
+KIMIA_TEST(studio_architecture_wall_creates_real_scene_geometry_and_rejects_bad_input) {
+  WorldEditor editor; streetWorld(editor);
+  const auto before = editor.entityNames().size();
+  const std::string bad = ask(editor, "/api/architecture/wall", {{"x1","0"},{"z1","0"},{"x2","nan"},{"z2","4"},{"base","0"},{"height","3"},{"thickness","0.2"}});
+  KIMIA_REQUIRE(has(bad,"\"ok\":false") && editor.entityNames().size()==before);
+  const std::string zero = ask(editor, "/api/architecture/wall", {{"x1","0"},{"z1","0"},{"x2","0"},{"z2","0"},{"base","0"},{"height","3"},{"thickness","0.2"}});
+  KIMIA_REQUIRE(has(zero,"\"ok\":false") && editor.entityNames().size()==before);
+  const std::string made=ask(editor,"/api/architecture/wall",{{"x1","1"},{"z1","2"},{"x2","4"},{"z2","6"},{"base","-2"},{"height","3"},{"thickness","0.2"}});
+  KIMIA_REQUIRE(has(made,"\"ok\":true") && has(made,"\"length\":5.000000"));
+  KIMIA_REQUIRE(editor.entityNames().size()==before+1U);
+  const auto* e=editor.entity(editor.selectedName());KIMIA_REQUIRE(e != nullptr);
+  KIMIA_REQUIRE(near(e->transform.position.x,2.5,1e-12) && near(e->transform.position.y,-0.5,1e-12));
+  KIMIA_REQUIRE(near(e->transform.scale.x,5.0,1e-12) && near(e->transform.scale.y,3.0,1e-12));
+  const auto dir=e->transform.rotation.rotate({1,0,0});
+  KIMIA_REQUIRE(near(dir.x,0.6,1e-12) && near(dir.z,0.8,1e-12));
+}
+
+KIMIA_TEST(studio_architecture_box_and_transform_validate_before_edit) {
+  WorldEditor editor; streetWorld(editor);
+  Params values{{"px","3"},{"py","1"},{"pz","-4"},{"sx","2"},{"sy","0.2"},{"sz","3"},
+                {"rx","0"},{"ry","30"},{"rz","0"},{"r","0.2"},{"g","0.3"},{"b","0.4"}};
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/box",values),"\"ok\":true"));
+  const std::string name=editor.selectedName();const auto* object=editor.entity(name);KIMIA_REQUIRE(object!=nullptr);
+  KIMIA_REQUIRE(near(object->transform.position.x,3,1e-12) && near(object->transform.scale.y,0.2,1e-12));
+  values["name"]=name;values["px"]="99";values["sy"]="0";
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/transform",values),"\"ok\":false"));
+  KIMIA_REQUIRE(near(editor.entity(name)->transform.position.x,3,1e-12));
+  values["sy"]="1";values["r"]="1.0junk";
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/transform",values),"\"ok\":false"));
+  KIMIA_REQUIRE(near(editor.entity(name)->transform.position.x,3,1e-12));
+  values["r"]="0.8";KIMIA_REQUIRE(has(ask(editor,"/api/architecture/transform",values),"\"ok\":true"));
+  KIMIA_REQUIRE(near(editor.entity(name)->transform.position.x,99,1e-12));
+}
+
+KIMIA_TEST(studio_architecture_world_save_and_load) {
+  WorldEditor editor; streetWorld(editor);
+  const auto path=(std::filesystem::temp_directory_path()/"kimia-architecture-studio-test.kimia").string();
+  std::filesystem::remove(path);editor.setWorldPath(path);
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/wall",{{"x1","0"},{"z1","0"},{"x2","2"},{"z2","0"},{"base","0"},{"height","3"},{"thickness","0.2"}}),"\"ok\":true"));
+  const auto count=editor.entityNames().size();
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/save"),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.deleteEntity(editor.selectedName()));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/load"),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entityNames().size()==count);
+  std::filesystem::remove(path);
+}
+
+KIMIA_TEST(studio_architecture_pixel_pick_and_export) {
+  WorldEditor editor; streetWorld(editor);
+  kimia::pick::Viewport view; view.width=800; view.height=600; view.eye={0,10,10};
+  view.view=kimia::Mat4::lookAt(view.eye,{0,0,0},{0,1,0});
+  view.projection=kimia::Mat4::perspective(1.0,800.0/600.0,0.1,100.0);
+  editor.setViewport(view);
+  const auto point=ask(editor,"/api/architecture/point",{{"x","400"},{"y","300"},{"elevation","0"},{"grid","0.25"}});
+  KIMIA_REQUIRE(has(point,"\"ok\":true") && has(point,"\"point\":[0.000000,0.000000,0.000000]"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/point",{{"x","-2"},{"y","300"},{"elevation","0"},{"grid","0"}}),"\"ok\":false"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/point",{{"x","nan"},{"y","300"},{"elevation","0"},{"grid","0"}}),"\"ok\":false"));
+  const auto exported=ask(editor,"/api/architecture/export");
+  KIMIA_REQUIRE(has(exported,"\"ok\":true") && has(exported,"# KIMIA scene") && has(exported,"Ground"));
+  KIMIA_REQUIRE(kimia::studio::architecturePage().find("/frame.jpg") != std::string::npos);
+}
+
+KIMIA_TEST(studio_architecture_wall_opening_builds_real_parts_atomically) {
+  WorldEditor editor; streetWorld(editor);
+  const usize before=editor.entityNames().size();
+  Params p{{"x1","0"},{"z1","0"},{"x2","6"},{"z2","0"},{"base","0"},
+           {"height","3"},{"thickness","0.2"},{"openingWidth","2"},{"openingHeight","1.5"},
+           {"sill","1"},{"offset","3"}};
+  Params invalid=p; invalid["openingWidth"]="8";
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/opening",invalid),"\"ok\":false"));
+  KIMIA_REQUIRE(editor.entityNames().size()==before);
+  const auto result=ask(editor,"/api/architecture/opening",p);
+  KIMIA_REQUIRE(has(result,"\"ok\":true") && has(result,"\"names\":["));
+  KIMIA_REQUIRE(editor.entityNames().size()==before+4U);
+  const auto* left=editor.entity("Cube"); const auto* right=editor.entity("Cube_2");
+  const auto* lower=editor.entity("Cube_3"); const auto* upper=editor.entity("Cube_4");
+  KIMIA_REQUIRE(left && right && lower && upper);
+  KIMIA_REQUIRE(near(left->transform.position.x,1,1e-9) && near(left->transform.scale.x,2,1e-9));
+  KIMIA_REQUIRE(near(right->transform.position.x,5,1e-9) && near(right->transform.scale.x,2,1e-9));
+  KIMIA_REQUIRE(near(lower->transform.position.y,.5,1e-9) && near(lower->transform.scale.y,1,1e-9));
+  KIMIA_REQUIRE(near(upper->transform.position.y,2.75,1e-9) && near(upper->transform.scale.y,.5,1e-9));
+  // Door touches the ground and has no bottom piece.
+  p["sill"]="0"; p["openingHeight"]="2";
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/opening",p),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entityNames().size()==before+7U);
+}
+
+KIMIA_TEST(studio_architecture_curve_is_a_validated_series_of_real_segments) {
+  WorldEditor editor; streetWorld(editor); const usize n=editor.entityNames().size();
+  Params p{{"x1","0"},{"z1","0"},{"x2","4"},{"z2","0"},{"cx","2"},{"cz","2"},
+           {"base","1"},{"height","3"},{"thickness","0.2"},{"segments","4"}};
+  Params invalid=p;invalid["segments"]="4.5";
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/curve",invalid),"\"ok\":false"));
+  KIMIA_REQUIRE(editor.entityNames().size()==n);
+  const auto result=ask(editor,"/api/architecture/curve",p);
+  KIMIA_REQUIRE(has(result,"\"ok\":true") && editor.entityNames().size()==n+4U);
+  const auto* first=editor.entity("Cube");const auto* last=editor.entity("Cube_4");
+  KIMIA_REQUIRE(first && last);
+  // Quadratic Bezier first chord: (0,0) to (1,0.75).
+  KIMIA_REQUIRE(near(first->transform.position.x,.5,1e-9) && near(first->transform.position.z,.375,1e-9));
+  KIMIA_REQUIRE(near(first->transform.scale.x,1.25,1e-9) && near(first->transform.position.y,2.5,1e-9));
+  KIMIA_REQUIRE(near(last->transform.position.x,3.5,1e-9) && near(last->transform.position.z,.375,1e-9));
+  const auto dir=first->transform.rotation.rotate({1,0,0});
+  KIMIA_REQUIRE(near(dir.x,.8,1e-9) && near(dir.z,.6,1e-9));
+}
+
+KIMIA_TEST(studio_architecture_stairs_create_steps_and_reject_bad_counts) {
+  WorldEditor editor; streetWorld(editor); const usize n=editor.entityNames().size();
+  Params p{{"x1","0"},{"z1","0"},{"x2","4"},{"z2","0"},{"base","-1"},
+           {"rise","2"},{"width","1.2"},{"steps","4"}};
+  Params invalid=p;invalid["steps"]="129";
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/stairs",invalid),"\"ok\":false"));
+  KIMIA_REQUIRE(editor.entityNames().size()==n);
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/stairs",p),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entityNames().size()==n+4U);
+  const auto* first=editor.entity("Cube");const auto* last=editor.entity("Cube_4");
+  KIMIA_REQUIRE(first && last);
+  KIMIA_REQUIRE(near(first->transform.position.x,.5,1e-9) && near(first->transform.scale.y,.5,1e-9));
+  KIMIA_REQUIRE(near(first->transform.position.y,-.75,1e-9));
+  KIMIA_REQUIRE(near(last->transform.position.x,3.5,1e-9) && near(last->transform.position.y,0,1e-9));
+  KIMIA_REQUIRE(near(last->transform.scale.y,2,1e-9) && near(last->transform.scale.z,1.2,1e-9));
+}
+
+KIMIA_TEST(studio_architecture_material_validates_and_survives_save) {
+  WorldEditor editor; streetWorld(editor);
+  Params p{{"px","0"},{"py","1"},{"pz","0"},{"sx","1"},{"sy","2"},{"sz","1"},
+           {"rx","0"},{"ry","0"},{"rz","0"},{"r","0.5"},{"g","0.6"},{"b","0.7"}};
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/box",p),"\"ok\":true"));
+  const std::string name=editor.selectedName();
+  p["name"]=name;p["roughness"]="0.25";p["metallic"]="0.8";p["px"]="3";
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/transform",p),"\"ok\":true"));
+  KIMIA_REQUIRE(near(editor.entity(name)->roughness,.25,1e-9) && near(editor.entity(name)->metallic,.8,1e-9));
+  const auto dossier=ask(editor,"/api/dossier",{{"name",name}});
+  KIMIA_REQUIRE(has(dossier,"\"roughness\":0.250000") && has(dossier,"\"metallic\":0.800000"));
+  p["metallic"]="2";p["px"]="20";
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/transform",p),"\"ok\":false"));
+  KIMIA_REQUIRE(near(editor.entity(name)->transform.position.x,3,1e-9));
+  std::string encoded, error; kimia::WorldData restored;
+  KIMIA_REQUIRE(kimia::WorldIO::save(editor.world(),encoded));
+  KIMIA_REQUIRE(kimia::WorldIO::load(encoded,restored,error));
+  const auto* object=restored.scene.get(restored.scene.find(name));KIMIA_REQUIRE(object);
+  KIMIA_REQUIRE(near(object->roughness,.25,1e-9) && near(object->metallic,.8,1e-9));
+}
+
+KIMIA_TEST(studio_architecture_material_reaches_real_render_scene) {
+  WorldEditor editor;streetWorld(editor);
+  const auto name=editor.createObject("cube",{0,0,0});KIMIA_REQUIRE(!name.empty());
+  KIMIA_REQUIRE(editor.setEntityColor(name,{.123,.456,.789}));
+  KIMIA_REQUIRE(editor.setEntityMaterial(name,.17,.82));
+  KIMIA_REQUIRE(!editor.setEntityMaterial(name,-.1,.5));
+  KIMIA_REQUIRE(!editor.setEntityMaterial(name,.1,1.01));
+  kimia::RenderSceneBuilder builder(editor.assetManager());kimia::RenderScene scene;builder.build(editor,scene);
+  bool found=false;
+  for (const auto& object : scene.objects) {
+    if (near(object.color.x,.123,1e-12) && near(object.color.y,.456,1e-12) && near(object.color.z,.789,1e-12)) {
+      KIMIA_REQUIRE(near(object.roughness,.17,1e-12) && near(object.metallic,.82,1e-12));
+      found=true;
+    }
+  }
+  KIMIA_REQUIRE(found);
+}
+
+KIMIA_TEST(studio_architecture_assembly_group_moves_deletes_and_persists) {
+  WorldEditor editor; streetWorld(editor); const usize before=editor.entityNames().size();
+  Params p{{"x1","0"},{"z1","0"},{"x2","4"},{"z2","0"},{"base","0"},
+           {"rise","2"},{"width","1"},{"steps","4"}};
+  auto made=ask(editor,"/api/architecture/stairs",p);
+  KIMIA_REQUIRE(has(made,"\"group\":\"architecture_group_"));
+  const auto* first=editor.entity("Cube");KIMIA_REQUIRE(first && first->tags.size()==1U);
+  const std::string group=first->tags[0];
+  KIMIA_REQUIRE(editor.entity("Cube_4")->hasTag(group));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/group",{{"group",group}}),"\"names\":["));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/group-move",{{"group",group},{"dx","nan"},{"dy","0"},{"dz","0"}}),"\"ok\":false"));
+  KIMIA_REQUIRE(near(editor.entity("Cube")->transform.position.x,.5,1e-9));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/group-move",{{"group",group},{"dx","3"},{"dy","-1"},{"dz","2"}}),"\"ok\":true"));
+  KIMIA_REQUIRE(near(editor.entity("Cube")->transform.position.x,3.5,1e-9));
+  KIMIA_REQUIRE(near(editor.entity("Cube_4")->transform.position.z,2,1e-9));
+  std::string text,error;kimia::WorldData data;
+  KIMIA_REQUIRE(kimia::WorldIO::save(editor.world(),text) && kimia::WorldIO::load(text,data,error));
+  KIMIA_REQUIRE(data.scene.get(data.scene.find("Cube"))->hasTag(group));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/group-delete",{{"group",group}}),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entityNames().size()==before);
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/group-delete",{{"group",group}}),"\"ok\":false"));
+}
+
+KIMIA_TEST(studio_architecture_groups_do_not_merge_after_first_member_is_deleted) {
+  WorldEditor editor;streetWorld(editor);
+  const Params p{{"x1","0"},{"z1","0"},{"x2","2"},{"z2","0"},{"base","0"},{"rise","1"},{"width","1"},{"steps","2"}};
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/stairs",p),"\"ok\":true"));
+  const auto firstGroup=editor.entity("Cube")->tags[0];
+  KIMIA_REQUIRE(editor.deleteEntity("Cube"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/stairs",p),"\"ok\":true"));
+  const auto secondGroup=editor.entity("Cube")->tags[0];
+  KIMIA_REQUIRE(firstGroup != secondGroup);
+  KIMIA_REQUIRE(editor.addEntityTag("Ground",secondGroup));
+  const usize count=editor.entityNames().size();
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/group-delete",{{"group",secondGroup}}),"\"ok\":false"));
+  KIMIA_REQUIRE(editor.entityNames().size()==count && editor.entity("Ground") != nullptr);
+}
+
+KIMIA_TEST(architecture_engine_plans_and_creates_without_studio_or_http) {
+  kimia::architecture::CurveSpec spec;
+  spec.start={0,0,0}; spec.end={4,0,0}; spec.control={2,0,2};
+  spec.base=1;spec.height=3;spec.thickness=.2;spec.segments=4;
+  std::vector<kimia::architecture::Part> parts;std::string error;
+  KIMIA_REQUIRE(kimia::architecture::planCurve(spec,parts,error));
+  KIMIA_REQUIRE(parts.size()==4U && near(parts.front().position.z,.375,1e-9));
+  WorldEditor editor;streetWorld(editor);kimia::architecture::Assembly made;
+  KIMIA_REQUIRE(kimia::architecture::createAssembly(editor,parts,made,error));
+  KIMIA_REQUIRE(made.names.size()==4U && editor.entity(made.names.front())->hasTag(made.group));
+  spec.segments=129;KIMIA_REQUIRE(!kimia::architecture::planCurve(spec,parts,error));
+  KIMIA_REQUIRE(parts.empty());
+}
+
+KIMIA_TEST(editor_scene_history_undo_redo_creation_deletion_and_conflict) {
+  WorldEditor editor;streetWorld(editor);const usize count=editor.entityNames().size();
+  auto first=editor.beginSceneEdit();const auto name=editor.createObject("cube",{0,0,0});
+  const auto firstId=editor.world().scene.find(name);KIMIA_REQUIRE(editor.commitSceneEdit(std::move(first)));
+  KIMIA_REQUIRE(editor.canUndoSceneEdit());std::string error;
+  KIMIA_REQUIRE(editor.undoSceneEdit(error) && editor.entityNames().size()==count);
+  KIMIA_REQUIRE(editor.redoSceneEdit(error) && editor.entityNames().size()==count+1U);
+  KIMIA_REQUIRE(editor.world().scene.find(name)==firstId);
+  auto deleted=editor.beginSceneEdit();KIMIA_REQUIRE(editor.deleteEntity(name));
+  KIMIA_REQUIRE(editor.commitSceneEdit(std::move(deleted)));
+  KIMIA_REQUIRE(editor.undoSceneEdit(error) && editor.entity(name));
+  KIMIA_REQUIRE(editor.undoSceneEdit(error) && editor.entity(name)==nullptr);
+  auto branched=editor.beginSceneEdit();const auto newName=editor.createObject("cube",{0,0,0});
+  KIMIA_REQUIRE(editor.world().scene.find(newName)>firstId);
+  KIMIA_REQUIRE(editor.commitSceneEdit(std::move(branched)) && !editor.canRedoSceneEdit());
+  KIMIA_REQUIRE(editor.setEntityColor(newName,{.11,.22,.33})); // outside the transaction
+  KIMIA_REQUIRE(!editor.undoSceneEdit(error)); // do not overwrite an out-of-band edit
+  KIMIA_REQUIRE(editor.entity(newName)->color.x==.11);
+}
+
+KIMIA_TEST(studio_history_tracks_architecture_and_group_as_single_operations) {
+  WorldEditor editor;streetWorld(editor);const usize count=editor.entityNames().size();
+  Params p{{"x1","0"},{"z1","0"},{"x2","2"},{"z2","0"},{"base","0"},{"rise","1"},{"width","1"},{"steps","4"}};
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/stairs",p),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entityNames().size()==count+4U);
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/undo"),"\"ok\":true"));KIMIA_REQUIRE(editor.entityNames().size()==count);
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/redo"),"\"ok\":true"));KIMIA_REQUIRE(editor.entityNames().size()==count+4U);
+  const std::string group=editor.entity("Cube")->tags[0];
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/group-delete",{{"group",group}}),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entityNames().size()==count);
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/undo"),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entityNames().size()==count+4U && editor.entity("Cube")->hasTag(group));
+}
+
+KIMIA_TEST(scene_history_bounds_depth_preserves_noop_and_rejects_precise_external_changes) {
+  WorldEditor editor;streetWorld(editor);const auto name=editor.createObject("cube",{0,0,0});
+  for (int i=0;i<35;++i) {
+    auto tx=editor.beginSceneEdit();
+    KIMIA_REQUIRE(editor.setEntityTransform(name,{static_cast<kimia::f64>(i+1),1,0},{1,1,1}));
+    KIMIA_REQUIRE(editor.commitSceneEdit(std::move(tx)));
+  }
+  std::string error;int undos=0;while(editor.undoSceneEdit(error)) ++undos;
+  KIMIA_REQUIRE(undos==32 && editor.entity(name)->transform.position.x==3);
+  KIMIA_REQUIRE(editor.canRedoSceneEdit());
+  auto noop=editor.beginSceneEdit();KIMIA_REQUIRE(!editor.commitSceneEdit(std::move(noop)));
+  KIMIA_REQUIRE(editor.canRedoSceneEdit());
+  KIMIA_REQUIRE(editor.redoSceneEdit(error));
+  const auto pos=editor.entity(name)->transform.position;
+  KIMIA_REQUIRE(editor.setEntityTransform(name,{pos.x+1e-12,pos.y,pos.z},{1,1,1}));
+  KIMIA_REQUIRE(!editor.undoSceneEdit(error));
+  KIMIA_REQUIRE(near(editor.entity(name)->transform.position.x,pos.x+1e-12,1e-15));
+}
+
+KIMIA_TEST(studio_history_failed_edits_preserve_redo_and_loading_clears_history) {
+  WorldEditor editor;streetWorld(editor);const auto path=(std::filesystem::temp_directory_path()/"kimia-history-studio-test.kimia").string();
+  std::filesystem::remove(path);editor.setWorldPath(path);
+  const Params wall{{"x1","0"},{"z1","0"},{"x2","2"},{"z2","0"},{"base","0"},{"height","3"},{"thickness","0.2"}};
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/save"),"\"ok\":true"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/wall",wall),"\"ok\":true"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/undo"),"\"ok\":true"));
+  auto bad=wall;bad["height"]="nan";KIMIA_REQUIRE(has(ask(editor,"/api/architecture/wall",bad),"\"ok\":false"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/state"),"\"redo\":true"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/redo"),"\"ok\":true"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/load"),"\"ok\":true"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/state"),"\"undo\":false,\"redo\":false"));
+  std::filesystem::remove(path);
+}
+
+KIMIA_TEST(architecture_group_existing_entities_is_atomic_and_undoable) {
+  WorldEditor editor;streetWorld(editor);
+  const auto a=editor.createObject("cube",{0,0,0}),b=editor.createObject("cube",{2,0,0});
+  Params invalid{{"count","2"},{"name0",a},{"name1","missing"}};
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/group-create",invalid),"\"ok\":false"));
+  KIMIA_REQUIRE(editor.entity(a)->tags.empty());
+  Params values{{"count","2"},{"name0",a},{"name1",b}};
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/group-create",values),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entity(a)->tags.size()==1U && editor.entity(b)->hasTag(editor.entity(a)->tags[0]));
+  const std::string group=editor.entity(a)->tags[0];
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/group-create",values),"\"ok\":false"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/group-ungroup",{{"group",group}}),"\"ok\":true"));
+  KIMIA_REQUIRE(!editor.entity(a)->hasTag(group) && !editor.entity(b)->hasTag(group));
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/undo"),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entity(a)->hasTag(group) && editor.entity(b)->hasTag(group));
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/undo"),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entity(a)->tags.empty() && editor.entity(b)->tags.empty());
+}
+
+KIMIA_TEST(architecture_cuts_existing_plain_wall_without_losing_material_and_is_undoable) {
+  WorldEditor editor;streetWorld(editor);
+  const auto name=editor.createObject("cube",{0,0,0});
+  KIMIA_REQUIRE(editor.setEntityTransform(name,{4,2,3},{6,3,.2}));
+  KIMIA_REQUIRE(editor.setEntityEulerDegrees(name,{0,90,0}));
+  KIMIA_REQUIRE(editor.setEntityColor(name,{.2,.4,.6}));KIMIA_REQUIRE(editor.setEntityMaterial(name,.25,.8));
+  Params values{{"name",name},{"openingWidth","2"},{"openingHeight","1.5"},{"sill","1"},{"offset","3"}};
+  auto bad=values;bad["openingWidth"]="9";
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/cut-opening",bad),"\"ok\":false") && editor.entity(name));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/cut-opening",values),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entity(name)==nullptr);
+  const auto made=editor.selectedName();const auto* part=editor.entity(made);KIMIA_REQUIRE(part);
+  KIMIA_REQUIRE(near(part->color.x,.2,1e-9) && near(part->roughness,.25,1e-9) && near(part->metallic,.8,1e-9));
+  KIMIA_REQUIRE(part->tags.size()==1U);
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/undo"),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entity(name) && near(editor.entity(name)->transform.scale.x,6,1e-9));
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/redo"),"\"ok\":true") && !editor.entity(name));
+}
+
+KIMIA_TEST(architecture_cut_opening_refuses_tilted_or_component_bearing_objects) {
+  WorldEditor editor;streetWorld(editor);const auto name=editor.createObject("cube",{0,0,0});
+  KIMIA_REQUIRE(editor.setEntityTransform(name,{0,1,0},{4,3,.2}));
+  Params p{{"name",name},{"openingWidth","1"},{"openingHeight","2"},{"sill","0"},{"offset","2"}};
+  const usize count=editor.entityNames().size();
+  KIMIA_REQUIRE(editor.setEntityEulerDegrees(name,{10,0,0}));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/cut-opening",p),"\"ok\":false"));
+  KIMIA_REQUIRE(editor.entityNames().size()==count && editor.entity(name));
+  KIMIA_REQUIRE(editor.setEntityEulerDegrees(name,{0,0,0}));KIMIA_REQUIRE(editor.addEntityTag(name,"cover"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/cut-opening",p),"\"ok\":false"));
+  KIMIA_REQUIRE(editor.entityNames().size()==count && editor.entity(name)->hasTag("cover"));
+}
+
+KIMIA_TEST(scene_history_skips_oversized_snapshots_without_blocking_the_edit) {
+  kimia::Scene scene;kimia::EntityData data;data.name="large";data.tags.push_back(std::string(9U*1024U*1024U,'x'));
+  const auto id=scene.create(data);kimia::SceneHistory history;
+  auto edit=history.begin(scene);scene.get(id)->color={.1,.2,.3};
+  KIMIA_REQUIRE(!history.commit(std::move(edit),scene));
+  KIMIA_REQUIRE(history.limited() && !history.canUndo(scene));
+  KIMIA_REQUIRE(near(scene.get(id)->color.x,.1,1e-12));
+}
+
+KIMIA_TEST(studio_import_world_text_preserves_current_on_bad_input_and_keeps_path) {
+  WorldEditor editor;streetWorld(editor);editor.setWorldPath("my-existing-project.kimia");
+  const auto name=editor.createObject("cube",{0,0,0});
+  std::string snapshot;KIMIA_REQUIRE(kimia::WorldIO::save(editor.world(),snapshot));
+  KIMIA_REQUIRE(editor.deleteEntity(name));
+  KIMIA_REQUIRE(has(kimia::studio::importWorldText(editor,"garbage"),"\"ok\":false"));
+  KIMIA_REQUIRE(!editor.entity(name) && editor.worldPath()=="my-existing-project.kimia");
+  KIMIA_REQUIRE(has(kimia::studio::importWorldText(editor,"# KIMIA scene v999\ne \"Bad\" mesh cube\n"),"\"ok\":false"));
+  KIMIA_REQUIRE(!editor.entity(name));
+  KIMIA_REQUIRE(has(kimia::studio::importWorldText(editor,snapshot),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entity(name) && editor.worldPath()=="my-existing-project.kimia");
+  KIMIA_REQUIRE(!editor.canUndoSceneEdit() && !editor.canRedoSceneEdit());
+}
+
+KIMIA_TEST(architecture_levels_persist_assign_and_preserve_geometry) {
+  WorldEditor editor;streetWorld(editor);
+  std::string level,error,below;
+  KIMIA_REQUIRE(editor.createArchitectureLevel("طبقه همکف",.4,level,error));
+  KIMIA_REQUIRE(editor.createArchitectureLevel("زیر زمین",-3.25,below,error));
+  KIMIA_REQUIRE(level!=below && editor.architectureLevels().size()==2U);
+  const auto a=editor.createObject("cube",{0,0,0}),b=editor.createObject("cube",{1,0,0});
+  KIMIA_REQUIRE(editor.assignArchitectureLevel(level,{a,b},error));
+  KIMIA_REQUIRE(editor.entity(a)->hasTag("architecture_level_"+level));
+  KIMIA_REQUIRE(!editor.assignArchitectureLevel(below,{a,"missing"},error));
+  KIMIA_REQUIRE(editor.entity(a)->hasTag("architecture_level_"+level));
+  KIMIA_REQUIRE(editor.assignArchitectureLevel(below,{a},error));
+  KIMIA_REQUIRE(!editor.entity(a)->hasTag("architecture_level_"+level));
+  KIMIA_REQUIRE(editor.entity(a)->hasTag("architecture_level_"+below));
+  std::string text;KIMIA_REQUIRE(kimia::WorldIO::save(editor.world(),text));kimia::WorldData loaded;
+  KIMIA_REQUIRE(kimia::WorldIO::load(text,loaded,error));
+  KIMIA_REQUIRE(loaded.architectureLevels.size()==2U && loaded.architectureLevels[1].name=="زیر زمین");
+  KIMIA_REQUIRE(near(loaded.architectureLevels[1].elevation,-3.25,1e-12));
+  KIMIA_REQUIRE(loaded.scene.get(loaded.scene.find(a))->hasTag("architecture_level_"+below));
+  KIMIA_REQUIRE(editor.deleteArchitectureLevel(below,error));
+  KIMIA_REQUIRE(editor.entity(a) && !editor.entity(a)->hasTag("architecture_level_"+below));
+}
+
+KIMIA_TEST(architecture_levels_api_batches_and_history_safely) {
+  WorldEditor editor;streetWorld(editor);const auto a=editor.createObject("cube",{0,0,0});
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/level/create",{{"name","Ground floor"},{"elevation","0.4"}}),"\"ok\":true"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/levels"),"\"name\":\"Ground floor\""));
+  const auto id=editor.architectureLevels()[0].id;
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/level/assign",{{"id",id},{"count","1"},{"name0",a}}),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entity(a)->hasTag("architecture_level_"+id));
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/undo"),"\"ok\":true"));
+  KIMIA_REQUIRE(!editor.entity(a)->hasTag("architecture_level_"+id));
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/redo"),"\"ok\":true"));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/level/delete",{{"id",id}}),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entity(a) && !editor.entity(a)->hasTag("architecture_level_"+id));
+  KIMIA_REQUIRE(!editor.canUndoSceneEdit());
+}
+
+KIMIA_TEST(architecture_levels_validate_roundtrip_precision_and_malformed_files) {
+  WorldEditor editor;streetWorld(editor);std::string id,error,text;
+  KIMIA_REQUIRE(!editor.createArchitectureLevel("  ",0,id,error));
+  KIMIA_REQUIRE(!editor.createArchitectureLevel("bad\nname",0,id,error));
+  KIMIA_REQUIRE(!editor.createArchitectureLevel("one",std::numeric_limits<kimia::f64>::infinity(),id,error));
+  const kimia::f64 elevation=1.000000000001;
+  KIMIA_REQUIRE(editor.createArchitectureLevel("طبقه \\ شمال -",elevation,id,error));
+  KIMIA_REQUIRE(kimia::WorldIO::save(editor.world(),text));kimia::WorldData loaded;
+  KIMIA_REQUIRE(kimia::WorldIO::load(text,loaded,error));
+  KIMIA_REQUIRE(loaded.architectureLevels.size()==1U && loaded.architectureLevels[0].name=="طبقه \\ شمال -");
+  KIMIA_REQUIRE(loaded.architectureLevels[0].elevation==elevation);
+  KIMIA_REQUIRE(!kimia::WorldIO::load(text+"\n# architecture-level "+id+" 2 duplicate\n",loaded,error));
+  KIMIA_REQUIRE(!kimia::WorldIO::load("# KIMIA scene v1\n# architecture-level a nan bad\n",loaded,error));
+  KIMIA_REQUIRE(!kimia::WorldIO::load("# KIMIA scene v1\n# architecture-level a 1 bad\\nname\n",loaded,error));
+}
+
+KIMIA_TEST(architecture_cut_opening_retains_level_membership) {
+  WorldEditor editor;streetWorld(editor);std::string id,error;
+  KIMIA_REQUIRE(editor.createArchitectureLevel("Floor",0,id,error));
+  const auto wall=editor.createObject("cube",{0,0,0});
+  KIMIA_REQUIRE(editor.setEntityTransform(wall,{0,1.5,0},{4,3,.2}));
+  KIMIA_REQUIRE(editor.assignArchitectureLevel(id,{wall},error));
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/cut-opening",{{"name",wall},{"openingWidth","1"},
+                    {"openingHeight","2"},{"sill","0"},{"offset","2"}}),"\"ok\":true"));
+  const std::string tag="architecture_level_"+id;usize pieces=0;
+  editor.world().scene.forEach([&](kimia::EntityHandle,const kimia::EntityData& entity){if(entity.hasTag(tag))++pieces;});
+  KIMIA_REQUIRE(pieces==3U);
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/undo"),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entity(wall) && editor.entity(wall)->hasTag(tag));
+}
+
+KIMIA_TEST(architecture_created_parts_join_selected_level_in_one_undoable_action) {
+  WorldEditor editor;streetWorld(editor);std::string id,error;
+  KIMIA_REQUIRE(editor.createArchitectureLevel("First",3,id,error));
+  const usize before=editor.entityNames().size();
+  Params wall{{"x1","0"},{"z1","0"},{"x2","4"},{"z2","0"},{"base","3"},{"height","3"},{"thickness","0.2"},{"level",id}};
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/wall",wall),"\"ok\":true"));
+  KIMIA_REQUIRE(editor.entity(editor.selectedName())->hasTag("architecture_level_"+id));
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/undo"),"\"ok\":true") && editor.entityNames().size()==before);
+  KIMIA_REQUIRE(has(ask(editor,"/api/history/redo"),"\"ok\":true"));
+  Params curve{{"x1","0"},{"z1","0"},{"x2","4"},{"z2","0"},{"cx","2"},{"cz","2"},
+               {"base","3"},{"height","3"},{"thickness","0.2"},{"segments","4"},{"level",id}};
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/curve",curve),"\"ok\":true"));
+  usize inLevel=0;editor.world().scene.forEach([&](kimia::EntityHandle,const kimia::EntityData& e) {
+    if(e.hasTag("architecture_level_"+id))++inLevel;
+  });
+  KIMIA_REQUIRE(inLevel==5U);
+  curve["level"]="missing";const usize count=editor.entityNames().size();
+  KIMIA_REQUIRE(has(ask(editor,"/api/architecture/curve",curve),"\"ok\":false"));
+  KIMIA_REQUIRE(editor.entityNames().size()==count);
+}
+
+KIMIA_TEST(architecture_level_limits_and_import_failure_do_not_replace_world) {
+  WorldEditor editor;streetWorld(editor);std::string id,error,text;
+  KIMIA_REQUIRE(!editor.createArchitectureLevel("too high",1000001,id,error));
+  KIMIA_REQUIRE(editor.createArchitectureLevel("safe",0,id,error));
+  KIMIA_REQUIRE(kimia::WorldIO::save(editor.world(),text));
+  const auto count=editor.entityNames().size();
+  KIMIA_REQUIRE(!editor.loadWorldText(text+"\n# architecture-level "+id+" 2 duplicate\n",error));
+  KIMIA_REQUIRE(editor.entityNames().size()==count && editor.architectureLevels().size()==1U);
+  for (usize i=1;i<kimia::architecture::kMaxLevels;++i)
+    KIMIA_REQUIRE(editor.createArchitectureLevel("floor",static_cast<kimia::f64>(i),id,error));
+  KIMIA_REQUIRE(!editor.createArchitectureLevel("overflow",0,id,error));
+  KIMIA_REQUIRE(kimia::WorldIO::save(editor.world(),text));kimia::WorldData loaded;
+  KIMIA_REQUIRE(kimia::WorldIO::load(text,loaded,error) && loaded.architectureLevels.size()==kimia::architecture::kMaxLevels);
+  KIMIA_REQUIRE(!kimia::WorldIO::load(text+"\n# architecture-level overflow 0 too many\n",loaded,error));
 }

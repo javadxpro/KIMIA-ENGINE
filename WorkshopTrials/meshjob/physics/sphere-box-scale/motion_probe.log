@@ -1,0 +1,4 @@
+case=repeat_bounces status=0 pos=0.499993,2 v=-240,0 impacts=5 report=0 maxPen=0
+case=moving_squeeze status=2 pos=0.100001,2 v=0,0 impacts=0 report=42 maxPen=0
+case=tangential_slide status=0 pos=0.100001,2.5 v=0,60 impacts=0 report=0 maxPen=0
+case=approach_wall status=0 pos=1.100001,2 v=120,0 impacts=1 report=0 maxPen=0

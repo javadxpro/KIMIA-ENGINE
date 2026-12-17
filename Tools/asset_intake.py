@@ -10,8 +10,8 @@ Run it on any folder that is about to become assets:
 It answers three questions with facts instead of hope:
 
 1. Which files can KIMIA load at all?  The loaders accept mesh/skeleton/clip
-   .obj/.fbx (ufbx), textures .png/.jpg (stb_image) and audio .wav/.mp3/.ogg
-   (dr_wav/dr_mp3/stb_vorbis).  Anything else -- .blend, .psd, .unity, .cs --
+   .obj/.fbx (ufbx), textures .png/.jpg (stb_image) and audio .wav/.mp3/.ogg/.flac
+   (dr_wav/dr_mp3/stb_vorbis/dr_flac).  Anything else -- .blend, .psd, .unity, .cs --
    is inventory, not capability, and is listed as such so nobody counts it.
 2. How big is it, per file and per folder?  Byte size always; PNG/JPEG pixel
    dimensions are read straight from the headers, no dependencies.
@@ -43,6 +43,7 @@ KIND_BY_EXT = {
     ".wav": "audio",
     ".mp3": "audio",
     ".ogg": "audio",
+    ".flac": "audio",
     ".kimia": "scene",
     ".json": "logic_or_scene_data",
 }
@@ -66,7 +67,6 @@ FOREIGN_EXT = {
     ".exr": "texture (loader does not read EXR)",
     ".dds": "texture (loader does not read DDS)",
     ".webp": "texture (loader does not read WebP)",
-    ".flac": "audio (loader does not read FLAC)",
     ".aiff": "audio (loader does not read AIFF)",
     ".mp4": "video (no video decoder)",
     ".mov": "video (no video decoder)",

@@ -4,6 +4,9 @@
 /cmake-build-*/
 /out/
 
+# Local scratch/toolchains/downloaded archives (never source)
+/.local/
+
 # Release packages (Tools/package_release.sh) — built artifacts, never committed
 /release/
 

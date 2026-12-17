@@ -166,9 +166,9 @@ bool parseVec3(const std::vector<std::string>& tokens, usize& i, Vec3& out) {
 }
 
 // Deterministic shortest-ish formatting: guarantees byte-stable round-trips.
-std::string format(f64 value) {
+std::string format(f64 value, int precision) {
   std::ostringstream stream;
-  stream << std::setprecision(9) << value;
+  stream << std::setprecision(precision) << value;
   return stream.str();
 }
 
@@ -202,7 +202,7 @@ std::optional<MeshKind> meshKind(const std::string& token) {
 
 }  // namespace
 
-bool SceneIO::save(const Scene& scene, std::string& out) {
+static bool saveScene(const Scene& scene, std::string& out, int precision) {
   // The oldest version that can express this scene. Every scene saved before
   // ids existed, and every scene that has never had an object deleted and
   // carries no motor, still writes exactly the same bytes it always did.
@@ -210,83 +210,88 @@ bool SceneIO::save(const Scene& scene, std::string& out) {
   const i32 version = versionFor(scene, withIds);
   std::ostringstream stream;
   stream << headerFor(version) << '\n';
-  scene.forEach([&stream, withIds](EntityHandle handle, const EntityData& entity) {
+  scene.forEach([&stream, withIds, precision](EntityHandle handle, const EntityData& entity) {
     const Transform& t = entity.transform;
     stream << "e " << quoteName(entity.name);
     if (withIds) stream << " id " << handle;
     stream << " mesh " << meshName(entity.mesh);
     if (!entity.meshFile.empty()) stream << " meshfile " << quoteName(entity.meshFile);
     if (!entity.texture.empty()) stream << " texture " << quoteName(entity.texture);
-    stream << " pos " << format(t.position.x) << ' ' << format(t.position.y) << ' ' << format(t.position.z);
-    stream << " scale " << format(t.scale.x) << ' ' << format(t.scale.y) << ' ' << format(t.scale.z);
+    stream << " pos " << format(t.position.x, precision) << ' ' << format(t.position.y, precision) << ' ' << format(t.position.z, precision);
+    stream << " scale " << format(t.scale.x, precision) << ' ' << format(t.scale.y, precision) << ' ' << format(t.scale.z, precision);
     // Rotation (the Unity-style rotate tool). Written only when the entity
     // is actually turned, so every scene saved before this existed still
     // saves byte-identically.
     const Quat& r = t.rotation;
     if (r.x != 0.0 || r.y != 0.0 || r.z != 0.0 || r.w != 1.0) {
-      stream << " rot " << format(r.x) << ' ' << format(r.y) << ' ' << format(r.z) << ' ' << format(r.w);
+      stream << " rot " << format(r.x, precision) << ' ' << format(r.y, precision) << ' ' << format(r.z, precision) << ' ' << format(r.w, precision);
     }
-    stream << " color " << format(entity.color.x) << ' ' << format(entity.color.y) << ' '
-           << format(entity.color.z);
-    stream << " rough " << format(entity.roughness);
-    if (entity.metallic != 0.0) stream << " metal " << format(entity.metallic);
+    stream << " color " << format(entity.color.x, precision) << ' ' << format(entity.color.y, precision) << ' '
+           << format(entity.color.z, precision);
+    stream << " rough " << format(entity.roughness, precision);
+    if (entity.metallic != 0.0) stream << " metal " << format(entity.metallic, precision);
     if (entity.emissive.x != 0.0 || entity.emissive.y != 0.0 || entity.emissive.z != 0.0) {
-      stream << " emissive " << format(entity.emissive.x) << ' ' << format(entity.emissive.y) << ' '
-             << format(entity.emissive.z);
+      stream << " emissive " << format(entity.emissive.x, precision) << ' ' << format(entity.emissive.y, precision) << ' '
+             << format(entity.emissive.z, precision);
     }
-    if (entity.alpha != 1.0) stream << " alpha " << format(entity.alpha);
+    if (entity.alpha != 1.0) stream << " alpha " << format(entity.alpha, precision);
     // Components (stage 31). Each is optional, so a scene that uses none
     // of them saves byte-identically to before they existed.
     for (const std::string& tag : entity.tags) stream << " tag " << quoteName(tag);
     if (entity.body.has_value()) {
       const BodyComponent& b = *entity.body;
-      stream << " body " << bodyKindName(b.kind) << ' ' << format(b.mass) << ' ' << format(b.friction) << ' '
-             << format(b.restitution) << ' ' << format(b.radius);
-      if (b.density > 0.0) stream << " density " << format(b.density);
+      stream << " body " << bodyKindName(b.kind) << ' ' << format(b.mass, precision) << ' ' << format(b.friction, precision) << ' '
+             << format(b.restitution, precision) << ' ' << format(b.radius, precision);
+      if (b.density > 0.0) stream << " density " << format(b.density, precision);
     }
-    if (entity.ai.has_value()) stream << " ai-power " << format(entity.ai->power);
+    if (entity.ai.has_value()) stream << " ai-power " << format(entity.ai->power, precision);
     // Character motor (scene v3): how this entity walks.
     if (entity.motor.has_value()) {
       const CharacterMotorComponent& motor = *entity.motor;
-      stream << " motor " << format(motor.maxSpeed) << ' ' << format(motor.acceleration) << ' '
-             << format(motor.airControl) << ' ' << format(motor.jumpSpeed) << ' ' << format(motor.turnRate);
+      stream << " motor " << format(motor.maxSpeed, precision) << ' ' << format(motor.acceleration, precision) << ' '
+             << format(motor.airControl, precision) << ' ' << format(motor.jumpSpeed, precision) << ' ' << format(motor.turnRate, precision);
     }
     for (const AnimationComponent& clip : entity.animations) {
       stream << " anim " << quoteName(clip.clip) << ' ' << quoteName(clip.trigger) << ' '
-             << (clip.loop ? "loop" : "once") << ' ' << format(clip.speed) << ' '
+             << (clip.loop ? "loop" : "once") << ' ' << format(clip.speed, precision) << ' '
              << quoteName(clip.clipFile.empty() ? "-" : clip.clipFile);
     }
     // Rig bones (stage 35): name, parent, from, to, thickness, swing.
     for (const RigBone& bone : entity.rig) {
       stream << " bone " << quoteName(bone.name) << ' ' << quoteName(bone.parent.empty() ? "-" : bone.parent)
-             << ' ' << format(bone.from.x) << ' ' << format(bone.from.y) << ' ' << format(bone.from.z) << ' '
-             << format(bone.to.x) << ' ' << format(bone.to.y) << ' ' << format(bone.to.z) << ' '
-             << format(bone.thickness) << ' ' << format(bone.swing);
+             << ' ' << format(bone.from.x, precision) << ' ' << format(bone.from.y, precision) << ' ' << format(bone.from.z, precision) << ' '
+             << format(bone.to.x, precision) << ' ' << format(bone.to.y, precision) << ' ' << format(bone.to.z, precision) << ' '
+             << format(bone.thickness, precision) << ' ' << format(bone.swing, precision);
     }
     for (const SoundComponent& sound : entity.sounds) {
       stream << " sound " << quoteName(sound.sound) << ' ' << quoteName(sound.trigger) << ' '
-             << format(sound.volume);
+             << format(sound.volume, precision);
     }
     // Dialogue (phase 3): one line per component, all four fields or none.
     for (const DialogueComponent& line : entity.dialogue) {
       stream << " say " << quoteName(line.line) << ' ' << quoteName(line.trigger) << ' '
-             << format(line.volume) << ' ' << format(line.holdSeconds);
+             << format(line.volume, precision) << ' ' << format(line.holdSeconds, precision);
     }
     // Camera target (phase 3): what the camera should look at, if the world
     // says so. Written only when present, so no old file grows a line.
     if (entity.cameraTarget.has_value()) {
       const CameraTargetComponent& target = *entity.cameraTarget;
-      stream << " camtarget " << format(target.weight) << ' ' << (target.whilePlaying ? "play" : "edit")
-             << ' ' << format(target.offset.x) << ' ' << format(target.offset.y) << ' '
-             << format(target.offset.z);
+      stream << " camtarget " << format(target.weight, precision) << ' ' << (target.whilePlaying ? "play" : "edit")
+             << ' ' << format(target.offset.x, precision) << ' ' << format(target.offset.y, precision) << ' '
+             << format(target.offset.z, precision);
     }
     stream << '\n';
   });
   if (scene.demoShot.has_value()) {
-    stream << "# demo " << format(scene.demoShot->aim) << ' ' << format(scene.demoShot->power) << '\n';
+    stream << "# demo " << format(scene.demoShot->aim, precision) << ' ' << format(scene.demoShot->power, precision) << '\n';
   }
   out = stream.str();
   return true;
+}
+
+bool SceneIO::save(const Scene& scene, std::string& out) { return saveScene(scene,out,9); }
+bool SceneIO::saveExact(const Scene& scene, std::string& out) {
+  return saveScene(scene,out,std::numeric_limits<f64>::max_digits10);
 }
 
 bool SceneIO::saveToFile(const Scene& scene, const std::string& path) {

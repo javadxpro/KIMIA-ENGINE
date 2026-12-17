@@ -1,0 +1,51 @@
+run=1 version=before
+failure k=2 status=2 truth=2 time=0 scale=4.26059621e-09
+failure k=6 status=2 truth=2 time=0 scale=9.52804912e-10
+failure k=15 status=2 truth=2 time=0 scale=4.12430256e-10
+failure k=20 status=2 truth=2 time=0 scale=6.3295463e-10
+failure k=21 status=2 truth=2 time=0 scale=2.62408734e-09
+seed=284971 cases=40000 reference_hits=3769 hit=12234 miss=27753 indeterminate=13 invalid=0 failures=10365 max_positive_gap_over_radius=46.521611
+
+real	0m0.073s
+user	0m0.030s
+sys	0m0.000s
+run=1 version=after
+seed=284971 cases=40000 reference_hits=3769 hit=3747 miss=36231 indeterminate=22 invalid=0 failures=0 max_positive_gap_over_radius=1.000001e-06
+
+real	0m0.075s
+user	0m0.033s
+sys	0m0.000s
+run=2 version=before
+failure k=2 status=2 truth=2 time=0 scale=4.26059621e-09
+failure k=6 status=2 truth=2 time=0 scale=9.52804912e-10
+failure k=15 status=2 truth=2 time=0 scale=4.12430256e-10
+failure k=20 status=2 truth=2 time=0 scale=6.3295463e-10
+failure k=21 status=2 truth=2 time=0 scale=2.62408734e-09
+seed=284971 cases=40000 reference_hits=3769 hit=12234 miss=27753 indeterminate=13 invalid=0 failures=10365 max_positive_gap_over_radius=46.521611
+
+real	0m0.066s
+user	0m0.033s
+sys	0m0.000s
+run=2 version=after
+seed=284971 cases=40000 reference_hits=3769 hit=3747 miss=36231 indeterminate=22 invalid=0 failures=0 max_positive_gap_over_radius=1.000001e-06
+
+real	0m0.074s
+user	0m0.034s
+sys	0m0.000s
+run=3 version=before
+failure k=2 status=2 truth=2 time=0 scale=4.26059621e-09
+failure k=6 status=2 truth=2 time=0 scale=9.52804912e-10
+failure k=15 status=2 truth=2 time=0 scale=4.12430256e-10
+failure k=20 status=2 truth=2 time=0 scale=6.3295463e-10
+failure k=21 status=2 truth=2 time=0 scale=2.62408734e-09
+seed=284971 cases=40000 reference_hits=3769 hit=12234 miss=27753 indeterminate=13 invalid=0 failures=10365 max_positive_gap_over_radius=46.521611
+
+real	0m0.066s
+user	0m0.032s
+sys	0m0.000s
+run=3 version=after
+seed=284971 cases=40000 reference_hits=3769 hit=3747 miss=36231 indeterminate=22 invalid=0 failures=0 max_positive_gap_over_radius=1.000001e-06
+
+real	0m0.073s
+user	0m0.033s
+sys	0m0.000s

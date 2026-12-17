@@ -1,0 +1,11 @@
+FAIL physics_sphere_triangle_stationary_subnormal_squares_do_not_create_false_overlap: /home/user/KIMIA-ENGINE/.local/meshjob5/source/Tests/src/PhysicsTests.cpp:5264: !kimia::sweepSphereTriangle({0,0,sign*2e-200},1e-200,{},tri,{},hit)
+FAIL physics_sphere_triangle_tiny_nonzero_overlap_normal_follows_center_not_velocity: /home/user/KIMIA-ENGINE/.local/meshjob5/source/Tests/src/PhysicsTests.cpp:5276: hit.time == 0.0 && hit.normal.z == sign
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+NOTE street_iran live action clip observed=1
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions
+SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot
+SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials
+940/942 tests passed, 2 FAILED

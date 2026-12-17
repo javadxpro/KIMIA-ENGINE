@@ -143,3 +143,20 @@ KIMIA_TEST(logger_sink_can_reenter_logger_regression) {
   kimia::Logger::instance().setSink({});
   KIMIA_REQUIRE(calls == 2U);
 }
+
+KIMIA_TEST(fixed_step_checked_retry_preserves_failed_time_and_caps_recovery) {
+  kimia::FixedTimeStep clock(0.125, 2U);
+  kimia::u32 calls = 0U;
+  const auto stopAfterOne = [&calls](kimia::f64) { ++calls; return calls == 1U; };
+  KIMIA_REQUIRE(clock.advanceWhile(0.25, stopAfterOne) == 1U);
+  KIMIA_REQUIRE(calls == 2U && std::abs(clock.interpolation() - 1.0) < 1e-12);
+  KIMIA_REQUIRE(clock.advanceWhile(0.0, [](kimia::f64) { return false; }) == 0U);
+  KIMIA_REQUIRE(std::abs(clock.interpolation() - 1.0) < 1e-12);
+  KIMIA_REQUIRE(clock.advanceWhile(0.0, [](kimia::f64) { return true; }) == 1U);
+  KIMIA_REQUIRE(std::abs(clock.interpolation()) < 1e-12);
+  KIMIA_REQUIRE(clock.advanceWhile(0.5, [](kimia::f64) { return true; }) == 2U);
+  KIMIA_REQUIRE(std::abs(clock.discardedSeconds() - 0.25) < 1e-12);
+  KIMIA_REQUIRE(std::abs(clock.interpolation()) < 1e-12);
+  KIMIA_REQUIRE(clock.advanceWhile(std::numeric_limits<kimia::f64>::quiet_NaN(), [](kimia::f64) { return true; }) == 0U);
+  KIMIA_REQUIRE(clock.advanceWhile(-1.0, [](kimia::f64) { return true; }) == 0U);
+}

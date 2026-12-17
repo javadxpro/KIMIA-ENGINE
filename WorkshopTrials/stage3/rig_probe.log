@@ -1,0 +1,4 @@
+generated body vertices=612 triangles=204 bones=20 procedural clip tracks=1 displacement_raw_max=3.54314
+raw_rest_bounds (-12,-4.7063,-10.0358)..(12,21.53,9.96419)
+existing walk clips=1 bones=65 retargetable=1
+existing walk sample at 0.1s finite=true displacement_from_rest_raw_max=8.69314

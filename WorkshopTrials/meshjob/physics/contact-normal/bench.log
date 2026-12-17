@@ -1,0 +1,6 @@
+before calls=300000 elapsed_ms=42.6242 checksum=-24000
+after calls=300000 elapsed_ms=40.1067 checksum=-24000
+before calls=300000 elapsed_ms=39.1316 checksum=-24000
+after calls=300000 elapsed_ms=46.3392 checksum=-24000
+before calls=300000 elapsed_ms=37.736 checksum=-24000
+after calls=300000 elapsed_ms=40.3109 checksum=-24000

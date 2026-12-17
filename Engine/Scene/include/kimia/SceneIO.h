@@ -72,6 +72,9 @@ class SceneIO {
   };
 
   static bool save(const Scene& scene, std::string& out);
+  // Round-trip precision for change detection and in-memory snapshots; normal
+  // save remains byte-compatible with existing scene files.
+  static bool saveExact(const Scene& scene, std::string& out);
   static bool saveToFile(const Scene& scene, const std::string& path);
 
   // Always succeeds for well-formed text of a known version; tolerates

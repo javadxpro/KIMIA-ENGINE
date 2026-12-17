@@ -1,0 +1,9 @@
+{
+  "kind": "frame-sequence-only-not-rig",
+  "fps": 6,
+  "files": [
+    "character_frame0.obj",
+    "character_frame1.obj",
+    "character_frame2.obj"
+  ]
+}

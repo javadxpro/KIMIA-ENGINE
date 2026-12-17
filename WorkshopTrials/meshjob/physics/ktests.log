@@ -1,0 +1,209 @@
+[  1%] Built target kimia_ufbx
+[  2%] Built target kimia_stb_image
+[  6%] Built target kimia_scene
+[  6%] Built target kimia_core
+[  7%] Built target kimia_stb_image_write
+[  9%] Built target kimia_dr
+[ 10%] Built target kimia_stb_vorbis
+[ 11%] Built target kimia_runtime
+[ 13%] Built target kimia_kng_format
+[ 19%] Built target kimia_physics
+[ 20%] Built target kimia_profile
+[ 23%] Built target kimia_net
+[ 29%] Built target kimia_assets
+[ 30%] Built target kimia_golf
+[ 36%] Built target kimia_renderer
+[ 50%] Built target kimia_world
+[ 52%] Built target kimia_platform
+[ 53%] Built target kimia_asset_gen
+[ 54%] Building CXX object CMakeFiles/kimia_train_football.dir/Tools/src/kimia_train_football.cpp.o
+[ 57%] Built target kimia_kgl
+[ 61%] Built target kimia_app
+[ 62%] Built target kimia_raytracer
+asset_gen: test assets written to /home/user/KIMIA-ENGINE/.local/meshjob/source/Tests/assets
+[ 62%] Built target kimia_generate_assets
+[ 65%] Built target kimia_view
+[ 67%] Built target kimia_kng_build
+[ 67%] Building CXX object CMakeFiles/kimia_ktests_tool.dir/Tools/src/kimia_ktests.cpp.o
+[ 68%] Linking CXX executable bin/KTests
+[ 68%] Built target kimia_ktests_tool
+[ 69%] Building CXX object CMakeFiles/kimia_world_app.dir/Examples/WorldEditorApp.cpp.o
+[ 69%] Linking CXX executable bin/kimia_train_football
+[ 69%] Built target kimia_train_football
+[ 70%] Building CXX object CMakeFiles/kimia_first3d.dir/Examples/First3DScene.cpp.o
+[ 70%] Linking CXX executable bin/kimia_first3d
+[ 70%] Built target kimia_first3d
+[ 70%] Building CXX object CMakeFiles/kimia_bench_frame.dir/Tools/src/kimia_bench_frame.cpp.o
+[ 71%] Linking CXX executable bin/kimia_world
+[ 71%] Built target kimia_world_app
+[ 98%] Built target kimia_tests
+[100%] Linking CXX executable bin/kimia_bench_frame
+[100%] Built target kimia_bench_frame
+[100%] KIMIA: running the KTests suite
+[RUN ] KIMIA C++ engine unit suite
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+SKIP: no EGL/OpenGL driver on this machine
+NOTE street_iran live action clip observed=1
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack animation
+SKIP: set KIMIA_IFS_GAME_DIR to test full-pack actions
+SKIP: set KIMIA_FOOT_CONTACT_MODEL and KIMIA_FOOT_CONTACT_CLIP to test an FBX foot
+SKIP: set KIMIA_IFS_GAME_DIR to test IFS materials
+925/925 tests passed
+[PASS] KIMIA C++ engine unit suite (exit 0)
+[RUN ] every version written down is the engine's, and the package contract holds
+46/46 release-version and package checks passed
+[PASS] every version written down is the engine's, and the package contract holds (exit 0)
+[RUN ] WebRTC browser bridge
+WebRTC peer mock flow passed (SDP, QR, hello/ready lobby, seat startup and binary packets).
+[PASS] WebRTC browser bridge (exit 0)
+[RUN ] WebGL touch joystick
+WebGL touch-stick tests passed
+[PASS] WebGL touch joystick (exit 0)
+[RUN ] WebGL audio bridge
+[kimia] Audio decode failed: bad Error: bad wav
+    at BrokenAudio.decodeAudioData (/home/user/KIMIA-ENGINE/.local/meshjob/source/Tests/WebGLAudioTests.cjs:36:79)
+    at /home/user/KIMIA-ENGINE/.local/meshjob/source/Web/game-audio.js:31:62
+[kimia] Audio decode failed: bad Error: synchronous error
+    at ThrowingAudio.decodeAudioData (/home/user/KIMIA-ENGINE/.local/meshjob/source/Tests/WebGLAudioTests.cjs:42:65)
+    at /home/user/KIMIA-ENGINE/.local/meshjob/source/Web/game-audio.js:31:62
+WebGL audio bridge tests passed
+[PASS] WebGL audio bridge (exit 0)
+[RUN ] KWG web loader
+KWG loader tests passed
+[PASS] KWG web loader (exit 0)
+[RUN ] KWG bundle (manifest + module -> one page)
+sh: 1: /home/user/KIMIA-ENGINE/.local/meshjob/build/bin/kimia_kwg: not found
+[FAIL] KWG bundle (manifest + module -> one page): expected exit 0, got 127
+[RUN ] KWG bundle refuses a module that cannot boot
+sh: 1: /home/user/KIMIA-ENGINE/.local/meshjob/build/bin/kimia_kwg: not found
+[FAIL] KWG bundle refuses a module that cannot boot: expected exit 1, got 127
+[RUN ] KWG page verifies against its module
+sh: 1: /home/user/KIMIA-ENGINE/.local/meshjob/build/bin/kimia_kwg: not found
+[FAIL] KWG page verifies against its module: expected exit 0, got 127
+[RUN ] KNG frontends answer without touching a compiler
+sh: 1: /home/user/KIMIA-ENGINE/.local/meshjob/build/bin/kimia: not found
+[FAIL] KNG frontends answer without touching a compiler: expected exit 0, got 127
+[RUN ] KNG refuses a format it does not have
+sh: 1: /home/user/KIMIA-ENGINE/.local/meshjob/build/bin/kimia: not found
+[FAIL] KNG refuses a format it does not have: expected exit 2, got 127
+[RUN ] KNG builds a native package and runs it (cxx frontend)
+sh: 1: /home/user/KIMIA-ENGINE/.local/meshjob/build/bin/kimia: not found
+[FAIL] KNG builds a native package and runs it (cxx frontend): expected exit 0, got 127
+[RUN ] KNG runtime verifies the package a build wrote
+sh: 1: /home/user/KIMIA-ENGINE/.local/meshjob/build/bin/kimia_kng: not found
+[FAIL] KNG runtime verifies the package a build wrote: expected exit 0, got 127
+[RUN ] KNG runtime extracts a package to a directory it is told
+sh: 1: /home/user/KIMIA-ENGINE/.local/meshjob/build/bin/kimia_kng: not found
+[FAIL] KNG runtime extracts a package to a directory it is told: expected exit 0, got 127
+[RUN ] KNG runtime runs the package it verified
+sh: 1: /home/user/KIMIA-ENGINE/.local/meshjob/build/bin/kimia_kng: not found
+[FAIL] KNG runtime runs the package it verified: expected exit 0, got 127
+[RUN ] KNG packages a real KGL game and its host re-validates it
+sh: 1: /home/user/KIMIA-ENGINE/.local/meshjob/build/bin/kimia: not found
+[FAIL] KNG packages a real KGL game and its host re-validates it: expected exit 0, got 127
+[RUN ] KNG refuses a recipe whose language has no frontend
+sh: 1: /home/user/KIMIA-ENGINE/.local/meshjob/build/bin/kimia: not found
+[FAIL] KNG refuses a recipe whose language has no frontend: expected exit 1, got 127
+[RUN ] world asset references
+World asset reference check passed: 30 references in 1 world(s)
+[PASS] world asset references (exit 0)
+[RUN ] First3DScene capture and input
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.704s
+
+OK
+[PASS] First3DScene capture and input (exit 0)
+[RUN ] mobile asset texture budget
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.091s
+
+OK
+[PASS] mobile asset texture budget (exit 0)
+[RUN ] OBJ material dependencies
+.............
+----------------------------------------------------------------------
+Ran 13 tests in 0.604s
+
+OK
+[PASS] OBJ material dependencies (exit 0)
+[RUN ] asset image optimizer
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.700s
+
+OK
+[PASS] asset image optimizer (exit 0)
+[SKIP] asset audio optimizer (missing ffmpeg)
+[RUN ] verified IFS asset fetch
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.004s
+
+OK
+[PASS] verified IFS asset fetch (exit 0)
+[RUN ] WebGL mobile texture preload mapping
+.
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+OK
+[PASS] WebGL mobile texture preload mapping (exit 0)
+[RUN ] WebGL artifact checker fixtures
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.098s
+
+OK
+[PASS] WebGL artifact checker fixtures (exit 0)
+[RUN ] static web package fixture
+.
+----------------------------------------------------------------------
+Ran 1 test in 0.079s
+
+OK
+[PASS] static web package fixture (exit 0)
+[RUN ] local HTTPS hosting helper
+....WebGL output not found: /home/user/KIMIA-ENGINE/.local/meshjob/tmp/tmpj9unye9i/webgl-release/kimia_webgl.html
+Build it first with the webgl-release CMake preset.
+.
+----------------------------------------------------------------------
+Ran 5 tests in 0.780s
+
+OK
+[PASS] local HTTPS hosting helper (exit 0)
+[RUN ] complete IFS game assembly contract
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 0.018s
+
+OK
+[PASS] complete IFS game assembly contract (exit 0)
+[RUN ] frame benchmark published-match contract
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.036s
+
+OK
+[PASS] frame benchmark published-match contract (exit 0)
+[RUN ] neural football training contract
+......
+----------------------------------------------------------------------
+Ran 6 tests in 2.312s
+
+OK
+[PASS] neural football training contract (exit 0)
+[RUN ] neural mode published-game integration
+...s..
+----------------------------------------------------------------------
+Ran 6 tests in 0.860s
+
+OK (skipped=1)
+[PASS] neural mode published-game integration (exit 0)
+Test suite: 20 passed, 11 failed, 1 skipped
+gmake[3]: *** [CMakeFiles/check.dir/build.make:74: CMakeFiles/check] Error 1
+gmake[2]: *** [CMakeFiles/Makefile2:1830: CMakeFiles/check.dir/all] Error 2
+gmake[1]: *** [CMakeFiles/Makefile2:1837: CMakeFiles/check.dir/rule] Error 2
+gmake: *** [Makefile:715: check] Error 2

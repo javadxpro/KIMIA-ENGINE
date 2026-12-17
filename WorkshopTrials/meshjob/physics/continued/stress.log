@@ -1,0 +1,4 @@
+scenario=flat_fall steps=1200 impacts=4 unresolved=0 invalid=0 max_penetration=0 deterministic=1
+scenario=tilted_fall steps=1200 impacts=4 unresolved=0 invalid=0 max_penetration=9.9999e-05 deterministic=1
+scenario=initial_touch_fast_spin steps=1200 impacts=2 unresolved=0 invalid=0 max_penetration=9.9999e-05 deterministic=1
+elapsed_ms=503 (two runs per scenario)

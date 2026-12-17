@@ -1,0 +1,172 @@
+ M .github/workflows/README.md
+ M CHANGELOG.md
+ M CMakeLists.txt
+ M DEMO_WORKLOG.md
+ M Documentation/AgentContext.md
+ M Documentation/Android.md
+ M Documentation/Animation.md
+ M Documentation/Architecture.md
+ M Documentation/Assets.md
+ M Documentation/CI.md
+ M Documentation/CharacterMotor.md
+ M Documentation/GameTutorial.md
+ M Documentation/Games.md
+ M Documentation/GettingStarted.md
+ M Documentation/IFS.md
+ M Documentation/KimiaRoadmap.md
+ M Documentation/KoocheAbuzar.md
+ M Documentation/Logic.md
+ M Documentation/Perf.md
+ M Documentation/Physics.md
+ M Documentation/Rendering.md
+ M Documentation/RoadmapProposal.md
+ M Documentation/Scene.md
+ M Documentation/StreetIran.md
+ M Documentation/Termux.md
+ M Documentation/WebGL.md
+ M Documentation/Windows.md
+ M Documentation/WorldEditor.md
+ M Engine/App/include/kimia/WebViewer.h
+ M Engine/App/include/kimia/WorldServer.h
+ M Engine/App/src/WebViewer.cpp
+ M Engine/Assets/include/kimia/AssetPipeline.h
+ M Engine/Assets/src/AssetPipeline.cpp
+ M Engine/Core/include/kimia/Time.h
+ M Engine/Core/include/kimia/Version.h
+ M Engine/Core/src/Log.cpp
+ M Engine/Core/src/Time.cpp
+ M Engine/Graphics/src/Animator.cpp
+ M Engine/KNG/include/kimia/KngRuntime.h
+ M Engine/KNG/src/KngFormat.cpp
+ M Engine/KNG/src/KngRuntime.cpp
+ M Engine/Math/include/kimia/Pbr.h
+ M Engine/Net/src/NetSession.cpp
+ M Engine/Physics/include/kimia/Physics.h
+ M Engine/Physics/src/Physics.cpp
+ M Engine/Profile/include/kimia/GameProfile.h
+ M Engine/Profile/src/GameProfile.cpp
+ M Engine/Renderer/include/kimia/Renderer.h
+ M Engine/Renderer/src/D3D11Renderer.cpp
+ M Engine/Renderer/src/Renderer.cpp
+ M Engine/Renderer/src/Shaders.cpp
+ M Engine/Renderer/src/SoftwareRenderer.cpp
+ M Engine/Runtime/src/RuntimeLoop.cpp
+ M Engine/Scene/include/kimia/Scene.h
+ M Engine/Scene/include/kimia/SceneIO.h
+ M Engine/Scene/src/Scene.cpp
+ M Engine/Scene/src/SceneIO.cpp
+ M Engine/View/include/kimia/GameplayEvents.h
+ M Engine/View/include/kimia/RenderSceneBuilder.h
+ M Engine/View/src/GameplayEvents.cpp
+ M Engine/View/src/RenderSceneBuilder.cpp
+ M Engine/World/include/kimia/Studio.h
+ M Engine/World/include/kimia/World.h
+ M Engine/World/include/kimia/WorldTuning.h
+ M Engine/World/src/Ai.cpp
+ M Engine/World/src/Arena.cpp
+ M Engine/World/src/Rules.cpp
+ M Engine/World/src/Studio.cpp
+ M Engine/World/src/World.cpp
+ M Engine/World/src/WorldIO.cpp
+ M Examples/WebGLApp.cpp
+ M Examples/WorldEditorApp.cpp
+ M README.md
+ M ROADMAP.md
+ M Tests/WebViewerPadTests.cjs
+ M Tests/engine.kgltest
+ M Tests/src/CoreTests.cpp
+ M Tests/src/GolfTests.cpp
+ M Tests/src/KngTests.cpp
+ M Tests/src/KoocheTests.cpp
+ M Tests/src/NetMatchTests.cpp
+ M Tests/src/NetSessionTests.cpp
+ M Tests/src/PhysicsTests.cpp
+ M Tests/src/ProfileTests.cpp
+ M Tests/src/RendererTests.cpp
+ M Tests/src/RuntimeTests.cpp
+ M Tests/src/SceneFileTests.cpp
+ M Tests/src/SceneTests.cpp
+ M Tests/src/SkeletonTests.cpp
+ M Tests/src/StudioTests.cpp
+ M Tests/src/ViewTests.cpp
+ M Tests/src/WebTests.cpp
+ M Tests/src/WorldAiTests.cpp
+ M Tests/src/WorldBuilderTests.cpp
+ M Tests/src/WorldEntityTests.cpp
+ M Tests/src/WorldMatchTests.cpp
+ M Tests/src/WorldPlayerTests.cpp
+ M Tests/src/WorldPresentationTests.cpp
+ M Tests/test_asset_intake.py
+ M Tests/test_package_street_web_release.py
+ M Tests/test_serve_webgl_lan.py
+ M Tests/test_webgl_artifact_checker.py
+ M Tools/asset_intake.py
+ M Tools/check_webgl_artifacts.py
+ M Tools/check_world_assets.py
+ M Tools/make_skinned_fbx.py
+ M Tools/package_release.sh
+ M Tools/package_street_web_release.sh
+ M Tools/serve_webgl_lan.py
+ M Tools/src/kimia_assets.cpp
+ M Tools/src/kimia_bench_frame.cpp
+ M Web/webgl-shell.html
+ M Worlds/street_iran.kimia
+ M skills/kimia-engine-dev/SKILL.md
+?? .local/
+?? Backups/
+?? Documentation/Audits/
+?? Documentation/Experiments/
+?? Documentation/NeuralFootball.md
+?? Engine/App/web/
+?? Engine/Physics/include/kimia/BoxCollision.h
+?? Engine/Physics/include/kimia/MeshBallGroundSimulation.h
+?? Engine/Physics/include/kimia/MeshBallSimulation.h
+?? Engine/Physics/include/kimia/MeshGroundSimulation.h
+?? Engine/Physics/include/kimia/MeshImpactStep.h
+?? Engine/Physics/include/kimia/MeshMassProperties.h
+?? Engine/Physics/include/kimia/RigidContact.h
+?? Engine/Physics/include/kimia/TriangleCollision.h
+?? Engine/Physics/src/BoxCollision.cpp
+?? Engine/Physics/src/MeshBallGroundSimulation.cpp
+?? Engine/Physics/src/MeshBallSimulation.cpp
+?? Engine/Physics/src/MeshGroundContactInternal.h
+?? Engine/Physics/src/MeshGroundSimulation.cpp
+?? Engine/Physics/src/MeshImpactStep.cpp
+?? Engine/Physics/src/MeshMassProperties.cpp
+?? Engine/Physics/src/RigidContact.cpp
+?? Engine/Physics/src/TriangleCollision.cpp
+?? Engine/Renderer/src/SoftwareClip.h
+?? Engine/World/include/kimia/FootContact.h
+?? Engine/World/include/kimia/NeuralPolicy.h
+?? Engine/World/include/kimia/SceneMeshBody.h
+?? Engine/World/src/AiPassPrediction.h
+?? Engine/World/src/FootContact.cpp
+?? Engine/World/src/NeuralPolicy.cpp
+?? Engine/World/src/SceneMeshBody.cpp
+?? Examples/WasmPortabilityProbe/
+?? Games/street_iran_full/
+?? Tests/WasmPortabilityProbeTests.cjs
+?? Tests/WebGLAudioTests.cjs
+?? Tests/assets/skinned_materials.fbx
+?? Tests/src/FootballOutcomeTests.cpp
+?? Tests/src/NeuralPolicyTests.cpp
+?? Tests/test_asset_cli_safety.py
+?? Tests/test_bench_frame.py
+?? Tests/test_build_ifs_game.py
+?? Tests/test_neural_cli.py
+?? Tests/test_neural_train.py
+?? Tools/build_ifs_game.py
+?? Tools/build_wasm_probe.py
+?? Tools/check_ifs_ai_browser.cjs
+?? Tools/check_ifs_music_browser.cjs
+?? Tools/check_wasm_probe_browser.cjs
+?? Tools/check_web_engine_browser.cjs
+?? Tools/fetch_wasm_probe_toolchain.py
+?? Tools/prepare_web_toolchain.py
+?? Tools/src/FootballPassOutcomes.h
+?? Tools/src/kimia_train_football.cpp
+?? Tools/wasm_probe_toolchain.lock.json
+?? Web/game-audio.js
+?? WorkshopTrials/
+?? imagejob.md
+?? meshjob.md

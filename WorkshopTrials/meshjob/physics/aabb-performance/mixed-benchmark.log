@@ -1,0 +1,24 @@
+before run=1
+scenario=separated triangles=1000 queries=30 hits=0 depth_sum=0 elapsed_ms=3.10501
+scenario=half_contact triangles=1000 queries=30 hits=30 depth_sum=6 elapsed_ms=16.2482
+scenario=all_contact triangles=1000 queries=30 hits=30 depth_sum=6 elapsed_ms=30.8894
+after run=1
+scenario=separated triangles=1000 queries=30 hits=0 depth_sum=0 elapsed_ms=1.28728
+scenario=half_contact triangles=1000 queries=30 hits=30 depth_sum=6 elapsed_ms=16.0612
+scenario=all_contact triangles=1000 queries=30 hits=30 depth_sum=6 elapsed_ms=31.8447
+before run=2
+scenario=separated triangles=1000 queries=30 hits=0 depth_sum=0 elapsed_ms=4.3124
+scenario=half_contact triangles=1000 queries=30 hits=30 depth_sum=6 elapsed_ms=18.0594
+scenario=all_contact triangles=1000 queries=30 hits=30 depth_sum=6 elapsed_ms=29.357
+after run=2
+scenario=separated triangles=1000 queries=30 hits=0 depth_sum=0 elapsed_ms=1.26558
+scenario=half_contact triangles=1000 queries=30 hits=30 depth_sum=6 elapsed_ms=16.2075
+scenario=all_contact triangles=1000 queries=30 hits=30 depth_sum=6 elapsed_ms=34.5154
+before run=3
+scenario=separated triangles=1000 queries=30 hits=0 depth_sum=0 elapsed_ms=3.17753
+scenario=half_contact triangles=1000 queries=30 hits=30 depth_sum=6 elapsed_ms=16.4563
+scenario=all_contact triangles=1000 queries=30 hits=30 depth_sum=6 elapsed_ms=29.2929
+after run=3
+scenario=separated triangles=1000 queries=30 hits=0 depth_sum=0 elapsed_ms=1.34065
+scenario=half_contact triangles=1000 queries=30 hits=30 depth_sum=6 elapsed_ms=15.8901
+scenario=all_contact triangles=1000 queries=30 hits=30 depth_sum=6 elapsed_ms=30.0495
