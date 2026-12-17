@@ -36,9 +36,15 @@ struct RaytraceScene {
   std::vector<Vec3> albedo;    // per triangle
   std::vector<f64> roughness;  // per triangle
   std::vector<f64> metallic;   // per triangle
+  // Per-triangle emitted radiance (glowing blocks, lava, lamps). Empty or
+  // zero entries mean "not a light". Emission is collected on ray hits, so
+  // light from emitters bounces around the scene like the sun does.
+  std::vector<Vec3> emission;
 
   usize triangleCount() const { return albedo.size(); }
   void addTriangle(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& color, f64 rough, f64 metal);
+  void addTriangle(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& color, f64 rough, f64 metal,
+                   const Vec3& emit);
 };
 
 // Builds a ray-trace scene from a world: every entity becomes its primitive

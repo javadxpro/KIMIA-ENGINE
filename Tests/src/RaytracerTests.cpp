@@ -319,3 +319,84 @@ KIMIA_TEST(world_clock_text_never_prints_an_impossible_minute) {
   KIMIA_REQUIRE(kimia::clockTextAt(24.0) == "00:00");
   KIMIA_REQUIRE(kimia::clockTextAt(12.0 + 24.0) == "12:00");
 }
+
+KIMIA_TEST(raytrace_emissive_light_tints_surfaces) {
+  // A red emissive panel on a wall is the scene's only light (sun off):
+  // the wall NEXT to the panel must glow red from the bounce, and the far
+  // wall corner must stay much darker. This is the colored-light look that
+  // glowing blocks (lava, lamps) produce.
+  using kimia::Image;
+  using kimia::Vec3;
+  using kimia::raytrace::RaytraceCamera;
+  using kimia::raytrace::RaytraceScene;
+  using kimia::raytrace::RaytraceSettings;
+  using kimia::raytrace::render;
+
+  RaytraceScene scene;
+  const Vec3 white{0.85, 0.85, 0.85};
+  // floor 12x8 at y=0
+  scene.addTriangle(Vec3{-6.0, 0.0, -3.0}, Vec3{6.0, 0.0, -3.0}, Vec3{6.0, 0.0, 5.0}, white, 0.85, 0.0);
+  scene.addTriangle(Vec3{-6.0, 0.0, -3.0}, Vec3{6.0, 0.0, 5.0}, Vec3{-6.0, 0.0, 5.0}, white, 0.85, 0.0);
+  // back wall at z=-3, x in [-6,6], y in [0,4]
+  scene.addTriangle(Vec3{-6.0, 0.0, -3.0}, Vec3{6.0, 0.0, -3.0}, Vec3{6.0, 4.0, -3.0}, white, 0.85, 0.0);
+  scene.addTriangle(Vec3{-6.0, 0.0, -3.0}, Vec3{6.0, 4.0, -3.0}, Vec3{-6.0, 4.0, -3.0}, white, 0.85, 0.0);
+  // red emissive panel on the wall, x in [-1,1], y in [1,2.5]
+  const Vec3 dark{0.05, 0.05, 0.05};
+  const Vec3 redGlow{2.4, 0.12, 0.05};
+  scene.addTriangle(Vec3{-1.0, 1.0, -2.98}, Vec3{1.0, 1.0, -2.98}, Vec3{1.0, 2.5, -2.98}, dark, 0.9, 0.0,
+                    redGlow);
+  scene.addTriangle(Vec3{-1.0, 1.0, -2.98}, Vec3{1.0, 2.5, -2.98}, Vec3{-1.0, 2.5, -2.98}, dark, 0.9, 0.0,
+                    redGlow);
+
+  RaytraceSettings settings;
+  settings.width = 96;
+  settings.height = 72;
+  settings.samplesPerPixel = 96;
+  settings.maxBounces = 3;
+  settings.sunIntensity = 0.0;
+  settings.skyIntensity = 0.03;
+  settings.sunAngularRadius = 0.0;
+
+  RaytraceCamera camera;
+  camera.eye = Vec3{0.0, 1.6, 3.5};
+  camera.target = Vec3{0.0, 1.2, -3.0};
+  camera.fovYDegrees = 60.0;
+
+  Image image;
+  KIMIA_REQUIRE(render(scene, settings, camera, image));
+  KIMIA_REQUIRE(!image.isEmpty());
+
+  // helper: max red value in a small patch
+  auto patchMaxRed = [&image](i32 cx, i32 cy) {
+    int best = 0;
+    for (i32 y = cy - 2; y <= cy + 2; ++y) {
+      for (i32 x = cx - 2; x <= cx + 2; ++x) {
+        if (x < 0 || y < 0 || x >= image.width || y >= image.height) continue;
+        best = std::max(best, static_cast<int>(image.at(x, y)[0]));
+      }
+    }
+    return best;
+  };
+  auto patchMeanRed = [&image](i32 cx, i32 cy) {
+    int sum = 0, n = 0;
+    for (i32 y = cy - 2; y <= cy + 2; ++y) {
+      for (i32 x = cx - 2; x <= cx + 2; ++x) {
+        if (x < 0 || y < 0 || x >= image.width || y >= image.height) continue;
+        sum += static_cast<int>(image.at(x, y)[0]);
+        ++n;
+      }
+    }
+    return n > 0 ? sum / n : 0;
+  };
+
+  // The panel itself (frame center) is bright red.
+  const u8* center = image.at(image.width / 2, image.height / 2);
+  KIMIA_REQUIRE(center[0] > 110);
+  KIMIA_REQUIRE(center[0] > 2 * center[2]);
+
+  // The wall just left of the panel catches the red bounce and is clearly
+  // brighter than the far-left wall corner.
+  const int nearWall = patchMaxRed(32, 31);
+  const int farWall = patchMeanRed(3, 36);
+  KIMIA_REQUIRE(nearWall > 2 * farWall + 6);
+}

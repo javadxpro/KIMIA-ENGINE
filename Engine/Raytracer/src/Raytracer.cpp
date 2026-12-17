@@ -309,6 +309,11 @@ Vec3 radiance(const ShadeContext& ctx, const Ray& ray, Rng& rng, i32 depth) {
 
   Vec3 color{0.0, 0.0, 0.0};
 
+  // Emissive surfaces (glowing blocks, lava, lamps): the emitted radiance
+  // is view-independent and collected on every hit, so indirect light from
+  // emitters tints nearby surfaces (the colored-light look).
+  if (tri < ctx.scene.emission.size()) color += ctx.scene.emission[tri];
+
   // Direct sun with a soft shadow cone: the shadow ray jitters the sun
   // direction within its angular radius, so the penumbra accumulates over
   // the samples per pixel.
@@ -381,12 +386,18 @@ u8 toByte(f64 value) {
 
 void RaytraceScene::addTriangle(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& color, f64 rough,
                                 f64 metal) {
+  addTriangle(a, b, c, color, rough, metal, Vec3{0.0, 0.0, 0.0});
+}
+
+void RaytraceScene::addTriangle(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& color, f64 rough,
+                                f64 metal, const Vec3& emit) {
   vertices.push_back(a);
   vertices.push_back(b);
   vertices.push_back(c);
   albedo.push_back(color);
   roughness.push_back(rough);
   metallic.push_back(metal);
+  emission.push_back(emit);
 }
 
 namespace {
