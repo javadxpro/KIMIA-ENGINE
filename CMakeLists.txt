@@ -366,6 +366,7 @@ add_library(kimia_assets STATIC
     Engine/Graphics/src/Skeleton.cpp
     Engine/Graphics/src/Animator.cpp
     Engine/Assets/src/AssetPipeline.cpp
+    Engine/Assets/src/CharacterFormats.cpp
     Engine/Assets/src/TextureCook.cpp
     Engine/Assets/src/Audio.cpp
     Engine/Assets/src/AssetManager.cpp
@@ -415,6 +416,7 @@ add_executable(kimia_tests
     Tests/src/TextureUpscaleTests.cpp
     Tests/src/FrameGenTests.cpp
     Tests/src/FrameInterpolationTests.cpp
+    Tests/src/CharacterFormatTests.cpp
     Tests/src/MeshLodSelectionTests.cpp
     Tests/src/EdgeSmoothTests.cpp
     Tests/src/SoftwareQualityTests.cpp

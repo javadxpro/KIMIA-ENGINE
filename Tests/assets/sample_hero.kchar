@@ -1,0 +1,51 @@
+kchar 1
+name sample_hero
+units meters
+handedness right
+upaxis y
+
+skeleton
+bone root -1 0 0 0 0 0 0 1 1 1 1
+bone spine 0 0 1 0 0 0 0 1 1 1 1
+bone head 1 0 0.4 0 0 0 0 1 1 1 1
+end
+
+mesh body 3 1
+material skin_mat
+v -0.2 0 0
+v 0.2 0 0
+v 0 0.3 0
+n 0 0 1
+n 0 0 1
+n 0 0 1
+t 0 0
+t 1 0
+t 0.5 1
+i 0 1 2
+end
+
+skin body
+0 0 1
+1 0 0.5 1 0.5
+2 1 1
+end
+
+mesh visor 3 1
+material visor_mat
+v -0.1 1.4 0.1
+v 0.1 1.4 0.1
+v 0 1.55 0.1
+n 0 0 1
+n 0 0 1
+n 0 0 1
+i 0 1 2
+end
+
+material skin_mat
+albedo 0.8 0.6 0.5
+albedo_texture Tests/assets/2x3.png
+end
+
+material visor_mat
+albedo 0.2 0.2 0.3
+end

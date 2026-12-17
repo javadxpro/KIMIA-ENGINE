@@ -1,0 +1,29 @@
+# The same walk cycle for an FBX skeleton (profile fbx): FBX-style bone
+# names, explicit unit/axis headers (required by the profile) and an
+# editable retarget map that binds the clip to sample_hero's rig.
+kanim 1
+profile fbx
+name sample_walk_fbx
+units meters
+handedness right
+upaxis y
+duration 1.0
+loop true
+
+track mixamorig:Hips
+key 0 0 0 0 0 0 0 1 1 1 1
+key 0.5 0 0.1 0 0 0 0 1 1 1 1
+key 1 0 0 0 0 0 0 1 1 1 1
+end
+
+track mixamorig:Spine
+key 0 0 1 0 0 0 0 1 1 1 1
+key 1 0 1 0 0 0 0 1 1 1 1
+end
+
+event foot_contact 0 left_heel
+
+retarget
+map mixamorig:Hips root
+map mixamorig:Spine spine
+end
