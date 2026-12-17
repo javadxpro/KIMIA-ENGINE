@@ -29,6 +29,9 @@ struct RaytraceSettings {
   f64 sunAngularRadius = 0.04;  // soft shadow cone (radians)
   f64 skyIntensity = kSkyPeak;
   f64 exposure = 1.0;
+  // Denoiser (simple CPU a-trous + firefly clamp): 0 = off (raw frame),
+  // 1..6 = denoiser levels applied before returning the image.
+  u32 denoiseIterations = 0;
 };
 
 struct RaytraceScene {
@@ -40,11 +43,20 @@ struct RaytraceScene {
   // zero entries mean "not a light". Emission is collected on ray hits, so
   // light from emitters bounces around the scene like the sun does.
   std::vector<Vec3> emission;
+  // Water/glass: per-triangle transmission fraction in [0,1] (0 = opaque)
+  // and index of refraction (water 1.33, glass 1.5). Refraction uses a
+  // thin-surface approximation: the ray bends at the interface and
+  // continues on the far side, tinted by the albedo. So a water surface is
+  // one quad over the pool floor.
+  std::vector<f64> transmission;
+  std::vector<f64> ior;
 
   usize triangleCount() const { return albedo.size(); }
   void addTriangle(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& color, f64 rough, f64 metal);
   void addTriangle(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& color, f64 rough, f64 metal,
                    const Vec3& emit);
+  void addTriangle(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& color, f64 rough, f64 metal,
+                   const Vec3& emit, f64 transmit, f64 refractiveIndex);
 };
 
 // Builds a ray-trace scene from a world: every entity becomes its primitive

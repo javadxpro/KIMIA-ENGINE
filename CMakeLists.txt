@@ -348,6 +348,7 @@ endif()
 
 add_library(kimia_assets STATIC
     Engine/Graphics/src/Image.cpp
+    Engine/Graphics/src/Denoise.cpp
     Engine/Graphics/src/Bc1.cpp
     Engine/Graphics/src/Bc7.cpp
     Engine/Graphics/src/Astc.cpp
@@ -417,6 +418,7 @@ add_executable(kimia_tests
     Tests/src/FrameGenTests.cpp
     Tests/src/FrameInterpolationTests.cpp
     Tests/src/CharacterFormatTests.cpp
+    Tests/src/DenoiseTests.cpp
     Tests/src/MeshLodSelectionTests.cpp
     Tests/src/EdgeSmoothTests.cpp
     Tests/src/SoftwareQualityTests.cpp

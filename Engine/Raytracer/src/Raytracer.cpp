@@ -1,6 +1,7 @@
 #include <kimia/Raytracer.h>
 
 #include <kimia/AssetPipeline.h>
+#include <kimia/Denoise.h>
 #include <kimia/Mesh.h>
 #include <kimia/Pbr.h>
 #include <kimia/Sky.h>
@@ -314,6 +315,9 @@ Vec3 radiance(const ShadeContext& ctx, const Ray& ray, Rng& rng, i32 depth) {
   // emitters tints nearby surfaces (the colored-light look).
   if (tri < ctx.scene.emission.size()) color += ctx.scene.emission[tri];
 
+  const f64 transmit =
+      tri < ctx.scene.transmission.size() ? clamp01(ctx.scene.transmission[tri]) : 0.0;
+
   // Direct sun with a soft shadow cone: the shadow ray jitters the sun
   // direction within its angular radius, so the penumbra accumulates over
   // the samples per pixel.
@@ -342,14 +346,63 @@ Vec3 radiance(const ShadeContext& ctx, const Ray& ray, Rng& rng, i32 depth) {
         const Vec3 f = fresnelSchlick(vDotH, f0);
         const Vec3 specular = f * ((d * g) / std::max(4.0 * nDotL * nDotV, 1e-4));
         const Vec3 diffuse = componentMul(Vec3{1.0, 1.0, 1.0} - f, albedo * (1.0 / kPi));
-        color += (diffuse + specular) * (nDotL * ctx.settings.sunIntensity);
+        // Transmissive surfaces (water/glass) take no diffuse sun term.
+        const Vec3 bsdf = transmit > 0.0 ? specular : (diffuse + specular);
+        color += bsdf * (nDotL * ctx.settings.sunIntensity);
       }
     }
   }
 
   // Indirect: split between a fresnel-weighted reflection and a cosine
   // hemisphere bounce (path-traced global illumination).
-  if (depth < ctx.settings.maxBounces) {
+  if (depth < ctx.settings.maxBounces && transmit > 0.0) {
+    // Water/glass (thin-surface refraction): Fresnel decides between the
+    // reflection lobe and the refracted ray that bends through the
+    // interface (Snell) and continues tinted by the albedo. The branch is
+    // sampled with its own probability, so no extra weighting is needed.
+    const f64 ior =
+        (tri < ctx.scene.ior.size() && ctx.scene.ior[tri] > 1.0) ? ctx.scene.ior[tri] : 1.33;
+    const Vec3 viewDir = ray.direction * -1.0;
+    const f64 cosT = std::min(std::max(dot(normal, viewDir), 0.0), 1.0);
+    const f64 f0t = (ior - 1.0) / (ior + 1.0);
+    const f64 fresnelT = f0t * f0t + (1.0 - f0t * f0t) * std::pow(1.0 - cosT, 5.0);
+    Vec3 bounceDir;
+    Vec3 weight{1.0, 1.0, 1.0};
+    if (rng.unit() < fresnelT) {
+      Vec3 tangent;
+      Vec3 bitangent;
+      basisAround(viewDir, tangent, bitangent);
+      const Vec3 reflected =
+          (ray.direction - normal * (2.0 * dot(ray.direction, normal))).normalized();
+      const f64 spread = roughness * 0.5;
+      const Vec3 jitter = tangent * ((rng.unit() * 2.0 - 1.0) * spread) +
+                          bitangent * ((rng.unit() * 2.0 - 1.0) * spread);
+      bounceDir = (reflected + jitter).normalized();
+    } else {
+      const f64 eta = 1.0 / ior;
+      const f64 k = 1.0 - eta * eta * (1.0 - cosT * cosT);
+      const Vec3 reflected =
+          (ray.direction - normal * (2.0 * dot(ray.direction, normal))).normalized();
+      if (k < 0.0) {
+        bounceDir = reflected;  // total internal reflection
+      } else {
+        Vec3 tangent;
+        Vec3 bitangent;
+        basisAround(normal, tangent, bitangent);
+        const f64 spread = roughness * 0.6;
+        const Vec3 bent =
+            (ray.direction * eta + normal * (eta * cosT - std::sqrt(k))).normalized();
+        bounceDir = (bent + tangent * ((rng.unit() * 2.0 - 1.0) * spread) +
+                     bitangent * ((rng.unit() * 2.0 - 1.0) * spread))
+                        .normalized();
+      }
+      weight = albedo;  // tint through the medium
+    }
+    const Vec3 offsetDir = dot(bounceDir, normal) > 0.0 ? normal : normal * -1.0;
+    const Ray bounce{position + offsetDir * kRayOffset, bounceDir};
+    const Vec3 incoming = radiance(ctx, bounce, rng, depth + 1);
+    color += componentMul(weight, incoming);
+  } else if (depth < ctx.settings.maxBounces) {
     const f64 fresnel = (f0.x + f0.y + f0.z) / 3.0;
     const f64 specularChance = clamp01(fresnel * 0.5 + 0.1);  // keep some diffuse everywhere
     if (rng.unit() < specularChance) {
@@ -391,6 +444,11 @@ void RaytraceScene::addTriangle(const Vec3& a, const Vec3& b, const Vec3& c, con
 
 void RaytraceScene::addTriangle(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& color, f64 rough,
                                 f64 metal, const Vec3& emit) {
+  addTriangle(a, b, c, color, rough, metal, emit, 0.0, 1.33);
+}
+
+void RaytraceScene::addTriangle(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& color, f64 rough,
+                                f64 metal, const Vec3& emit, f64 transmit, f64 refractiveIndex) {
   vertices.push_back(a);
   vertices.push_back(b);
   vertices.push_back(c);
@@ -398,6 +456,8 @@ void RaytraceScene::addTriangle(const Vec3& a, const Vec3& b, const Vec3& c, con
   roughness.push_back(rough);
   metallic.push_back(metal);
   emission.push_back(emit);
+  transmission.push_back(transmit);
+  ior.push_back(refractiveIndex);
 }
 
 namespace {
@@ -536,6 +596,14 @@ bool render(const RaytraceScene& scene, const RaytraceSettings& settings, const 
       pixel[1] = toByte(accumulated.y * inv);
       pixel[2] = toByte(accumulated.z * inv);
     }
+  }
+
+  // Simple CPU denoiser (firefly clamp + edge-aware a-trous), opt-in.
+  if (settings.denoiseIterations > 0U) {
+    DenoiseOptions denoiseOptions;
+    denoiseOptions.iterations = settings.denoiseIterations;
+    std::string denoiseError;
+    if (!denoise(out, out, denoiseError, denoiseOptions)) return false;
   }
   return true;
 }

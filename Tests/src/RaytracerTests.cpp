@@ -400,3 +400,88 @@ KIMIA_TEST(raytrace_emissive_light_tints_surfaces) {
   const int farWall = patchMeanRed(3, 36);
   KIMIA_REQUIRE(nearWall > 2 * farWall + 6);
 }
+
+KIMIA_TEST(raytrace_water_refraction_shifts_the_floor_pattern) {
+  // Striped floor, half of it covered by a thin water quad (transmission 1,
+  // ior 1.33). Seen through the water the stripe pattern must LATERALLY
+  // SHIFT versus the dry render (Snell bending), on top of the image simply
+  // changing.
+  using kimia::Image;
+  using kimia::Vec3;
+  using kimia::raytrace::RaytraceCamera;
+  using kimia::raytrace::RaytraceScene;
+  using kimia::raytrace::RaytraceSettings;
+  using kimia::raytrace::render;
+
+  auto buildScene = [](bool withWater) {
+    RaytraceScene scene;
+    // 16 vertical stripes of 0.5m across x in [-4,4], floor z in [-4,4].
+    for (int i = 0; i < 16; ++i) {
+      const f64 x0 = -4.0 + 0.5 * i;
+      const Vec3 color = (i % 2 == 0) ? Vec3{0.75, 0.75, 0.75} : Vec3{0.08, 0.08, 0.08};
+      scene.addTriangle(Vec3{x0, 0.0, -4.0}, Vec3{x0 + 0.5, 0.0, -4.0}, Vec3{x0 + 0.5, 0.0, 4.0},
+                        color, 0.8, 0.0);
+      scene.addTriangle(Vec3{x0, 0.0, -4.0}, Vec3{x0 + 0.5, 0.0, 4.0}, Vec3{x0, 0.0, 4.0}, color,
+                        0.8, 0.0);
+    }
+    if (withWater) {
+      // Thin water sheet at y=0.55 over the central stripes.
+      const Vec3 tint{0.55, 0.75, 0.85};
+      scene.addTriangle(Vec3{-2.0, 0.55, -3.0}, Vec3{2.0, 0.55, -3.0}, Vec3{2.0, 0.55, 3.0}, tint,
+                        0.02, 0.0, Vec3{0.0, 0.0, 0.0}, 1.0, 1.33);
+      scene.addTriangle(Vec3{-2.0, 0.55, -3.0}, Vec3{2.0, 0.55, 3.0}, Vec3{-2.0, 0.55, 3.0}, tint,
+                        0.02, 0.0, Vec3{0.0, 0.0, 0.0}, 1.0, 1.33);
+    }
+    return scene;
+  };
+
+  RaytraceSettings settings;
+  settings.width = 96;
+  settings.height = 72;
+  settings.samplesPerPixel = 48;
+  settings.maxBounces = 3;
+  settings.sunDirection = Vec3{0.3, 0.9, 0.3};
+  settings.sunIntensity = 0.9;
+  settings.skyIntensity = 0.5;
+  settings.sunAngularRadius = 0.02;
+
+  RaytraceCamera camera;
+  camera.eye = Vec3{0.0, 2.4, 2.8};
+  camera.target = Vec3{0.0, 0.0, -0.8};
+  camera.fovYDegrees = 55.0;
+
+  Image dry;
+  Image wet;
+  KIMIA_REQUIRE(render(buildScene(false), settings, camera, dry));
+  KIMIA_REQUIRE(render(buildScene(true), settings, camera, wet));
+
+  // The images differ where the water is.
+  f64 mse = 0.0;
+  for (kimia::usize i = 0; i < dry.pixels.size(); ++i) {
+    const f64 d = static_cast<f64>(dry.pixels[i]) - static_cast<f64>(wet.pixels[i]);
+    mse += d * d;
+  }
+  mse /= static_cast<f64>(dry.pixels.size());
+  KIMIA_REQUIRE(mse > 12.0);
+
+  // The bright stripe centroid inside the water zone shifts laterally.
+  auto brightCentroidX = [](const Image& image) {
+    f64 sumX = 0.0;
+    f64 sumW = 0.0;
+    for (i32 y = 34; y < 52; ++y) {
+      for (i32 x = 24; x < 72; ++x) {
+        const u8* p = image.at(x, y);
+        const f64 v = (static_cast<f64>(p[0]) + static_cast<f64>(p[1]) + static_cast<f64>(p[2])) / 3.0;
+        if (v > 110.0) {
+          sumX += static_cast<f64>(x);
+          sumW += 1.0;
+        }
+      }
+    }
+    return sumW > 0.0 ? sumX / sumW : -1.0;
+  };
+  const f64 dryX = brightCentroidX(dry);
+  const f64 wetX = brightCentroidX(wet);
+  KIMIA_REQUIRE(dryX > 0.0 && wetX > 0.0);
+  KIMIA_REQUIRE(std::abs(wetX - dryX) >= 0.8);
+}
