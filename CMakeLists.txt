@@ -415,6 +415,7 @@ add_executable(kimia_tests
     Tests/src/TextureUpscaleTests.cpp
     Tests/src/FrameGenTests.cpp
     Tests/src/FrameInterpolationTests.cpp
+    Tests/src/MeshLodSelectionTests.cpp
     Tests/src/EdgeSmoothTests.cpp
     Tests/src/SoftwareQualityTests.cpp
     Tests/src/AdaptiveSoftwareQualityTests.cpp
@@ -544,6 +545,7 @@ add_library(kimia_renderer STATIC
     Engine/Renderer/src/SoftwareQuality.cpp
     Engine/Renderer/src/AdaptiveSoftwareQuality.cpp
     Engine/Renderer/src/FrameInterpolation.cpp
+    Engine/Renderer/src/MeshLodSelection.cpp
     Engine/Renderer/src/SoftwareCulling.cpp
     Engine/Renderer/src/Visibility.cpp
     Engine/Renderer/src/D3D11Renderer.cpp

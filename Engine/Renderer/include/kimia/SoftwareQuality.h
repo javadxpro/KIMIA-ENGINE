@@ -1,5 +1,6 @@
 #pragma once
 
+#include <kimia/MeshLodSelection.h>
 #include <kimia/Renderer.h>
 
 #include <string>
@@ -51,6 +52,14 @@ struct SoftwareQualityRequest {
   // follows EdgeSmooth semantics (255 disables the pass).
   f32 edgeSmoothStrength = 0.0f;
   u8 edgeSmoothThreshold = 16;
+  // Optional automatic LOD selection before rendering (after culling): when
+  // both pointers are non-null, each object's mesh is replaced by the chain
+  // level chosen from its camera distance (MeshLodSelection semantics;
+  // hysteresis state lives in the selector, not in this call). Objects
+  // without a chain entry keep their mesh; a malformed chain fails the call
+  // before rendering.
+  MeshLodSelector* lodSelector = nullptr;
+  const std::unordered_map<const MeshData*, MeshLodChain>* lodChains = nullptr;
 };
 
 struct SoftwareQualityStatus {
@@ -67,6 +76,8 @@ struct SoftwareQualityStatus {
   usize uncertainObjects = 0;
   // Whether the requested EdgeSmooth post-pass ran on the produced frame.
   bool edgeSmoothApplied = false;
+  // How many object meshes the LOD selection replaced this frame.
+  usize lodReplacements = 0;
 };
 
 // Transactional: output is unchanged on failure. Status is replaced each
@@ -76,7 +87,9 @@ struct SoftwareQualityStatus {
 // null jobs pointer for ParallelSideCulling, or an unknown culling mode fails
 // the whole call with a reason. The EdgeSmooth post-pass (when requested)
 // runs last, on the resolved frame. An out-of-range edgeSmoothStrength fails
-// the call before rendering. History is not used. Does not render any UI.
+// the call before rendering. LOD selection (when requested) runs after
+// culling. History is not used (LOD hysteresis lives in the caller's
+// MeshLodSelector). Does not render any UI.
 bool renderSoftwareWithQuality(const RenderScene& scene, i32 width, i32 height, const Vec3& clearColor,
                                const SoftwareQualityRequest& request, Image& out, SoftwareQualityStatus& status);
 

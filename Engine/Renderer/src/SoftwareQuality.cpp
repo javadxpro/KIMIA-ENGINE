@@ -148,6 +148,18 @@ bool renderSoftwareWithQuality(const RenderScene& scene, i32 width, i32 height, 
     status.culledObjects = cullStats.rejectedObjects;
     status.uncertainObjects = cullStats.uncertainObjects;
   }
+  RenderScene lodded;
+  if (request.lodSelector != nullptr && request.lodChains != nullptr) {
+    usize replacements = 0;
+    std::string lodError;
+    if (!request.lodSelector->selectForScene(*effective, *request.lodChains, lodded,
+                                            replacements, lodError)) {
+      status.reason = "lod selection failed: " + lodError;
+      return false;
+    }
+    effective = &lodded;
+    status.lodReplacements = replacements;
+  }
   Image frame;
   if (request.mode == SoftwareAAMode::Supersample2x) {
     std::string ssaaError;

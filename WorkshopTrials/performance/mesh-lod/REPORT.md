@@ -80,3 +80,25 @@
 QEM/edge-collapse، معیار خطای bounded برای shading/نورپردازی (bound فعلی فقط جابه‌جایی هندسی است)، انتخاب سطح مبتنی بر projection واقعی و frustum، سیاست cache (اندازه/eviction) و thread-safety، آزمون چشمی/بازی و platformهای دیگر باز است. از پنج بهینه‌سازی مصوب، Frustum و Job System فقط مسیر اختیاری دارند، LOD (تخت + clustering + چندسطحی + cache) با `KIMIA_SOFTWARE_LOD=distance` در capture نرم‌افزاری integrate شده، BC1 از نظر CPU کامل (mip/DDS/alpha) ولی بدون upload GPU است و adaptive فقط capture نرم‌افزاری است؛ پس از تکمیل، مراحل image pipeline، character، hair، mesh و battleground طبق ترتیب مصوب ادامه دارند.
 
 پشتیبان `CMakeLists.txt` در `backup/` پیش از تغییر ثبت شده است. هیچ stage، commit، push یا تغییر شاخه انجام نشده است.
+
+---
+
+## پیوست — اتصال انتخاب خودکار LOD (به‌درخواست کاربر)
+
+شکافِ «انتخاب سطح» پر شد: کلاس `MeshLodSelector` در
+`Engine/Renderer/include/kimia/MeshLodSelection.h` (تولید LOD همچنان همان
+توابع قبلی است) و اتصال به جریان رندر از طریق `SoftwareQualityRequest`
+(فیلدهای `lodSelector`/`lodChains` — بعد از culling، قبل از رندر):
+
+- انتخاب بر اساس فاصلهٔ دوربین (ستون ترجمهٔ مدل) با قانون candidate دقیقِ هدر.
+- **hysteresis** (پیش‌فرض 0.1): تغییر به سطح درشت‌تر فوری در آستانه؛ برگشت به
+  سطح ریزتر فقط با افت به زیر `(1−h)×آستانه` — جلوگیری از popping.
+- حالت hysteresis در selector می‌ماند (نه در فراخوانی render)؛ `reset` فراموشی.
+- زنجیرهٔ نامعتبر → شکست کال با reason (transactional)؛ زنجیرهٔ ناموجود → حفظ مش.
+- تست‌ها `lodsel_*` (4 تست): باندهای فاصله، hysteresis، **برابری بایتی خروجی
+  render با صحنهٔ دستی pre-swap**، و اعتبارسنجی. suite: 1281/1281؛ ASan/UBSan پاک.
+
+محدودیت‌ها: hysteresis با کلیدِ مش مشترک است (اشتراک یک mesh = اشتراک یک وضعیت؛
+برای per-instance از `select` با کلید دلخواه استفاده کنید)؛ LOD به صورت خودکار
+تولید نمی‌شود (زنجیره را caller می‌سازد)؛ انتخاب فقط در مسیر software quality
+است (renderSoftware خام دست‌نخورده می‌ماند).
