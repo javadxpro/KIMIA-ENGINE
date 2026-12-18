@@ -55,6 +55,11 @@ inline constexpr u32 kTrickJugglePoints = 10U;
 inline constexpr f64 kTrickNutmegRange = 2.5;
 // How long a refused trick keeps its reason on the HUD.
 inline constexpr f64 kTrickRefusalSeconds = 2.5;
+// Camera collision: keep this much air between the eye and the wall that
+// would otherwise fill the screen, and never let the eye drop below this.
+inline constexpr f64 kCameraWallGap = 0.3;
+inline constexpr f64 kCameraMinClearance = 0.6;
+inline constexpr f64 kCameraMinHeight = 0.25;
 // Get the ball this far from your feet mid-trick and the move is lost.
 inline constexpr f64 kTrickLoseBall = 2.0;
 

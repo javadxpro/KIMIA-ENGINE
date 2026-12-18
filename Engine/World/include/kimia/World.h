@@ -1190,6 +1190,16 @@ class WorldEditor {
   // A chase camera follows the aim; a broadcast camera stays on its side
   // of the pitch like a real touchline camera rather than spinning about.
   bool cameraFollowsAim() const;
+  // The home yaw of the play camera: looking from behind the player's own
+  // goal (+Z end) toward the goal they attack (−Z), so the goal the game is
+  // about is always in the frame. Set while playing in any style except
+  // chase (which has the aim); nullopt when the camera is free.
+  std::optional<f64> cameraHomeYaw() const;
+  // Camera collision: the closest eye to `target` along the ray toward
+  // `wanted` that is not behind world geometry (walls, boards, posts — the
+  // things a camera must never sit behind). Characters and the ball never
+  // block the camera.
+  Vec3 clampCameraEye(const Vec3& target, const Vec3& wanted) const;
 
   // --- Camera hint (shot mode) ---
   // Where a chase camera should stand: behind the ball, opposite the aim,

@@ -94,4 +94,33 @@ bool WorldEditor::cameraFollowsAim() const {
   return world_.profile.camera == CameraStyle::Chase;
 }
 
+std::optional<f64> WorldEditor::cameraHomeYaw() const {
+  if (!playing() || roundOver()) return std::nullopt;
+  // A chase camera already has its direction (the aim); the shooter and the
+  // golf swing own their cameras outright.
+  if (cameraFollowsAim() || arenaMode() || shotMode()) return std::nullopt;
+  // The scene format puts the goals on ±Z: team 1 (the player) defends +Z
+  // and attacks −Z. Yaw 0 stands the eye on +Z behind the player's own goal
+  // looking down the pitch at the goal they attack — both goals in frame.
+  return 0.0;
+}
+
+Vec3 WorldEditor::clampCameraEye(const Vec3& target, const Vec3& wanted) const {
+  Vec3 delta = wanted - target;
+  const f64 wantedLength = delta.length();
+  if (wantedLength < 1e-4) return wanted;
+  const Vec3 direction = delta / wantedLength;
+  // Characters and the ball never block the camera — only the world's own
+  // geometry does (walls, boards, posts).
+  const PhysicsWorld::RayHit hit =
+      physics_.raycast(target, direction, wantedLength, 0U, physics_.characterIds());
+  f64 allowed = wantedLength;
+  if (hit.hit && hit.distance < wantedLength) {
+    allowed = std::max(kCameraMinClearance, hit.distance - kCameraWallGap);
+  }
+  Vec3 out = target + direction * allowed;
+  if (out.y < kCameraMinHeight) out.y = kCameraMinHeight;
+  return out;
+}
+
 }  // namespace kimia

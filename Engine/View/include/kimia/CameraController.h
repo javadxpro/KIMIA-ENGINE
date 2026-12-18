@@ -77,6 +77,9 @@ class CameraController {
   // `distance` around every frame, so the manual zoom is kept here and used
   // as the resting point to work from.
   f64 restingDistance_ = OrbitCamera::kDefaultDistance;
+  // Seconds since the player last orbited the view by hand; past a short
+  // pause the play camera resumes its walk home to the goal.
+  f64 userOrbitIdle_ = 0.0;
 };
 
 }  // namespace kimia

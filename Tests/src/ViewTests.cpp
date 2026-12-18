@@ -336,6 +336,58 @@ KIMIA_TEST(view_camera_orbits_zooms_and_remembers_the_hand_set_distance) {
   KIMIA_REQUIRE(near(camera.rig().pitch, kimia::OrbitCamera::kDefaultPitch));
 }
 
+KIMIA_TEST(view_camera_eye_stays_in_front_of_the_walls) {
+  // The shipped alley demo: boards at x=±4 and z=±9 (inner faces ±3.75 and
+  // ±8.75). The classic failure is the ball deep in the player's own half:
+  // the orbit wants an eye at z≈+12 — behind Wall_front, wall in the face.
+  WorldEditor editor;
+  std::string error;
+#if defined(KIMIA_SOURCE_DIR)
+  const std::string path = std::string(KIMIA_SOURCE_DIR) + "/Worlds/street_kids.kimia";
+#else
+  const std::string path = "Worlds/street_kids.kimia";
+#endif
+  KIMIA_REQUIRE(editor.loadWorld(path, error));
+
+  const Vec3 target{2.0, 0.2, 6.0};  // off the goal mouth: only the wall is in the way
+  const Vec3 eye = editor.clampCameraEye(target, Vec3{2.0, 3.6, 12.0});
+  KIMIA_REQUIRE(eye.z < 8.8);            // pulled in front of Wall_front
+  KIMIA_REQUIRE(eye.y >= 0.25 - 1e-9);   // never under the ground
+
+  // Mid-pitch the eye is left exactly where the player put it.
+  const Vec3 midEye = editor.clampCameraEye(Vec3{0.0, 0.2, 0.0}, Vec3{0.0, 3.6, 7.0});
+  KIMIA_REQUIRE(near(midEye.z, 7.0));
+}
+
+KIMIA_TEST(view_camera_walks_home_to_the_goal_after_a_free_look) {
+  // A street game in play: the camera contract only exists while playing.
+  WorldEditor editor;
+  createWorldFor(editor, "street");
+  editor.choose(0);  // catalog
+  editor.choose(1);  // ball
+  editor.setGhostPosition(Vec3{0.0, 0.0, 0.0});
+  editor.choose(0);  // place
+  editor.choose(1);  // Place -> «بازگشت»
+  editor.choose(3);  // Builder -> PLAY
+  KIMIA_REQUIRE(editor.playing());
+  KIMIA_REQUIRE(editor.cameraHomeYaw().has_value());
+  KIMIA_REQUIRE(near(*editor.cameraHomeYaw(), 0.0));
+
+  CameraController camera;
+  // The player takes a free look to the side...
+  CameraInput look;
+  look.yawDelta = 1.2;
+  camera.applyInput(look);
+  camera.update(editor, 0.5);
+  KIMIA_REQUIRE(camera.rig().yaw > 1.0);  // still where they left it
+
+  // ...lets go; after the short pause the camera eases back to the goal.
+  for (int i = 0; i < 20; ++i) camera.update(editor, 0.5);
+  KIMIA_REQUIRE(std::abs(camera.rig().yaw) < 0.2);
+  // Home means behind the +Z end (the player's own goal), looking at −Z.
+  KIMIA_REQUIRE(camera.eye().z > 0.0);
+}
+
 KIMIA_TEST(view_camera_view_and_pick_ray_come_from_the_same_rig) {
   WorldEditor editor = editorWithWorld();
   CameraController camera;

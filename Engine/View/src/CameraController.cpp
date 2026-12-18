@@ -17,11 +17,18 @@ f64 angleDelta(f64 from, f64 to) {
   return delta - kPi;
 }
 
+// How long the player must leave the view alone before the play camera
+// walks back to its home direction (the goal).
+constexpr f64 kCameraHomeDelay = 1.2;
+
 }  // namespace
 
 void CameraController::applyInput(const CameraInput& input) {
   if (input.reset) orbit_.reset();
-  if (input.yawDelta != 0.0 || input.pitchDelta != 0.0) orbit_.orbit(input.yawDelta, input.pitchDelta);
+  if (input.yawDelta != 0.0 || input.pitchDelta != 0.0) {
+    orbit_.orbit(input.yawDelta, input.pitchDelta);
+    userOrbitIdle_ = 0.0;
+  }
   for (i32 i = 0; i < input.zoomStepCount; ++i) {
     const f64 factor = input.zoomSteps[i];
     if (factor > 0.0) orbit_.zoom(factor);
@@ -36,12 +43,34 @@ void CameraController::update(const WorldEditor& editor, f64 dt) {
     // Chase camera: ease around behind the aim. A look drag still peeks
     // around; the camera settles back on its own.
     orbit_.yaw += angleDelta(orbit_.yaw, editor.aimYaw()) * std::min(1.0, kCameraFollowRate * dt);
+    userOrbitIdle_ = 0.0;
+  } else if (const std::optional<f64> home = editor.cameraHomeYaw()) {
+    // The play camera finds the goal again: once the player has left the
+    // view alone for a moment, ease the yaw back to the goal direction. A
+    // free look stays free while the finger is on it.
+    userOrbitIdle_ += dt;
+    if (userOrbitIdle_ >= kCameraHomeDelay) {
+      orbit_.yaw += angleDelta(orbit_.yaw, *home) * std::min(1.0, kCameraFollowRate * dt);
+    }
+  } else {
+    userOrbitIdle_ = 0.0;
   }
   orbit_.center = editor.cameraTarget();
   // A broadcast camera pulls back as the play spreads out; ease toward it so
   // the zoom never snaps.
   const f64 wantedDistance = editor.cameraDistance(restingDistance_);
   orbit_.distance += (wantedDistance - orbit_.distance) * std::min(1.0, kCameraFollowRate * dt);
+
+  // Wall collision: the eye may never sit behind the boards. Shrink the
+  // orbit so the eye lands in front of the wall instead; the distance ease
+  // above grows it back the moment the view is clear again.
+  const Vec3 wantedEye = orbit_.eye();
+  const Vec3 clampedEye = editor.clampCameraEye(orbit_.center, wantedEye);
+  const f64 wantedLength = (wantedEye - orbit_.center).length();
+  const f64 clampedLength = (clampedEye - orbit_.center).length();
+  if (wantedLength > 1e-4 && clampedLength + 1e-4 < wantedLength) {
+    orbit_.distance *= clampedLength / wantedLength;
+  }
 }
 
 void CameraController::applyTo(RenderScene& scene, i32 width, i32 height) const {
