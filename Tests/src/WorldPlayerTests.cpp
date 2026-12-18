@@ -510,6 +510,43 @@ KIMIA_TEST(world_trick_needs_the_ball_and_cannot_be_double_started) {
   KIMIA_REQUIRE(!editor.startTrick(WorldEditor::Trick::None));
 }
 
+KIMIA_TEST(world_trick_reach_covers_the_carry_and_refusals_explain_why) {
+  WorldEditor editor;
+  streetAtTheFeet(editor);
+  const f64 ballRadius = editor.world().ball.radius;
+
+  // The dribble carries the ball up to (radius + player radius + hold) ahead
+  // of the player. A trick tap at that distance must fire — the buttons are
+  // pressed while running with the ball, never at a standstill photo pose.
+  const f64 carried = ballRadius + kimia::kWorldPlayerRadius + kimia::kWorldDribbleHold;
+  editor.setBallPosition(Vec3{carried, ballRadius, 0.0});
+  KIMIA_REQUIRE(editor.startTrick(WorldEditor::Trick::Roulette));
+  KIMIA_REQUIRE(editor.trickActive());
+  KIMIA_REQUIRE(editor.lastTrickRefusal() == WorldEditor::TrickRefusal::None);
+
+  // A second tap while it runs is refused — and SAYS so on both HUD lines,
+  // so the button never reads as dead.
+  KIMIA_REQUIRE(!editor.startTrick(WorldEditor::Trick::Juggle));
+  KIMIA_REQUIRE(editor.lastTrickRefusal() == WorldEditor::TrickRefusal::Busy);
+  KIMIA_REQUIRE(!editor.trickRefusalText().empty());
+  KIMIA_REQUIRE(!editor.trickRefusalHudLine().empty());
+
+  // Finish the roulette, then tap with the ball gone: the reason names the
+  // ball (in Persian for the browser title, ASCII for the frame HUD).
+  editor.update(kimia::kTrickRouletteTime + 0.1);
+  KIMIA_REQUIRE(!editor.trickActive());
+  editor.setBallPosition(Vec3{6.0, ballRadius, 0.0});
+  KIMIA_REQUIRE(!editor.startTrick(WorldEditor::Trick::Juggle));
+  KIMIA_REQUIRE(editor.lastTrickRefusal() == WorldEditor::TrickRefusal::NoBall);
+  KIMIA_REQUIRE(editor.trickRefusalText().find("توپ") != std::string::npos);
+  KIMIA_REQUIRE(editor.trickRefusalHudLine().find("NO BALL") != std::string::npos);
+
+  // The reason expires instead of haunting the HUD forever.
+  editor.update(kimia::kTrickRefusalSeconds + 0.1);
+  KIMIA_REQUIRE(editor.trickRefusalText().empty());
+  KIMIA_REQUIRE(editor.trickRefusalHudLine().empty());
+}
+
 KIMIA_TEST(world_juggle_flicks_the_ball_up_and_scores_only_at_the_end) {
   WorldEditor editor;
   streetAtTheFeet(editor);

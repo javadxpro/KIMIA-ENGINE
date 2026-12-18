@@ -539,6 +539,15 @@ class WorldEditor {
   std::string trickHudText() const;
   // True when this world's profile has skill moves switched on.
   bool tricksEnabled() const { return world_.profile.tricks; }
+  // Why the last trick tap was refused. A button that silently does nothing
+  // reads as broken, so every refusal has a name the HUD can show.
+  enum class TrickRefusal { None, NoBall, NoOpponent, Busy, NotPlayable, NetPlay };
+  TrickRefusal lastTrickRefusal() const { return trickRefusal_; }
+  // Short Persian reason for the last refusal, fresh for a couple of
+  // seconds; empty once the moment has passed. For the browser's title.
+  std::string trickRefusalText() const;
+  // The same reason as the in-frame HUD sees it (ASCII bitmap font).
+  std::string trickRefusalHudLine() const;
 
   // --- Computer players (stage 27) ---
   // Neural inference is opt-in and requires a validated model. It is disabled
@@ -1438,6 +1447,8 @@ class WorldEditor {
   f64 trickTimer_ = 0.0;   // counts down while a trick runs
   f64 trickLength_ = 0.0;  // how long the running trick lasts
   u32 styleScore_ = 0U;
+  TrickRefusal trickRefusal_ = TrickRefusal::None;
+  f64 trickRefusalTimer_ = 0.0;  // seconds the refusal message still shows
   f64 power_ = 0.0;
   bool charging_ = false;
   bool shootHeld_ = false;

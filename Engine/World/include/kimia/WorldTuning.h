@@ -53,6 +53,8 @@ inline constexpr u32 kTrickRoulettePoints = 30U;
 inline constexpr u32 kTrickJugglePoints = 10U;
 // A nutmeg only counts against an opponent within this range.
 inline constexpr f64 kTrickNutmegRange = 2.5;
+// How long a refused trick keeps its reason on the HUD.
+inline constexpr f64 kTrickRefusalSeconds = 2.5;
 // Get the ball this far from your feet mid-trick and the move is lost.
 inline constexpr f64 kTrickLoseBall = 2.0;
 

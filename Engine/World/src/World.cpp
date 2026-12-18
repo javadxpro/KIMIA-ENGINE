@@ -1767,28 +1767,86 @@ bool WorldEditor::opponentInFront(f64 range) const {
 bool WorldEditor::startTrick(Trick trick) {
   // Skill moves rewrite the ball mid-flight — single-player flair until the
   // ledger carries them.
-  if (netPlay_) return false;
+  if (netPlay_) {
+    trickRefusal_ = TrickRefusal::NetPlay;
+    trickRefusalTimer_ = kTrickRefusalSeconds;
+    return false;
+  }
   if (trick == Trick::None) return false;
   // A serious fixture has no time for showboating.
-  if (!world_.profile.tricks) return false;
-  if (!playing() || roundOver()) return false;
+  if (!world_.profile.tricks) {
+    trickRefusal_ = TrickRefusal::NotPlayable;
+    trickRefusalTimer_ = kTrickRefusalSeconds;
+    return false;
+  }
+  if (!playing() || roundOver()) {
+    trickRefusal_ = TrickRefusal::NotPlayable;
+    trickRefusalTimer_ = kTrickRefusalSeconds;
+    return false;
+  }
   // You cannot start a second trick to escape the first: committing is the
   // whole risk.
-  if (trick_ != Trick::None) return false;
+  if (trick_ != Trick::None) {
+    trickRefusal_ = TrickRefusal::Busy;
+    trickRefusalTimer_ = kTrickRefusalSeconds;
+    return false;
+  }
   const SphereBody* ball = physics_.sphere(ballId_);
-  if (ball == nullptr) return false;
-  // The ball has to be at your feet — you cannot nutmeg thin air.
+  if (ball == nullptr) {
+    trickRefusal_ = TrickRefusal::NoBall;
+    trickRefusalTimer_ = kTrickRefusalSeconds;
+    return false;
+  }
+  // The ball has to be at your feet — you cannot nutmeg thin air. The reach
+  // covers the dribble hold too: while carrying, the ball sits up to
+  // (contact + kWorldDribbleHold) ahead of the player, and a tap refused at
+  // that distance is a button that "does nothing".
   const f64 dx = ball->position.x - playerPos_.x;
   const f64 dz = ball->position.z - playerPos_.z;
-  const f64 reach = world_.ball.radius + kWorldDribbleReach;
-  if (std::sqrt(dx * dx + dz * dz) > reach) return false;
+  const f64 reach = world_.ball.radius + kWorldDribbleReach + kWorldDribbleHold;
+  if (!dribbling_ && std::sqrt(dx * dx + dz * dz) > reach) {
+    trickRefusal_ = TrickRefusal::NoBall;
+    trickRefusalTimer_ = kTrickRefusalSeconds;
+    return false;
+  }
   // A nutmeg needs someone to nutmeg.
-  if (trick == Trick::Nutmeg && !opponentInFront(kTrickNutmegRange)) return false;
+  if (trick == Trick::Nutmeg && !opponentInFront(kTrickNutmegRange)) {
+    trickRefusal_ = TrickRefusal::NoOpponent;
+    trickRefusalTimer_ = kTrickRefusalSeconds;
+    return false;
+  }
 
+  trickRefusal_ = TrickRefusal::None;
   trick_ = trick;
   trickLength_ = trickDuration(trick);
   trickTimer_ = trickLength_;
   return true;
+}
+
+std::string WorldEditor::trickRefusalText() const {
+  if (trickRefusalTimer_ <= 0.0) return std::string();
+  switch (trickRefusal_) {
+    case TrickRefusal::NoBall: return "توپ پایت نیست";
+    case TrickRefusal::NoOpponent: return "لایی حریف می‌خواهد — کسی جلو نیست";
+    case TrickRefusal::Busy: return "یک حرکت نمایشی در حال اجراست";
+    case TrickRefusal::NotPlayable: return "حرکت نمایشی در این بازی روشن نیست";
+    case TrickRefusal::NetPlay: return "حرکت نمایشی در بازی آنلاین نیست";
+    case TrickRefusal::None: break;
+  }
+  return std::string();
+}
+
+std::string WorldEditor::trickRefusalHudLine() const {
+  if (trickRefusalTimer_ <= 0.0) return std::string();
+  switch (trickRefusal_) {
+    case TrickRefusal::NoBall: return "TRICK: NO BALL AT FEET";
+    case TrickRefusal::NoOpponent: return "TRICK: NEED AN OPPONENT";
+    case TrickRefusal::Busy: return "TRICK: ALREADY RUNNING";
+    case TrickRefusal::NotPlayable: return "TRICKS OFF IN THIS GAME";
+    case TrickRefusal::NetPlay: return "TRICKS OFF IN ONLINE PLAY";
+    case TrickRefusal::None: break;
+  }
+  return std::string();
 }
 
 f64 WorldEditor::trickProgress() const {
@@ -1800,6 +1858,7 @@ f64 WorldEditor::trickProgress() const {
 // Runs the clock on the trick and pays out when it finishes. The payoff
 // happens at the END: start one and lose the ball, and you get nothing.
 void WorldEditor::updateTrick(f64 seconds) {
+  trickRefusalTimer_ = std::max(0.0, trickRefusalTimer_ - seconds);
   if (trick_ == Trick::None) return;
   SphereBody* ball = physics_.sphere(ballId_);
   // Losing the ball mid-trick cancels it, with no points. This is the risk.
@@ -3046,6 +3105,8 @@ std::vector<std::string> WorldEditor::hudLines() const {
       if (!sky.empty()) lines.push_back(sky);
       const std::string trick = trickHudText();
       if (!trick.empty()) lines.push_back(trick);
+      const std::string refused = trickRefusalHudLine();
+      if (!refused.empty()) lines.push_back(refused);
     }
     return lines;
   }
@@ -3101,6 +3162,8 @@ std::vector<std::string> WorldEditor::hudLines() const {
       if (!sky.empty()) lines.push_back(sky);
       const std::string trick = trickHudText();
       if (!trick.empty()) lines.push_back(trick);
+      const std::string refused = trickRefusalHudLine();
+      if (!refused.empty()) lines.push_back(refused);
     }
     return lines;
   }
@@ -3113,6 +3176,8 @@ std::vector<std::string> WorldEditor::hudLines() const {
     if (!sky.empty()) lines.push_back(sky);
     const std::string trick = trickHudText();
     if (!trick.empty()) lines.push_back(trick);
+    const std::string refused = trickRefusalHudLine();
+    if (!refused.empty()) lines.push_back(refused);
   }
   return lines;
 }
