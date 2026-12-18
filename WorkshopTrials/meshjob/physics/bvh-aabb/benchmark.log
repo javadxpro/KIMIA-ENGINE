@@ -1,0 +1,7 @@
+mesh: 20000 triangles
+sweepAabbAtPose (BVH)           78.78 ms   (447 hits of 2000)
+sweepAabbAtPose (linear ref) 17041.07 ms   (447 hits of 2000)
+deepestAabb (BVH)               23.51 ms   (215 hits of 2000)
+deepestAabb (linear ref)     16898.96 ms   (215 hits of 2000)
+speedup sweep : 216.3x
+speedup deepest: 718.7x

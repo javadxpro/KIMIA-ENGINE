@@ -207,6 +207,25 @@ void computeSkinMatrices(const Skeleton& skeleton, const std::vector<Transform3D
 bool skinMesh(const SkinnedMesh& mesh, const std::vector<Mat4>& skinMatrices, MeshData& out) {
   if (!mesh.isValid()) return false;
   if (skinMatrices.size() != mesh.skeleton.bones.size()) return false;
+  // Strict input policy: nothing is silently repaired or dropped. Invalid
+  // bindings fail the whole call and leave `out` untouched.
+  for (const VertexSkin& skin : mesh.skins) {
+    for (u32 i = 0; i < kMaxBoneInfluences; ++i) {
+      const f64 weight = skin.weights[i];
+      if (!std::isfinite(weight) || weight < 0.0) return false;
+      if (weight > 0.0 && static_cast<usize>(skin.bones[i]) >= skinMatrices.size()) return false;
+    }
+  }
+  // Per-bone normal matrices: inverse transpose (correct under non-uniform
+  // scale). A singular or non-finite determinant falls back to the direct
+  // matrix for that influence (documented approximation).
+  std::vector<Mat4> normalMatrices(skinMatrices.size());
+  for (usize i = 0; i < skinMatrices.size(); ++i) {
+    const f64 det = skinMatrices[i].determinant();
+    normalMatrices[i] = (det != 0.0 && std::isfinite(det))
+                            ? skinMatrices[i].inverse().transposed()
+                            : skinMatrices[i];
+  }
 
   out = mesh.bindMesh;  // topology, uvs and names carry over untouched
   const bool hasNormals = mesh.bindMesh.normals.size() == mesh.bindMesh.positions.size();
@@ -227,7 +246,7 @@ bool skinMesh(const SkinnedMesh& mesh, const std::vector<Mat4>& skinMatrices, Me
       // quite sum to one still skins correctly instead of shrinking.
       const f64 share = weight / total;
       position += (skinMatrices[bone] * bindPosition) * share;
-      if (hasNormals) normal += skinMatrices[bone].transformDirection(mesh.bindMesh.normals[v]) * share;
+      if (hasNormals) normal += normalMatrices[bone].transformDirection(mesh.bindMesh.normals[v]) * share;
     }
     out.positions[v] = position;
     if (hasNormals) {

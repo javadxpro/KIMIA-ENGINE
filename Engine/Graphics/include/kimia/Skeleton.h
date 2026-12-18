@@ -162,8 +162,23 @@ void computeSkinMatrices(const Skeleton& skeleton, const std::vector<Transform3D
                          std::vector<Mat4>& out);
 
 // Deforms `mesh.bindMesh` by `skinMatrices` into `out`. Topology (indices,
-// uvs, names) is copied unchanged; only positions and normals move. Returns
-// false when the inputs do not line up.
+// uvs, names) is copied unchanged; only positions and normals move.
+//
+// Contract:
+// * Weights are normalized on the fly (a binding whose weights do not sum to
+//   one still deforms correctly instead of shrinking). A vertex with no
+//   influences at all (total weight <= kEpsilon) stays rigid at its bind
+//   position. kMaxBoneInfluences is 4; further influences cannot be
+//   represented in VertexSkin.
+// * INPUT VALIDATION (strict): non-finite or negative weights, or a
+//   nonzero-weight influence whose bone index is out of range, make the call
+//   fail with `out` untouched. Nothing is silently repaired or dropped.
+// * Normals blend per influence through the inverse transpose of each skin
+//   matrix (correct under non-uniform scale; identical in direction to the
+//   direct transform for rotation and uniform scale). A singular or
+//   non-finite determinant falls back to the direct matrix transform for
+//   that influence — a documented approximation, not the mathematically
+//   defined value.
 bool skinMesh(const SkinnedMesh& mesh, const std::vector<Mat4>& skinMatrices, MeshData& out);
 
 // The whole chain in one call: sample the clip at `time` and write the

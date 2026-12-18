@@ -125,7 +125,9 @@ class TriangleCollisionMesh {
                                       u32 maxIterations = 256U, usize* testedTriangles = nullptr) const;
 
   // Translating world-axis-aligned box against this mesh at a fixed pose;
-  // neither shape rotates during the sweep. Linear in triangle count for now.
+  // neither shape rotates during the sweep. Traverses the BVH with a
+  // conservative swept hull; results are identical to a full scan (ties
+  // resolve by ascending triangle index).
   // Returns earliest hit; ties use original triangle order. Invalid/Miss leave
   // hit unchanged. This is a query, not a box/character rigid-body solver.
   MeshSweepStatus sweepAabbAtPose(const TriangleMeshPose& pose, const Vec3& center, const Vec3& halfExtents,
@@ -135,7 +137,8 @@ class TriangleCollisionMesh {
   // every triangle and breaks equal-depth ties by original input order. A
   // validated world-axis separation skips the remaining SAT work; cases with
   // numerical uncertainty fall back to the complete triangle query. This is
-  // still a linear scan, not a BVH-accelerated query.
+  // Traverses the BVH with a conservative static hull (identical results to
+  // a full scan, ties by ascending triangle index).
   // Unlike sweepAabbAtPose, this does not choose the first time-zero contact.
   // The depth is per-triangle SAT depth, not a complete mesh manifold or the
   // minimum translation for the whole mesh. Miss/Invalid leave hit unchanged.

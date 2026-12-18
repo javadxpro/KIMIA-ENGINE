@@ -1,6 +1,7 @@
 #pragma once
 
 #include <kimia/GraphicsTypes.h>
+#include <kimia/Skeleton.h>
 
 #include <string>
 
@@ -46,9 +47,64 @@ bool loadFromOBJText(const std::string& text, MeshData& out, std::string& error,
 bool loadFromOBJFile(const std::string& path, MeshData& out, std::string& error, bool dedupe = false,
                      std::vector<OBJFaceGroup>* groups = nullptr);
 
-// Merges vertices with identical position+normal+uv tuples (lossless, used by
-// the FBX importer and available for any mesh).
+// --- Deep validation (explicit; not the cheap hot-path isValid) -----------
+//
+// MeshData contract: positions and normals have equal, non-zero sizes; uvs is
+// empty or matches positions; indices size is a multiple of 3; every value is
+// finite; every index is in range. Policy for the rest is OPT-IN per option:
+// a mesh with no triangles, exact zero-area triangles and unused vertices are
+// reported; the first two are errors unless explicitly allowed. The function
+// never modifies its input. `report` is written only on success.
+struct MeshValidationOptions {
+  bool allowEmpty = false;               // mesh without any triangle
+  bool allowDegenerateTriangles = false; // exact zero-area triangles
+  bool allowUnusedVertices = true;       // counted in the report, not an error
+  usize maxTriangles = 1048576;          // format limit
+};
+
+struct MeshValidationReport {
+  usize triangleCount = 0;
+  usize degenerateTriangles = 0;
+  usize unusedVertices = 0;
+};
+
+bool validateMeshData(const MeshData& mesh, std::string& error,
+                      const MeshValidationOptions& options = MeshValidationOptions{},
+                      MeshValidationReport* report = nullptr);
+
+// Axis-aligned bounds of the positions. False (and no output) when the mesh
+// has no positions or any position is non-finite.
+bool meshBounds(const MeshData& mesh, Vec3& outMin, Vec3& outMax);
+
+// --- Vertex deduplication (three explicit contracts) ---------------------
+//
+// 1. `dedupeVertices` (legacy, used by the FBX importer): merges tuples whose
+//    position+normal+uv quantize to the same 1e-6 grid. APPROXIMATE: the
+//    first occurrence's values survive and other merged vertices' data is
+//    discarded (up to 1e-6 per component). Kept byte-compatible for the
+//    importer; new code should pick the exact or explicit-epsilon variant.
 void dedupeVertices(MeshData& mesh);
+
+// 2. `dedupeVerticesExact`: merges ONLY bit-identical (position, normal, uv)
+//    tuples (exact f64 bit patterns; -0.0 and +0.0 do not merge). Truly
+//    lossless: every surviving vertex keeps its exact input values.
+void dedupeVerticesExact(MeshData& mesh);
+
+// 3. `dedupeVerticesApprox`: merges tuples that agree on a quantization grid
+//    of `epsilon` per component (epsilon must be > 0 and finite, otherwise
+//    the mesh is left unchanged). Like the legacy variant it is APPROXIMATE;
+//    when `maxDisplacementOut` is provided it receives the largest distance
+//    between a discarded vertex and the vertex that replaced it, so the
+//    approximation error is measurable. On invalid indices the mesh is left
+//    unchanged (transactional).
+void dedupeVerticesApprox(MeshData& mesh, f64 epsilon,
+                          f64* maxDisplacementOut = nullptr);
+
+// Skinned variant: merges ONLY vertices whose geometry AND full bone binding
+// (all bone indices and weights) are bit-identical. Vertices that share
+// geometry but differ in any weight or bone index are never merged — a
+// skinned mesh's deformation depends on the weights.
+void dedupeSkinnedVertices(SkinnedMesh& mesh);
 
 // --- KIMIA mesh text format v1 (round-trip safe) ---
 //

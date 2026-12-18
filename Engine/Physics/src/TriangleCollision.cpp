@@ -435,17 +435,67 @@ MeshSweepStatus TriangleCollisionMesh::sweepAabbAtPose(const TriangleMeshPose& p
       halfExtents.x <= 0.0 || halfExtents.y <= 0.0 || halfExtents.z <= 0.0 ||
       !isFinite(boxDelta) || !isFinite(meshDelta) || !normalizedRotation(pose.rotation, rotation))
     return MeshSweepStatus::Invalid;
+  // BVH traversal: the box sweeps relative to the static t=0 mesh frame by
+  // (boxDelta - meshDelta). The swept hull of the world-axis-aligned box is
+  // exact for AABB endpoints; mapped into mesh-local space it becomes a
+  // conservative AABB around the rotated box. Culling only skips nodes that
+  // hull and node bounds separate on a definite finite axis, so every result
+  // is identical to a full triangle scan (per-triangle work is unchanged and
+  // ties resolve by ascending triangle index).
+  const Mat4 rotationMatrix = rotation.toMat4();
+  const Vec3 relativeMotion = boxDelta - meshDelta;
+  const Vec3 localStart = rotationMatrix.transposed() * (center - pose.position);
+  const Vec3 localMotion = rotationMatrix.transposed() * relativeMotion;
+  const Vec3 localEnd = localStart + localMotion;
+  // AABB half-extents of the world-axis-aligned box in local space:
+  // row i of |R^T| times halfExtents.
+  const Vec3 boxHalf{std::abs(rotationMatrix.at(0, 0)) * halfExtents.x +
+                         std::abs(rotationMatrix.at(1, 0)) * halfExtents.y +
+                         std::abs(rotationMatrix.at(2, 0)) * halfExtents.z,
+                     std::abs(rotationMatrix.at(0, 1)) * halfExtents.x +
+                         std::abs(rotationMatrix.at(1, 1)) * halfExtents.y +
+                         std::abs(rotationMatrix.at(2, 1)) * halfExtents.z,
+                     std::abs(rotationMatrix.at(0, 2)) * halfExtents.x +
+                         std::abs(rotationMatrix.at(1, 2)) * halfExtents.y +
+                         std::abs(rotationMatrix.at(2, 2)) * halfExtents.z};
+  const Vec3 hullLow{std::min(localStart.x, localEnd.x) - boxHalf.x,
+                     std::min(localStart.y, localEnd.y) - boxHalf.y,
+                     std::min(localStart.z, localEnd.z) - boxHalf.z};
+  const Vec3 hullHigh{std::max(localStart.x, localEnd.x) + boxHalf.x,
+                      std::max(localStart.y, localEnd.y) + boxHalf.y,
+                      std::max(localStart.z, localEnd.z) + boxHalf.z};
+  const bool hullUsable = isFinite(hullLow) && isFinite(hullHigh);
+
   MeshAabbHit best;
   bool found = false;
-  for (const CollisionTriangle& tri : triangles_) {
-    const CollisionTriangle world{pose.position + rotation.rotate(tri.a), pose.position + rotation.rotate(tri.b),
-                                  pose.position + rotation.rotate(tri.c)};
-    MeshAabbHit candidate;
-    const MeshSweepStatus status = sweepAabbTriangle(center, halfExtents, boxDelta, world, meshDelta, candidate);
-    if (status == MeshSweepStatus::Invalid) return status;
-    if (status == MeshSweepStatus::Hit && (!found || candidate.time < best.time)) {
-      best = candidate;
-      found = true;
+  usize bestIndex = 0;
+  std::vector<usize> stack{0U};
+  while (!stack.empty()) {
+    const Node& node = nodes_[stack.back()];
+    stack.pop_back();
+    if (hullUsable) {
+      const Bounds& bounds = node.bounds;
+      if (hullHigh.x < bounds.low.x || hullLow.x > bounds.high.x ||
+          hullHigh.y < bounds.low.y || hullLow.y > bounds.high.y ||
+          hullHigh.z < bounds.low.z || hullLow.z > bounds.high.z)
+        continue;
+    }
+    if (!node.leaf) { stack.push_back(node.right); stack.push_back(node.left); continue; }
+    for (usize i = node.begin; i < node.end; ++i) {
+      const usize triangleIndex = order_[i];
+      const CollisionTriangle& tri = triangles_[triangleIndex];
+      const CollisionTriangle world{pose.position + rotation.rotate(tri.a), pose.position + rotation.rotate(tri.b),
+                                    pose.position + rotation.rotate(tri.c)};
+      MeshAabbHit candidate;
+      const MeshSweepStatus status = sweepAabbTriangle(center, halfExtents, boxDelta, world, meshDelta, candidate);
+      if (status == MeshSweepStatus::Invalid) return status;
+      if (status == MeshSweepStatus::Hit &&
+          (!found || candidate.time < best.time ||
+           (candidate.time == best.time && triangleIndex < bestIndex))) {
+        best = candidate;
+        found = true;
+        bestIndex = triangleIndex;
+      }
     }
   }
   if (!found) return MeshSweepStatus::Miss;
@@ -485,18 +535,58 @@ MeshSweepStatus TriangleCollisionMesh::deepestAabbContactAtPose(const TriangleMe
   if (triangles_.empty() || !isFinite(pose.position) || !isFinite(center) || !isFinite(halfExtents) ||
       halfExtents.x <= 0.0 || halfExtents.y <= 0.0 || halfExtents.z <= 0.0 ||
       !normalizedRotation(pose.rotation,rotation)) return MeshSweepStatus::Invalid;
+  // BVH traversal with the same conservative local-space hull as
+  // sweepAabbAtPose (static box: no sweep range). Only definitely separated
+  // nodes are skipped, so the deepest-penetration result, the Indeterminate
+  // and Invalid propagation and the ascending-index tie-break are exactly
+  // those of a full triangle scan.
+  const Mat4 rotationMatrix = rotation.toMat4();
+  const Vec3 localCenter = rotationMatrix.transposed() * (center - pose.position);
+  const Vec3 boxHalf{std::abs(rotationMatrix.at(0, 0)) * halfExtents.x +
+                         std::abs(rotationMatrix.at(1, 0)) * halfExtents.y +
+                         std::abs(rotationMatrix.at(2, 0)) * halfExtents.z,
+                     std::abs(rotationMatrix.at(0, 1)) * halfExtents.x +
+                         std::abs(rotationMatrix.at(1, 1)) * halfExtents.y +
+                         std::abs(rotationMatrix.at(2, 1)) * halfExtents.z,
+                     std::abs(rotationMatrix.at(0, 2)) * halfExtents.x +
+                         std::abs(rotationMatrix.at(1, 2)) * halfExtents.y +
+                         std::abs(rotationMatrix.at(2, 2)) * halfExtents.z};
+  const Vec3 hullLow{localCenter.x - boxHalf.x, localCenter.y - boxHalf.y,
+                     localCenter.z - boxHalf.z};
+  const Vec3 hullHigh{localCenter.x + boxHalf.x, localCenter.y + boxHalf.y,
+                      localCenter.z + boxHalf.z};
+  const bool hullUsable = isFinite(hullLow) && isFinite(hullHigh);
+
   MeshAabbHit best;
   bool found = false;
-  for (const CollisionTriangle& tri : triangles_) {
-    const CollisionTriangle world{pose.position + rotation.rotate(tri.a),pose.position + rotation.rotate(tri.b),
-                                  pose.position + rotation.rotate(tri.c)};
-    if (separatedStaticAabbOnWorldAxis(center,halfExtents,world)) continue;
-    MeshAabbHit candidate;
-    const MeshSweepStatus status = sweepAabbTriangle(center,halfExtents,{},world,{},candidate);
-    if (status == MeshSweepStatus::Invalid || status == MeshSweepStatus::Indeterminate) return status;
-    if (status == MeshSweepStatus::Hit && (!found || candidate.penetration > best.penetration)) {
-      best = candidate;
-      found = true;
+  usize bestIndex = 0;
+  std::vector<usize> stack{0U};
+  while (!stack.empty()) {
+    const Node& node = nodes_[stack.back()];
+    stack.pop_back();
+    if (hullUsable) {
+      const Bounds& bounds = node.bounds;
+      if (hullHigh.x < bounds.low.x || hullLow.x > bounds.high.x ||
+          hullHigh.y < bounds.low.y || hullLow.y > bounds.high.y ||
+          hullHigh.z < bounds.low.z || hullLow.z > bounds.high.z)
+        continue;
+    }
+    if (!node.leaf) { stack.push_back(node.right); stack.push_back(node.left); continue; }
+    for (usize i = node.begin; i < node.end; ++i) {
+      const usize triangleIndex = order_[i];
+      const CollisionTriangle& tri = triangles_[triangleIndex];
+      const CollisionTriangle world{pose.position + rotation.rotate(tri.a),pose.position + rotation.rotate(tri.b),pose.position + rotation.rotate(tri.c)};
+      if (separatedStaticAabbOnWorldAxis(center,halfExtents,world)) continue;
+      MeshAabbHit candidate;
+      const MeshSweepStatus status = sweepAabbTriangle(center,halfExtents,{},world,{},candidate);
+      if (status == MeshSweepStatus::Invalid || status == MeshSweepStatus::Indeterminate) return status;
+      if (status == MeshSweepStatus::Hit &&
+          (!found || candidate.penetration > best.penetration ||
+           (candidate.penetration == best.penetration && triangleIndex < bestIndex))) {
+        best = candidate;
+        found = true;
+        bestIndex = triangleIndex;
+      }
     }
   }
   if (!found) return MeshSweepStatus::Miss;

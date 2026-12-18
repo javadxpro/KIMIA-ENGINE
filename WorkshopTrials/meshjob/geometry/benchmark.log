@@ -1,0 +1,5 @@
+mesh: 99671 verts 198000 tris
+validateMeshData: ok, 2.14 ms (degenerate=460 unused=0)
+dedupeVerticesExact: 407.28 ms -> 99671 verts
+dedupeVertices (legacy 1e-6): 402.08 ms -> 99671 verts
+dedupeVerticesApprox(1e-6): 394.81 ms -> 99671 verts, maxDisplacement=0.000e+00

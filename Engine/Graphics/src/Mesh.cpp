@@ -1,8 +1,11 @@
 #include <kimia/Mesh.h>
 #include <kimia/TextFormat.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <iomanip>
 #include <map>
@@ -93,6 +96,228 @@ void dedupeVertices(MeshData& mesh) {
   }
   if (mesh.uvs.empty()) merged.uvs.clear();
   mesh = std::move(merged);
+}
+
+namespace {
+
+bool finiteVec(const Vec3& v) {
+  return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
+
+u64 exactBits(f64 value) {
+  u64 bits = 0;
+  static_assert(sizeof(bits) == sizeof(value), "f64 must be 64-bit");
+  std::memcpy(&bits, &value, sizeof(bits));
+  return bits;
+}
+
+// Exact (bit-pattern) vertex key: position + normal + uv.
+using ExactKey = std::array<u64, 8>;
+
+ExactKey exactVertexKey(const Vec3& position, const Vec3& normal, const Vec2& uv) {
+  return ExactKey{exactBits(position.x), exactBits(position.y), exactBits(position.z),
+                  exactBits(normal.x),   exactBits(normal.y),   exactBits(normal.z),
+                  exactBits(uv.x),       exactBits(uv.y)};
+}
+
+i64 quantizeAt(f64 value, f64 epsilon) { return static_cast<i64>(std::llround(value / epsilon)); }
+
+}  // namespace
+
+bool validateMeshData(const MeshData& mesh, std::string& error,
+                      const MeshValidationOptions& options, MeshValidationReport* report) {
+  MeshValidationReport counted;
+  const usize vertexCount = mesh.positions.size();
+  if (vertexCount == 0) {
+    error = "mesh: no positions";
+    return false;
+  }
+  if (mesh.normals.size() != vertexCount) {
+    error = "mesh: normals size does not match positions";
+    return false;
+  }
+  if (!mesh.uvs.empty() && mesh.uvs.size() != vertexCount) {
+    error = "mesh: uvs size does not match positions";
+    return false;
+  }
+  if (mesh.indices.size() % 3U != 0U) {
+    error = "mesh: index count is not a multiple of 3";
+    return false;
+  }
+  for (usize i = 0; i < vertexCount; ++i) {
+    if (!finiteVec(mesh.positions[i]) || !finiteVec(mesh.normals[i])) {
+      error = "mesh: non-finite vertex data at vertex " + std::to_string(i);
+      return false;
+    }
+    if (!mesh.uvs.empty() &&
+        !(std::isfinite(mesh.uvs[i].x) && std::isfinite(mesh.uvs[i].y))) {
+      error = "mesh: non-finite uv at vertex " + std::to_string(i);
+      return false;
+    }
+  }
+  for (const u32 index : mesh.indices) {
+    if (static_cast<usize>(index) >= vertexCount) {
+      error = "mesh: index out of range";
+      return false;
+    }
+  }
+  counted.triangleCount = mesh.indices.size() / 3U;
+  if (counted.triangleCount == 0 && !options.allowEmpty) {
+    error = "mesh: no triangles";
+    return false;
+  }
+  if (counted.triangleCount > options.maxTriangles) {
+    error = "mesh: triangle count exceeds the limit";
+    return false;
+  }
+  std::vector<u8> used(vertexCount, 0U);
+  for (const u32 index : mesh.indices) used[index] = 1U;
+  for (const u8 flag : used) {
+    if (!flag) counted.unusedVertices += 1;
+  }
+  if (counted.unusedVertices > 0 && !options.allowUnusedVertices) {
+    error = "mesh: unused vertices present";
+    return false;
+  }
+  for (usize t = 0; t < counted.triangleCount; ++t) {
+    const Vec3& a = mesh.positions[mesh.indices[t * 3U]];
+    const Vec3& b = mesh.positions[mesh.indices[t * 3U + 1U]];
+    const Vec3& c = mesh.positions[mesh.indices[t * 3U + 2U]];
+    const Vec3 ab{b.x - a.x, b.y - a.y, b.z - a.z};
+    const Vec3 ac{c.x - a.x, c.y - a.y, c.z - a.z};
+    const Vec3 cross{ab.y * ac.z - ab.z * ac.y, ab.z * ac.x - ab.x * ac.z,
+                     ab.x * ac.y - ab.y * ac.x};
+    if (cross.x == 0.0 && cross.y == 0.0 && cross.z == 0.0) {
+      counted.degenerateTriangles += 1;
+    }
+  }
+  if (counted.degenerateTriangles > 0 && !options.allowDegenerateTriangles) {
+    error = "mesh: degenerate (zero-area) triangles present";
+    return false;
+  }
+  if (report != nullptr) *report = counted;
+  return true;
+}
+
+bool meshBounds(const MeshData& mesh, Vec3& outMin, Vec3& outMax) {
+  if (mesh.positions.empty()) return false;
+  Vec3 low = mesh.positions[0];
+  Vec3 high = mesh.positions[0];
+  for (const Vec3& p : mesh.positions) {
+    if (!finiteVec(p)) return false;
+    low.x = std::min(low.x, p.x);
+    low.y = std::min(low.y, p.y);
+    low.z = std::min(low.z, p.z);
+    high.x = std::max(high.x, p.x);
+    high.y = std::max(high.y, p.y);
+    high.z = std::max(high.z, p.z);
+  }
+  outMin = low;
+  outMax = high;
+  return true;
+}
+
+void dedupeVerticesExact(MeshData& mesh) {
+  std::map<ExactKey, u32> seen;
+  MeshData merged;
+  merged.name = mesh.name;
+  merged.indices.reserve(mesh.indices.size());
+  for (u32 index : mesh.indices) {
+    if (index >= mesh.positions.size()) return;  // invalid input: unchanged
+    const ExactKey key = exactVertexKey(mesh.positions[static_cast<usize>(index)],
+                                        mesh.normals[static_cast<usize>(index)],
+                                        mesh.uvs.empty() ? Vec2{} : mesh.uvs[static_cast<usize>(index)]);
+    auto found = seen.find(key);
+    if (found != seen.end()) {
+      merged.indices.push_back(found->second);
+      continue;
+    }
+    const u32 newIndex = static_cast<u32>(merged.positions.size());
+    merged.positions.push_back(mesh.positions[static_cast<usize>(index)]);
+    merged.normals.push_back(mesh.normals[static_cast<usize>(index)]);
+    if (!mesh.uvs.empty()) merged.uvs.push_back(mesh.uvs[static_cast<usize>(index)]);
+    merged.indices.push_back(newIndex);
+    seen.emplace(key, newIndex);
+  }
+  if (mesh.uvs.empty()) merged.uvs.clear();
+  mesh = std::move(merged);
+}
+
+void dedupeVerticesApprox(MeshData& mesh, f64 epsilon, f64* maxDisplacementOut) {
+  if (maxDisplacementOut != nullptr) *maxDisplacementOut = 0.0;
+  if (!(std::isfinite(epsilon) && epsilon > 0.0)) return;
+  std::map<std::array<i64, 8>, u32> seen;
+  MeshData merged;
+  merged.name = mesh.name;
+  merged.indices.reserve(mesh.indices.size());
+  f64 maxDisplacement = 0.0;
+  for (u32 index : mesh.indices) {
+    if (index >= mesh.positions.size()) return;  // invalid input: unchanged
+    const usize i = static_cast<usize>(index);
+    const Vec2 uv = mesh.uvs.empty() ? Vec2{} : mesh.uvs[i];
+    const std::array<i64, 8> key{
+        quantizeAt(mesh.positions[i].x, epsilon), quantizeAt(mesh.positions[i].y, epsilon),
+        quantizeAt(mesh.positions[i].z, epsilon), quantizeAt(mesh.normals[i].x, epsilon),
+        quantizeAt(mesh.normals[i].y, epsilon),   quantizeAt(mesh.normals[i].z, epsilon),
+        quantizeAt(uv.x, epsilon),                quantizeAt(uv.y, epsilon)};
+    auto found = seen.find(key);
+    if (found != seen.end()) {
+      const usize kept = static_cast<usize>(found->second);
+      const f64 dx = mesh.positions[i].x - merged.positions[kept].x;
+      const f64 dy = mesh.positions[i].y - merged.positions[kept].y;
+      const f64 dz = mesh.positions[i].z - merged.positions[kept].z;
+      maxDisplacement = std::max(maxDisplacement, std::sqrt(dx * dx + dy * dy + dz * dz));
+      merged.indices.push_back(found->second);
+      continue;
+    }
+    const u32 newIndex = static_cast<u32>(merged.positions.size());
+    merged.positions.push_back(mesh.positions[i]);
+    merged.normals.push_back(mesh.normals[i]);
+    if (!mesh.uvs.empty()) merged.uvs.push_back(mesh.uvs[i]);
+    merged.indices.push_back(newIndex);
+    seen.emplace(key, newIndex);
+  }
+  if (mesh.uvs.empty()) merged.uvs.clear();
+  mesh = std::move(merged);
+  if (maxDisplacementOut != nullptr) *maxDisplacementOut = maxDisplacement;
+}
+
+void dedupeSkinnedVertices(SkinnedMesh& mesh) {
+  std::map<std::array<u64, 16>, u32> seen;
+  MeshData merged;
+  std::vector<VertexSkin> mergedSkins;
+  merged.name = mesh.bindMesh.name;
+  merged.materialName = mesh.bindMesh.materialName;
+  merged.indices.reserve(mesh.bindMesh.indices.size());
+  if (mesh.skins.size() != mesh.bindMesh.positions.size()) return;  // invalid: unchanged
+  for (u32 index : mesh.bindMesh.indices) {
+    if (index >= mesh.bindMesh.positions.size()) return;  // invalid: unchanged
+    const usize i = static_cast<usize>(index);
+    ExactKey geometry = exactVertexKey(mesh.bindMesh.positions[i], mesh.bindMesh.normals[i],
+                                       mesh.bindMesh.uvs.empty() ? Vec2{} : mesh.bindMesh.uvs[i]);
+    const VertexSkin& skin = mesh.skins[i];
+    std::array<u64, 16> key{};
+    std::copy(geometry.begin(), geometry.end(), key.begin());
+    for (usize k = 0; k < kMaxBoneInfluences; ++k) {
+      key[8 + k] = static_cast<u64>(skin.bones[k]);
+      key[12 + k] = exactBits(skin.weights[k]);
+    }
+    auto found = seen.find(key);
+    if (found != seen.end()) {
+      merged.indices.push_back(found->second);
+      continue;
+    }
+    const u32 newIndex = static_cast<u32>(merged.positions.size());
+    merged.positions.push_back(mesh.bindMesh.positions[i]);
+    merged.normals.push_back(mesh.bindMesh.normals[i]);
+    if (!mesh.bindMesh.uvs.empty()) merged.uvs.push_back(mesh.bindMesh.uvs[i]);
+    mergedSkins.push_back(skin);
+    merged.indices.push_back(newIndex);
+    seen.emplace(key, newIndex);
+  }
+  if (mesh.bindMesh.uvs.empty()) merged.uvs.clear();
+  mesh.bindMesh = std::move(merged);
+  mesh.skins = std::move(mergedSkins);
 }
 
 MeshData makeCube(f64 size) {

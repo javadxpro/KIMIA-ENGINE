@@ -5700,3 +5700,143 @@ KIMIA_TEST(physics_sphere_aabb_reaches_accepted_endpoint_margin) {
     }
   }
 }
+
+KIMIA_TEST(physics_mesh_aabb_queries_match_exhaustive_triangle_scan_randomized) {
+  // Cross-check the BVH paths of sweepAabbAtPose and deepestAabbContactAtPose
+  // against a brute-force loop over the same triangles via the public
+  // per-triangle sweepAabbTriangle, replicating the ascending-index tie-break.
+  std::vector<kimia::CollisionTriangle> triangles;
+  unsigned int state = 771231U;
+  const auto random = [&state]() { state = state * 1664525U + 1013904223U; return static_cast<f64>(state >> 8U) / 16777216.0; };
+  // A deterministic 5x5 quad grid (50 triangles) around the origin.
+  for (int z = 0; z < 5; ++z) {
+    for (int x = 0; x < 5; ++x) {
+      const Vec3 a{static_cast<f64>(x) - 2.5, 0.0, static_cast<f64>(z) - 2.5};
+      const Vec3 b{a.x + 1.0, 0.0, a.z};
+      const Vec3 c{a.x + 1.0, 0.0, a.z + 1.0};
+      const Vec3 d{a.x, 0.0, a.z + 1.0};
+      const f64 liftA = 0.15 * random(), liftB = 0.15 * random();
+      const f64 liftC = 0.15 * random(), liftD = 0.15 * random();
+      triangles.push_back(kimia::CollisionTriangle{Vec3{a.x, a.y + liftA, a.z}, Vec3{b.x, b.y + liftB, b.z}, Vec3{c.x, c.y + liftC, c.z}});
+      triangles.push_back(kimia::CollisionTriangle{Vec3{a.x, a.y + liftA, a.z}, Vec3{c.x, c.y + liftC, c.z}, Vec3{d.x, d.y + liftD, d.z}});
+    }
+  }
+  kimia::TriangleCollisionMesh mesh;
+  std::string error;
+  KIMIA_REQUIRE(mesh.build(triangles));
+
+  for (int trial = 0; trial < 400; ++trial) {
+    const Vec3 center{random() * 4.0 - 2.0, random() * 3.0 - 1.5, random() * 4.0 - 2.0};
+    const Vec3 half{0.05 + random() * 0.6, 0.05 + random() * 0.6, 0.05 + random() * 0.6};
+    const Vec3 boxDelta{random() * 2.0 - 1.0, random() * 2.0 - 1.0, random() * 2.0 - 1.0};
+    const Vec3 meshDelta{random() - 0.5, random() - 0.5, random() - 0.5};
+    kimia::TriangleMeshPose pose;
+    pose.position = Vec3{random() * 1.2 - 0.6, random() * 1.2 - 0.6, random() * 1.2 - 0.6};
+    const f64 angle = (random() - 0.5) * 1.2;
+    const Vec3 axisRaw{random() - 0.5, random() - 0.5, random() - 0.5};
+    const f64 axisLen = std::hypot(axisRaw.x, axisRaw.y, axisRaw.z) + 1e-9;
+    const Vec3 axis{axisRaw.x / axisLen, axisRaw.y / axisLen, axisRaw.z / axisLen};
+    pose.rotation = kimia::Quat::fromAxisAngle(axis, angle);
+
+    // Brute force reference: same transform and per-triangle query, with the
+    // same ascending-index tie-break the mesh queries use.
+    kimia::Quat rotation = pose.rotation;
+    // Same length computation as the engine's normalizedRotation so the
+    // reference rotation is bit-identical to the mesh queries'.
+    const f64 quatLen = std::hypot(std::hypot(rotation.x, rotation.y),
+                                   std::hypot(rotation.z, rotation.w));
+    KIMIA_REQUIRE(quatLen > 0.0);
+    rotation = kimia::Quat{rotation.x / quatLen, rotation.y / quatLen,
+                           rotation.z / quatLen, rotation.w / quatLen};
+    kimia::MeshAabbHit refSweep;
+    bool foundSweep = false;
+    usize bestSweepIndex = 0;
+    kimia::MeshAabbHit refDeepest;
+    bool foundDeepest = false;
+    usize bestDeepestIndex = 0;
+    for (usize i = 0; i < triangles.size(); ++i) {
+      const kimia::CollisionTriangle& tri = triangles[i];
+      const kimia::CollisionTriangle world{pose.position + rotation.rotate(tri.a),
+                                           pose.position + rotation.rotate(tri.b),
+                                           pose.position + rotation.rotate(tri.c)};
+      kimia::MeshAabbHit candidate;
+      const auto status = kimia::sweepAabbTriangle(center, half, boxDelta, world, meshDelta, candidate);
+      KIMIA_REQUIRE(status != kimia::MeshSweepStatus::Invalid);
+      if (status == kimia::MeshSweepStatus::Hit &&
+          (!foundSweep || candidate.time < refSweep.time ||
+           (candidate.time == refSweep.time && i < bestSweepIndex))) {
+        refSweep = candidate;
+        foundSweep = true;
+        bestSweepIndex = i;
+      }
+      kimia::MeshAabbHit deep;
+      const auto deepStatus = kimia::sweepAabbTriangle(center, half, {}, world, {}, deep);
+      KIMIA_REQUIRE(deepStatus != kimia::MeshSweepStatus::Invalid);
+      if (deepStatus == kimia::MeshSweepStatus::Hit &&
+          (!foundDeepest || deep.penetration > refDeepest.penetration ||
+           (deep.penetration == refDeepest.penetration && i < bestDeepestIndex))) {
+        refDeepest = deep;
+        foundDeepest = true;
+        bestDeepestIndex = i;
+      }
+    }
+
+    kimia::MeshAabbHit sweepHit;
+    sweepHit.time = 42.0;
+    const auto sweepStatus = mesh.sweepAabbAtPose(pose, center, half, boxDelta, meshDelta, sweepHit);
+    KIMIA_REQUIRE(sweepStatus != kimia::MeshSweepStatus::Invalid);
+    KIMIA_REQUIRE((sweepStatus == kimia::MeshSweepStatus::Hit) == foundSweep);
+    if (foundSweep) {
+      KIMIA_REQUIRE(sweepHit.time == refSweep.time);
+      KIMIA_REQUIRE(sweepHit.point.x == refSweep.point.x && sweepHit.point.y == refSweep.point.y &&
+                    sweepHit.point.z == refSweep.point.z);
+      KIMIA_REQUIRE(sweepHit.normal.x == refSweep.normal.x && sweepHit.normal.y == refSweep.normal.y &&
+                    sweepHit.normal.z == refSweep.normal.z);
+    } else {
+      KIMIA_REQUIRE(sweepHit.time == 42.0);  // untouched on miss
+    }
+
+    kimia::MeshAabbHit deepHit;
+    deepHit.penetration = -7.0;
+    const auto deepStatusOut = mesh.deepestAabbContactAtPose(pose, center, half, deepHit);
+    KIMIA_REQUIRE(deepStatusOut != kimia::MeshSweepStatus::Invalid);
+    KIMIA_REQUIRE((deepStatusOut == kimia::MeshSweepStatus::Hit) == foundDeepest);
+    if (foundDeepest) {
+      KIMIA_REQUIRE(deepHit.penetration == refDeepest.penetration);
+      KIMIA_REQUIRE(deepHit.normal.x == refDeepest.normal.x && deepHit.normal.y == refDeepest.normal.y &&
+                    deepHit.normal.z == refDeepest.normal.z);
+    } else {
+      KIMIA_REQUIRE(deepHit.penetration == -7.0);
+    }
+  }
+}
+
+KIMIA_TEST(physics_mesh_aabb_queries_are_deterministic_and_ordered) {
+  // Two parallel triangles at different depths: the earliest sweep event and
+  // the deepest contact must be selected, and repeated runs are bit-exact.
+  std::vector<kimia::CollisionTriangle> triangles = {
+      kimia::CollisionTriangle{Vec3{-1.0, 1.0, -1.0}, Vec3{1.0, 1.0, -1.0}, Vec3{0.0, 1.0, 1.0}},
+      kimia::CollisionTriangle{Vec3{-1.0, 0.0, -1.0}, Vec3{1.0, 0.0, -1.0}, Vec3{0.0, 0.0, 1.0}},
+  };
+  kimia::TriangleCollisionMesh mesh;
+  KIMIA_REQUIRE(mesh.build(triangles));
+  kimia::TriangleMeshPose pose;
+
+  // A box below the triangles moving up: it reaches y=0 first.
+  const Vec3 center{0.0, -1.0, 0.0};
+  const Vec3 half{0.1, 0.1, 0.1};
+  const Vec3 delta{0.0, 3.0, 0.0};
+  kimia::MeshAabbHit hit;
+  KIMIA_REQUIRE(mesh.sweepAabbAtPose(pose, center, half, delta, {}, hit) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(hit.time < 0.5);  // hits the y=0 triangle first, not y=1
+  kimia::MeshAabbHit hitAgain;
+  KIMIA_REQUIRE(mesh.sweepAabbAtPose(pose, center, half, delta, {}, hitAgain) == kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(hitAgain.time == hit.time && hitAgain.point.y == hit.point.y &&
+                hitAgain.normal.x == hit.normal.x);
+
+  // A box overlapping both: the deepest contact is with the lower triangle.
+  kimia::MeshAabbHit deep;
+  KIMIA_REQUIRE(mesh.deepestAabbContactAtPose(pose, Vec3{0.0, 0.5, 0.0}, Vec3{0.2, 0.6, 0.2}, deep) ==
+                kimia::MeshSweepStatus::Hit);
+  KIMIA_REQUIRE(std::abs(deep.normal.y) > 0.9);
+}

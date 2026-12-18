@@ -422,6 +422,8 @@ add_executable(kimia_tests
     Tests/src/CharacterFormatTests.cpp
     Tests/src/DenoiseTests.cpp
     Tests/src/MeshDetailTests.cpp
+    Tests/src/MeshProcessingTests.cpp
+    Tests/src/SkinnedMeshTests.cpp
     Tests/src/HairTests.cpp
     Tests/src/MeshLodSelectionTests.cpp
     Tests/src/EdgeSmoothTests.cpp
