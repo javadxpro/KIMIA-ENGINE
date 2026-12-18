@@ -2,9 +2,9 @@
 # Build (and optionally smoke-test) the KIMIA engine on Termux / Android.
 #
 # This script configures a native CMake build with the system clang. The
-# engine needs no game assets to build and run its test suite. The only
-# Android-specific build-time dependency is the GLES3 header (<GLES3/gl3.h>),
-# provided by the Termux package `libglvnd`.
+# engine needs no game assets to build and run its test suite, and no GLES
+# headers: GL is loaded at runtime (dlopen libGLESv2), and when <GLES3/gl3.h>
+# is absent the renderer carries its own minimal type declarations.
 #
 #   bash Tools/build_termux.sh --deps        # install packages, then build
 #   bash Tools/build_termux.sh               # build only (packages present)
@@ -84,10 +84,10 @@ if ! command -v clang >/dev/null 2>&1; then
   echo "note: clang not found; CMake will use the default system compiler"
 fi
 
-# Android build needs the GLES3 header at compile time (libglvnd provides it).
+# GLES3 headers are optional (the engine declares the few native types it
+# needs). libglvnd only matters at runtime for the windowed GL path.
 if [ "$IN_TERMUX" -eq 1 ] && [ ! -e "${PREFIX}/include/GLES3/gl3.h" ]; then
-  echo "missing ${PREFIX}/include/GLES3/gl3.h — install with: pkg install x11-repo && pkg install $PKG_GL" >&2
-  exit 1
+  echo "note: no ${PREFIX}/include/GLES3/gl3.h — fine; the engine builds without it (GL loads at runtime)"
 fi
 
 SDL_STATE="OFF (auto-detect)"

@@ -10,7 +10,25 @@
 #else
 #include <dlfcn.h>
 #ifdef __ANDROID__
+// GLES is resolved at runtime (dlopen libGLESv2), so the build links nothing
+// against GLES. When <GLES3/gl3.h> is present (NDK/Gradle) use it; otherwise
+// (Termux — libglvnd ships the runtime only) declare just the four native
+// names this file needs, with the exact gl3.h signatures (GLenum=unsigned int,
+// GLsizeiptr=ptrdiff_t, GLfloat=float).
+#if defined(__has_include)
+#if __has_include(<GLES3/gl3.h>)
+#define KIMIA_ANDROID_GLES3_HEADER 1
+#endif
+#endif
+#ifdef KIMIA_ANDROID_GLES3_HEADER
 #include <GLES3/gl3.h>
+#else
+#include <cstddef>
+typedef float GLfloat;
+typedef std::ptrdiff_t GLsizeiptr;
+typedef void (*PFNGLBUFFERDATAPROC)(unsigned int target, std::ptrdiff_t size, const void* data, unsigned int usage);
+typedef void (*PFNGLCLEARDEPTHFPROC)(float depth);
+#endif
 #endif
 #endif
 
