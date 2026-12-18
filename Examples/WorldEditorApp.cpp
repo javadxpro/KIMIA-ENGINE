@@ -685,7 +685,14 @@ int runWorldServer(const WorldServerOptions& opts) {
     // built from the default "golf" profile so every panel has something.
     const std::string streetDemo = (assetsDir == "assets" ? std::string("Worlds/street_kids.kimia")
                                                           : assetsDir + "/../Worlds/street_kids.kimia");
-    if (!opened && !editor.loadWorld(streetDemo, startError)) {
+    bool demoLoaded = false;
+    if (!opened) demoLoaded = editor.loadWorld(streetDemo, startError);
+    // The shipped demo is the football the phone plays ("the game that loads
+    // by itself"): boot straight into the match instead of the builder. The
+    // Workbench is one «منو» tap away, and --world/--play still open exactly
+    // what they were asked for.
+    if (demoLoaded) editor.enterPlayMode();
+    if (!opened && !demoLoaded) {
       // builtinProfiles() returns its vector BY VALUE, so the profile has to
       // be copied out of the loop. Holding a pointer into that range-for left
       // it dangling the moment the loop ended, and this fallback — reached

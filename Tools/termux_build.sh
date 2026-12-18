@@ -130,7 +130,7 @@ say "running tests"
 ok "$("$BUILD_DIR/bin/kimia_world" --version)"
 echo
 echo "${BOLD}next:${RESET}"
-echo "  ./build/bin/kimia_world --port $PORT                                   # the editor and its menu"
+echo "  ./build/bin/kimia_world --port $PORT                                   # straight into the street football"
 echo "  ./build/bin/kimia_world --port $PORT --play Worlds/street_iran.kimia   # straight into street football"
 echo "  then open  http://127.0.0.1:$PORT  (Workbench: /bench)  in the phone's browser"
 if [ "$RUN_AFTER" = 1 ]; then
