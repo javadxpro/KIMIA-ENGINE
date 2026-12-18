@@ -39,8 +39,8 @@ void layerNorm(const float* in, const float* gain, const float* bias,
 bool readU16(const std::vector<unsigned char>& b, std::size_t& pos,
              std::uint16_t* out) {
   if (pos + 2 > b.size()) return false;
-  *out = static_cast<std::uint16_t>(b[pos]) |
-         (static_cast<std::uint16_t>(b[pos + 1]) << 8);
+  *out = static_cast<std::uint16_t>(static_cast<std::uint16_t>(b[pos]) |
+                                    (static_cast<std::uint16_t>(b[pos + 1]) << 8));
   pos += 2;
   return true;
 }
