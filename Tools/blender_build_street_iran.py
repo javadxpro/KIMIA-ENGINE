@@ -172,23 +172,23 @@ def gable_roof(name, cx, cy, cz, sx, sy, sz, mat):
 
 # ---------------------------------------------------------------- ground
 def build_ground():
-    box('ground', 0, -0.24, 0, 140, 0.5, 140, MATS['asphalt'])
-    # block platforms (sidewalk slabs, 0.18 high) — blocks sit at |x|>=14,
-    # |z|>=20 so the match pitch (z=±11) and the broadcast camera (up to 18m
-    # behind the +Z goal) always have clear air.
-    box('plat_N', 0, 0.09, 41, 120, 0.18, 46, MATS['concrete'])
-    box('plat_S', 0, 0.09, -41, 120, 0.18, 46, MATS['concrete'])
-    box('plat_W', -38, 0.09, 0, 48, 0.18, 40, MATS['concrete'])
-    box('plat_E', 38, 0.09, 0, 48, 0.18, 40, MATS['concrete'])
-    # curbs along the block edges
+    # The whole map footprint is ~60 x 50 m (owner's measurement): X in
+    # [-30,30], Z in [-25,25]. Facades: north z=14 (the mosque row = the
+    # backdrop), south z=-20 (LOW walls only - that side ends up behind the
+    # broadcast camera in-game and must not block its pull-back).
+    box('ground', 0, -0.24, 0, 62, 0.5, 52, MATS['asphalt'])
+    box('plat_N', 0, 0.09, 19.8, 62, 0.18, 11.6, MATS['concrete'])
+    box('plat_S', 0, 0.09, -22.5, 62, 0.18, 5.0, MATS['concrete'])
+    box('plat_W', -22, 0.09, 0, 16, 0.18, 40, MATS['concrete'])
+    box('plat_E', 22, 0.09, 0, 16, 0.18, 40, MATS['concrete'])
     for name, cx, cz, sx, sz in [
-        ('curb_N', 0, 19.6, 28, 0.5), ('curb_S', 0, -19.6, 28, 0.5),
+        ('curb_N', 0, 13.6, 28, 0.5), ('curb_S', 0, -19.6, 28, 0.5),
         ('curb_W', -13.6, 0, 0.5, 18), ('curb_E', 13.6, 0, 0.5, 18)]:
         box(name, cx, 0.20, cz, sx, 0.16, sz, MATS['concrete'])
     # open drainage ditches (as in the photos)
     box('ditch_S', -2, 0.06, -18.9, 46, 0.35, 0.75, MATS['ditch_dark'])
     box('ditch_W', -12.9, 0.06, -2, 0.75, 0.35, 30, MATS['ditch_dark'])
-    box('ditch_NE', 17, 0.06, 18.9, 14, 0.35, 0.75, MATS['ditch_dark'])
+    box('ditch_NE', 16, 0.06, 12.9, 12, 0.35, 0.75, MATS['ditch_dark'])
 
 # ---------------------------------------------------------------- north row: cafe | gate | mosque | bakery
 def build_north_row():
@@ -284,27 +284,12 @@ def build_east_block():
     box('east_row_awning', 8.3, 3.0, -19, 1.6, 0.12, 5.0, MATS['blue_awning'],
         rot=(0, math.radians(-12), 0))
 
-# ---------------------------------------------------------------- south block: husayniyya + porch + walls
+# ---------------------------------------------------------------- south block: porch + walls (LOW - this side is behind the
+# broadcast camera in-game and must not block its pull-back)
 def build_south_block():
     z_f = -9.0
-    # husayniyya: white tiles, navy script band, columned porch
-    box('husayniyya_body', 2, 2.9, -15, 17, 5.8, 12, MATS['tile_white'])
-    box('husayniyya_band', 2, 4.55, z_f - 0.14, 17.2, 1.15, 0.24, MATS['navy_tile'])
-    box('husayniyya_script', 2, 4.55, z_f - 0.28, 15.5, 0.75, 0.12, MATS['paper'])
-    box('husayniyya_base', 2, 0.55, z_f - 0.12, 17.2, 1.1, 0.22, MATS['navy_tile'])
-    box('husayniyya_porch_slab', 2, 3.2, z_f - 1.6, 16, 0.28, 3.2, MATS['tile_white'])
-    for i, x in enumerate([-4.2, -0.7, 2.8, 6.3]):
-        cyl(f'hus_porch_col_{i}', x, 1.55, z_f - 1.6, 0.28, 3.1, MATS['tile_white'], verts=12)
-    box('husayniyya_door', 2, 1.7, z_f - 0.2, 2.8, 3.2, 0.3, MATS['wood'])
-    for i, x in enumerate([-2.6, 6.6]):
-        box(f'hus_window_{i}', x, 2.0, z_f - 0.12, 1.5, 1.4, 0.2, MATS['glass_dark'])
-    # mosaic-tile sidewalk strip in front (as photo 3's colorful tiles)
-    for i in range(8):
-        mat = MATS['tile_white'] if i % 2 else MATS['concrete']
-        box(f'mosaic_{i}', -5.5 + i * 2.1, 0.20, z_f - 2.6, 1.95, 0.06, 2.2,
-            MATS['gold'] if i % 3 == 0 else mat)
-    # porch + gates on the west part (photo 1: white posts + metal roof + diamond gates)
-    box('porch_S_body', -16, 2.2, -14, 12, 4.4, 10, MATS['house_brick'])
+    # porch + gates (photo 1: white posts + metal roof + diamond gates)
+    box('porch_S_body', -16, 2.2, -11.5, 12, 4.4, 5, MATS['house_brick'])
     for i, x in enumerate([-20.5, -17.5, -14.5, -11.5]):
         cyl(f'porch_S_post_{i}', x, 1.5, z_f - 1.7, 0.14, 3.0, MATS['white_metal'], verts=10)
     box('porch_S_roof', -16, 3.15, z_f - 1.7, 12.5, 0.18, 3.6, MATS['white_metal'],
@@ -313,6 +298,29 @@ def build_south_block():
     box('gate_diamond_S1', -19.5, 1.45, z_f - 0.42, 3.2, 2.9, 0.16, MATS['white_metal'])
     box('gate_diamond_S2', -13.2, 1.45, z_f - 0.42, 3.2, 2.9, 0.16, MATS['white_metal'])
     box('wall_S_cap', -16, 2.75, z_f - 0.2, 12.4, 0.25, 0.6, MATS['plaster'])
+    box('wall_S2', 13, 1.3, z_f - 0.2, 12, 2.6, 0.4, MATS['house_brick'])
+    box('gate_diamond_S3', 13, 1.45, z_f - 0.42, 3.2, 2.9, 0.16, MATS['white_metal'])
+    box('wall_S2_cap', 13, 2.75, z_f - 0.2, 12.4, 0.25, 0.6, MATS['plaster'])
+
+# ---------------------------------------------------------------- husayniyya on the WEST block (photo 2/3), facing east so the
+# broadcast camera still sees its tiled facade at the frame edge
+def build_husayniyya_west():
+    x_f = -14.0  # facade line facing east toward the intersection
+    box('husayniyya_body', -20, 2.9, 1, 12, 5.8, 17, MATS['tile_white'])
+    box('husayniyya_band', x_f + 0.14, 4.55, 1, 0.24, 1.15, 17.2, MATS['navy_tile'])
+    box('husayniyya_script', x_f + 0.28, 4.55, 1, 0.12, 0.75, 15.5, MATS['paper'])
+    box('husayniyya_base', x_f + 0.12, 0.55, 1, 0.22, 1.1, 17.2, MATS['navy_tile'])
+    box('husayniyya_porch_slab', x_f + 1.6, 3.2, 1, 3.2, 0.28, 16, MATS['tile_white'])
+    for i, z in enumerate([-4.7, -1.2, 2.3, 5.8]):
+        cyl(f'hus_porch_col_{i}', x_f + 1.6, 1.55, z, 0.28, 3.1, MATS['tile_white'], verts=12)
+    box('husayniyya_door', x_f + 0.2, 1.7, 1, 0.3, 3.2, 2.8, MATS['wood'])
+    for i, z in enumerate([-1.6, 4.4]):
+        box(f'hus_window_{i}', x_f + 0.12, 2.0, z, 0.2, 1.4, 1.5, MATS['glass_dark'])
+    # mosaic-tile sidewalk strip in front (photo 3's colorful tiles)
+    for i in range(8):
+        mat = MATS['tile_white'] if i % 2 else MATS['concrete']
+        box(f'mosaic_{i}', x_f + 4.3, 0.20, -5.6 + i * 2.1, 2.2, 0.06, 1.95,
+            MATS['gold'] if i % 3 == 0 else mat)
 
 # ---------------------------------------------------------------- west block: shutter shops + green cloth
 def build_west_block():
@@ -333,31 +341,31 @@ def build_west_block():
 # ---------------------------------------------------------------- poles, wires, lamps
 def build_poles():
     # wooden pole SW (photo 7/8 foreground)
-    cyl('pole_SW', -16.5, 3.4, -16.5, 0.17, 6.8, MATS['wood'], verts=10)
-    box('pole_SW_arm1', -16.5, 6.2, -16.5, 2.6, 0.14, 0.14, MATS['wood'])
-    box('pole_SW_arm2', -16.5, 5.5, -16.5, 2.2, 0.14, 0.14, MATS['wood'])
+    cyl('pole_SW', -15, 3.4, -17, 0.17, 6.8, MATS['wood'], verts=10)
+    box('pole_SW_arm1', -15, 6.2, -17, 2.6, 0.14, 0.14, MATS['wood'])
+    box('pole_SW_arm2', -15, 5.5, -17, 2.2, 0.14, 0.14, MATS['wood'])
     # concrete pole SE with yellow base + street lamp (photo 3)
-    cyl('pole_SE', 16.5, 2.6, -16.5, 0.19, 5.2, MATS['concrete'], verts=12)
-    cyl('pole_SE_base', 16.5, 0.65, -16.5, 0.26, 1.3, MATS['gold'], verts=12)
-    box('pole_SE_lamp_arm', 15.6, 5.0, -16.5, 2.2, 0.12, 0.12, MATS['lamp_head'])
-    box('pole_SE_lamp', 14.7, 4.95, -16.5, 0.7, 0.16, 0.35, MATS['lamp_head'])
+    cyl('pole_SE', 15, 2.6, -17, 0.19, 5.2, MATS['concrete'], verts=12)
+    cyl('pole_SE_base', 15, 0.65, -17, 0.26, 1.3, MATS['gold'], verts=12)
+    box('pole_SE_lamp_arm', 14.1, 5.0, -17, 2.2, 0.12, 0.12, MATS['lamp_head'])
+    box('pole_SE_lamp', 13.2, 4.95, -17, 0.7, 0.16, 0.35, MATS['lamp_head'])
     # wooden pole NE by the tree (photo 6)
-    cyl('pole_NE', 22.5, 3.6, 16.5, 0.17, 7.2, MATS['wood'], verts=10)
-    box('pole_NE_arm1', 22.5, 6.6, 16.5, 2.6, 0.14, 0.14, MATS['wood'])
-    box('pole_NE_arm2', 22.5, 5.9, 16.5, 2.2, 0.14, 0.14, MATS['wood'])
-    box('pole_NE_box', 22.3, 5.2, 16.2, 0.3, 0.5, 0.3, MATS['tank'])
+    cyl('pole_NE', 26.5, 3.6, 9.5, 0.17, 7.2, MATS['wood'], verts=10)
+    box('pole_NE_arm1', 26.5, 6.6, 9.5, 2.6, 0.14, 0.14, MATS['wood'])
+    box('pole_NE_arm2', 26.5, 5.9, 9.5, 2.2, 0.14, 0.14, MATS['wood'])
+    box('pole_NE_box', 26.3, 5.2, 9.2, 0.3, 0.5, 0.3, MATS['tank'])
     # wooden pole NW
-    cyl('pole_NW', -22.5, 3.4, 16.5, 0.17, 6.8, MATS['wood'], verts=10)
-    box('pole_NW_arm1', -22.5, 6.2, 16.5, 2.6, 0.14, 0.14, MATS['wood'])
+    cyl('pole_NW', -19, 3.4, 10, 0.17, 6.8, MATS['wood'], verts=10)
+    box('pole_NW_arm1', -19, 6.2, 10, 2.6, 0.14, 0.14, MATS['wood'])
     # wires
     spans = [
-        ((-16.5, 6.2, -16.5), (16.5, 5.1, -16.5)),
-        ((-16.5, 5.5, -16.5), (-22.5, 6.2, 16.5)),
-        ((-22.5, 6.2, 16.5), (-8, 6.0, 20.2)),
-        ((-8, 6.0, 20.2), (22.5, 6.6, 16.5)),
-        ((22.5, 6.6, 16.5), (16.5, 5.1, -16.5)),
-        ((-16.1, 6.0, -16.0), (16.5, 4.9, -16.0)),
-        ((-22.1, 5.9, 16.9), (-8.2, 5.7, 20.6)),
+        ((-15, 6.2, -17), (15, 5.1, -17)),
+        ((-15, 5.5, -17), (-19, 6.2, 10)),
+        ((-19, 6.2, 10), (-6, 6.0, 13.5)),
+        ((-6, 6.0, 13.5), (26.5, 6.6, 9.5)),
+        ((26.5, 6.6, 9.5), (15, 5.1, -17)),
+        ((-14.6, 6.0, -16.5), (15, 4.9, -16.5)),
+        ((-18.6, 5.9, 10.5), (-6.2, 5.7, 13.9)),
     ]
     for i, (p1, p2) in enumerate(spans):
         wire(p1, p2, 0.028, MATS['dark_trim'])
@@ -367,9 +375,10 @@ def build_poles():
 
 # ---------------------------------------------------------------- roof props
 def build_roof_props():
-    for i, (x, z) in enumerate([(-24, 28), (-17, 23.5), (-2, 28.5), (8, 27.5), (14, 23), (21, -4), (-17, -23)]):
-        cyl(f'water_tank_{i}', x, 4.9, z, 0.75, 1.3, MATS['tank'], verts=12)
-    for i, (x, y, z) in enumerate([(-26, 4.6, 21.8), (7, 5.2, 26.5), (22.5, 5.2, -6.5), (-14, 4.6, -21.5)]):
+    for i, (x, y, z) in enumerate([(-20.5, 4.3, 20), (-26, 4.3, 17), (6, 6.3, 21), (11, 6.3, 17),
+                                   (22, 5.5, 19), (20.5, 8.4, -4), (-18, 3.8, -22)]):
+        cyl(f'water_tank_{i}', x, y, z, 0.75, 1.3, MATS['tank'], verts=12)
+    for i, (x, y, z) in enumerate([(-27, 4.6, 16.5), (9, 6.9, 24.5), (22, 8.6, -6), (-14, 3.9, -21.5)]):
         cyl(f'sat_stick_{i}', x, y, z, 0.035, 1.1, MATS['dark_trim'], verts=6)
         bpy.ops.mesh.primitive_uv_sphere_add(radius=0.42, segments=12, ring_count=8, location=(x, y + 0.55, z))
         o = bpy.context.object
@@ -403,11 +412,11 @@ def build_scene():
     nt.links.new(sky.outputs['Color'], bg.inputs['Color'])
     bg.inputs['Strength'].default_value = 0.35
     # camera: standing in the intersection, looking north at the mosque row
-    # (photo 7/8 feel) — the mosque facade now sits at z=20
-    bpy.ops.object.camera_add(location=(2.0, 1.65, -4.0))
+    # (photo 7/8 feel) — the mosque facade now sits at z=14, centered near x=6
+    bpy.ops.object.camera_add(location=(2.0, 1.65, -5.0))
     cam = bpy.context.object
     cam.data.lens = 22
-    direction = Vector((0, 4.2, 20.5)) - cam.location
+    direction = Vector((6, 4.2, 14.0)) - cam.location
     cam.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
     bpy.context.scene.camera = cam
 
@@ -493,11 +502,12 @@ def main():
             o.location.z += dz
 
     build_ground()
-    shifted(build_north_row, -5, 11)
-    shifted(build_tree, -4, 9.8)
+    shifted(build_north_row, 6.5, 5)
+    shifted(build_tree, -2.5, 3.8)
     shifted(build_east_block, 5, 0)
     shifted(build_south_block, 0, -11)
     shifted(build_west_block, -5, 0)
+    build_husayniyya_west()
     build_poles()
     build_roof_props()
     build_scene()
