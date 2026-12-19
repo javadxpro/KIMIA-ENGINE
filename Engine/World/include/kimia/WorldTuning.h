@@ -77,6 +77,10 @@ inline constexpr f64 kAiTackleReach = 0.75;
 inline constexpr f64 kAiTacklePush = 4.0;
 // A keeper never strays further than this from its own line.
 inline constexpr f64 kAiKeeperRange = 2.5;
+// How far PAST the goal line the attack aims. Aiming AT the line parked
+// delivered balls exactly on it: visibly in the mouth (and inside the net's
+// box), never across the line, so the strict capture never credited them.
+inline constexpr f64 kAiAimPastGoalLine = 0.55;
 // Support players hold this far behind the ball, up their own half.
 inline constexpr f64 kAiSupportGap = 3.0;
 // Below this skill the computer players do not move at all.

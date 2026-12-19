@@ -3425,6 +3425,16 @@ std::string WorldEditor::statsLine() const {
        << world_.profile.name << " | player " << playerSpeedName(world_.player.speed) << " | ball "
        << ballTypeName(world_.ball.type) << " | env " << environmentName(world_.environment) << " | score "
        << world_.score << " | objects " << objectCount();
+  {
+    // The ball's live spot and whether the whistle has play held: the two
+    // numbers every "it went in but was not counted" report needs.
+    const Vec3 bp = ballPosition();
+    const Vec3 pp = playerPosition();
+    char bbuf[96];
+    std::snprintf(bbuf, sizeof(bbuf), " | ballpos %.5f,%.5f,%.5f | playerpos %.3f,%.3f,%.3f | whistle %s",
+                  bp.x, bp.y, bp.z, pp.x, pp.y, pp.z, playStopped() ? "held" : "live");
+    line << bbuf;
+  }
   if (shotMode()) {
     line << " | stroke " << strokes_ << " | power " << static_cast<i32>(power_ * 100.0) << "%";
   }

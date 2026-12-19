@@ -632,10 +632,11 @@ KIMIA_TEST(world_play_player_jumps_onto_a_block) {
 
 KIMIA_TEST(world_stats_line_reports_config) {
   WorldEditor editor = editorWithWorld();
-  KIMIA_REQUIRE(
-      editor.statsLine() ==
-      "KIMIA WORLD | BUILDER | world MyWorld | game sandbox | player normal | ball accurate | env grass | "
-      "score 0 | objects 0");
+  // The config part is exact; diagnostics (ball/whistle) may follow it.
+  KIMIA_REQUIRE(editor.statsLine().rfind(
+                    "KIMIA WORLD | BUILDER | world MyWorld | game sandbox | player normal | ball accurate | "
+                    "env grass | score 0 | objects 0",
+                    0) == 0);
   addBall(editor, 1, Vec3{0.0, 0.0, 0.0});
   exitPlace(editor);
   KIMIA_REQUIRE(editor.statsLine().find("ball fantasy") != std::string::npos);

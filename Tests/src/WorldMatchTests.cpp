@@ -6,6 +6,7 @@
 #include <kimia/WorldIO.h>
 
 #include <cmath>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -355,6 +356,179 @@ KIMIA_TEST(world_duel_opponent_comes_alive) {
   KIMIA_REQUIRE(editor.aiRole(foe) == WorldEditor::AiRole::Defend);
   for (i32 i = 0; i < 180; ++i) editor.update(1.0 / 60.0);
   KIMIA_REQUIRE(editor.squadPosition(foe).z > startZ + 1.0);  // closing down the ball
+}
+
+KIMIA_TEST(world_street_kids_demo_net_state_scores_both_ends) {
+  WorldEditor editor;
+  std::string error;
+#if defined(KIMIA_SOURCE_DIR)
+  const std::string demo = std::string(KIMIA_SOURCE_DIR) + "/Worlds/street_kids.kimia";
+#else
+  const std::string demo = "Worlds/street_kids.kimia";
+#endif
+  KIMIA_REQUIRE(editor.loadWorld(demo, error));
+  editor.choose(3);  // Builder -> PLAY
+  KIMIA_REQUIRE(editor.playing());
+  KIMIA_REQUIRE(editor.matchMode());
+
+  // The user's report: the ball rolls into the goal and nothing is given.
+  // A ball BEHIND the goal plane, inside the mouth, on the ground — the net
+  // state — must score for the other side on the very next step.
+  const f64 radius = editor.world().ball.radius;
+  editor.setBallPosition(Vec3{0.0, radius, -7.2});
+  editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(editor.celebrating());
+  KIMIA_REQUIRE(editor.teamScore(1U) == 1U);
+  KIMIA_REQUIRE(editor.teamScore(2U) == 0U);
+
+  // After the celebration the same net works the other way (own goal).
+  editor.update(2.5);
+  KIMIA_REQUIRE(editor.playing());
+  editor.setBallPosition(Vec3{0.0, radius, 7.2});
+  editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(editor.celebrating());
+  KIMIA_REQUIRE(editor.teamScore(1U) == 1U);
+  KIMIA_REQUIRE(editor.teamScore(2U) == 1U);
+}
+
+KIMIA_TEST(world_street_kids_demo_fast_entries_and_ai_play_never_lose_a_goal) {
+  WorldEditor editor;
+  std::string error;
+#if defined(KIMIA_SOURCE_DIR)
+  const std::string demo = std::string(KIMIA_SOURCE_DIR) + "/Worlds/street_kids.kimia";
+#else
+  const std::string demo = "Worlds/street_kids.kimia";
+#endif
+  KIMIA_REQUIRE(editor.loadWorld(demo, error));
+  editor.profileRef().aiSkill = 0.0;  // statues: the ball goes exactly where aimed
+  editor.choose(3);                   // Builder -> PLAY
+  KIMIA_REQUIRE(editor.playing());
+  const f64 radius = editor.world().ball.radius;
+
+  // The mouths of the demo's two legacy goals (posts+bar): GoalA at z=-7
+  // (1.67 wide, bar 1.0), GoalB at z=+7 (1.84 wide, bar 0.68).
+  const auto inSilentNet = [](const Vec3& p) {
+    return (p.z < -7.0 && std::abs(p.x) < 0.835 && p.y < 1.0) ||
+           (p.z > 7.0 && std::abs(p.x) < 0.80 && p.y < 0.68);
+  };
+
+  // Straight entries at walking, passing, shooting and blistering pace: the
+  // capture must catch every one of them, at both ends.
+  const f64 speeds[] = {4.0, 9.0, 16.0, 26.0};
+  for (i32 end = 0; end < 2; ++end) {
+    for (const f64 speed : speeds) {
+      editor.setBallPosition(Vec3{0.0, radius, end == 0 ? -3.0 : 3.0});
+      editor.setBallVelocity(Vec3{0.0, 0.0, end == 0 ? -speed : speed});
+      bool scored = false;
+      Vec3 lastP{0.0, 0.0, 0.0};
+      Vec3 lastV{0.0, 0.0, 0.0};
+      for (i32 i = 0; i < 180; ++i) {
+        editor.update(1.0 / 60.0);
+        Vec3 p = editor.ballPosition();
+        lastP = p;
+        lastV = editor.ballVelocity();
+        if (editor.celebrating()) {
+          scored = true;
+          break;
+        }
+        // A ball sitting in the net without a goal is the bug itself.
+        KIMIA_REQUIRE(!inSilentNet(p));
+      }
+      if (!scored) {
+        std::fprintf(stderr, "MISS end=%d speed=%.1f lastP=(%.2f,%.2f,%.2f) lastV=(%.1f,%.1f,%.1f)\n", end,
+                     speed, lastP.x, lastP.y, lastP.z, lastV.x, lastV.y, lastV.z);
+      }
+      KIMIA_REQUIRE(scored);
+      editor.update(3.0);  // celebration ends in kick-off
+      KIMIA_REQUIRE(editor.playing());
+    }
+  }
+
+  // A dipping entry under the short GoalB bar (0.68): high on the way in,
+  // on the ground behind the line = a goal the moment it lands. (A ball that
+  // hits the bar and comes back out is a miss by the rules — rightly so.)
+  editor.setBallPosition(Vec3{0.0, 0.45, 5.2});
+  editor.setBallVelocity(Vec3{0.0, -1.0, 8.0});
+  bool scored = false;
+  for (i32 i = 0; i < 180; ++i) {
+    editor.update(1.0 / 60.0);
+    Vec3 p = editor.ballPosition();
+    if (editor.celebrating()) {
+      scored = true;
+      break;
+    }
+    if (p.y <= radius + 1e-3) KIMIA_REQUIRE(!inSilentNet(p));
+  }
+  KIMIA_REQUIRE(scored);
+
+  // The acceptance case: a real computer-played match may never lose a goal.
+  // Whenever the ball is at rest inside a mouth behind the line, a goal has
+  // to have been credited — a silent net ball is the bug the player sees.
+  editor.profileRef().aiSkill = 0.6;  // the demo's own keepers play
+  editor.update(3.0);
+  const u32 goalsBefore = editor.teamScore(1U) + editor.teamScore(2U);
+  u32 celebrations = 0U;
+  for (i32 i = 0; i < 60 * 120; ++i) {
+    editor.update(1.0 / 60.0);
+    if (editor.celebrating()) {
+      ++celebrations;
+      editor.update(3.0);  // celebration ends in kick-off
+      continue;
+    }
+    const Vec3 p = editor.ballPosition();
+    KIMIA_REQUIRE(!inSilentNet(p));
+  }
+  KIMIA_REQUIRE(editor.teamScore(1U) + editor.teamScore(2U) >= goalsBefore);
+  (void)celebrations;
+}
+
+KIMIA_TEST(world_match_ai_never_parks_the_ball_on_the_goal_line) {
+  // The bug the player sees: «the ball goes into the goal and it is not
+  // counted». The carrier walks the ball to the EXACT goal line (the aim
+  // point was the line itself) and parks it there — visibly in the mouth,
+  // never across it, so the strict capture never credits it. A ball may
+  // linger anywhere on the pitch, but not at rest on the line inside a mouth.
+  WorldEditor editor;
+  std::string error;
+#if defined(KIMIA_SOURCE_DIR)
+  const std::string demo = std::string(KIMIA_SOURCE_DIR) + "/Worlds/street_kids.kimia";
+#else
+  const std::string demo = "Worlds/street_kids.kimia";
+#endif
+  KIMIA_REQUIRE(editor.loadWorld(demo, error));
+  editor.choose(3);
+  KIMIA_REQUIRE(editor.playing());
+
+  struct Mouth {
+    f64 z;
+    f64 halfWidth;
+  };
+  const Mouth mouths[2] = {{-7.0, 0.835}, {7.0, 0.92}};
+  i32 parked = 0;
+
+  // Phase 1: the human walks the ball deep at one goal (the player's own
+  // repro), then lets the computer play it from there.
+  editor.setMoveInput(0.0, 1.0);
+  for (i32 i = 0; i < 60 * 14; ++i) editor.update(1.0 / 60.0);
+  editor.setMoveInput(0.0, 0.0);
+
+  for (i32 i = 0; i < 60 * 180; ++i) {
+    editor.update(1.0 / 60.0);
+    if (editor.celebrating()) {
+      parked = 0;
+      editor.update(3.0);  // celebration ends in kick-off
+      continue;
+    }
+    const Vec3 p = editor.ballPosition();
+    const Vec3 v = editor.ballVelocity();
+    bool atLine = false;
+    for (const Mouth& mouth : mouths) {
+      if (std::abs(p.z - mouth.z) < 0.02 && std::abs(p.x) < mouth.halfWidth) atLine = true;
+    }
+    const bool resting = v.length() < 0.05;
+    parked = (atLine && resting) ? parked + 1 : 0;
+    KIMIA_REQUIRE(parked < 30);  // half a second parked on a goal line = the bug
+  }
 }
 
 KIMIA_TEST(world_match_score_is_saved_with_the_world) {

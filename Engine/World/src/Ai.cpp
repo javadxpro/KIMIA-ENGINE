@@ -269,6 +269,9 @@ Vec3 WorldEditor::aiGoalMouth(u32 team, u32 shooterId) const {
     // The one we are shooting AT is on their side of halfway.
     if (forward > 0.0 ? goal.z() <= 0.0 : goal.z() > 0.0) continue;
     mouth = Vec3{goal.x(), 0.0, goal.z()};
+    // Through the line, not at it: a delivery aimed at the line parks the
+    // ball ON the line — visibly inside the net, never counted as a goal.
+    mouth.z += goal.z() > 0.0 ? kAiAimPastGoalLine : -kAiAimPastGoalLine;
     half = goal.width() * 0.5;
     break;
   }
