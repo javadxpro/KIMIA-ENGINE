@@ -149,6 +149,7 @@ def wire(p1, p2, r, mat):
     mid = (Vector(p1) + Vector(p2)) / 2
     bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=v.length, vertices=6, location=mid)
     o = bpy.context.object
+    o.name = f'wire_{p1[0]:.0f}_{p1[2]:.0f}_{p2[0]:.0f}_{p2[2]:.0f}_{mid[1]:.0f}'
     o.rotation_mode = 'QUATERNION'
     o.rotation_quaternion = v.to_track_quat('Z', 'Y')
     o.data.materials.append(mat)
@@ -176,11 +177,17 @@ def build_ground():
     # [-30,30], Z in [-25,25]. Facades: north z=14 (the mosque row = the
     # backdrop), south z=-20 (LOW walls only - that side ends up behind the
     # broadcast camera in-game and must not block its pull-back).
-    box('ground', 0, -0.24, 0, 62, 0.5, 52, MATS['asphalt'])
-    box('plat_N', 0, 0.09, 19.8, 62, 0.18, 11.6, MATS['concrete'])
-    box('plat_S', 0, 0.09, -22.5, 62, 0.18, 5.0, MATS['concrete'])
-    box('plat_W', -22, 0.09, 0, 16, 0.18, 40, MATS['concrete'])
-    box('plat_E', 22, 0.09, 0, 16, 0.18, 40, MATS['concrete'])
+    box('road', 0, -0.24, 0, 62, 0.5, 52, MATS['asphalt'])
+    # sidewalks split per building front: each body is its own entity in the
+    # game so it can be moved/scaled alone (e.g. the mosque wall and the
+    # sidewalk in front of it stay independent).
+    box('sidewalk_n_cafe', -21, 0.09, 19.3, 20, 0.18, 13.4, MATS['concrete'])
+    box('sidewalk_n_mosque', 2.1, 0.09, 19.3, 26.2, 0.18, 13.4, MATS['concrete'])
+    box('sidewalk_n_bakery', 23.1, 0.09, 19.3, 15.8, 0.18, 13.4, MATS['concrete'])
+    box('sidewalk_s_porch', -18.5, 0.09, -22.3, 25, 0.18, 7.4, MATS['concrete'])
+    box('sidewalk_s_east', 12.5, 0.09, -22.3, 37, 0.18, 7.4, MATS['concrete'])
+    box('sidewalk_west', -21.8, 0.09, -3, 18.4, 0.18, 31.2, MATS['concrete'])
+    box('sidewalk_east', 21.8, 0.09, -3, 18.4, 0.18, 31.2, MATS['concrete'])
     for name, cx, cz, sx, sz in [
         ('curb_N', 0, 13.6, 28, 0.5), ('curb_S', 0, -19.6, 28, 0.5),
         ('curb_W', -13.6, 0, 0.5, 18), ('curb_E', 13.6, 0, 0.5, 18)]:
@@ -448,6 +455,55 @@ def fix_mtl_colors():
     print('mtl colors fixed')
 
 
+def split_parts():
+    """Write every named body as its own OBJ + single-material MTL so the game
+    world can place each part as a separate entity (independent pos/scale/rot
+    and material, e.g. the mosque wall alone)."""
+    src = os.path.join(EXPORT_DIR, 'street_iran.obj')
+    mtl_path = os.path.join(EXPORT_DIR, 'street_iran.mtl')
+    mats = {}
+    cur = None
+    for line in open(mtl_path):
+        if line.startswith('newmtl '):
+            cur = line.split(None, 1)[1].strip()
+            mats[cur] = []
+        elif cur is not None and line.strip():
+            mats[cur].append(line.rstrip())
+    out_dir = os.path.join(EXPORT_DIR, 'street-iran-parts')
+    os.makedirs(out_dir, exist_ok=True)
+    for f in os.listdir(out_dir):
+        os.remove(os.path.join(out_dir, f))
+    blocks = []
+    name = None
+    buf = []
+    for line in open(src):
+        if line.startswith('o '):
+            if name is not None:
+                blocks.append((name, buf))
+            name = line[2:].strip()
+            buf = [line]
+        elif name is not None:
+            buf.append(line)
+    if name is not None:
+        blocks.append((name, buf))
+    n = 0
+    for bname, lines in blocks:
+        safe = bname.replace(' ', '_')
+        usemtl = next((l.split(None, 1)[1].strip() for l in lines if l.startswith('usemtl ')), None)
+        if usemtl is None:
+            continue
+        with open(os.path.join(out_dir, safe + '.obj'), 'w') as f:
+            f.write(f'mtllib {safe}.mtl\n')
+            for l in lines:
+                f.write(('usemtl ' + safe + '\n') if l.startswith('usemtl ') else l)
+        with open(os.path.join(out_dir, safe + '.mtl'), 'w') as f:
+            f.write('newmtl ' + safe + '\n')
+            for l in mats.get(usemtl, []):
+                f.write(l + '\n')
+        n += 1
+    print('parts exported:', n)
+
+
 def write_world():
     """Emit a playable world for the game dir, following the tested ifs_full
     pattern (pitch + goals + IFS teams + sounds) with this map as environment."""
@@ -470,8 +526,18 @@ def write_world():
             # the stock court texture x 0.26 color is near-black; brighten it
             line = line.replace('color 0.260000 0.250000 0.240000', 'color 0.620000 0.590000 0.550000')
         elif line.startswith('e "AbuzarMap"'):
-            line = ('e "StreetIranMap" mesh cube meshfile "derived/street_iran.obj" '
-                    'pos 0 0 0 scale 1 1 1 rough 0.9\n')
+            parts_dir = os.path.join(EXPORT_DIR, 'street-iran-parts')
+            names = []
+            if os.path.isdir(parts_dir):
+                names = sorted(f[:-4] for f in os.listdir(parts_dir) if f.endswith('.obj'))
+            if names:
+                # one entity per body: each part is independently movable/scalable
+                line = ''.join(
+                    f'e "{n_}" mesh cube meshfile "derived/street-iran-parts/{n_}.obj" '
+                    f'pos 0 0 0 scale 1 1 1 rough 0.9\n' for n_ in names)
+            else:
+                line = ('e "StreetIranMap" mesh cube meshfile "derived/street_iran.obj" '
+                        'pos 0 0 0 scale 1 1 1 rough 0.9\n')
         lines.append(line)
     os.makedirs(EXPORT_DIR, exist_ok=True)
     open(out, 'w').write(''.join(lines))
@@ -532,6 +598,7 @@ def main():
                           export_triangulated_mesh=True)
     print('exported', obj_path)
     fix_mtl_colors()
+    split_parts()
     write_world()
     if do_render:
         scene = bpy.context.scene
