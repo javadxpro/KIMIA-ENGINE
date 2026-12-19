@@ -74,6 +74,41 @@ def make_corrugated(name, color):
     return m
 
 MATS = {}
+MTL_TEX = {  # material -> seamless pattern PNG (near-white; Kd is the tint)
+    'asphalt': 'asphalt.png', 'concrete': 'cement.png', 'plaster': 'cement.png',
+    'paper': 'cement.png', 'ditch_dark': 'cement.png', 'blue_awning': 'cement.png',
+    'green_awning': 'cement.png',
+    'tank': 'metal.png', 'lamp_head': 'metal.png', 'white_metal': 'metal.png',
+    'dark_trim': 'metal.png', 'gable_metal': 'metal.png', 'shutter': 'metal.png',
+    'shutter_warm': 'metal.png', 'red_gate': 'metal.png',
+    'gold': 'gold.png',
+    'mosque_brick': 'brick.png', 'house_brick': 'brick.png',
+    'turquoise': 'tile.png', 'tile_white': 'tile.png', 'navy_tile': 'tile.png',
+    'blue_tile': 'tile.png',
+    'wood': 'wood.png', 'trunk': 'wood.png',
+    'foliage': 'foliage.png', 'glass_dark': 'glass.png',
+}
+
+def apply_image_textures():
+    """Hook the seamless PNGs into every material's Base Color (the exporter
+    then writes map_Kd and the game samples them; albedo = Kd x texel)."""
+    texdir = os.path.join(EXPORT_DIR, 'textures')
+    cache = {}
+    for name, mat in MATS.items():
+        fname = MTL_TEX.get(name)
+        path = os.path.join(texdir, fname) if fname else None
+        if not path or not os.path.exists(path):
+            continue
+        if fname not in cache:
+            cache[fname] = bpy.data.images.load(path)
+        nt = mat.node_tree
+        bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+        texnode = nt.nodes.new('ShaderNodeTexImage')
+        texnode.image = cache[fname]
+        texnode.interpolation = 'Closest' if name in ('tile_white', 'turquoise', 'navy_tile', 'blue_tile') else 'Smart'
+        nt.links.new(texnode.outputs['Color'], bsdf.inputs['Base Color'])
+    print('image textures applied:', len(cache))
+
 def build_materials():
     MATS['asphalt'] = make_noisy('asphalt', (0.30, 0.27, 0.23), (0.46, 0.42, 0.36), 9.0)
     MATS['concrete'] = make_noisy('concrete', (0.46, 0.43, 0.38), (0.60, 0.56, 0.50), 7.0)
@@ -447,9 +482,16 @@ def fix_mtl_colors():
     for line in lines:
         if line.startswith('newmtl '):
             current = line.split(None, 1)[1].strip()
-        elif line.startswith('Kd ') and current in MTL_COLORS:
-            r, g, b = MTL_COLORS[current]
-            line = f'Kd {r:.6f} {g:.6f} {b:.6f}'
+            out.append(line)
+            if current in MTL_COLORS:
+                r, g, b = MTL_COLORS[current]
+                out.append(f'Kd {r:.6f} {g:.6f} {b:.6f}')
+            tex = MTL_TEX.get(current)
+            if tex:
+                out.append(f'map_Kd street-iran-parts/{tex}')
+            continue
+        if line.startswith('map_Kd') or line.startswith('Kd '):
+            continue  # both are fully re-emitted after each newmtl
         out.append(line)
     open(mtl_path, 'w').write('\n'.join(out) + '\n')
     print('mtl colors fixed')
@@ -473,6 +515,15 @@ def split_parts():
     os.makedirs(out_dir, exist_ok=True)
     for f in os.listdir(out_dir):
         os.remove(os.path.join(out_dir, f))
+    # textures travel with the parts so every per-part MTL can reference them
+    # by bare filename (resolved next to the MTL by the engine)
+    texdir = os.path.join(EXPORT_DIR, 'textures')
+    if os.path.isdir(texdir):
+        for f in os.listdir(texdir):
+            if f.endswith('.png'):
+                with open(os.path.join(texdir, f), 'rb') as tin, \
+                        open(os.path.join(out_dir, f), 'wb') as tout:
+                    tout.write(tin.read())
     blocks = []
     name = None
     buf = []
@@ -499,6 +550,8 @@ def split_parts():
         with open(os.path.join(out_dir, safe + '.mtl'), 'w') as f:
             f.write('newmtl ' + safe + '\n')
             for l in mats.get(usemtl, []):
+                if l.startswith('map_Kd '):
+                    l = 'map_Kd ' + os.path.basename(l.split(None, 1)[1].strip())
                 f.write(l + '\n')
         n += 1
     print('parts exported:', n)
@@ -553,7 +606,13 @@ def main():
     # clean default scene
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.object.delete()
+    texdir = os.path.join(EXPORT_DIR, 'textures')
+    if not os.path.exists(os.path.join(texdir, 'cement.png')):
+        sys.path.insert(0, os.path.join(ROOT, 'Tools'))
+        import make_street_iran_textures
+        make_street_iran_textures.generate_all(texdir)
     build_materials()
+    apply_image_textures()
 
     def shifted(builder, dx, dz):
         # Blocks are placed around a wide intersection: facades at |z|>=20 so
@@ -592,6 +651,20 @@ def main():
     for o in ENV:
         o.matrix_world = R @ o.matrix_world
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    # world-scaled box UVs: one texture tile every 2 m on every body, so the
+    # tiling patterns (cement/brick/tile) keep one texel density everywhere
+    for o in ENV:
+        bpy.ops.object.select_all(action='DESELECT')
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.uv.cube_project(cube_size=2.0)
+        bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in ENV:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = ENV[0]
     obj_path = os.path.join(EXPORT_DIR, 'street_iran.obj')
     bpy.ops.wm.obj_export(filepath=obj_path, export_selected_objects=True,
                           export_materials=True, export_uv=True, export_normals=True,

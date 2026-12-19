@@ -446,7 +446,7 @@ void printUsage() {
       "                    the built-in games always work without this)\n"
       "  --branding DIR    folder with kimia-intro.mp4 / kimia-logo.png\n"
       "                    (default: Branding next to the app or the build)\n"
-      "  --no-intro        do not play the intro film\n"
+      "  --no-intro        do not play the intro film (this is the default)\n"
       "  --broker HOST[:PORT]  an MQTT broker: sit in an online room instead of\n"
       "                    the builder (hotspot: the host phone's kimia_broker)\n"
       "  --room CODE       the room to join; without it you host a new room and\n"
@@ -475,7 +475,7 @@ int main(int argc, char** argv) {
   std::string aiAlternateModel;
   std::string aiMode = "code";
   bool aiPredictivePass = false;
-  std::string brandingDir;  // empty = look in Branding, ../Branding, ../../Branding
+  std::string brandingDir = "-";  // intro OFF by default; --branding DIR opts in
   std::string playWorld;    // non-empty = a published game, not the editor
   bool desktopMode = false;
   i32 frameWidth = 640;  // software-capture size; the phone runs cooler with less
