@@ -1622,6 +1622,48 @@ KIMIA_TEST(ifs_full_pack_character_animation_optional) {
               ids.size(), editor.characterClip(kimia::kPrimaryCharacter).c_str(), before.positions.size());
 }
 
+KIMIA_TEST(ifs_full_pack_poses_stay_inside_the_body_optional) {
+  // The shape the player sees: a posed body must stay a body. A broken
+  // retarget fans a character's mesh across the street — that is exactly the
+  // flat blue silhouette the live game drew instead of players.
+  const char* game = std::getenv("KIMIA_IFS_GAME_DIR");
+  if (game == nullptr || *game == '\0') {
+    std::printf("SKIP: set KIMIA_IFS_GAME_DIR to test full-pack poses\n");
+    return;
+  }
+  WorldEditor editor;
+  editor.setImportDirectory(game);
+  std::string error;
+  KIMIA_REQUIRE(editor.startPublished(std::string(game) + "/Worlds/ifs_full.kimia", error));
+  editor.setMoveInput(1.0, 0.0);
+  for (i32 i = 0; i < 20; ++i) editor.update(1.0 / 60.0);
+  const auto ids = editor.squadIds();
+  KIMIA_REQUIRE(ids.size() == 12U);
+  for (const u32 id : ids) {
+    kimia::MeshData pose;
+    KIMIA_REQUIRE(editor.posedCharacterMesh(id, pose));
+    KIMIA_REQUIRE(!pose.positions.empty());
+    kimia::Vec3 lo = pose.positions[0];
+    kimia::Vec3 hi = lo;
+    for (const kimia::Vec3& v : pose.positions) {
+      lo.x = std::min(lo.x, v.x);
+      lo.y = std::min(lo.y, v.y);
+      lo.z = std::min(lo.z, v.z);
+      hi.x = std::max(hi.x, v.x);
+      hi.y = std::max(hi.y, v.y);
+      hi.z = std::max(hi.z, v.z);
+    }
+    const kimia::Vec3 span = hi - lo;
+    // Model-space span times the entity's own scale is the world size: remy
+    // is authored two metres of units tall and placed at scale 0.5.
+    const kimia::EntityData* role = editor.characterRoleEntity(id);
+    const kimia::Vec3 entityScale = role == nullptr ? kimia::Vec3{1.0, 1.0, 1.0} : role->transform.scale;
+    std::printf("pose span id=%u clip=%s span=(%.2f, %.2f, %.2f) scale=%.2f\n", id,
+                editor.characterClip(id).c_str(), span.x, span.y, span.z, entityScale.y);
+    KIMIA_REQUIRE(span.x * entityScale.x < 2.8 && span.y * entityScale.y < 2.8 && span.z * entityScale.z < 2.8);
+  }
+}
+
 KIMIA_TEST(ifs_full_pack_actions_retarget_all_characters_optional) {
   const char* game = std::getenv("KIMIA_IFS_GAME_DIR");
   if (game == nullptr || *game == '\0') {
@@ -1654,6 +1696,29 @@ KIMIA_TEST(ifs_full_pack_actions_retarget_all_characters_optional) {
   const Action actions[] = {{"shoot", "Soccer Penalty Kick"}, {"pass", "Soccer Pass"},
                             {"tackle", "Soccer Tackle"}, {"save", "Goalkeeper Diving Save"},
                             {"victory", "Victory"}, {"defeat", "Defeated"}};
+  // Each body's own gait span is the baseline: an action may stretch a pose
+  // a little, but it may never double the body — a retarget that fans a mesh
+  // across the street is the flat silhouette the live game drew.
+  const auto spanOf = [](const kimia::MeshData& pose) {
+    kimia::Vec3 lo = pose.positions[0];
+    kimia::Vec3 hi = lo;
+    for (const kimia::Vec3& v : pose.positions) {
+      lo.x = std::min(lo.x, v.x);
+      lo.y = std::min(lo.y, v.y);
+      lo.z = std::min(lo.z, v.z);
+      hi.x = std::max(hi.x, v.x);
+      hi.y = std::max(hi.y, v.y);
+      hi.z = std::max(hi.z, v.z);
+    }
+    return hi - lo;
+  };
+  std::vector<kimia::Vec3> baseline(ids.size());
+  for (kimia::usize n = 0; n < ids.size(); ++n) {
+    kimia::MeshData rest;
+    KIMIA_REQUIRE(editor.posedCharacterMesh(ids[n], rest) && !rest.positions.empty());
+    baseline[n] = spanOf(rest);
+    KIMIA_REQUIRE(baseline[n].y > 0.5 && baseline[n].y < 4.5);
+  }
   for (const Action& action : actions) {
     for (const u32 id : ids) editor.queueCharacterAction(id, action.trigger);
     editor.update(1.0 / 60.0);
@@ -1661,6 +1726,9 @@ KIMIA_TEST(ifs_full_pack_actions_retarget_all_characters_optional) {
     for (kimia::usize n = 0; n < ids.size(); ++n) {
       KIMIA_REQUIRE(editor.characterClip(ids[n]) == action.clip);
       KIMIA_REQUIRE(editor.posedCharacterMesh(ids[n], before[n]));
+      const kimia::Vec3 span = spanOf(before[n]);
+      std::printf("action %s id=%u span=(%.2f, %.2f, %.2f)\n", action.clip, ids[n], span.x, span.y, span.z);
+      KIMIA_REQUIRE(span.y < baseline[n].y * 1.6);
     }
     for (i32 frame = 0; frame < 12; ++frame) editor.update(1.0 / 60.0);
     for (kimia::usize n = 0; n < ids.size(); ++n) {
