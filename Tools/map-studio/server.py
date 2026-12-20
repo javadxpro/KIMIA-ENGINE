@@ -12,8 +12,17 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(ROOT, "..", ".."))
-REF_DIR = os.path.join(REPO, "images", "map-ref")
-TEX_DIR = os.path.join(REPO, "build", "street-iran", "street-iran-parts")
+
+
+def _data_dir(local_name, repo_rel):
+    local = os.path.join(ROOT, local_name)
+    if os.path.isdir(local):
+        return local
+    return os.path.join(REPO, repo_rel)
+
+
+REF_DIR = _data_dir("ref", os.path.join("images", "map-ref"))
+TEX_DIR = _data_dir("tex", os.path.join("build", "street-iran", "street-iran-parts"))
 
 MIME = {
     ".html": "text/html; charset=utf-8",

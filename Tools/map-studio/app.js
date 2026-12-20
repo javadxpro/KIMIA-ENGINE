@@ -652,10 +652,10 @@ document.getElementById('fileInput').onchange = e => {
   e.target.value = '';
 };
 document.getElementById('resetScene').onclick = () => {
-  if (!confirm('صحنه به نقشهٔ اندازه‌دارِ اولیه برمی‌گردد؛ ادامه می‌دهید؟')) return;
-  localStorage.removeItem('mapstudio-scene');
-  loadObjects(preloadedScene());
-  toast('صحنهٔ اولیه بازسازی شد');
+  if (!confirm('صحنه کاملاً خالی می‌شود؛ ادامه می‌دهید؟')) return;
+  localStorage.removeItem('mapstudio-scene-v2');
+  loadObjects(emptyScene());
+  toast('صحنه خالی شد');
 };
 
 document.getElementById('shareMap').onclick = async () => {
@@ -681,7 +681,7 @@ document.getElementById('shareMap').onclick = async () => {
 let saveTimer = null;
 function save() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => localStorage.setItem('mapstudio-scene', sceneJSON()), 400);
+  saveTimer = setTimeout(() => localStorage.setItem('mapstudio-scene-v2', sceneJSON()), 400);
 }
 
 function loadObjects(d) {
@@ -699,37 +699,9 @@ function loadObjects(d) {
   save();
 }
 
-/* ---------------- preloaded measured layout ---------------- */
-function preloadedScene() {
-  const P = (name, type, pos, rot, size, color, texture = null) =>
-    ({ id: 0, name, type, pos, rot, size, color, texture });
-  const list = [
-    P('زمین ۶۰×۵۰', 'plane', [0, 0, 0], [0, 0, 0], [60, 50], '#b9b3a6'),
-    P('خیابان غربی-شرقی', 'plane', [0, 0.04, 0], [0, 0, 0], [60, 9], '#6e6e6c', 'asphalt.png'),
-    P('خیابان شمالی-جنوبی', 'plane', [0, 0.06, 0], [0, 0, 0], [9, 50], '#6e6e6c', 'asphalt.png'),
-    P('مسجد (نمای زرد)', 'box', [-13, 0, -14], [0, 0, 0], [13, 6, 11], '#d9b872', 'brick.png'),
-    P('مناره چپ', 'cyl', [-19.8, 0, -8.6], [0, 0, 0], [0.5, 10.5], '#e6ddc2', 'tile.png'),
-    P('مناره راست', 'cyl', [-6.2, 0, -8.6], [0, 0, 0], [0.5, 10.5], '#e6ddc2', 'tile.png'),
-    P('در قهوه‌ای مسجد', 'box', [-8.4, 0, -8.2], [0, 0, 0], [3, 3, 0.4], '#6b4630', 'metal.png'),
-    P('ردیف کافه', 'box', [-22.5, 0, -13.5], [0, 0, 0], [14, 4.5, 10], '#cec2a6', 'brick.png'),
-    P('طاق سفید (انتهای غرب)', 'box', [-29, 0, -13], [0, 0, 0], [2.5, 3.6, 8], '#f0eee6', 'cement.png'),
-    P('مغازه سایبان سبز', 'box', [8, 0, -13], [0, 0, 0], [7, 4.5, 8], '#8fb892', 'brick.png'),
-    P('مغازه سایبان آبی', 'box', [15.5, 0, -13], [0, 0, 0], [7, 4.5, 8], '#8faccd', 'brick.png'),
-    P('مغازه تابلوی طلایی', 'box', [24, 0, -13], [0, 0, 0], [9, 5, 8], '#f2f0ea', 'tile.png'),
-    P('تابلوی طلایی', 'box', [24, 3.6, -8.9], [0, 0, 0], [4.5, 1.8, 0.25], '#c8a040', 'metal.png'),
-    P('مغازه سایه‌دار ۱ (SW)', 'box', [-23, 0, 13], [0, 0, 0], [11, 4.5, 8], '#77726a', 'cement.png'),
-    P('کوچه (SW) — اینجا خالی بگذارید', 'box', [-15, 0, 13], [0, 0, 0], [3, 0.2, 8], '#4b4740'),
-    P('مغازه سایه‌دار ۲ (SW)', 'box', [-8, 0, 13], [0, 0, 0], [9, 4.5, 8], '#77726a', 'cement.png'),
-    P('خانه قرمز', 'box', [13, 0, 15], [0, 0, 0], [12, 7, 10], '#c9a98c', 'brick.png'),
-    P('شیروانی قرمز', 'box', [13, 7.1, 15], [0, 0, 0], [13, 1.3, 11], '#b0483a', 'metal.png'),
-    P('در لوزی سفید (شمال)', 'box', [21, 0, 9.8], [0, 0, 0], [4, 3, 0.4], '#efefe9', 'metal.png'),
-    P('مغازه تابلوسبز', 'box', [26, 0, 11], [0, 0, 0], [5, 4, 6], '#d8d2c4', 'cement.png'),
-    P('ایوان/سایبان (عکس ۱)', 'box', [7, 0, 17], [0, 0, 0], [5, 3.5, 6], '#e8e4da', 'cement.png'),
-    P('در بزرگ لوزی (غرب)', 'box', [4.8, 0, 14], [0, 0, 0], [0.4, 3, 5], '#f2f0e6', 'metal.png'),
-    P('درخت (گوشه چهارراه)', 'tree', [5.4, 0, 5.4], [0, 0, 0], [7.6], '#2e6b2e')
-  ];
-  list.forEach((o, i) => { o.id = i + 1; });
-  return { version: 2, nextId: list.length + 1, objects: list };
+/* ---------------- empty scene (user builds from scratch) ---------------- */
+function emptyScene() {
+  return { version: 2, nextId: 1, objects: [] };
 }
 
 /* ---------------- boot ---------------- */
@@ -743,11 +715,11 @@ window.addEventListener('resize', resize);
 resize();
 
 try {
-  const saved = localStorage.getItem('mapstudio-scene');
+  const saved = localStorage.getItem('mapstudio-scene-v2');
   if (saved) {
-    try { loadObjects(JSON.parse(saved)); } catch { loadObjects(preloadedScene()); }
+    try { loadObjects(JSON.parse(saved)); } catch { loadObjects(emptyScene()); }
   } else {
-    loadObjects(preloadedScene());
+    loadObjects(emptyScene());
   }
   setTool('select');
   setMode('translate');
