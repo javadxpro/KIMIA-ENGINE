@@ -274,6 +274,8 @@ function setTool(t) {
   orbit.mouseButtons.LEFT = (t === 'select') ? THREE.MOUSE.ROTATE : null;
   orbit.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
   orbit.mouseButtons.RIGHT = null;
+  orbit.touches.ONE = (t === 'select') ? THREE.TOUCH.ROTATE : null;
+  orbit.touches.TWO = THREE.TOUCH.DOLLY_PAN;
   tcontrols.enabled = (t === 'select');
   const tip = {
     select: 'حالت انتخاب — کلیک: انتخاب، دستگیره: جابه‌جایی/چرخش/مقیاس',
@@ -291,6 +293,7 @@ renderer.domElement.addEventListener('pointerdown', e => {
   if (e.button === 2) {
     if (tool === 'wall') {
       if (wallPts.length) { wallPts = []; wallPreview.visible = false; toast('زنجیرهٔ دیوار پایان یافت'); }
+      setTool('select');
       return;
     }
     looking = true; // Unity-style right-button look
@@ -359,6 +362,7 @@ renderer.domElement.addEventListener('pointerup', e => {
           rot: [0, 0, 0], size: [x1 - x0, toolOpts.groundT, z1 - z0],
           color: '#b9b3a6', texture: 'cement.png'
         });
+        setTool('select');   // back to select so the new ground can be moved right away
         select(o.id);
       }
     }
@@ -379,6 +383,14 @@ renderer.domElement.addEventListener('pointerup', e => {
   }
 });
 
+/* safety: if pointerup is missed (finger leaves canvas), clear drag state */
+function clearPointerState() {
+  downXY = null; looking = false; groundDragStart = null;
+  groundPreview.visible = false;
+}
+window.addEventListener('pointerup', clearPointerState);
+window.addEventListener('pointercancel', clearPointerState);
+
 /* ---------------- Unity-style WASD fly ---------------- */
 const keys = new Set();
 window.addEventListener('keydown', e => {
@@ -386,8 +398,8 @@ window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   keys.add(k);
   if (k === 'escape') {
-    if (tool === 'wall' && wallPts.length) { wallPts = []; wallPreview.visible = false; }
-    else setTool('select');
+    wallPts = []; wallPreview.visible = false;
+    setTool('select');
   }
   else if (k === '1') setMode('translate');
   else if (k === '2') setMode('rotate');
@@ -399,7 +411,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'i') document.getElementById('viewIso').click();
   else if (k === 'f') focusSelected();
   else if (k === 'd' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); duplicateSelected(); }
-  else if (k === 'enter' && tool === 'wall') { wallPts = []; wallPreview.visible = false; }
+  else if (k === 'enter' && tool === 'wall') { wallPts = []; wallPreview.visible = false; setTool('select'); }
   if (['w', 'a', 's', 'd', 'q', 'e'].includes(k)) e.preventDefault();
 });
 window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
@@ -523,8 +535,8 @@ document.getElementById('modeRotate').onclick = () => setMode('rotate');
 document.getElementById('modeScale').onclick = () => setMode('scale');
 
 document.getElementById('toolSelect').onclick = () => setTool('select');
-document.getElementById('toolWall').onclick = () => setTool('wall');
-document.getElementById('toolGround').onclick = () => setTool('ground');
+document.getElementById('toolWall').onclick = () => setTool(tool === 'wall' ? 'select' : 'wall');
+document.getElementById('toolGround').onclick = () => setTool(tool === 'ground' ? 'select' : 'ground');
 document.getElementById('optWallH').oninput = e => { toolOpts.wallH = Math.max(0.2, parseFloat(e.target.value) || 3); };
 document.getElementById('optWallT').oninput = e => { toolOpts.wallT = Math.max(0.05, parseFloat(e.target.value) || 0.3); };
 document.getElementById('optGroundT').oninput = e => { toolOpts.groundT = Math.max(0.02, parseFloat(e.target.value) || 0.12); };
