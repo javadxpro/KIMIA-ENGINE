@@ -90,16 +90,19 @@ int main(int argc, char** argv) {
   std::string assetRoot = "assets";
   i32 width = 640, height = 480, frames = 30, quality = 80;
   bool play = false, move = false;
+  std::string dumpDir;
   std::vector<std::string> positional;
   for (i32 i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--help") {
       std::printf("Usage: kimia_bench_frame [world] [width] [height] [frames] [quality] "
-                  "[--play] [--move] [--assets directory]\n");
+                  "[--play] [--move] [--assets directory] [--dump directory]\n");
       return 0;
     }
     if (arg == "--play") play = true;
     else if (arg == "--move") move = true;
+    else if (arg == "--dump" && i + 1 < argc && argv[i + 1][0] != '\0' &&
+             std::string(argv[i + 1]).rfind("--", 0U) != 0U) dumpDir = argv[++i];
     else if (arg == "--assets" && i + 1 < argc && argv[i + 1][0] != '\0' &&
              std::string(argv[i + 1]).rfind("--", 0U) != 0U) assetRoot = argv[++i];
     else if (arg.rfind("--", 0U) == 0U) {
@@ -213,6 +216,19 @@ int main(int argc, char** argv) {
     t0 = Clock::now();
     const std::vector<u8> jpg = image.encodeJPG(quality);
     f64 tEncode = elapsedMs(t0);
+
+    // --dump directory: write every frame as frame_%03d.jpg so a human (or an
+    // agent) can LOOK at the match, not just at its timings. The directory is
+    // made by the caller; a missing one is silently skipped.
+    if (!dumpDir.empty()) {
+      char num[16];
+      std::snprintf(num, sizeof(num), "%03d", frame);
+      const std::string name = dumpDir + "/frame_" + num + ".jpg";
+      if (std::FILE* f = std::fopen(name.c_str(), "wb")) {
+        std::fwrite(jpg.data(), 1, jpg.size(), f);
+        std::fclose(f);
+      }
+    }
 
     // The first frames warm the caches (asset reads, the first pose of every
     // character, the encoder's tables); they are not part of the average.
