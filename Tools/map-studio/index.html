@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map Studio — ویرایشگر مپ</title>
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "/vendor/three.module.js",
+    "three/addons/": "/vendor/addons/"
+  }
+}
+</script>
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">🗺️ Map Studio <span class="sub">ویرایشگرِ سه‌بعدیِ مپ — مثل بلندر، سبک، در مرورگر</span></div>
+  <div class="btns">
+    <button id="addBox" title="جعبه (ساختمان)">➕ جعبه</button>
+    <button id="addCyl" title="استوانه (مناره/ستون)">➕ استوانه</button>
+    <button id="addPlane" title="صفحه (جاده/پیاده‌رو)">➕ صفحه</button>
+    <button id="addTree" title="درخت">➕ درخت</button>
+    <span class="sep"></span>
+    <button id="modeMove" class="mode active" title="جابه‌جایی (W)">↔ جابه‌جایی</button>
+    <button id="modeRotate" class="mode" title="چرخش (E)">🔄 چرخش</button>
+    <button id="modeScale" class="mode" title="مقیاس (R)">⤡ مقیاس</button>
+    <span class="sep"></span>
+    <button id="dup" title="تکثیر (Ctrl+D)">⧉ تکثیر</button>
+    <button id="del" title="حذف (Del)">🗑 حذف</button>
+    <span class="sep"></span>
+    <button id="viewTop" title="نمای بالا (T)">⬇ بالا</button>
+    <button id="viewFront" title="نمای جلو (F)">⬇ جلو</button>
+    <button id="viewIso" title="نمای ایزو (I)">⬇ ایزو</button>
+    <span class="sep"></span>
+    <button id="exportObj" class="good">💾 خروجی OBJ</button>
+    <button id="saveJson">💾 ذخیره JSON</button>
+    <button id="loadJson">📂 بارگذاری</button>
+    <button id="resetScene" class="warn" title="بازگشت به نقشهٔ اندازه‌دارِ اولیه">♻ شروع دوباره</button>
+    <input type="file" id="fileInput" accept=".json" hidden>
+  </div>
+</header>
+
+<main>
+  <aside id="side">
+    <section>
+      <h3>اشیاء صحنه</h3>
+      <ul id="objList"></ul>
+    </section>
+
+    <section id="props">
+      <h3>ویژگی‌های شیء</h3>
+      <div id="propForm" class="muted">روی شیء‌ای در صحنه کلیک کنید…</div>
+    </section>
+
+    <section>
+      <h3>عکس‌های مرجع</h3>
+      <div id="refs"></div>
+      <div class="hint">روی عکس کلیک کنید تا بزرگ شود؛ دکمهٔ «پلین» آن را در صحنه می‌گذارد.</div>
+    </section>
+
+    <section>
+      <h3>راهنما</h3>
+      <div class="hint">
+        • کلیک = انتخاب؛ دستگیره‌های رنگی = جابه‌جایی/چرخش/مقیاس<br>
+        • W/E/R = حالت‌ها؛ Del = حذف؛ Ctrl+D = تکثیر؛ Esc = لغو انتخاب<br>
+        • T/F/I = نمای بالا/جلو/ایزو؛ ماوس = چرخش دوربین، اسکرول = زوم<br>
+        • اعداد پنل = اندازه‌های دقیق (متر) — از روی عکس‌ها پر کنید<br>
+        • خروجی OBJ+MTL ← تبدیل به KIMIA با ابزارِ مخزن
+      </div>
+    </section>
+  </aside>
+
+  <div id="viewport"></div>
+</main>
+
+<div id="lightbox" hidden><img id="lightboxImg" alt=""><button id="lightboxClose">✕</button></div>
+<div id="toast"></div>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>
