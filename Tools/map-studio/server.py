@@ -30,6 +30,9 @@ MIME = {
 }
 
 
+SHARE_DIR = os.path.join(ROOT, "shared")
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=ROOT, **kw)
@@ -56,6 +59,35 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             return f
         return super().send_head()
+
+    def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        if path != "/share":
+            self.send_error(404, "not found")
+            return
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(n).decode("utf-8")
+            import json as _json
+            data = _json.loads(body)
+            os.makedirs(SHARE_DIR, exist_ok=True)
+            stamp = data.get("savedAt", "").replace(":", "").replace("-", "").replace("T", "_").split(".")[0]
+            written = []
+            for key, ext in (("json", "json"), ("obj", "obj"), ("mtl", "mtl")):
+                if key in data:
+                    for name in (f"map_{stamp}.{ext}", f"latest.{ext}"):
+                        p = os.path.join(SHARE_DIR, name)
+                        with open(p, "w", encoding="utf-8") as f:
+                            f.write(data[key])
+                        written.append(name)
+            resp = _json.dumps({"ok": True, "files": written}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(resp)))
+            self.end_headers()
+            self.wfile.write(resp)
+        except Exception as err:  # noqa: BLE001
+            self.send_error(400, str(err))
 
     def log_message(self, fmt, *args):
         sys.stderr.write("[map-studio] %s\n" % (fmt % args))

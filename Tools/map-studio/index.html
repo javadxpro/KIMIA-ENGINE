@@ -15,35 +15,49 @@
 </script>
 </head>
 <body>
+<div id="errbar" hidden></div>
 <header id="topbar">
-  <div class="brand">🗺️ Map Studio <span class="sub">ویرایشگرِ سه‌بعدیِ مپ — مثل بلندر، سبک، در مرورگر</span></div>
+  <div class="brand">🗺️ Map Studio <span class="sub">بلندرِ تحت وب — دیوار، زمین، جابه‌جایی مثل یونیتی</span></div>
   <div class="btns">
-    <button id="addBox" title="جعبه (ساختمان)">➕ جعبه</button>
-    <button id="addCyl" title="استوانه (مناره/ستون)">➕ استوانه</button>
-    <button id="addPlane" title="صفحه (جاده/پیاده‌رو)">➕ صفحه</button>
+    <button id="toolSelect" class="tool active" title="حالت انتخاب (Esc)">🖱 انتخاب</button>
+    <button id="toolWall" class="tool" title="ابزار دیوار (B)">🧱 دیوار</button>
+    <button id="toolGround" class="tool" title="ابزار زمین (G)">▦ زمین</button>
+    <span class="sep"></span>
+    <button id="addBox" title="جعبه">➕ جعبه</button>
+    <button id="addCyl" title="استوانه">➕ استوانه</button>
     <button id="addTree" title="درخت">➕ درخت</button>
     <span class="sep"></span>
-    <button id="modeMove" class="mode active" title="جابه‌جایی (W)">↔ جابه‌جایی</button>
-    <button id="modeRotate" class="mode" title="چرخش (E)">🔄 چرخش</button>
-    <button id="modeScale" class="mode" title="مقیاس (R)">⤡ مقیاس</button>
+    <button id="modeMove" class="mode active" title="جابه‌جایی (1)">↔ جابه‌جایی</button>
+    <button id="modeRotate" class="mode" title="چرخش (2)">🔄 چرخش</button>
+    <button id="modeScale" class="mode" title="مقیاس (3)">⤡ مقیاس</button>
     <span class="sep"></span>
     <button id="dup" title="تکثیر (Ctrl+D)">⧉ تکثیر</button>
     <button id="del" title="حذف (Del)">🗑 حذف</button>
     <span class="sep"></span>
     <button id="viewTop" title="نمای بالا (T)">⬇ بالا</button>
-    <button id="viewFront" title="نمای جلو (F)">⬇ جلو</button>
     <button id="viewIso" title="نمای ایزو (I)">⬇ ایزو</button>
     <span class="sep"></span>
-    <button id="exportObj" class="good">💾 خروجی OBJ</button>
-    <button id="saveJson">💾 ذخیره JSON</button>
+    <button id="shareMap" class="good" title="ذخیرهٔ مپ برای ارسال به گوگل درایو">📤 اشتراک‌گذاری مپ</button>
+    <button id="exportObj">💾 خروجی OBJ</button>
+    <button id="saveJson">💾 JSON</button>
     <button id="loadJson">📂 بارگذاری</button>
-    <button id="resetScene" class="warn" title="بازگشت به نقشهٔ اندازه‌دارِ اولیه">♻ شروع دوباره</button>
+    <button id="resetScene" class="warn">♻ شروع دوباره</button>
     <input type="file" id="fileInput" accept=".json" hidden>
   </div>
 </header>
 
 <main>
   <aside id="side">
+    <section>
+      <h3>ابزار</h3>
+      <div id="toolTip" class="tip">حالت انتخاب — کلیک: انتخاب، دستگیره: جابه‌جایی/چرخش/مقیاس</div>
+      <div class="row3">
+        <div><label class="mini">ارتفاع دیوار (م)</label><input id="optWallH" type="number" step="0.1" value="3"></div>
+        <div><label class="mini">ضخامت دیوار (م)</label><input id="optWallT" type="number" step="0.05" value="0.3"></div>
+        <div><label class="mini">ضخامت زمین (م)</label><input id="optGroundT" type="number" step="0.02" value="0.12"></div>
+      </div>
+    </section>
+
     <section>
       <h3>اشیاء صحنه</h3>
       <ul id="objList"></ul>
@@ -57,17 +71,18 @@
     <section>
       <h3>عکس‌های مرجع</h3>
       <div id="refs"></div>
-      <div class="hint">روی عکس کلیک کنید تا بزرگ شود؛ دکمهٔ «پلین» آن را در صحنه می‌گذارد.</div>
+      <div class="hint">روی عکس کلیک = بزرگ؛ دکمهٔ «پلین» = گذاشتن عکس در صحنه.</div>
     </section>
 
     <section>
       <h3>راهنما</h3>
       <div class="hint">
-        • کلیک = انتخاب؛ دستگیره‌های رنگی = جابه‌جایی/چرخش/مقیاس<br>
-        • W/E/R = حالت‌ها؛ Del = حذف؛ Ctrl+D = تکثیر؛ Esc = لغو انتخاب<br>
-        • T/F/I = نمای بالا/جلو/ایزو؛ ماوس = چرخش دوربین، اسکرول = زوم<br>
-        • اعداد پنل = اندازه‌های دقیق (متر) — از روی عکس‌ها پر کنید<br>
-        • خروجی OBJ+MTL ← تبدیل به KIMIA با ابزارِ مخزن
+        <b>حرکت مثل یونیتی:</b> کلیکِ راست نگه دار = نگاه اطراف؛ W/A/S/D = جلو/چپ/عقب/راست؛ Q/E = پایین/بالا؛ Shift = سریع‌تر<br>
+        <b>ابزار دیوار (B):</b> کلیک کنید تا دیوارها پشت‌سرهم ساخته شوند؛ راست‌کلیک یا Esc = پایان<br>
+        <b>ابزار زمین (G):</b> کلیک و درگ روی زمین = مستطیل کف<br>
+        <b>جابه‌جایی اشیاء:</b> کلیک روی شیء + دستگیره‌های رنگی (مثل بلندر)؛ حالت‌ها با 1/2/3<br>
+        F = نزدیک‌شدن به شیء انتخابی؛ T/I = نمای بالا/ایزو؛ Del = حذف؛ Ctrl+D = تکثیر<br>
+        <b>اشتراک‌گذاری:</b> دکمهٔ «📤 اشتراک‌گذاری مپ» ← بعد به دستیار بگویید «مپ را روی گوگل درایو بگذار»
       </div>
     </section>
   </aside>

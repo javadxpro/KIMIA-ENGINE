@@ -74,5 +74,15 @@ main { flex: 1; display: flex; min-height: 0; }
   opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 60; font-size: 13px;
 }
 #toast.show { opacity: 1; }
+#errbar {
+  background: #8c2f2f; color: #fff; padding: 8px 16px;
+  font-size: 13px; z-index: 100;
+}
+.tip {
+  background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 10px; font-size: 12px; color: var(--acc); margin-bottom: 8px;
+}
+label.mini { display: block; font-size: 11px; color: var(--muted); margin: 4px 0 2px; }
+.row3 input { width: 100%; background: var(--panel2); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 13px; }
 ::-webkit-scrollbar { width: 9px; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 6px; }
