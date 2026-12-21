@@ -63,6 +63,28 @@ inline constexpr f64 kCameraMinHeight = 0.25;
 // Get the ball this far from your feet mid-trick and the move is lost.
 inline constexpr f64 kTrickLoseBall = 2.0;
 
+// --- Panna (the street nutmeg, stage 36) ---
+// The ball slips through a defender's stance: it enters their leg zone (this
+// far from their centre — just wider than the collision disc, so a ball
+// squeezed past at touching distance counts) and comes out the other side,
+// on the deck, at pace, with an opponent last to touch it. Capsule bodies
+// cannot model the gap between legs; this is the honest arcade stand-in: a
+// state tracker per defender catches the enter-through-exit across frames.
+inline constexpr f64 kPannaLegReach = 0.75;
+// The ball must come out at least this far from where it went in — a real
+// pass through the stance, not a graze of its rim.
+inline constexpr f64 kPannaChord = 0.75;
+// A rolling nudge through nobody's legs is not a panna.
+inline constexpr f64 kPannaMinSpeed = 2.0;
+// The same defender is only nutmegged once in this long.
+inline constexpr f64 kPannaCooldown = 3.0;
+// After the nutmeg TRICK lands, its own push-through must not count twice.
+inline constexpr f64 kPannaTrickSuppress = 0.8;
+// Style points for a pure (unplanned) panna.
+inline constexpr u32 kPannaPoints = 25U;
+// How long a HUD announcement (a landed trick, a panna, half time) stays up.
+inline constexpr f64 kHudAnnounceSeconds = 2.5;
+
 // --- Computer players (stage 27) ---
 // Only the closest team-mate on each side actually goes for the ball. The
 // rest hold their shape, or a match turns into every player chasing the

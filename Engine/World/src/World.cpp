@@ -1021,6 +1021,18 @@ void WorldEditor::enterPlay() {
   sidesSwapped_ = false;
   halfSwitched_ = false;
   matchClock_ = world_.profile.matchSeconds;
+  // The street book starts clean: no pannas, nobody on the ball yet.
+  pannas1_ = 0U;
+  pannas2_ = 0U;
+  lastToucher_ = 0U;
+  lastToucherTeam_ = 0U;
+  lastTouchAge_ = 1e9;
+  pannaTrickSuppress_ = 0.0;
+  pannaCooldown_.clear();
+  pannaEntry_.clear();
+  pannaEntrySpeed_.clear();
+  announceTimer_ = 0.0;
+  announceText_.clear();
   if (matchMode()) {
     world_.scoreTeam1 = 0U;
     world_.scoreTeam2 = 0U;
@@ -1033,8 +1045,10 @@ void WorldEditor::enterPlay() {
 void WorldEditor::update(f64 hostSeconds) {
   // Lines count down on real time, before the pause check: a caption is HUD
   // text with a lifetime, not simulation state, and a paused game that hides
-  // the line it just showed would be a bug of its own.
+  // the line it just showed would be a bug of its own. The announcement (a
+  // landed trick, a panna, half time) is the same kind of line.
   updateDialogue(hostSeconds);
+  announceTimer_ = std::max(0.0, announceTimer_ - hostSeconds);
   if (paused_ && playing()) return;  // toolbar Pause: the sim freezes, the menus don't
   ageArenaEffects(hostSeconds);
   // The ghost and a live-moved object stay inside the field (same margin
@@ -1161,6 +1175,7 @@ void WorldEditor::update(f64 hostSeconds) {
         sidesSwapped_ = !sidesSwapped_;
         aimYaw_ += kPi;  // the shot intent turns end for end with everything
         events_.push_back(GameEvent::Whistle);
+        announce("HALF TIME - ENDS SWITCHED");
         kickOff();
       }
       if (matchClock_ <= 0.0) {
@@ -1439,6 +1454,7 @@ void WorldEditor::update(f64 hostSeconds) {
     // ball has been moved and clamped, so a trick that finishes this frame
     // launches the ball from where it actually is.
     updateTrick(hostSeconds);
+    updatePanna(hostSeconds);
 
     // Dynamic crates: keep them on the floor area; the player can shove
     // them by walking into them and kick them like the ball. Crates collide
@@ -1940,6 +1956,94 @@ void WorldEditor::updateTrick(f64 seconds) {
   styleScore_ += trickPoints(finished);
   lastTrick_ = finished;
   events_.push_back(GameEvent::Trick);
+  // The announcement, and the nutmeg's panna: «لایی» is the whole point of
+  // that move, so landing one is a panna of its own — and its push-through
+  // must not be counted a second time by the detector below.
+  const CharacterBody* self = physics_.character();
+  const u32 selfTeam = self != nullptr ? self->team : 0U;
+  if (finished == Trick::Nutmeg && selfTeam != 0U) {
+    (selfTeam == 2U ? pannas2_ : pannas1_)++;
+    pannaTrickSuppress_ = kPannaTrickSuppress;
+    announce(std::string(trickName(finished)) + "! PANNA +1 +" +
+             std::to_string(trickPoints(finished)) + " STYLE");
+  } else {
+    announce(std::string(trickName(finished)) + " +" + std::to_string(trickPoints(finished)) +
+             " STYLE");
+  }
+}
+
+// --- Panna («لایی») ---
+//
+// The nutmeg above is the planned move; this is the unplanned one — the ball
+// squeezed through a defender's stance while an opponent had it. The ball is
+// a sphere and the defender a capsule (no gap between legs to model), so the
+// honest test is geometric and stateful per defender: the ball enters the
+// leg zone (just wider than the collision disc) and comes out the other side
+// at least a stance-width away — through, not a graze — on the deck, at
+// pace. The defender is beaten by it, so they cannot also be the one who
+// played it.
+void WorldEditor::updatePanna(f64 seconds) {
+  lastTouchAge_ += seconds;
+  pannaTrickSuppress_ = std::max(0.0, pannaTrickSuppress_ - seconds);
+  for (auto& entry : pannaCooldown_) entry.second = std::max(0.0, entry.second - seconds);
+  SphereBody* ball = physics_.sphere(ballId_);
+  if (ball == nullptr) return;
+  const f64 speed =
+      std::sqrt(ball->velocity.x * ball->velocity.x + ball->velocity.z * ball->velocity.z);
+  const bool live = matchMode() && !matchOver_ && pannaTrickSuppress_ <= 0.0 &&
+                    lastToucherTeam_ != 0U && lastTouchAge_ <= 6.0;
+  for (const u32 id : physics_.characterIds()) {
+    const CharacterBody* body = physics_.characterById(id);
+    if (body == nullptr) continue;
+    const f64 dx = ball->position.x - body->position.x;
+    const f64 dz = ball->position.z - body->position.z;
+    const f64 distance = std::sqrt(dx * dx + dz * dz);
+    const auto inside = pannaEntry_.find(id);
+    const bool wasInside = inside != pannaEntry_.end();
+    if (distance < kPannaLegReach) {
+      // Entering the stance: remember where and how fast, once per entry.
+      if (!wasInside) {
+        pannaEntry_[id] = ball->position;
+        pannaEntrySpeed_[id] = speed;
+      }
+      continue;
+    }
+    if (!wasInside) continue;
+    // Coming out: was it through the stance, or a graze of its rim?
+    const Vec3 entry = inside->second;
+    pannaEntry_.erase(inside);
+    const f64 entrySpeed = pannaEntrySpeed_[id];
+    pannaEntrySpeed_.erase(id);
+    if (!live || body->team == lastToucherTeam_) continue;
+    const auto cooling = pannaCooldown_.find(id);
+    if (cooling != pannaCooldown_.end() && cooling->second > 0.0) continue;
+    const f64 chordX = ball->position.x - entry.x;
+    const f64 chordZ = ball->position.z - entry.z;
+    if (std::sqrt(chordX * chordX + chordZ * chordZ) < kPannaChord) continue;
+    if (entrySpeed < kPannaMinSpeed) continue;
+    if (ball->position.y - world_.ball.radius > 0.7) continue;  // a lob is not through legs
+    // The ball slipped through someone beaten by it — a panna to the side
+    // that played it. Style points only bank for the player's side.
+    (lastToucherTeam_ == 2U ? pannas2_ : pannas1_)++;
+    pannaCooldown_[id] = kPannaCooldown;
+    if (lastToucherTeam_ == 1U) {
+      styleScore_ += kPannaPoints;
+      announce("PANNA! +1 +" + std::to_string(kPannaPoints) + " STYLE");
+    } else {
+      announce("PANNA! ANHA +1");
+    }
+    events_.push_back(GameEvent::Trick);
+    return;
+  }
+}
+
+void WorldEditor::announce(const std::string& text) {
+  announceText_ = text;
+  announceTimer_ = kHudAnnounceSeconds;
+}
+
+std::string WorldEditor::hudAnnounceText() const {
+  return announceTimer_ > 0.0 ? announceText_ : std::string();
 }
 
 // --- Publishing ---
@@ -2908,10 +3012,10 @@ bool WorldEditor::setEntityEulerDegrees(const std::string& name, const Vec3& deg
 
 std::string WorldEditor::trickHudText() const {
   if (!world_.profile.tricks) return std::string();
-  // A trick in progress is the more urgent thing to show.
+  // A trick in progress is the more urgent thing to show. The banked style
+  // and panna live on the scoreboard line now, not here.
   if (trick_ != Trick::None) return std::string(trickName(trick_)) + "!";
-  if (styleScore_ == 0U) return std::string();
-  return "STYLE " + std::to_string(styleScore_);
+  return std::string();
 }
 
 // Hole capture: within kWorldHoleCapture of a cup centre (horizontally) and
@@ -3173,8 +3277,16 @@ std::vector<std::string> WorldEditor::hudLines() const {
       lines.push_back(winner == 0U ? "DRAW" : (winner == 1U ? "MA BORDIM" : "ANHA BORDAND"));
       return lines;
     }
-    lines.push_back(matchScoreText() + "  " + matchClockText());
-    if (screen_ == Screen::Goal) lines.push_back("GOAL!");
+    // The stadium board: score, clock and which half.
+    std::string board = matchScoreText() + "  " + matchClockText();
+    if (!goldenGoalActive_) board += halfSwitched_ ? "  | 2ND HALF" : "  | 1ST HALF";
+    lines.push_back(board);
+    // "GOAL!" owns the screen while it is up; the rest of the time the
+    // announcement (a landed trick, a panna, half time) is the loud line.
+    if (screen_ == Screen::Goal)
+      lines.push_back("GOAL!");
+    else if (!hudAnnounceText().empty())
+      lines.push_back(hudAnnounceText());
     // A stoppage is the most urgent thing on the screen: the player needs
     // to know why the ball has stopped.
     const std::string rules = rulesHudText();
@@ -3193,6 +3305,12 @@ std::vector<std::string> WorldEditor::hudLines() const {
       if (!trick.empty()) lines.push_back(trick);
       const std::string refused = trickRefusalHudLine();
       if (!refused.empty()) lines.push_back(refused);
+    }
+    // The street book: banked style and panna counts, one line, once
+    // anything has been scored (team 1 first, like the score above).
+    if (styleScore_ > 0U || pannas1_ + pannas2_ > 0U) {
+      lines.push_back("STYLE " + std::to_string(styleScore_) + "   PANNA " +
+                      std::to_string(pannas1_) + " - " + std::to_string(pannas2_));
     }
     return lines;
   }
@@ -3237,6 +3355,14 @@ std::vector<WorldEditor::GameEvent> WorldEditor::drainEvents() {
 }
 
 void WorldEditor::recordBallTouch(BallTouchKind kind, u32 actor, u32 intendedReceiver) {
+  // Who touched it last is game state, not trace state: the panna detector
+  // credits the team that played the ball through the legs.
+  const CharacterBody* toucher = physics_.characterById(actor);
+  if (toucher != nullptr) {
+    lastToucher_ = actor;
+    lastToucherTeam_ = toucher->team;
+    lastTouchAge_ = 0.0;
+  }
   if (!ballTouchTraceEnabled_) return;
   constexpr usize maxTouches = 4096U;
   if (ballTouchTraces_.size() >= maxTouches) {

@@ -535,10 +535,16 @@ class WorldEditor {
   u32 styleScore() const { return styleScore_; }
   // The last trick that completed, for the HUD flash.
   Trick lastTrick() const { return lastTrick_; }
+  // Panna — «لایی»: the street score that counts nutmegs, one per team. A
+  // landed nutmeg trick and a ball that slips through a stance both count.
+  u32 pannaCount(u32 team) const { return team == 2U ? pannas2_ : (team == 1U ? pannas1_ : 0U); }
+  // The HUD announcement line — a landed trick, a panna, half time — or ""
+  // when nothing is being announced.
+  std::string hudAnnounceText() const;
   // Name for the HUD/tests: "NUTMEG" / "ROULETTE" / "JUGGLE" / "".
   static const char* trickName(Trick trick);
-  // HUD line: "NUTMEG!" while a trick runs, else "STYLE 80" once anything
-  // has been scored. Empty when tricks are off or nothing has happened.
+  // HUD line: "NUTMEG!" while a trick runs. Empty otherwise — the banked
+  // style and panna live on the scoreboard line now.
   std::string trickHudText() const;
   // True when this world's profile has skill moves switched on.
   bool tricksEnabled() const { return world_.profile.tricks; }
@@ -1244,6 +1250,8 @@ class WorldEditor {
   void kickOff();                    // ball to the center spot, squads back to formation
   Vec3 takeCurlSpin();               // the curl stick as spin, and reset the stick
   void updateTrick(f64 seconds);     // advance and finish the running trick
+  void updatePanna(f64 seconds);     // the ball slips through a stance
+  void announce(const std::string& text);  // HUD line for kHudAnnounceSeconds
   void updateAi(f64 seconds);        // drive every computer player one step
   void driveNetSeats(f64 seconds);   // the ledger's humans, one shared tick
   void updateArena(f64 seconds);     // weapons, reloads, respawns
@@ -1462,6 +1470,17 @@ class WorldEditor {
   f64 trickTimer_ = 0.0;   // counts down while a trick runs
   f64 trickLength_ = 0.0;  // how long the running trick lasts
   u32 styleScore_ = 0U;
+  u32 pannas1_ = 0U;  // «لایی» count, team 1
+  u32 pannas2_ = 0U;  // «لایی» count, team 2
+  u32 lastToucher_ = 0U;      // who touched the ball last (character id)
+  u32 lastToucherTeam_ = 0U;  // their team (0 = nobody has yet)
+  f64 lastTouchAge_ = 1e9;    // seconds since that touch
+  f64 pannaTrickSuppress_ = 0.0;             // the nutmeg trick already counted
+  std::map<u32, f64> pannaCooldown_;         // per defender, seconds remaining
+  std::map<u32, Vec3> pannaEntry_;           // where the ball entered their stance
+  std::map<u32, f64> pannaEntrySpeed_;       // how fast it did
+  std::string announceText_;                 // the HUD announcement line
+  f64 announceTimer_ = 0.0;                  // how long it still shows
   TrickRefusal trickRefusal_ = TrickRefusal::None;
   f64 trickRefusalTimer_ = 0.0;  // seconds the refusal message still shows
   f64 power_ = 0.0;

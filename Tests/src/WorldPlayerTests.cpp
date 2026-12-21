@@ -645,7 +645,9 @@ KIMIA_TEST(world_trick_hud_shows_the_move_then_the_running_total) {
   KIMIA_REQUIRE(editor.startTrick(WorldEditor::Trick::Juggle));
   KIMIA_REQUIRE(editor.trickHudText() == "JUGGLE!");
   editor.update(kimia::kTrickJuggleTime + 0.01);
-  KIMIA_REQUIRE(editor.trickHudText() == "STYLE 10");
+  // The move's name leaves the HUD when it lands; the running total lives
+  // on the street book line (STYLE ... PANNA ...) now.
+  KIMIA_REQUIRE(editor.trickHudText().empty());
 
   // Style accumulates across moves.
   editor.setBallPosition(Vec3{0.3, editor.world().ball.radius, 0.0});
@@ -653,12 +655,12 @@ KIMIA_TEST(world_trick_hud_shows_the_move_then_the_running_total) {
   KIMIA_REQUIRE(editor.startTrick(WorldEditor::Trick::Roulette));
   editor.update(kimia::kTrickRouletteTime + 0.01);
   KIMIA_REQUIRE(editor.styleScore() == kimia::kTrickJugglePoints + kimia::kTrickRoulettePoints);
-  KIMIA_REQUIRE(editor.trickHudText() == "STYLE 40");
+  KIMIA_REQUIRE(editor.trickHudText().empty());
   // And it reaches the actual HUD the app draws.
   const std::vector<std::string> lines = editor.hudLines();
   bool found = false;
   for (const std::string& line : lines) {
-    if (line == "STYLE 40") found = true;
+    if (line == "STYLE 40   PANNA 0 - 0") found = true;
   }
   KIMIA_REQUIRE(found);
 
@@ -756,4 +758,86 @@ KIMIA_TEST(world_ball_touch_trace_keeps_body_before_walk_kick) {
   KIMIA_REQUIRE(touches[0].kind == WorldEditor::BallTouchKind::HumanBody);
   KIMIA_REQUIRE(touches[1].kind == WorldEditor::BallTouchKind::HumanWalkKick);
   KIMIA_REQUIRE(touches[0].actor == kimia::kPrimaryCharacter && touches[1].actor == touches[0].actor);
+}
+
+// --- Stage 36: panna («لایی») ------------------------------------------------
+// The street book: the ball through a beaten defender's stance is a panna —
+// counted per side, banked as style, and shouted on the HUD the moment it
+// happens. The nutmeg trick is the planned one; this also catches the
+// unplanned one, the ball that simply slips through.
+
+namespace {
+
+// A frozen street match with the ball near a chosen defender of the other
+// side (they line up on the -Z half), and where that defender stands.
+struct PannaStage {
+  Vec3 defender;
+};
+PannaStage stagePanna(WorldEditor& editor) {
+  streetAtTheFeet(editor);
+  editor.setAiSkill(0.0);  // the defender holds still while it happens
+  PannaStage stage;
+  bool found = false;
+  for (const u32 id : editor.characterIds()) {
+    if (id == editor.localCharacter()) continue;
+    const Vec3 p = editor.squadPosition(id);
+    if (p.z < -1.0 && (!found || std::abs(p.x) < std::abs(stage.defender.x))) {
+      stage.defender = p;
+      found = true;
+    }
+  }
+  KIMIA_REQUIRE(found);
+  return stage;
+}
+
+}  // namespace
+
+KIMIA_TEST(world_panna_the_ball_through_the_stance_counts_and_says_so) {
+  WorldEditor editor;
+  const PannaStage stage = stagePanna(editor);
+  const Vec3 at = stage.defender;
+  // The human walks the ball past the defender at leg height: a touch (so
+  // the ledger knows who played it), then the ball crosses the stance. The
+  // walking line keeps the human's body clear of the defender; the ball's
+  // line runs 0.6 to the side — inside the leg reach, outside the collision.
+  editor.setPlayerPosition(Vec3{at.x - 1.5, 0.5, at.z + 0.9});
+  editor.setBallPosition(Vec3{at.x - 1.2, editor.world().ball.radius, at.z + 0.6});
+  editor.setMoveInput(1.0, 0.0);
+  for (i32 i = 0; i < 30; ++i) editor.update(1.0 / 60.0);
+  editor.setMoveInput(0.0, 0.0);
+  // The book: a panna for every beaten defender the ball slipped through
+  // (the squad line can put several in its path), all to the side that
+  // played it, banked as style, shouted the moment it happens.
+  const u32 pannas = editor.pannaCount(1U);
+  KIMIA_REQUIRE(pannas >= 1U);
+  KIMIA_REQUIRE(editor.pannaCount(2U) == 0U);
+  KIMIA_REQUIRE(editor.styleScore() == kimia::kPannaPoints * pannas);
+  KIMIA_REQUIRE(editor.hudAnnounceText().find("PANNA!") == 0U);
+  bool book = false;
+  for (const std::string& line : editor.hudLines()) {
+    if (line.find("STYLE " + std::to_string(kimia::kPannaPoints * pannas) + "   PANNA " +
+                  std::to_string(pannas) + " - 0") != std::string::npos)
+      book = true;
+  }
+  KIMIA_REQUIRE(book);
+}
+
+KIMIA_TEST(world_nutmeg_trick_lands_as_a_panna_with_an_announcement) {
+  WorldEditor editor;
+  const PannaStage stage = stagePanna(editor);
+  const Vec3 at = stage.defender;
+  // The planned «لایی»: ball at the feet, the defender 1.5m straight ahead
+  // of the aim (yaw 0 looks down -Z).
+  editor.setPlayerPosition(Vec3{at.x, 0.5, at.z + 1.5});
+  editor.setBallPosition(Vec3{at.x, editor.world().ball.radius, at.z + 1.2});
+  KIMIA_REQUIRE(editor.startTrick(WorldEditor::Trick::Nutmeg));
+  editor.update(kimia::kTrickNutmegTime + 0.1);
+  // The trick scores its style AND counts as a panna — once. Its own push
+  // through the stance must not be counted a second time by the detector.
+  KIMIA_REQUIRE(!editor.trickActive());
+  KIMIA_REQUIRE(editor.lastTrick() == WorldEditor::Trick::Nutmeg);
+  KIMIA_REQUIRE(editor.styleScore() == kimia::kTrickNutmegPoints);
+  KIMIA_REQUIRE(editor.pannaCount(1U) == 1U);
+  KIMIA_REQUIRE(editor.pannaCount(2U) == 0U);
+  KIMIA_REQUIRE(editor.hudAnnounceText().find("NUTMEG! PANNA +1") == 0U);
 }
