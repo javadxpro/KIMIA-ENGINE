@@ -16,6 +16,7 @@
 // `worldinternal` and not in `kimia`: the public surface stays World.h.
 
 #include <kimia/GameProfile.h>  // kWorldPlayerSlow/Fast: the pace presets
+#include <kimia/MathUtils.h>    // kPi: the half-time camera turn
 #include <kimia/Scene.h>
 #include <kimia/Types.h>
 #include <kimia/Vec.h>
@@ -46,11 +47,21 @@ inline constexpr f64 kGoalCelebration = 2.0;  // seconds after a goal (or a hole
 // goal; the one on the player's half (+Z) is team 1's net. A goal exactly on
 // the halfway line (z == 0) counts for team 1: the classic single-goal
 // kickabout every world built so far shoots toward -Z.
-inline u32 scoringTeamForGoalZ(f64 goalZ) { return goalZ <= 0.0 ? 1U : 2U; }
+// Which team put the ball in the net at this goal Z. Half time switches ends
+// (`sidesSwapped`), and then the +Z net belongs to team 2 instead — the flag
+// is the one place that flip lives, so scoring and attacking never disagree.
+inline u32 scoringTeamForGoalZ(f64 goalZ, bool sidesSwapped) {
+  const u32 base = goalZ <= 0.0 ? 1U : 2U;
+  return sidesSwapped ? (base == 1U ? 2U : 1U) : base;
+}
 
 // Which way this team is attacking: team 1 defends +Z and shoots toward -Z,
-// team 2 the other way round. Matches scoringTeamForGoalZ.
-inline f64 attackDirectionZ(u32 team) { return team == 1U ? -1.0 : 1.0; }
+// team 2 the other way round. Matches scoringTeamForGoalZ. After the
+// half-time switch every arrow turns around with the camera and the stick.
+inline f64 attackDirectionZ(u32 team, bool sidesSwapped) {
+  const f64 base = team == 1U ? -1.0 : 1.0;
+  return sidesSwapped ? -base : base;
+}
 
 inline constexpr f64 kKickMaxSpeed = 8.0;  // a ball rolling faster is not re-kicked
 inline constexpr f64 kMoveEpsilon = 1e-6;

@@ -848,6 +848,7 @@ int runWorldServer(const WorldServerOptions& opts) {
       if (groupName == "First half time") group = "first";
       else if (groupName == "Second half time") group = "second";
       else if (groupName == "Overtime") group = "overtime";
+      else if (groupName == "Tournament") group = "tournament";
       else if (groupName == "menu") group = "menu";
       music.push_back({label, it->path().u8string(), group});
     }

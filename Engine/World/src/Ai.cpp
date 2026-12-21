@@ -153,7 +153,7 @@ u32 WorldEditor::aiKeeper(u32 team) const {
   }
 
   // The keeper is whoever is deepest in their own half.
-  const f64 ownGoalZ = -attackDirectionZ(team) * world_.halfLength();
+  const f64 ownGoalZ = -attackDirectionZ(team, sidesSwapped_) * world_.halfLength();
   u32 best = 0U;
   f64 bestDistance = 0.0;
   for (const u32 id : physics_.characterIds()) {
@@ -244,7 +244,7 @@ bool WorldEditor::aiHasPossession(u32 team) const {
 // The net this side is attacking. Team 1 shoots at the -Z goal, team 2 at
 // the +Z one (matching scoringTeamForGoalZ).
 f64 WorldEditor::aiGoalMouthHalf(u32 team) const {
-  const f64 forward = attackDirectionZ(team);
+  const f64 forward = attackDirectionZ(team, sidesSwapped_);
   std::map<std::string, GoalGroup> goals;
   scanGoals(world_.scene, goals);
   for (const auto& entry : goals) {
@@ -257,7 +257,7 @@ f64 WorldEditor::aiGoalMouthHalf(u32 team) const {
 }
 
 Vec3 WorldEditor::aiGoalMouth(u32 team, u32 shooterId) const {
-  const f64 forward = attackDirectionZ(team);
+  const f64 forward = attackDirectionZ(team, sidesSwapped_);
   // Default: the middle of the far goal line, in case no goal was built.
   Vec3 mouth{0.0, 0.0, forward * world_.halfLength()};
   f64 half = kWorldGoalMedium * 0.5;
@@ -381,7 +381,7 @@ WorldEditor::AiDecision WorldEditor::aiDecision(u32 id) const {
   const bool canStrike = ballDistance < world_.ball.radius + kWorldKickReach;
   const u32 team = body->team;
   const f64 skill = world_.profile.aiSkill * characterAiPower(id);
-  const f64 forward = attackDirectionZ(team);
+  const f64 forward = attackDirectionZ(team, sidesSwapped_);
   const bool neuralSide = aiMode_ == AiMode::Neural && neuralPolicyLoaded_ && !netMode() && !netPlay_ &&
                           (neuralTeam_ == 0U || neuralTeam_ == team);
   const Vec3 mouth = aiGoalMouth(team, id);
@@ -616,7 +616,7 @@ WorldEditor::AiPositionDecision WorldEditor::aiSupportPositionDecision(u32 id, c
   const f64 width = std::max(1.0, world_.halfWidth());
   const f64 length = std::max(1.0, world_.halfLength());
   const f64 boundX = std::max(0.0, world_.halfWidth() - kPlayerMargin);
-  const f64 forward = attackDirectionZ(self->team);
+  const f64 forward = attackDirectionZ(self->team, sidesSwapped_);
   const f64 candidates[3] = {baseline.x - shift, baseline.x, baseline.x + shift};
   std::array<f64, 3> rivals{}, mates{};
   for (usize i = 0; i < 3U; ++i) {
@@ -738,7 +738,7 @@ Vec3 WorldEditor::aiTargetFor(u32 id, AiPositionDecision* position) const {
   const SphereBody* ball = physics_.sphere(ballId_);
   if (ball == nullptr) return body->position;
   const u32 team = body->team;
-  const f64 forward = attackDirectionZ(team);
+  const f64 forward = attackDirectionZ(team, sidesSwapped_);
   const f64 ownGoalZ = -forward * world_.halfLength();
 
   // --- Keeper: read the shot, hold the real mouth ---
@@ -923,7 +923,7 @@ void WorldEditor::updateAi(f64 seconds) {
     f64 mySpeed = speed;
     bool diving = false;
     if (ball != nullptr && id == aiKeeper(body->team)) {
-      const f64 fwd = attackDirectionZ(body->team);
+      const f64 fwd = attackDirectionZ(body->team, sidesSwapped_);
       const f64 ownZ = -fwd * world_.halfLength();
       const bool coming = ball->velocity.z * fwd < 0.0;
       if (coming && std::abs(ball->position.z - ownZ) < kAiKeeperRange * 2.5 &&
@@ -1010,7 +1010,7 @@ void WorldEditor::updateAi(f64 seconds) {
     if (ball != nullptr && aiRole(id) == AiRole::Keeper && aiTouchCooldown_[id] <= 0.0) {
       const f64 saveDx = ball->position.x - body->position.x;
       const f64 saveDz = ball->position.z - body->position.z;
-      const f64 forwardK = attackDirectionZ(body->team);
+      const f64 forwardK = attackDirectionZ(body->team, sidesSwapped_);
       const f64 ownZ = -forwardK * world_.halfLength();
       const bool inOwnBox = std::abs(ball->position.z - ownZ) < kAiKeeperRange * 2.5;
       // A dive stretches the body: a keeper flat out reaches further than
@@ -1052,7 +1052,7 @@ void WorldEditor::updateAi(f64 seconds) {
         // infield, so that is where the carrier plays it. Everywhere else the
         // ball is pushed at the net exactly as before, net or no net: a pitch
         // without nets is still a pitch, and the side still plays up it.
-        const f64 forward = attackDirectionZ(body->team);
+        const f64 forward = attackDirectionZ(body->team, sidesSwapped_);
         const f64 endWall = world_.halfLength() - world_.ball.radius;
         const bool atAttackingLine = forward > 0.0 ? ball->position.z > endWall - kAiWallEscape
                                                    : ball->position.z < -(endWall - kAiWallEscape);
@@ -1186,7 +1186,7 @@ void WorldEditor::updateAi(f64 seconds) {
       // it straight back to the same foot, which repeats every frame: that is
       // the freeze this whole block has been chasing. From up against the end
       // line the only way out is infield, so that is what this does.
-      const f64 toward = attackDirectionZ(body->team);
+      const f64 toward = attackDirectionZ(body->team, sidesSwapped_);
       const f64 endWall = world_.halfLength() - world_.ball.radius;
       const bool onTheLine = std::abs(ball->position.z) > endWall - kAiWallEscape;
       ball->velocity.z = (onTheLine ? -toward : toward) * kAiTacklePush * skill;

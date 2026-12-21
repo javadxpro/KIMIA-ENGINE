@@ -102,7 +102,9 @@ std::optional<f64> WorldEditor::cameraHomeYaw() const {
   // The scene format puts the goals on ±Z: team 1 (the player) defends +Z
   // and attacks −Z. Yaw 0 stands the eye on +Z behind the player's own goal
   // looking down the pitch at the goal they attack — both goals in frame.
-  return 0.0;
+  // Half time turned the pitch end for end, so the touchline camera walks to
+  // the other end with it (yaw π) and the frame looks the same again.
+  return sidesSwapped_ ? kPi : 0.0;
 }
 
 Vec3 WorldEditor::clampCameraEye(const Vec3& target, const Vec3& wanted) const {

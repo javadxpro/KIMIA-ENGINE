@@ -210,8 +210,9 @@ void WorldEditor::updateRules(f64 seconds) {
     }
     if (!inMouth) {
       // A goal kick for the side defending that end. scoringTeamForGoalZ names
-      // the side that scores at this end, so the other side defends it.
-      const u32 defender = scoringTeamForGoalZ(ball->position.z) == 1U ? 2U : 1U;
+      // the side that scores at this end (half time swaps the naming), so the
+      // other side defends it.
+      const u32 defender = scoringTeamForGoalZ(ball->position.z, sidesSwapped_) == 1U ? 2U : 1U;
       const f64 spot = ball->position.z > 0.0 ? endLine - kRulesGoalKickInset : kRulesGoalKickInset - endLine;
       awardRestart(Stoppage::GoalKick, defender, Vec3{0.0, 0.0, spot});
       return;

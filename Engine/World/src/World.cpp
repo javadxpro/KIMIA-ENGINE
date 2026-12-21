@@ -98,8 +98,14 @@ Vec3 WorldEditor::ballRest() const {
 
 Vec3 WorldEditor::playerRest() const {
   const EntityData* player = world_.scene.get(playerEntity());
-  if (player != nullptr) return player->transform.position;
-  return Vec3{0.0, 0.5, 4.0};
+  Vec3 rest = player != nullptr ? player->transform.position : Vec3{0.0, 0.5, 4.0};
+  // End for end: after the half-time switch the human rests on the 180°-
+  // rotated mark — the same turn the camera and the stick take.
+  if (sidesSwapped_) {
+    rest.x = -rest.x;
+    rest.z = -rest.z;
+  }
+  return rest;
 }
 
 WorldEditor::WorldEditor() {
@@ -542,7 +548,7 @@ void WorldEditor::spawnSquads() {
     // after a goal needs no special case.
     CharacterBody foe = shape;
     foe.team = 2U;
-    foe.position = Vec3{0.0, feet, -rowZ};
+    foe.position = Vec3{0.0, feet, -attackDirectionZ(2U, sidesSwapped_) * rowZ};
     physics_.addCharacter(foe);
     return;
   }
@@ -552,22 +558,24 @@ void WorldEditor::spawnSquads() {
   for (u32 team = 1U; team <= 2U; ++team) {
     // Team 1 is a man short: the human player is already on the pitch.
     const u32 count = team == 1U ? size - 1U : size;
-    const f64 forward = attackDirectionZ(team);
+    const f64 forward = attackDirectionZ(team, sidesSwapped_);
     const f64 ownGoalZ = -forward * world_.halfLength();
     for (u32 index = 0U; index < count; ++index) {
       CharacterBody body = shape;
       body.team = team;
       if (!slots.empty()) {
         // depth -1 is on their own line, +1 on the far one. Goals keep their
-        // own margin because the wall is where the net hangs.
+        // own margin because the wall is where the net hangs. The half-time
+        // switch turns the shape end for end (both axes), not a mirror.
         const SquadSlot& slot = slots[index % static_cast<u32>(slots.size())];
-        body.position.x = std::min(span, std::max(-span, slot.x * span));
+        const f64 slotX = sidesSwapped_ ? -slot.x : slot.x;
+        body.position.x = std::min(span, std::max(-span, slotX * span));
         body.position.z = ownGoalZ + forward * (0.5 * (slot.depth + 1.0)) * (2.0 * limit);
       } else {
         // Evenly spaced slots: (i + 1) / (count + 1) maps to -span..+span.
         const f64 t = static_cast<f64>(index + 1U) / static_cast<f64>(count + 1U);
         body.position.x = -span + 2.0 * span * t;
-        body.position.z = team == 1U ? rowZ : -rowZ;
+        body.position.z = -forward * rowZ;
       }
       body.position.y = feet;
       physics_.addCharacter(body);
@@ -894,6 +902,8 @@ u64 WorldEditor::stateHash() const {
   mixU64(hash, world_.scoreTeam1);
   mixU64(hash, world_.scoreTeam2);
   mixU64(hash, goldenGoalActive_ ? 1U : 0U);
+  mixU64(hash, sidesSwapped_ ? 1U : 0U);
+  mixU64(hash, halfSwitched_ ? 1U : 0U);
   if (eliminationMode()) {
     mixF64(hash,safeZoneElapsed_);
     for (const auto& item:arenaHealth_) {mixU64(hash,item.first);mixU64(hash,item.second);}
@@ -1008,6 +1018,8 @@ void WorldEditor::enterPlay() {
   // A match starts 0-0 with a full clock; an endless kickabout has neither.
   matchOver_ = false;
   goldenGoalActive_ = false;
+  sidesSwapped_ = false;
+  halfSwitched_ = false;
   matchClock_ = world_.profile.matchSeconds;
   if (matchMode()) {
     world_.scoreTeam1 = 0U;
@@ -1117,7 +1129,7 @@ void WorldEditor::update(f64 hostSeconds) {
         const bool crossedBack = matchMode() && previous.z <= goal.z() && position.z > goal.z();
         if ((crossedToward || crossedBack) && std::abs(position.x - goal.x()) < goal.width() * 0.5 &&
             position.y < goal.height()) {
-          creditGoal(scoringTeamForGoalZ(goal.z()));
+          creditGoal(scoringTeamForGoalZ(goal.z(), sidesSwapped_));
           screen_ = Screen::Goal;
           goalTimer_ = kGoalCelebration;
           events_.push_back(GameEvent::Goal);
@@ -1140,6 +1152,17 @@ void WorldEditor::update(f64 hostSeconds) {
     // the goal celebration, and full time waits for the ball to be dead.
     if (matchMode() && !matchOver_ && !goldenGoalActive_) {
       matchClock_ -= hostSeconds;
+      // Half time (the street rule): the clock's midpoint is the break — one
+      // whistle, ends switch, kick-off from the centre. The stick and the
+      // camera turn with the pitch, so the second half plays the way the
+      // first did; the music follows through musicPhaseFor.
+      if (!halfSwitched_ && matchClock_ <= world_.profile.matchSeconds * 0.5) {
+        halfSwitched_ = true;
+        sidesSwapped_ = !sidesSwapped_;
+        aimYaw_ += kPi;  // the shot intent turns end for end with everything
+        events_.push_back(GameEvent::Whistle);
+        kickOff();
+      }
       if (matchClock_ <= 0.0) {
         matchClock_ = 0.0;
         // گلِ طلایی: a draw at full time is sudden death in the alley — the
@@ -1194,6 +1217,12 @@ void WorldEditor::update(f64 hostSeconds) {
       netDriven_.clear();
     }
     Vec3 direction = moveInput_;
+    // The stick is screen-relative and the camera turned 180° at the switch,
+    // so the world direction turns with it: "up" is still up the screen.
+    if (sidesSwapped_) {
+      direction.x = -direction.x;
+      direction.z = -direction.z;
+    }
     if (eliminationMode() && downed(kPrimaryCharacter)) {
       direction=Vec3{0.0,0.0,0.0};jumpQueued_=false;moveVelocity_=Vec3{0.0,0.0,0.0};
     }
@@ -1503,7 +1532,7 @@ void WorldEditor::update(f64 hostSeconds) {
       const bool inNet =
           goal.hasPosts && inMouth && (goal.z() > 0.0 ? position.z > goal.z() : position.z < goal.z());
       if ((crossedToward || crossedBack || inNet) && inMouth) {
-        creditGoal(scoringTeamForGoalZ(goal.z()));
+        creditGoal(scoringTeamForGoalZ(goal.z(), sidesSwapped_));
         screen_ = Screen::Goal;
         goalTimer_ = kGoalCelebration;
         events_.push_back(GameEvent::Goal);
@@ -1512,7 +1541,7 @@ void WorldEditor::update(f64 hostSeconds) {
         // two reactions, queued per character so the action layer plays them
         // once over the gait.
         if (matchMode()) {
-          const u32 scorer = scoringTeamForGoalZ(goal.z());
+          const u32 scorer = scoringTeamForGoalZ(goal.z(), sidesSwapped_);
           for (const u32 cid : physics_.characterIds()) {
             const CharacterBody* cb = physics_.characterById(cid);
             if (cb != nullptr) {

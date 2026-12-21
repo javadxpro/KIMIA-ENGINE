@@ -406,6 +406,9 @@ class WorldEditor {
   u32 teamScore(u32 team) const;                  // 0 for any team but 1 and 2
   f64 matchClock() const { return matchClock_; }  // seconds left (counts down)
   bool matchOver() const { return matchOver_; }
+  // Half time switches ends: the teams swap goals, the camera and the stick
+  // turn 180° with them, and the second half plays the other way round.
+  bool sidesSwapped() const { return sidesSwapped_; }
   u32 matchWinner() const;             // 1, 2, or 0 for a draw / unfinished
   std::string matchClockText() const;  // "5:00", "0:07"
   std::string matchScoreText() const;  // "MA 2 - 1 ANHA"
@@ -1316,6 +1319,8 @@ class WorldEditor {
   f64 matchClock_ = 0.0;
   bool matchOver_ = false;
   bool goldenGoalActive_ = false;  // sudden death: the next goal wins
+  bool sidesSwapped_ = false;      // the half-time end-for-end switch
+  bool halfSwitched_ = false;      // the switch has fired once this match
 
   // Shot mode state.
   f64 aimYaw_ = 0.0;

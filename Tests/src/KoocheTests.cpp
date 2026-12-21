@@ -8,6 +8,7 @@
 #include <kimia/GameplayEvents.h>
 
 #include <cmath>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -187,12 +188,14 @@ KIMIA_TEST(kooche_a_draw_at_full_time_goes_to_the_golden_goal) {
   KIMIA_REQUIRE(editor.playing());
   KIMIA_REQUIRE(!editor.roundOver());
   KIMIA_REQUIRE(contains(editor.matchClockText(), "GOLDEN"));
-  // The goal that wins it: the ball across the north line, then the
-  // celebration runs out and the round ends with a winner.
-  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 6.4});
-  editor.setBallVelocity(Vec3{0.0, 0.0, 9.0});
+  // The goal that wins it. Half time already switched ends at 0.5s (the
+  // clock's midpoint), so the south net is team 1's own now and a ball
+  // across the south line scores for team 2 — then the celebration runs out
+  // and the round ends with a winner.
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, -6.4});
+  editor.setBallVelocity(Vec3{0.0, 0.0, -9.0});
   for (i32 i = 0; i < 30; ++i) editor.update(1.0 / 60.0);
-  KIMIA_REQUIRE(editor.teamScore(2U) == 1U);  // the +Z net is team 1's own
+  KIMIA_REQUIRE(editor.teamScore(2U) == 1U);  // after the switch the −Z net is team 1's own
   KIMIA_REQUIRE(editor.matchOver() || editor.roundOver());
   for (i32 i = 0; i < 180; ++i) editor.update(1.0 / 60.0);
   KIMIA_REQUIRE(editor.roundOver());
@@ -226,4 +229,67 @@ KIMIA_TEST(kooche_the_crowd_talks_and_cheers_when_a_goal_comes) {
     if (contains(sound, "cheer")) cheered = true;
   }
   KIMIA_REQUIRE(cheered);
+}
+
+KIMIA_TEST(kooche_half_time_switches_ends_with_a_whistle) {
+  // Half time (the street rule): at the clock's midpoint one whistle blows,
+  // the teams switch ends, the camera and the stick turn with them, and the
+  // +Z net changes hands — گلِ طلایی unchanged at the end of it all.
+  GameProfile profile = goldenStreet();
+  profile.matchSeconds = 3.0;  // the midpoint falls at 1.5s — no waiting
+  WorldEditor editor;
+  editor.createWorld(profile);
+  editor.choose(0);  // catalog
+  editor.choose(1);  // ball
+  editor.setGhostPosition(Vec3{0.0, 0.0, 0.0});
+  editor.choose(0);
+  exitPlace(editor);
+  addGoal(editor, 1, Vec3{0.0, 0.0, -7.5});
+  exitPlace(editor);
+  addGoal(editor, 1, Vec3{0.0, 0.0, 7.5});
+  exitPlace(editor);
+  KIMIA_REQUIRE(editor.enterPlayMode());
+  KIMIA_REQUIRE(!editor.sidesSwapped());
+  KIMIA_REQUIRE(std::string(kimia::musicPhaseFor(editor)) == "first");
+  const Vec3 mark = editor.playerPosition();  // the rest mark, before the turn
+  // Walk the clock up to just before the break, then watch the switch frame
+  // for its whistle — the first half plays straight, ends unchanged.
+  for (i32 i = 0; i < 85; ++i) {
+    editor.update(1.0 / 60.0);
+    kimia::pumpGameplayEvents(editor);
+  }
+  KIMIA_REQUIRE(!editor.sidesSwapped());
+  KIMIA_REQUIRE(std::string(kimia::musicPhaseFor(editor)) == "first");
+  bool whistled = false;
+  for (i32 i = 0; i < 30 && !editor.sidesSwapped(); ++i) {
+    editor.update(1.0 / 60.0);
+    for (const char* cue : kimia::pumpGameplayEvents(editor)) {
+      if (std::string(cue) == "whistle") whistled = true;
+    }
+  }
+  KIMIA_REQUIRE(whistled);
+  KIMIA_REQUIRE(editor.sidesSwapped());
+  KIMIA_REQUIRE(std::string(kimia::musicPhaseFor(editor)) == "second");
+  // The touchline camera walked to the other end (yaw π) and the human rests
+  // on the 180°-rotated mark.
+  const std::optional<f64> yaw = editor.cameraHomeYaw();
+  KIMIA_REQUIRE(yaw.has_value());
+  KIMIA_REQUIRE(std::abs(*yaw - 3.14159265358979323846) < 1e-9);
+  // The human rests on the 180°-rotated mark.
+  const Vec3 restAfter = editor.playerPosition();
+  KIMIA_REQUIRE(std::abs(restAfter.z + mark.z) < 1e-6);
+  KIMIA_REQUIRE(std::abs(restAfter.x + mark.x) < 1e-6);
+  // The stick stays screen-relative: "toward -Z" on the pad is now "up the
+  // screen" again, which is world +Z after the turn.
+  editor.setPlayerPosition(Vec3{1.0, mark.y, 0.0});
+  editor.setMoveInput(0.0, -1.0);
+  for (i32 i = 0; i < 30; ++i) editor.update(1.0 / 60.0);
+  editor.setMoveInput(0.0, 0.0);
+  KIMIA_REQUIRE(editor.playerPosition().z > 0.5);
+  // The +Z net changed hands: a ball through it now belongs to team 1.
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 6.4});
+  editor.setBallVelocity(Vec3{0.0, 0.0, 9.0});
+  for (i32 i = 0; i < 30; ++i) editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(editor.teamScore(1U) == 1U);
+  KIMIA_REQUIRE(editor.teamScore(2U) == 0U);
 }
