@@ -465,6 +465,7 @@ struct Server::Impl {
   Server::UploadHandler upload;                   // POST body handler, may be null
   Menu menu;
   std::map<std::string, std::vector<u8>> sounds;
+  std::vector<u8> uiFont;  // optional TTF for the page's own type
   std::vector<MusicTrack> music;
   std::string musicPhase = "menu";
   std::vector<u8> intro;  // the mp4 film, empty = no intro
@@ -789,6 +790,14 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
     } else {
       response = httpResponse(statusLine(404), "text/plain; charset=utf-8", "no branding");
     }
+  } else if (path == "/ui-font.ttf" && method == "GET") {
+    std::lock_guard<std::mutex> lock(impl->mutex);
+    if (impl->uiFont.empty()) {
+      response = httpResponse(statusLine(404), "text/plain; charset=utf-8", "no ui font");
+    } else {
+      const std::string body(reinterpret_cast<const char*>(impl->uiFont.data()), impl->uiFont.size());
+      response = httpResponse(statusLine(200), "font/ttf", body);
+    }
   } else if (path.rfind("/sfx/", 0) == 0) {
     std::lock_guard<std::mutex> lock(impl->mutex);
     const auto found = impl->sounds.find(path.substr(5U));
@@ -1039,6 +1048,11 @@ u64 Server::soundSequence() const {
   return impl_->soundSequence;
 }
 
+void Server::setUiFont(std::vector<u8> fontBytes) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->uiFont = std::move(fontBytes);
+}
+
 DrainedInput Server::drain() {
   DrainedInput out;
   std::lock_guard<std::mutex> lock(impl_->mutex);
@@ -1055,17 +1069,25 @@ DrainedInput Server::drain() {
 }
 
 std::string makePageHtml(const std::string& title, const std::vector<PadButton>& padButtons,
-                         const std::string& keymapJs, const std::string& hint, bool showEditorLink) {
+                         const std::string& keymapJs, const std::string& hint, bool showEditorLink,
+                         bool uiFont) {
   std::ostringstream out;
   out << "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n";
   out << "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n";
   out << "<title>" << htmlEscape(title) << "</title>\n<style>\n";
-  out << "body{background:#101014;color:#e8e8ec;font-family:system-ui,sans-serif;margin:0;padding:12px;"
-         "touch-action:manipulation;user-select:none;-webkit-user-select:none}\n";
+  if (uiFont) {
+    // The IFS font: the menu and its buttons come up dressed in it.
+    out << "@font-face{font-family:'KIMIA UI';src:url('/ui-font.ttf') format('truetype');"
+           "font-display:swap}\n";
+  }
+  out << "body{background:#101014;color:#e8e8ec;font-family:"
+      << (uiFont ? "'KIMIA UI',system-ui,sans-serif" : "system-ui,sans-serif")
+      << ";margin:0;padding:12px;touch-action:manipulation;user-select:none;-webkit-user-select:none}\n";
   out << "h1{font-size:20px;margin:4px 0}\n.hint{color:#9a9aa5;font-size:13px;margin:4px 0 10px}\n";
   out << "#frame{width:100%;max-width:720px;display:block;background:#000;border-radius:8px}\n";
   out << "#stats{font-family:monospace;font-size:12px;color:#7fd47f;margin:8px 0;white-space:pre-wrap}\n";
-  out << "#menutitle{font-size:16px;font-weight:600;margin:10px 0 4px}\n";
+  out << "#menutitle{font-size:" << (uiFont ? "24px;font-weight:700" : "16px;font-weight:600")
+      << ";margin:10px 0 4px}\n";
   out << "#pad,#staticpad{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;max-width:720px}\n";
   out << ".btn{min-width:52px;min-height:44px;padding:8px 12px;font-size:16px;border:1px solid #3a3a44;"
          "border-radius:10px;background:#23232c;color:#e8e8ec;text-align:center;cursor:pointer}\n";
@@ -1154,7 +1176,8 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
   out << "    if(n===0){padHolds.delete(p.key);post('key='+encodeURIComponent(p.key)+'&down=0');}\n";
   out << "    else padHolds.set(p.key,n);\n";
   out << "  }else if(tap&&e){var hit=document.elementFromPoint(e.clientX,e.clientY);\n";
-  out << "    if(hit&&(hit===p.button||p.button.contains(hit)))post('tap='+encodeURIComponent(p.key));}\n";
+  out << "    if(hit&&(hit===p.button||p.button.contains(hit))){post('tap='+encodeURIComponent(p.key));"
+         "playSfx('click');}}\n";
   out << "}\n";
   out << "function releasePad(el){padPointers.forEach(function(p,id){if(!el||p.pad===el)finishPadPointer(id,false);});}\n";
   out << "function bindPad(el){\n";

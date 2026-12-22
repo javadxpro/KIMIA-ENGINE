@@ -42,6 +42,10 @@ struct AudioBuffer {
   static AudioBuffer thock(f64 seconds, f64 cutoffHz = 900.0, f64 amplitude = 0.7, i32 sampleRateHz = 22050);
   // Two buffers played one after the other (same channel count/sample rate).
   static AudioBuffer concat(const AudioBuffer& first, const AudioBuffer& second);
+  // Two sounds at once: mono mix at the FIRST buffer's sample rate, the
+  // second linearly resampled and scaled by `secondGain` (goal horn over the
+  // crowd, and the like). Deterministic in both inputs.
+  static AudioBuffer mix(const AudioBuffer& first, const AudioBuffer& second, f64 secondGain = 1.0);
 };
 
 }  // namespace kimia

@@ -109,15 +109,40 @@ KIMIA_TEST(view_gameplay_event_table_covers_every_event) {
   std::sort(cues.begin(), cues.end());
   KIMIA_REQUIRE(std::adjacent_find(cues.begin(), cues.end()) == cues.end());
 
-  // The sound bank has exactly one entry per cue, so registering the bank
-  // cannot leave an event silent.
+  // The sound bank has exactly one entry per event cue (so registering the
+  // bank cannot leave an event silent) plus the menu's "click" — the one
+  // sound no GameEvent raises.
   const auto bank = kimia::gameplaySoundBank();
-  KIMIA_REQUIRE(bank.size() == cues.size());
+  KIMIA_REQUIRE(bank.size() == cues.size() + 1U);
   for (const auto& entry : bank) {
     KIMIA_REQUIRE(!entry.first.empty());
     KIMIA_REQUIRE(!entry.second.empty());  // real WAV bytes
+    if (entry.first == "click") continue;
     KIMIA_REQUIRE(std::find(cues.begin(), cues.end(), entry.first) != cues.end());
   }
+}
+
+KIMIA_TEST(view_ifs_sound_pack_backs_the_cues_with_commercial_wavs) {
+  // Stage 38: the IFS SoundEffects table. Every entry names a cue the game
+  // actually raises (plus the menu click) and a real pack file; entries that
+  // share a cue are mixed at load, so the goal is the horn over the crowd.
+  std::vector<std::string> cues;
+  for (const kimia::GameplayEventInfo& info : kimia::gameplayEvents()) cues.push_back(info.cue);
+  cues.push_back("click");
+  const auto& table = kimia::gameplaySoundFiles();
+  KIMIA_REQUIRE(!table.empty());
+  std::vector<std::string> goalFiles;
+  for (const kimia::GameplaySoundFile& entry : table) {
+    KIMIA_REQUIRE(entry.cue != nullptr && entry.cue[0] != '\0');
+    KIMIA_REQUIRE(entry.file != nullptr && entry.file[0] != '\0');
+    KIMIA_REQUIRE(entry.gain > 0.0);
+    const std::string file = entry.file;
+    KIMIA_REQUIRE(file.size() > 4U && file.compare(file.size() - 4U, 4U, ".wav") == 0);
+    KIMIA_REQUIRE(std::find(cues.begin(), cues.end(), entry.cue) != cues.end());
+    if (std::string(entry.cue) == "goal") goalFiles.push_back(entry.file);
+  }
+  // The goal is the packed crowd moment: at least two sounds, mixed.
+  KIMIA_REQUIRE(goalFiles.size() >= 2U);
 }
 
 KIMIA_TEST(view_pump_delivers_event_cues_and_fires_component_triggers) {

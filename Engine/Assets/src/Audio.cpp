@@ -296,6 +296,39 @@ AudioBuffer AudioBuffer::concat(const AudioBuffer& first, const AudioBuffer& sec
   return out;
 }
 
+AudioBuffer AudioBuffer::mix(const AudioBuffer& first, const AudioBuffer& second, f64 secondGain) {
+  if (first.isEmpty()) return second;
+  if (second.isEmpty()) return first;
+  // Both sides become mono at the first buffer's rate: one cue is one mixed
+  // hit, not a stereo production.
+  const std::vector<f32> a = first.downmixMono();
+  const std::vector<f32> b = second.downmixMono();
+  const f64 ratio = static_cast<f64>(second.sampleRate) / static_cast<f64>(first.sampleRate);
+  const usize bFrames = b.empty()
+                            ? 0U
+                            : static_cast<usize>(static_cast<f64>(b.size() - 1U) / ratio + 1.0);
+  const usize outCount = std::max(a.size(), bFrames);
+  AudioBuffer out;
+  out.channels = 1;
+  out.sampleRate = first.sampleRate;
+  out.frameCount = static_cast<u64>(outCount);
+  out.samples.assign(outCount, 0.0f);
+  for (usize i = 0; i < a.size(); ++i) out.samples[i] = a[i];
+  const f32 gain = static_cast<f32>(secondGain);
+  for (usize i = 0; i < outCount && !b.empty(); ++i) {
+    const f64 srcIndex = static_cast<f64>(i) * ratio;
+    const usize j = static_cast<usize>(srcIndex);
+    if (j >= b.size()) break;
+    f32 sample = b[j];
+    if (j + 1U < b.size()) {
+      const f32 frac = static_cast<f32>(srcIndex - static_cast<f64>(j));
+      sample = sample * (1.0f - frac) + b[j + 1U] * frac;
+    }
+    out.samples[i] += sample * gain;
+  }
+  return out;
+}
+
 bool AudioBuffer::writeWAV(const std::string& path) const {
   if (isEmpty()) return false;
   drwav_data_format format{};

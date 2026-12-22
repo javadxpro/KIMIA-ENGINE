@@ -96,7 +96,22 @@ std::vector<std::pair<std::string, std::vector<u8>>> gameplaySoundBank() {
   bank.emplace_back(
       "trick",
       AudioBuffer::concat(AudioBuffer::tone(880.0, 0.09), AudioBuffer::tone(1318.5, 0.16)).encodeWAV());
+  // A menu button: the quietest tap, so pressing options has a voice too.
+  bank.emplace_back("click", AudioBuffer::thock(0.05, 2200.0).encodeWAV());
   return bank;
+}
+
+const std::vector<GameplaySoundFile>& gameplaySoundFiles() {
+  // The IFS SoundEffects pack, one entry per (cue, file): entries that share
+  // a cue are mixed together at load. A goal is the horn over the crowd.
+  static const std::vector<GameplaySoundFile> table = {
+      {"kick", "Kick_01.wav", 1.0},   {"shot", "Kick_05.wav", 1.0},
+      {"pass", "Kick_03.wav", 1.0},   {"save", "PostHit.wav", 1.0},
+      {"goal", "GoalHorn.wav", 0.9},  {"goal", "CrowdCheer_01.wav", 0.8},
+      {"whistle", "Whistle_Start.wav", 1.0}, {"round", "Whistle_End.wav", 1.0},
+      {"tackle", "Slide_01.wav", 1.0}, {"click", "ButtonClick.wav", 1.0},
+  };
+  return table;
 }
 
 }  // namespace kimia

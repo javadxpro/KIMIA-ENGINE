@@ -45,4 +45,16 @@ const char* musicPhaseFor(const WorldEditor& editor);
 // engine actually raises and cannot drift. The bytes are a small WAV.
 std::vector<std::pair<std::string, std::vector<u8>>> gameplaySoundBank();
 
+// Stage 38: the commercial IFS sound pack (SoundEffects/). Each entry backs
+// one cue with one WAV file from the pack, and several entries share a cue
+// to be MIXED together (goal = horn over the crowd). The app overrides the
+// procedural bank with these when the pack is present; a cue whose files are
+// all missing keeps its procedural sound.
+struct GameplaySoundFile {
+  const char* cue;
+  const char* file;
+  f64 gain;
+};
+const std::vector<GameplaySoundFile>& gameplaySoundFiles();
+
 }  // namespace kimia

@@ -204,9 +204,53 @@ void drawHud(Image& image, const WorldEditor& editor) {
 }
 
 // The sound bank comes from the engine (GameplayEvents.h) so the cues an
-// event raises and the sounds the app registers cannot drift apart.
-void registerSounds(kimia::web::Server& server) {
+// event raises and the sounds the app registers cannot drift apart. When the
+// commercial IFS sound pack is configured, its WAVs override the procedural
+// cues — files that share a cue are mixed together (goal = horn over the
+// crowd) — and any cue the pack does not cover keeps its procedural sound.
+void registerSounds(kimia::web::Server& server, const std::string& sfxDir) {
   for (const auto& cue : kimia::gameplaySoundBank()) server.registerSound(cue.first, cue.second);
+  if (sfxDir.empty()) return;
+  std::vector<std::string> order;
+  std::map<std::string, std::vector<std::pair<std::string, kimia::f64>>> byCue;
+  for (const kimia::GameplaySoundFile& entry : kimia::gameplaySoundFiles()) {
+    if (byCue.find(entry.cue) == byCue.end()) order.push_back(entry.cue);
+    byCue[entry.cue].emplace_back(entry.file, entry.gain);
+  }
+  kimia::usize replaced = 0U;
+  for (const std::string& cue : order) {
+    kimia::AudioBuffer mixed;
+    bool any = false;
+    for (const auto& [file, gain] : byCue[cue]) {
+      std::string error;
+      auto audio = kimia::AudioBuffer::load(
+          (std::filesystem::u8path(sfxDir) / std::filesystem::u8path(file)).u8string(), error);
+      if (!audio) {
+        std::cerr << "SFX " << file << ": " << error << '\n';
+        continue;
+      }
+      for (kimia::f32& sample : audio->samples) sample *= static_cast<kimia::f32>(gain);
+      if (!any) {
+        mixed = *audio;
+        any = true;
+      } else {
+        mixed = kimia::AudioBuffer::mix(mixed, *audio);
+      }
+    }
+    if (any) {
+      // A cue is a one-shot, not a bed: the pack's crowd file runs for
+      // minutes, so trim every cue to the length of a sound effect.
+      const kimia::usize maxFrames = static_cast<kimia::usize>(mixed.sampleRate) * 8U;
+      const kimia::usize frameSize = static_cast<kimia::usize>(mixed.channels);
+      if (frameSize > 0U && mixed.samples.size() > maxFrames * frameSize) {
+        mixed.samples.resize(maxFrames * frameSize);
+        mixed.frameCount = static_cast<kimia::u64>(maxFrames);
+      }
+      server.registerSound(cue, mixed.encodeWAV());
+      ++replaced;
+    }
+  }
+  std::printf("Sound: %zu cues from the IFS pack in %s\n", replaced, sfxDir.c_str());
 }
 
 }  // namespace
@@ -437,6 +481,8 @@ void printUsage() {
       "                    with no editor page and no editing API\n"
       "  --assets DIR      OBJ/FBX files you can place in a scene (default assets)\n"
       "  --music-dir DIR  music files for the browser viewer (optional)\n"
+      "  --sfx-dir DIR    SoundEffects WAVs for the game cues (optional)\n"
+      "  --ui-font FILE   TTF for the page's menu type, the IFS font (optional)\n"
       "  --ai code|neural choose football AI mode (default code)\n"
       "  --ai-model FILE  load an offline-trained neural football policy\n"
       "  --ai-alt-model FILE  preload a second selectable local football policy\n"
@@ -471,6 +517,8 @@ int main(int argc, char** argv) {
   std::string assetsDir = "assets";
   std::string profilesDir = "profiles";
   std::string musicDir;
+  std::string sfxDir;
+  std::string uiFontPath;
   std::string aiModel;
   std::string aiAlternateModel;
   std::string aiMode = "code";
@@ -509,6 +557,10 @@ int main(int argc, char** argv) {
       assetsDir = argv[++i];
     } else if (arg == "--music-dir" && i + 1 < argc) {
       musicDir = argv[++i];
+    } else if (arg == "--sfx-dir" && i + 1 < argc) {
+      sfxDir = argv[++i];
+    } else if (arg == "--ui-font" && i + 1 < argc) {
+      uiFontPath = argv[++i];
     } else if (arg == "--ai-model" && i + 1 < argc) {
       aiModel = argv[++i];
     } else if (arg == "--ai-alt-model" && i + 1 < argc) {
@@ -565,6 +617,8 @@ int main(int argc, char** argv) {
   opts.assetsDir = assetsDir;
   opts.profilesDir = profilesDir;
   opts.musicDir = musicDir;
+  opts.sfxDir = sfxDir;
+  opts.uiFontPath = uiFontPath;
   opts.aiModel = aiModel;
   opts.aiAlternateModel = aiAlternateModel;
   opts.aiMode = aiMode;
@@ -857,6 +911,19 @@ int runWorldServer(const WorldServerOptions& opts) {
     engine.server()->setMusicTracks(std::move(music));
     engine.server()->setMusicPhase(kimia::musicPhaseFor(editor));
   }
+  // The IFS font for the page's menu (stage 38): loaded once, served at
+  // /ui-font.ttf, dressed onto the menu by makePageHtml.
+  bool uiFont = false;
+  if (!opts.uiFontPath.empty()) {
+    std::ifstream fontFile(std::filesystem::u8path(opts.uiFontPath), std::ios::binary);
+    if (fontFile) {
+      std::vector<kimia::u8> fontBytes((std::istreambuf_iterator<char>(fontFile)),
+                                       std::istreambuf_iterator<char>());
+      uiFont = !fontBytes.empty();
+      if (uiFont) engine.server()->setUiFont(std::move(fontBytes));
+    }
+    if (!uiFont) std::fprintf(stderr, "ui font: cannot read %s\n", opts.uiFontPath.c_str());
+  }
   if (!engine.server()->start(
           options.webPort,
           kimia::web::makePageHtml(
@@ -867,7 +934,7 @@ int runWorldServer(const WorldServerOptions& opts) {
                   : std::string("everything is menus: tap 1-9 for the options, arrows move, Shift = fine, "
                                 "r resets, b opens the menu, Space = jump (or hold to charge a shot), "
                                 "hold c = dribble, hold q/e = curl, p = pass"),
-              !publishedGame),
+              !publishedGame, uiFont),
           kimia::web::ServerOptions{options.webBindAddress, options.webAuthToken})) {
     std::printf("web server failed to restart on %s:%d\n", options.webBindAddress.c_str(), port);
     return 1;
@@ -899,7 +966,7 @@ int runWorldServer(const WorldServerOptions& opts) {
   if (engine.glAvailable() && !renderer.initialize(rendererError)) {
     std::printf("renderer init failed: %s\n", rendererError.c_str());
   }
-  registerSounds(*engine.server());
+  registerSounds(*engine.server(), opts.sfxDir);
 
 
 

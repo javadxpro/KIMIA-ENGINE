@@ -19,6 +19,8 @@ struct WorldServerOptions {
   std::string assetsDir = "assets";
   std::string profilesDir = "profiles";
   std::string musicDir;  // optional MP3 directory for the browser viewer
+  std::string sfxDir;    // optional IFS SoundEffects directory (WAV cues)
+  std::string uiFontPath;  // optional TTF for the page's menu type (IFS font)
   std::string aiModel;   // optional validated offline-trained model file
   std::string aiAlternateModel;  // optional second local policy, preloaded before serving
   std::string aiMode = "code";  // code or neural; neural requires aiModel

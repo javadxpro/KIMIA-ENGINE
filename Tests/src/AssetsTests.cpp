@@ -263,6 +263,40 @@ KIMIA_TEST(audio_encode_wav_bytes_match_the_file_writer_and_reload) {
   KIMIA_REQUIRE(kimia::AudioBuffer{}.encodeWAV().empty());
 }
 
+KIMIA_TEST(audio_mix_overlays_two_sounds_at_the_first_rate) {
+  // mix() is one cue made of two sounds at once — the goal horn over the
+  // crowd. Deterministic in both inputs: same buffers, same samples.
+  kimia::AudioBuffer a;
+  a.channels = 1;
+  a.sampleRate = 1000;
+  a.frameCount = 3U;
+  a.samples = {1.0f, 1.0f, 1.0f};
+  kimia::AudioBuffer b;
+  b.channels = 1;
+  b.sampleRate = 1000;
+  b.frameCount = 3U;
+  b.samples = {0.5f, 0.5f, 0.5f};
+  const kimia::AudioBuffer mixed = kimia::AudioBuffer::mix(a, b, 0.5);
+  KIMIA_REQUIRE(mixed.channels == 1 && mixed.sampleRate == 1000 && mixed.frameCount == 3U);
+  for (const float sample : mixed.samples) KIMIA_REQUIRE(std::abs(sample - 1.25f) <= 1e-6f);
+  // The gain scales only the second sound.
+  const kimia::AudioBuffer quiet = kimia::AudioBuffer::mix(a, b, 0.0);
+  for (const float sample : quiet.samples) KIMIA_REQUIRE(std::abs(sample - 1.0f) <= 1e-6f);
+  // A slower second buffer is resampled up to the first's rate and still
+  // overlays: three output frames from two input frames of 0.5.
+  kimia::AudioBuffer slow;
+  slow.channels = 1;
+  slow.sampleRate = 500;
+  slow.frameCount = 2U;
+  slow.samples = {0.5f, 0.5f};
+  const kimia::AudioBuffer resampled = kimia::AudioBuffer::mix(a, slow);
+  KIMIA_REQUIRE(resampled.frameCount == 3U);
+  for (const float sample : resampled.samples) KIMIA_REQUIRE(std::abs(sample - 1.5f) <= 1e-6f);
+  // Empty sides are identities.
+  KIMIA_REQUIRE(kimia::AudioBuffer::mix(a, kimia::AudioBuffer{}).samples == a.samples);
+  KIMIA_REQUIRE(kimia::AudioBuffer::mix(kimia::AudioBuffer{}, b).samples == b.samples);
+}
+
 KIMIA_TEST(audio_procedural_cues_are_deterministic_and_decay) {
   using kimia::AudioBuffer;
   // Tone: starts at zero, peaks near the amplitude early, decays to ~0.7%.

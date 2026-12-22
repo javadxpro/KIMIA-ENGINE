@@ -39,8 +39,11 @@ struct DrainedInput {
 // Generates the touch-pad control page served on "/".
 // `showEditorLink` is false for a published game: the person you gave it
 // to is a player, and a route into the builder is a way to break it.
+// `uiFont` dresses the page (menu title and buttons especially) in the
+// optional TTF the server holds at /ui-font.ttf — the IFS font.
 std::string makePageHtml(const std::string& title, const std::vector<PadButton>& padButtons,
-                         const std::string& keymapJs, const std::string& hint, bool showEditorLink = true);
+                         const std::string& keymapJs, const std::string& hint, bool showEditorLink = true,
+                         bool uiFont = false);
 
 struct MusicTrack {
   std::string label;
@@ -145,6 +148,8 @@ class Server {
   void registerSound(const std::string& name, std::vector<u8> wavBytes);
   void playSound(const std::string& name);
   u64 soundSequence() const;
+  // The page's own font (a TTF, served at /ui-font.ttf): the IFS menu look.
+  void setUiFont(std::vector<u8> fontBytes);
 
  private:
   // shared_ptr, not unique_ptr: each connection is served on its own detached
