@@ -949,7 +949,11 @@ std::string WorldEditor::matchClockText() const {
 }
 
 std::string WorldEditor::matchScoreText() const {
-  return "MA " + std::to_string(world_.scoreTeam1) + " - " + std::to_string(world_.scoreTeam2) + " ANHA";
+  // In a tournament the far side wears the name of the crew in the other
+  // dressing room; an ordinary match keeps the street's plain ANHA.
+  const char* foe = tournamentActive_ ? tournamentCrewName(tournamentOpponent()) : "ANHA";
+  return "MA " + std::to_string(world_.scoreTeam1) + " - " + std::to_string(world_.scoreTeam2) + " " +
+         foe;
 }
 
 // One goal for a side. «score» stays the plain goal counter every non-match
@@ -1049,6 +1053,8 @@ void WorldEditor::update(f64 hostSeconds) {
   // landed trick, a panna, half time) is the same kind of line.
   updateDialogue(hostSeconds);
   announceTimer_ = std::max(0.0, announceTimer_ - hostSeconds);
+  // Full time books the tournament result — once, whatever ended the match.
+  if (tournamentActive_ && matchOver_ && !tournamentScored_) recordTournamentMatch();
   if (paused_ && playing()) return;  // toolbar Pause: the sim freezes, the menus don't
   ageArenaEffects(hostSeconds);
   // The ghost and a live-moved object stay inside the field (same margin
@@ -2044,6 +2050,149 @@ void WorldEditor::announce(const std::string& text) {
 
 std::string WorldEditor::hudAnnounceText() const {
   return announceTimer_ > 0.0 ? announceText_ : std::string();
+}
+
+// --- Street tournament («تورنومنت») ---
+//
+// Four crews, a knockout ladder. The player's crew plays their own fixtures
+// for real; the fixtures they cannot play are simulated here as LABELLED
+// results — deterministic in the crews and their pairing, so the same
+// tournament always plays out the same way, and a knockout cannot draw.
+namespace {
+
+const char* const kTournamentCrewNames[kTournamentCrews] = {"MA", "ANHA", "BACHEHA", "KOOCH"};
+
+void simFixture(u32 a, u32 b, u32& goalsA, u32& goalsB) {
+  const i32 diff = kTournamentStrength[a] - kTournamentStrength[b];
+  const u32 seed = a * 7U + b * 13U;
+  i32 ga = 1 + static_cast<i32>(seed % 3U) + diff / 2;
+  i32 gb = 1 + static_cast<i32>((seed / 3U) % 3U) - diff / 2;
+  ga = std::max(0, std::min(4, ga));
+  gb = std::max(0, std::min(4, gb));
+  if (ga == gb) {
+    if (diff > 0 || (diff == 0 && a < b))
+      ++ga;
+    else
+      ++gb;
+  }
+  goalsA = static_cast<u32>(ga);
+  goalsB = static_cast<u32>(gb);
+}
+
+}  // namespace
+
+const char* WorldEditor::tournamentCrewName(u32 crew) {
+  return crew < kTournamentCrews ? kTournamentCrewNames[crew] : "";
+}
+
+const char* WorldEditor::tournamentRoundName() const {
+  if (tournamentMatch_ == 0U) return "SEMI";
+  return tournamentThirdPlace_ ? "3RD" : "FINAL";
+}
+
+u32 WorldEditor::tournamentOpponent() const {
+  if (tournamentMatch_ == 0U) return 1U;  // the semi is always MA - ANHA
+  const u32 sfWinner = tournamentSimSemiGoals_[0] > tournamentSimSemiGoals_[1] ? 2U : 3U;
+  return tournamentThirdPlace_ ? (sfWinner == 2U ? 3U : 2U) : sfWinner;
+}
+
+bool WorldEditor::startTournament() {
+  if (!matchMode()) return false;
+  tournamentActive_ = true;
+  tournamentComplete_ = false;
+  tournamentThirdPlace_ = false;
+  tournamentScored_ = false;
+  tournamentMatch_ = 0U;
+  tournamentSemiGoals_[0] = tournamentSemiGoals_[1] = 0U;
+  tournamentSimSemiGoals_[0] = tournamentSimSemiGoals_[1] = 0U;
+  tournamentMatch1Goals_[0] = tournamentMatch1Goals_[1] = 0U;
+  tournamentSimFinalGoals_[0] = tournamentSimFinalGoals_[1] = 0U;
+  tournamentChampion_ = kTournamentCrews;
+  tournamentSavedAi_ = world_.profile.aiSkill;
+  setAiSkill(kTournamentOpponentSkill[tournamentOpponent()]);
+  enterPlay();
+  return true;
+}
+
+bool WorldEditor::tournamentNextMatch() {
+  if (!tournamentActive_ || tournamentComplete_) return false;
+  if (tournamentMatch_ != 0U || !tournamentScored_) return false;
+  tournamentMatch_ = 1U;
+  tournamentScored_ = false;
+  setAiSkill(kTournamentOpponentSkill[tournamentOpponent()]);
+  enterPlay();
+  return true;
+}
+
+void WorldEditor::endTournament() {
+  tournamentActive_ = false;
+  tournamentComplete_ = false;
+  setAiSkill(tournamentSavedAi_);
+}
+
+// Full time: the running match goes in the book. Win the semi and the final
+// is yours to play; lose it and the third-place play-off is, with the final
+// simulated to name a champion.
+void WorldEditor::recordTournamentMatch() {
+  tournamentScored_ = true;
+  const u32 ours = world_.scoreTeam1;
+  const u32 theirs = world_.scoreTeam2;
+  if (tournamentMatch_ == 0U) {
+    tournamentSemiGoals_[0] = ours;
+    tournamentSemiGoals_[1] = theirs;
+    simFixture(2U, 3U, tournamentSimSemiGoals_[0], tournamentSimSemiGoals_[1]);
+    tournamentThirdPlace_ = ours <= theirs;  // only a win goes through
+    return;
+  }
+  tournamentMatch1Goals_[0] = ours;
+  tournamentMatch1Goals_[1] = theirs;
+  if (tournamentThirdPlace_) {
+    // The player's second fixture was the play-off; the final (ANHA against
+    // the other semi's winner) is simulated to name the champion.
+    const u32 sfWinner = tournamentSimSemiGoals_[0] > tournamentSimSemiGoals_[1] ? 2U : 3U;
+    simFixture(1U, sfWinner, tournamentSimFinalGoals_[0], tournamentSimFinalGoals_[1]);
+    tournamentChampion_ =
+        tournamentSimFinalGoals_[0] > tournamentSimFinalGoals_[1] ? 1U : sfWinner;
+  } else {
+    // The player was in the final.
+    tournamentChampion_ = ours > theirs ? 0U : tournamentOpponent();
+  }
+  tournamentComplete_ = true;
+  setAiSkill(tournamentSavedAi_);  // the ladder is over; the profile goes back
+}
+
+std::vector<std::string> WorldEditor::tournamentHudLines() const {
+  std::vector<std::string> lines;
+  if (!tournamentActive_) return lines;
+  lines.push_back(std::string("TOURNAMENT ") + tournamentRoundName());
+  const bool semiBooked = tournamentMatch_ > 0U || tournamentScored_;
+  if (semiBooked) {
+    lines.push_back("SEMI  MA " + std::to_string(tournamentSemiGoals_[0]) + " - " +
+                    std::to_string(tournamentSemiGoals_[1]) + " ANHA");
+    lines.push_back("SEMI  BACHEHA " + std::to_string(tournamentSimSemiGoals_[0]) + " - " +
+                    std::to_string(tournamentSimSemiGoals_[1]) + " KOOCH (SIM)");
+  }
+  if (tournamentComplete_) {
+    lines.push_back(std::string(tournamentThirdPlace_ ? "3RD   " : "FINAL ") + "MA " +
+                    std::to_string(tournamentMatch1Goals_[0]) + " - " +
+                    std::to_string(tournamentMatch1Goals_[1]) + " " +
+                    tournamentCrewName(tournamentOpponent()));
+    if (tournamentThirdPlace_) {
+      const u32 sfWinner = tournamentSimSemiGoals_[0] > tournamentSimSemiGoals_[1] ? 2U : 3U;
+      lines.push_back("FINAL ANHA " + std::to_string(tournamentSimFinalGoals_[0]) + " - " +
+                      std::to_string(tournamentSimFinalGoals_[1]) + " " +
+                      tournamentCrewName(sfWinner) + " (SIM)");
+    }
+    lines.push_back(std::string("CHAMPION: ") + tournamentCrewName(tournamentChampion_));
+  } else if (semiBooked) {
+    // The fixture still to play: the final, or the third-place play-off —
+    // against the crew the other semi (simulated) left waiting.
+    const u32 sfWinner = tournamentSimSemiGoals_[0] > tournamentSimSemiGoals_[1] ? 2U : 3U;
+    const u32 nextFoe = tournamentThirdPlace_ ? (sfWinner == 2U ? 3U : 2U) : sfWinner;
+    lines.push_back(std::string("NEXT  ") + (tournamentThirdPlace_ ? "3RD" : "FINAL") + "  MA vs " +
+                    tournamentCrewName(nextFoe));
+  }
+  return lines;
 }
 
 // --- Publishing ---
@@ -3274,12 +3423,19 @@ std::vector<std::string> WorldEditor::hudLines() const {
     if (screen_ == Screen::RoundEnd) {
       const u32 winner = matchWinner();
       lines.push_back("FULL TIME  " + matchScoreText());
-      lines.push_back(winner == 0U ? "DRAW" : (winner == 1U ? "MA BORDIM" : "ANHA BORDAND"));
+      const std::string foeWon =
+          std::string(tournamentActive_ ? tournamentCrewName(tournamentOpponent()) : "ANHA") +
+          " BORDAND";
+      lines.push_back(winner == 0U ? "DRAW" : (winner == 1U ? "MA BORDIM" : foeWon));
+      // The tournament ladder — booked results, (SIM) fixtures, the next
+      // tie and the champion — waits on this screen between matches.
+      for (const std::string& line : tournamentHudLines()) lines.push_back(line);
       return lines;
     }
     // The stadium board: score, clock and which half.
     std::string board = matchScoreText() + "  " + matchClockText();
     if (!goldenGoalActive_) board += halfSwitched_ ? "  | 2ND HALF" : "  | 1ST HALF";
+    if (tournamentActive_) board += std::string(" | ") + tournamentRoundName();
     lines.push_back(board);
     // "GOAL!" owns the screen while it is up; the rest of the time the
     // announcement (a landed trick, a panna, half time) is the loud line.

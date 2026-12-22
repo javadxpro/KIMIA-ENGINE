@@ -85,6 +85,18 @@ inline constexpr u32 kPannaPoints = 25U;
 // How long a HUD announcement (a landed trick, a panna, half time) stays up.
 inline constexpr f64 kHudAnnounceSeconds = 2.5;
 
+// --- Street tournament (stage 37) ---
+// Four crews, a knockout ladder. The player's crew plays their own fixtures
+// for real; the fixtures they cannot play (the other semi-final, and the
+// final when the player is not in it) are simulated as LABELLED results —
+// deterministic in the crews, the same tournament every run.
+// Crew order: 0 = MA (the player), 1 = ANHA, 2 = BACHEHA, 3 = KOOCH.
+inline constexpr u32 kTournamentCrews = 4U;
+// What the computer opponents bring to a real match, per crew.
+inline constexpr f64 kTournamentOpponentSkill[kTournamentCrews] = {0.70, 0.80, 0.70, 0.90};
+// Crew strength for the simulated fixtures (goals scale with the gap).
+inline constexpr i32 kTournamentStrength[kTournamentCrews] = {3, 3, 2, 4};
+
 // --- Computer players (stage 27) ---
 // Only the closest team-mate on each side actually goes for the ball. The
 // rest hold their shape, or a match turns into every player chasing the

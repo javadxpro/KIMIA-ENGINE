@@ -645,8 +645,27 @@ std::vector<std::string> WorldEditor::optionLabels() const {
       return {"جابه‌جایی با جهت", "رنگ", "حذف", "بازگشت"};
     }
     case Screen::Move: return {"پایان"};
-    case Screen::RoundEnd: return playOnly_ ? std::vector<std::string>{"دور جدید"} :
-                                             std::vector<std::string>{"دور جدید", "منو"};
+    case Screen::RoundEnd: {
+      // Golf keeps its plain scorecard buttons. A match gains the tournament
+      // ladder: «بازی بعدی» walks it, and the champion screen starts a new
+      // one.
+      if (!matchMode())
+        return playOnly_ ? std::vector<std::string>{"دور جدید"} :
+                           std::vector<std::string>{"دور جدید", "منو"};
+      std::vector<std::string> labels;
+      if (tournamentActive_ && !tournamentComplete_)
+        labels.push_back("بازی بعدی");
+      else if (tournamentComplete_)
+        labels.push_back("تورنومنت جدید");
+      else
+        labels.push_back("دور جدید");
+      if (tournamentActive_ && !tournamentComplete_)
+        labels.push_back("پایان تورنومنت");
+      else
+        labels.push_back("تورنومنت");
+      if (!playOnly_) labels.push_back("منو");
+      return labels;
+    }
     case Screen::Lobby: {
       // The same four buttons for everyone, so a seat never surprises: a
       // guest's third button is the team swap, the host's is the kick-off.
@@ -1047,10 +1066,28 @@ void WorldEditor::choose(i32 optionIndex) {
       break;
     }
     case Screen::RoundEnd: {
+      if (matchMode() && tournamentActive_ && !tournamentComplete_) {
+        // The ladder is walking: the next fixture, or leave it standing.
+        if (optionIndex == 0) {
+          tournamentNextMatch();
+        } else if (optionIndex == 1) {
+          endTournament();
+        } else if (optionIndex == 2) {
+          endTournament();
+          backToMenu();
+        }
+        break;
+      }
       if (optionIndex == 0) {
-        if (eliminationMode()) enterPlay();
+        if (matchMode() && tournamentComplete_) startTournament();  // «تورنومنت جدید»
+        else if (eliminationMode() || (matchMode() && matchOver_))
+          enterPlay();  // a finished match: a fresh one, not a dead button
         else resetBall();  // a new round: tee, cup 1, clean scorecard
       } else if (optionIndex == 1) {
+        if (matchMode() && !tournamentComplete_) startTournament();  // «تورنومنت»
+        else if (matchMode() && tournamentComplete_) enterPlay();    // «دور جدید»
+        else backToMenu();
+      } else if (optionIndex == 2) {
         backToMenu();
       }
       break;

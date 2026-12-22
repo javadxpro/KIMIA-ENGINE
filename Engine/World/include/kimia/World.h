@@ -10,6 +10,7 @@
 #include <kimia/Input.h>
 #include <kimia/Library.h>
 #include <kimia/Lobby.h>
+#include <kimia/WorldTuning.h>  // kTournamentCrews: the tournament book
 #include <kimia/NetSession.h>
 #include <kimia/NeuralPolicy.h>
 #include <kimia/Particles.h>
@@ -541,6 +542,30 @@ class WorldEditor {
   // The HUD announcement line — a landed trick, a panna, half time — or ""
   // when nothing is being announced.
   std::string hudAnnounceText() const;
+
+  // --- Street tournament (stage 37) ---
+  // A 4-crew knockout ladder: the player's crew plays their own fixtures for
+  // real — the semi-final, then the final or the third-place match — while
+  // the fixtures they cannot play come back as LABELLED simulated results
+  // (the same tournament every run). Start it from the end-of-match screen,
+  // play, and «بازی بعدی» walks the ladder.
+  bool startTournament();
+  bool tournamentActive() const { return tournamentActive_; }
+  bool tournamentComplete() const { return tournamentComplete_; }
+  // 0 = the semi-final, 1 = the final (or the third-place match).
+  u32 tournamentMatch() const { return tournamentMatch_; }
+  // Whose fixture this is: "SEMI" / "FINAL" / "3RD".
+  const char* tournamentRoundName() const;
+  // Crew names: 0 = MA (the player), 1 = ANHA, 2 = BACHEHA, 3 = KOOCH.
+  static const char* tournamentCrewName(u32 crew);
+  // The bracket for the HUD: booked results, (SIM) fixtures, the next tie,
+  // and the champion once the ladder is done.
+  std::vector<std::string> tournamentHudLines() const;
+  // The end-of-match button: the next fixture of the ladder. False when the
+  // ladder is done.
+  bool tournamentNextMatch();
+  // Leave the ladder where it stands (back to ordinary kickabouts).
+  void endTournament();
   // Name for the HUD/tests: "NUTMEG" / "ROULETTE" / "JUGGLE" / "".
   static const char* trickName(Trick trick);
   // HUD line: "NUTMEG!" while a trick runs. Empty otherwise — the banked
@@ -1479,6 +1504,19 @@ class WorldEditor {
   std::map<u32, f64> pannaCooldown_;         // per defender, seconds remaining
   std::map<u32, Vec3> pannaEntry_;           // where the ball entered their stance
   std::map<u32, f64> pannaEntrySpeed_;       // how fast it did
+  bool tournamentActive_ = false;
+  bool tournamentComplete_ = false;
+  bool tournamentThirdPlace_ = false;  // match 1 is the third-place fixture
+  bool tournamentScored_ = false;      // the running match is in the book
+  u32 tournamentMatch_ = 0U;
+  u32 tournamentSemiGoals_[2] = {0U, 0U};      // MA - ANHA, the real semi
+  u32 tournamentSimSemiGoals_[2] = {0U, 0U};   // BACHEHA - KOOCH, (SIM)
+  u32 tournamentMatch1Goals_[2] = {0U, 0U};    // the player's second fixture
+  u32 tournamentSimFinalGoals_[2] = {0U, 0U};  // the final without the player
+  u32 tournamentChampion_ = kTournamentCrews;  // crews = nobody yet
+  f64 tournamentSavedAi_ = 0.0;
+  void recordTournamentMatch();   // the full-time result goes in the book
+  u32 tournamentOpponent() const; // the crew in the other dressing room
   std::string announceText_;                 // the HUD announcement line
   f64 announceTimer_ = 0.0;                  // how long it still shows
   TrickRefusal trickRefusal_ = TrickRefusal::None;

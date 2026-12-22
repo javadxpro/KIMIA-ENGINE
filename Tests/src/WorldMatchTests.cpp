@@ -840,3 +840,124 @@ KIMIA_TEST(world_network_reset_does_not_mutate_match_regression) {
   editor.backToMenu();
   KIMIA_REQUIRE(editor.playing());
 }
+
+// --- Stage 37: the street tournament («تورنومنت») ----------------------------
+// Four crews, a knockout ladder: the player's own fixtures are real; the
+// fixtures they cannot play come back as labelled (SIM) results — the same
+// tournament every run. Win the semi and the final is yours; lose it and the
+// third-place play-off is, with the final simulated to name a champion.
+
+namespace {
+
+// A ten-second street match with both goals, ready for the ladder.
+void tournamentPitch(WorldEditor& editor) {
+  createWorldFor(editor, "street");
+  kimia::GameProfile quick = editor.profile();
+  quick.matchSeconds = 10.0;
+  editor.createWorld(quick);
+  addGolfBall(editor, Vec3{0.0, 0.0, 0.0});
+  exitPlace(editor);
+  addGoal(editor, 1, Vec3{0.0, 0.0, -2.0});  // the far net: team 2's goal
+  exitPlace(editor);
+  addGoal(editor, 1, Vec3{0.0, 0.0, 2.0});  // our net
+  exitPlace(editor);
+}
+
+// Kick the ball into a net (true = our own, losing the match), then play the
+// clock out — full time books the tournament result.
+void scoreAndFinish(WorldEditor& editor, bool ownGoal) {
+  editor.setAiSkill(0.0);
+  editor.setPlayerPosition(Vec3{0.0, 0.5, ownGoal ? -0.6 : 0.6});
+  editor.setMoveInput(0.0, ownGoal ? 1.0 : -1.0);
+  editor.update(0.0);  // kick it
+  bool scored = false;
+  for (i32 i = 0; i < 600; ++i) {
+    editor.update(1.0 / 60.0);
+    if (editor.celebrating()) {
+      scored = true;
+      break;
+    }
+  }
+  KIMIA_REQUIRE(scored);
+  editor.setMoveInput(0.0, 0.0);
+  for (i32 i = 0; i < 3000 && !editor.matchOver(); ++i) editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(editor.matchOver());
+  editor.update(0.0);  // the book takes the result
+}
+
+}  // namespace
+
+KIMIA_TEST(world_tournament_win_the_semi_and_the_final_is_real) {
+  WorldEditor editor;
+  tournamentPitch(editor);
+  KIMIA_REQUIRE(editor.startTournament());
+  KIMIA_REQUIRE(editor.tournamentActive());
+  KIMIA_REQUIRE(editor.tournamentMatch() == 0U);
+  KIMIA_REQUIRE(std::string(editor.tournamentRoundName()) == "SEMI");
+  KIMIA_REQUIRE(editor.matchScoreText().find("ANHA") != std::string::npos);
+  KIMIA_REQUIRE(std::string(kimia::musicPhaseFor(editor)) == "first");
+
+  // The semi: 1-0 to MA, full time.
+  scoreAndFinish(editor, false);
+  KIMIA_REQUIRE(editor.teamScore(1U) == 1U);
+  // Between fixtures the tournament theme plays and the bracket is on the
+  // screen — with the other semi booked as a labelled simulation.
+  KIMIA_REQUIRE(std::string(kimia::musicPhaseFor(editor)) == "tournament");
+  bool semi = false, sim = false, next = false;
+  for (const std::string& line : editor.tournamentHudLines()) {
+    if (line == "SEMI  MA 1 - 0 ANHA") semi = true;
+    if (line.find("(SIM)") != std::string::npos) sim = true;
+    if (line == "NEXT  FINAL  MA vs KOOCH") next = true;  // the sim is deterministic
+  }
+  KIMIA_REQUIRE(semi && sim && next);
+  KIMIA_REQUIRE(editor.hudLines()[0] == "FULL TIME  MA 1 - 0 ANHA");
+
+  // «بازی بعدی»: the final, against the simulated semi's winner.
+  KIMIA_REQUIRE(editor.tournamentNextMatch());
+  KIMIA_REQUIRE(editor.tournamentMatch() == 1U);
+  KIMIA_REQUIRE(std::string(editor.tournamentRoundName()) == "FINAL");
+  KIMIA_REQUIRE(editor.playing());
+  KIMIA_REQUIRE(editor.matchScoreText().find("KOOCH") != std::string::npos);
+
+  // The final is real too: 1-0 to MA and the ladder names its champion.
+  scoreAndFinish(editor, false);
+  KIMIA_REQUIRE(editor.tournamentComplete());
+  bool finalLine = false, champion = false;
+  for (const std::string& line : editor.tournamentHudLines()) {
+    if (line == "FINAL MA 1 - 0 KOOCH") finalLine = true;
+    if (line == "CHAMPION: MA") champion = true;
+  }
+  KIMIA_REQUIRE(finalLine && champion);
+  KIMIA_REQUIRE(std::string(kimia::musicPhaseFor(editor)) == "tournament");
+  editor.endTournament();
+  KIMIA_REQUIRE(!editor.tournamentActive());
+  KIMIA_REQUIRE(std::string(kimia::musicPhaseFor(editor)) == "menu");
+}
+
+KIMIA_TEST(world_tournament_lose_the_semi_and_play_off_third) {
+  WorldEditor editor;
+  tournamentPitch(editor);
+  KIMIA_REQUIRE(editor.startTournament());
+  // The semi is lost: an own goal hands ANHA the tie.
+  scoreAndFinish(editor, true);
+  KIMIA_REQUIRE(editor.teamScore(2U) == 1U);
+  bool next = false;
+  for (const std::string& line : editor.tournamentHudLines()) {
+    if (line == "NEXT  3RD  MA vs BACHEHA") next = true;  // the sim is deterministic
+  }
+  KIMIA_REQUIRE(next);
+  // The play-off is a real fixture; the final (without the player) is the
+  // one that gets simulated — and it names the champion.
+  KIMIA_REQUIRE(editor.tournamentNextMatch());
+  KIMIA_REQUIRE(std::string(editor.tournamentRoundName()) == "3RD");
+  KIMIA_REQUIRE(editor.matchScoreText().find("BACHEHA") != std::string::npos);
+  scoreAndFinish(editor, true);
+  KIMIA_REQUIRE(editor.tournamentComplete());
+  bool third = false, simFinal = false, champion = false;
+  for (const std::string& line : editor.tournamentHudLines()) {
+    if (line == "3RD   MA 0 - 1 BACHEHA") third = true;
+    if (line == "FINAL ANHA 2 - 1 KOOCH (SIM)") simFinal = true;
+    if (line == "CHAMPION: ANHA") champion = true;
+  }
+  KIMIA_REQUIRE(third && simFinal && champion);
+}

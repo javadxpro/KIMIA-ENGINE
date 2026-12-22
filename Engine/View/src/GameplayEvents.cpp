@@ -63,6 +63,9 @@ std::vector<const char*> pumpGameplayEvents(WorldEditor& editor) {
 }
 
 const char* musicPhaseFor(const WorldEditor& editor) {
+  // A tournament between fixtures plays the tournament theme instead of the
+  // menu's — the ladder screen is part of the competition.
+  if (editor.tournamentActive() && (!editor.playing() || editor.matchOver())) return "tournament";
   if (!editor.playing() || !editor.matchMode() || editor.matchOver()) return "menu";
   if (editor.goldenGoalActive()) return "overtime";
   return editor.matchClock() > editor.world().profile.matchSeconds * 0.5 ? "first" : "second";
