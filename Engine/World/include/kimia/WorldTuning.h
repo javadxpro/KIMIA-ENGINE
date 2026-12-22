@@ -97,6 +97,15 @@ inline constexpr f64 kTournamentOpponentSkill[kTournamentCrews] = {0.70, 0.80, 0
 // Crew strength for the simulated fixtures (goals scale with the gap).
 inline constexpr i32 kTournamentStrength[kTournamentCrews] = {3, 3, 2, 4};
 
+// --- Gamebreaker (stage 38) ---
+// Landed tricks and pannas pour their style points into the meter; this
+// many points fills it and arms the Gamebreaker.
+inline constexpr u32 kGamebreakerStyle = 100U;
+// The powered-up window, seconds.
+inline constexpr f64 kGamebreakerSeconds = 8.0;
+// The special shot's power multiplier on the player's kick.
+inline constexpr f64 kGamebreakerShotBoost = 1.75;
+
 // --- Computer players (stage 27) ---
 // Only the closest team-mate on each side actually goes for the ball. The
 // rest hold their shape, or a match turns into every player chasing the

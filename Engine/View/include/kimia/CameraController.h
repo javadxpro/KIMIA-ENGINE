@@ -77,6 +77,10 @@ class CameraController {
   // `distance` around every frame, so the manual zoom is kept here and used
   // as the resting point to work from.
   f64 restingDistance_ = OrbitCamera::kDefaultDistance;
+  // Gamebreaker camera shake (stage 38): while the window burns the eye
+  // jitters. update() records the state; applyTo() shakes with it.
+  f64 shakeTime_ = 0.0;
+  bool shakeOn_ = false;
   // Seconds since the player last orbited the view by hand; past a short
   // pause the play camera resumes its walk home to the goal.
   f64 userOrbitIdle_ = 0.0;

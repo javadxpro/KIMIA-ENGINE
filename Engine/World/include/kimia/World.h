@@ -543,6 +543,23 @@ class WorldEditor {
   // when nothing is being announced.
   std::string hudAnnounceText() const;
 
+  // --- Gamebreaker (stage 38) ---
+  // Landed tricks and pannas pour their style points into the meter;
+  // gamebreakerCharge() is that fill, 0..1, and 1.0 means READY.
+  f64 gamebreakerCharge() const { return gamebreakerCharge_; }
+  bool gamebreakerReady() const { return gamebreakerCharge_ >= 1.0 && !gamebreakerActive_; }
+  bool gamebreakerActive() const { return gamebreakerActive_; }
+  // How many seconds of the powered-up window are left (0 when it is off).
+  f64 gamebreakerSeconds() const { return gamebreakerActive_ ? gamebreakerTimer_ : 0.0; }
+  // Spends the full meter. For kGamebreakerSeconds the player's kick is a
+  // Gamebreaker shot (kGamebreakerShotBoost power — «شوتِ ویژه») and a goal
+  // scored by the player's side counts DOUBLE («امتیازِ دوبرابر»). False
+  // when the meter is not full or the match is not live.
+  bool activateGamebreaker();
+  // HUD line: the meter's bar, or the live countdown — "" when it has
+  // nothing to say (tricks off, or not a match).
+  std::string gamebreakerHudText() const;
+
   // --- Street tournament (stage 37) ---
   // A 4-crew knockout ladder: the player's crew plays their own fixtures for
   // real — the semi-final, then the final or the third-place match — while
@@ -1501,6 +1518,10 @@ class WorldEditor {
   u32 lastToucherTeam_ = 0U;  // their team (0 = nobody has yet)
   f64 lastTouchAge_ = 1e9;    // seconds since that touch
   f64 pannaTrickSuppress_ = 0.0;             // the nutmeg trick already counted
+  // --- Gamebreaker (stage 38) ---
+  f64 gamebreakerCharge_ = 0.0;   // meter fill, 0..1 (style points / kGamebreakerStyle)
+  bool gamebreakerActive_ = false;  // the powered-up window is burning
+  f64 gamebreakerTimer_ = 0.0;    // seconds left in the window
   std::map<u32, f64> pannaCooldown_;         // per defender, seconds remaining
   std::map<u32, Vec3> pannaEntry_;           // where the ball entered their stance
   std::map<u32, f64> pannaEntrySpeed_;       // how fast it did

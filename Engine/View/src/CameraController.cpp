@@ -56,6 +56,9 @@ void CameraController::update(const WorldEditor& editor, f64 dt) {
     userOrbitIdle_ = 0.0;
   }
   orbit_.center = editor.cameraTarget();
+  // The Gamebreaker shakes the whole street: remember the state for applyTo.
+  shakeOn_ = editor.gamebreakerActive();
+  shakeTime_ += dt;
   // A broadcast camera pulls back as the play spreads out; ease toward it so
   // the zoom never snaps.
   const f64 wantedDistance = editor.cameraDistance(restingDistance_);
@@ -74,7 +77,14 @@ void CameraController::update(const WorldEditor& editor, f64 dt) {
 }
 
 void CameraController::applyTo(RenderScene& scene, i32 width, i32 height) const {
-  const Vec3 eyeNow = orbit_.eye();
+  Vec3 eyeNow = orbit_.eye();
+  // The Gamebreaker shake: a small, quick jitter on the eye, deterministic
+  // in the shake clock so every frame is reproducible.
+  if (shakeOn_) {
+    eyeNow = Vec3{eyeNow.x + std::sin(shakeTime_ * 37.0) * 0.06,
+                  eyeNow.y + std::sin(shakeTime_ * 53.0) * 0.04,
+                  eyeNow.z + std::sin(shakeTime_ * 41.0) * 0.06};
+  }
   scene.cameraPosition = eyeNow;
   scene.view = Mat4::lookAt(eyeNow, orbit_.target(), Vec3{0.0, 1.0, 0.0});
   const f64 aspect = height > 0 ? static_cast<f64>(width) / static_cast<f64>(height) : 1.0;

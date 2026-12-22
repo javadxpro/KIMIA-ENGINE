@@ -961,3 +961,82 @@ KIMIA_TEST(world_tournament_lose_the_semi_and_play_off_third) {
   }
   KIMIA_REQUIRE(third && simFinal && champion);
 }
+
+// --- Stage 38: Gamebreaker --------------------------------------------------
+// Landed tricks pour style into the meter; a full meter arms the Gamebreaker.
+// Triggering it spends the meter on one powered-up window: the player's kick
+// becomes the special shot (1.75x) and a goal by the player's side counts
+// double. The HUD shows the bar, the camera shakes.
+
+KIMIA_TEST(world_gamebreaker_full_meter_special_shot_and_double_goal) {
+  WorldEditor editor;
+  createWorldFor(editor, "street");
+  addGolfBall(editor, Vec3{0.0, 0.0, 0.0});
+  exitPlace(editor);
+  addGoal(editor, 1, Vec3{0.0, 0.0, -2.0});  // the far net: team 2's goal
+  exitPlace(editor);
+  editor.choose(3);  // PLAY
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 0.0});
+
+  // The meter drinks style points: landed roulettes (30 each) fill it.
+  KIMIA_REQUIRE(!editor.gamebreakerReady());
+  for (i32 t = 0; t < 4 && !editor.gamebreakerReady(); ++t) {
+    editor.setBallPosition(Vec3{0.3, editor.world().ball.radius, 0.0});
+    editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+    KIMIA_REQUIRE(editor.startTrick(WorldEditor::Trick::Roulette));
+    editor.update(kimia::kTrickRouletteTime + 0.01);
+  }
+  KIMIA_REQUIRE(editor.gamebreakerReady());
+  KIMIA_REQUIRE(editor.gamebreakerCharge() >= 1.0);
+  // The bar reaches the HUD, full and labelled.
+  bool readyLine = false;
+  for (const std::string& line : editor.hudLines())
+    if (line == "GB [##########] READY") readyLine = true;
+  KIMIA_REQUIRE(readyLine);
+
+  // Triggered: the shot is a special one («شوتِ ویژه با احتمالِ گلِ بالا»).
+  const f64 plain = editor.shotSpeed(1.0);
+  KIMIA_REQUIRE(editor.activateGamebreaker());
+  KIMIA_REQUIRE(editor.gamebreakerActive());
+  KIMIA_REQUIRE(editor.shotSpeed(1.0) >= plain * 1.6);
+  bool liveLine = false;
+  for (const std::string& line : editor.hudLines())
+    if (line.find("GAMEBREAKER") == 0 && line.find("2X GOALS") != std::string::npos) liveLine = true;
+  KIMIA_REQUIRE(liveLine);
+
+  // Walk-kick it in at Gamebreaker power — a real shot, a real goal.
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 0.6});
+  editor.setBallPosition(Vec3{0.0, editor.world().ball.radius, 0.0});
+  editor.setBallVelocity(Vec3{0.0, 0.0, 0.0});
+  editor.setMoveInput(0.0, -1.0);
+  editor.update(0.0);  // the kick fires
+  editor.setMoveInput(0.0, 0.0);
+  bool scored = false;
+  for (i32 i = 0; i < 600; ++i) {
+    editor.update(1.0 / 60.0);
+    if (editor.celebrating()) {
+      scored = true;
+      break;
+    }
+  }
+  KIMIA_REQUIRE(scored);
+  // «امتیازِ دوبرابر»: the Gamebreaker goal counts TWO — and the special
+  // shot is spent on the goal that used it.
+  KIMIA_REQUIRE(editor.teamScore(1U) == 2U);
+  KIMIA_REQUIRE(!editor.gamebreakerActive());
+  KIMIA_REQUIRE(near(editor.gamebreakerSeconds(), 0.0));
+}
+
+KIMIA_TEST(world_gamebreaker_needs_a_full_meter_and_a_live_match) {
+  WorldEditor editor;
+  streetAtTheFeet(editor);
+  // An empty meter refuses: the button must not fire a blank.
+  KIMIA_REQUIRE(!editor.gamebreakerReady());
+  KIMIA_REQUIRE(!editor.activateGamebreaker());
+  KIMIA_REQUIRE(!editor.gamebreakerActive());
+  // The bar is on the HUD from the start, filling with the street.
+  bool empty = false;
+  for (const std::string& line : editor.hudLines())
+    if (line == "GB [----------]") empty = true;
+  KIMIA_REQUIRE(empty);
+}

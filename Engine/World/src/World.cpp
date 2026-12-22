@@ -958,11 +958,49 @@ std::string WorldEditor::matchScoreText() const {
 
 // One goal for a side. «score» stays the plain goal counter every non-match
 // world has always used, so nothing about a kickabout changed.
+// --- Gamebreaker (stage 38) ---
+//
+// The meter drinks style; a full meter arms the Gamebreaker. Triggering it
+// spends the meter on one powered-up window: the player's kick becomes the
+// special shot and a goal by the player's side counts double.
+bool WorldEditor::activateGamebreaker() {
+  if (!matchMode() || !playing() || matchOver_ || roundOver()) return false;
+  if (gamebreakerActive_ || gamebreakerCharge_ < 1.0) return false;
+  gamebreakerCharge_ = 0.0;
+  gamebreakerActive_ = true;
+  gamebreakerTimer_ = kGamebreakerSeconds;
+  announce("GAMEBREAKER!");
+  return true;
+}
+
+std::string WorldEditor::gamebreakerHudText() const {
+  if (!world_.profile.tricks || !matchMode()) return std::string();
+  if (gamebreakerActive_) {
+    char buf[48];
+    std::snprintf(buf, sizeof(buf), "GAMEBREAKER %.1fS  2X GOALS", gamebreakerTimer_);
+    return buf;
+  }
+  const f64 fill = std::min(1.0, std::max(0.0, gamebreakerCharge_));
+  const int cells = static_cast<int>(std::lround(fill * 10.0));
+  std::string bar = "GB [";
+  for (int i = 0; i < 10; ++i) bar += i < cells ? '#' : '-';
+  bar += "]";
+  if (fill >= 1.0) bar += " READY";
+  return bar;
+}
+
 void WorldEditor::creditGoal(u32 team) {
   ++world_.score;
   if (!matchMode()) return;
   if (team == 1U) ++world_.scoreTeam1;
   if (team == 2U) ++world_.scoreTeam2;
+  // A Gamebreaker goal counts double — and the special shot is spent on it.
+  if (gamebreakerActive_ && team == 1U) {
+    ++world_.scoreTeam1;
+    gamebreakerActive_ = false;
+    gamebreakerTimer_ = 0.0;
+    announce("GAMEBREAKER GOAL! +2");
+  }
   // The goal that ends sudden death. The celebration still plays — the
   // Goal screen's timer ends the match afterwards (it already checks
   // matchOver_), so the winner is announced over the cheering.
@@ -1035,6 +1073,9 @@ void WorldEditor::enterPlay() {
   pannaCooldown_.clear();
   pannaEntry_.clear();
   pannaEntrySpeed_.clear();
+  gamebreakerCharge_ = 0.0;
+  gamebreakerActive_ = false;
+  gamebreakerTimer_ = 0.0;
   announceTimer_ = 0.0;
   announceText_.clear();
   if (matchMode()) {
@@ -1053,6 +1094,11 @@ void WorldEditor::update(f64 hostSeconds) {
   // landed trick, a panna, half time) is the same kind of line.
   updateDialogue(hostSeconds);
   announceTimer_ = std::max(0.0, announceTimer_ - hostSeconds);
+  // The Gamebreaker window burns down and switches itself off.
+  if (gamebreakerActive_) {
+    gamebreakerTimer_ = std::max(0.0, gamebreakerTimer_ - hostSeconds);
+    if (gamebreakerTimer_ <= 0.0) gamebreakerActive_ = false;
+  }
   // Full time books the tournament result — once, whatever ended the match.
   if (tournamentActive_ && matchOver_ && !tournamentScored_) recordTournamentMatch();
   if (paused_ && playing()) return;  // toolbar Pause: the sim freezes, the menus don't
@@ -1667,7 +1713,10 @@ bool WorldEditor::ballAtRest() const {
 Vec3 WorldEditor::aimDirection() const { return Vec3{-std::sin(aimYaw_), 0.0, -std::cos(aimYaw_)}; }
 
 f64 WorldEditor::shotSpeed(f64 power) const {
-  return world_.profile.kickBase + std::min(1.0, std::max(0.0, power)) * world_.profile.kickSpeedScale;
+  f64 speed = world_.profile.kickBase + std::min(1.0, std::max(0.0, power)) * world_.profile.kickSpeedScale;
+  // The Gamebreaker special shot: the charged shot is powered up too.
+  if (gamebreakerActive_) speed *= kGamebreakerShotBoost;
+  return speed;
 }
 
 void WorldEditor::setCurl(f64 curl) {
@@ -1960,6 +2009,9 @@ void WorldEditor::updateTrick(f64 seconds) {
     }
   }
   styleScore_ += trickPoints(finished);
+  // Style pours into the Gamebreaker meter too.
+  gamebreakerCharge_ = std::min(
+      1.0, gamebreakerCharge_ + static_cast<f64>(trickPoints(finished)) / static_cast<f64>(kGamebreakerStyle));
   lastTrick_ = finished;
   events_.push_back(GameEvent::Trick);
   // The announcement, and the nutmeg's panna: «لایی» is the whole point of
@@ -2034,6 +2086,9 @@ void WorldEditor::updatePanna(f64 seconds) {
     pannaCooldown_[id] = kPannaCooldown;
     if (lastToucherTeam_ == 1U) {
       styleScore_ += kPannaPoints;
+      // A panna fills the Gamebreaker meter like any other style.
+      gamebreakerCharge_ = std::min(
+          1.0, gamebreakerCharge_ + static_cast<f64>(kPannaPoints) / static_cast<f64>(kGamebreakerStyle));
       announce("PANNA! +1 +" + std::to_string(kPannaPoints) + " STYLE");
     } else {
       announce("PANNA! ANHA +1");
@@ -3334,7 +3389,10 @@ usize WorldEditor::objectCount() const {
 }
 
 f64 WorldEditor::kickSpeed() const {
-  return world_.profile.kickBase + world_.player.speed * world_.profile.kickSpeedScale;
+  f64 speed = world_.profile.kickBase + world_.player.speed * world_.profile.kickSpeedScale;
+  // The Gamebreaker special shot: the same kick, powered up.
+  if (gamebreakerActive_) speed *= kGamebreakerShotBoost;
+  return speed;
 }
 
 // --- HUD / events / camera ---
@@ -3467,6 +3525,11 @@ std::vector<std::string> WorldEditor::hudLines() const {
     if (styleScore_ > 0U || pannas1_ + pannas2_ > 0U) {
       lines.push_back("STYLE " + std::to_string(styleScore_) + "   PANNA " +
                       std::to_string(pannas1_) + " - " + std::to_string(pannas2_));
+    }
+    // The Gamebreaker meter: the bar, or the live countdown while it burns.
+    {
+      const std::string gb = gamebreakerHudText();
+      if (!gb.empty()) lines.push_back(gb);
     }
     return lines;
   }

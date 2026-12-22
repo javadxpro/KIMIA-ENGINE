@@ -125,6 +125,8 @@ RoutedInput routeEditorInput(WorldEditor& editor, const InputState& input, f64 d
   if (input.pressed(Key::N)) editor.startTrick(WorldEditor::Trick::Nutmeg);
   if (input.pressed(Key::O)) editor.startTrick(WorldEditor::Trick::Roulette);
   if (input.pressed(Key::U)) editor.startTrick(WorldEditor::Trick::Juggle);
+  // --- Gamebreaker: spend the full meter on the special shot (stage 38) ---
+  if (input.pressed(Key::G)) editor.activateGamebreaker();
 
   // --- Movement ------------------------------------------------------------
   // Arrows and the left stick feed the same two numbers; the stick wins when
