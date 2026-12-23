@@ -27,6 +27,7 @@ struct WorldServerOptions {
   bool aiPredictivePass = false; // optional experimental neural pass filter
   std::string brandingDir;      // empty = auto-detect Branding/; "-" = skip intro
   std::string playWorld;        // non-empty = a published game, not the editor
+  bool gameMenu = false;        // published game opens on the cinematic title
   std::string unpackDir;        // embedded-asset unpack root (empty = system temp)
   bool desktopMode = false;     // native window + D3D11 (PC only)
   kimia::i32 frameWidth = 640;  // software-capture size (lower = cooler phone)

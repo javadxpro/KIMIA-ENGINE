@@ -168,6 +168,15 @@ class WorldEditor {
   void backToMenu();             // play: leave the game, back to the builder
   bool quitRequested() const { return quitRequested_; }
 
+  // --- The published game's menu (Title/ModeSelect/Controls/Paused) ---
+  void showTitle();              // published game with a menu: land on Title
+  void pauseGame();              // Play -> Paused (keeps the match state)
+  void resumeGame();             // Paused -> Play
+  bool menuCinematic() const;    // menu screens orbit the scene slowly
+  const char* currentScreenName() const { return screenName(screen_); }
+  i32 menuMode() const { return menuMode_; }
+  static const char* menuModeName(i32 mode);
+
   // --- Import directory (files the user can place in the scene) ---
   // The editor lists OBJ/FBX files from this directory in the catalog and
   // the user places them as Model_* entities (Unity-style: drop a file into
@@ -1265,6 +1274,9 @@ class WorldEditor {
     Main, Builder, Catalog, AskPlayer, AskBall, AskBlock, AskWallLen, AskWallAxis, AskGoal, Place,
     Manage, Move, ConfirmDelete, AskColor, AskEnvironment, Play, Goal, AskModelFile, AskModelSize,
     Inspector, AskProfile, RoundEnd, Lobby,
+    // The published game's cinematic menu: the scene plays behind a slow
+    // orbit while the browser shows the options.
+    Title, ModeSelect, Controls, Paused,
   };
   // clang-format on
   static const char* screenName(Screen screen);  // the stats line's "PLAY" / "PLACE" / ...
@@ -1430,6 +1442,8 @@ class WorldEditor {
   ParticleSystem particles_;
   u32 effectSeed_ = 1U;
   bool playOnly_ = false;
+  i32 menuMode_ = 0;  // Title's chosen game mode (menuModeName)
+  Screen menuBack_ = Screen::Title;  // where the Controls screen returns to
   std::vector<std::string> hudEvents_;
   std::string currentStage_ = "Main";
 

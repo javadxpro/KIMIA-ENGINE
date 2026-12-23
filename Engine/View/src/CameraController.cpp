@@ -39,6 +39,14 @@ void CameraController::applyInput(const CameraInput& input) {
 }
 
 void CameraController::update(const WorldEditor& editor, f64 dt) {
+  if (editor.menuCinematic()) {
+    // The menu's cinematic: the scene slowly orbits behind the options.
+    // A hand on the view wins — the drift resumes once it is let go.
+    userOrbitIdle_ += dt;
+    if (userOrbitIdle_ >= kCameraHomeDelay) orbit_.yaw += 0.12 * dt;
+    orbit_.center = editor.cameraTarget();
+    return;
+  }
   if (editor.cameraFollowsAim()) {
     // Chase camera: ease around behind the aim. A look drag still peeks
     // around; the camera settles back on its own.

@@ -516,6 +516,13 @@ std::string WorldEditor::lobbyTitle() const {
 
 std::string WorldEditor::menuTitle() const {
   switch (screen_) {
+    case Screen::Title: {
+      const std::string name = world_.profile.title.empty() ? world_.name : world_.profile.title;
+      return name + " — حالت: " + menuModeName(menuMode_);
+    }
+    case Screen::ModeSelect: return "کدام حالت بازی؟";
+    case Screen::Controls: return "کنترل‌ها — جهت‌ها: حرکت | شوت، پاس، ترفند: دکمه‌های پایین";
+    case Screen::Paused: return "بازی متوقف است";
     case Screen::Main: return "KIMIA World — منوی اصلی";
     case Screen::AskProfile: return "دنیای جدید: کدام بازی؟";
     case Screen::Builder: return world_.name + " (" + world_.profile.title + ") — سازنده";
@@ -579,6 +586,12 @@ std::string WorldEditor::menuTitle() const {
 
 std::vector<std::string> WorldEditor::optionLabels() const {
   switch (screen_) {
+    case Screen::Title: return {"شروع بازی", "حالت بازی", "کنترل‌ها", "خروج"};
+    case Screen::ModeSelect:
+      return {"مسابقهٔ ۵v۵", "پنای ۱v۱", "گل‌رَش", "تمرین آزاد", "پنالتی", "بازگشت"};
+    case Screen::Controls: return {"بازگشت"};
+    case Screen::Paused: return {"ادامه", "شروع دوباره", "کنترل‌ها", "منوی اصلی"};
+    case Screen::Play: return playOnly_ ? std::vector<std::string>{"توقف"} : std::vector<std::string>{};
     case Screen::Main: return {"دنیای جدید", "باز کردن دنیا", "خروج"};
     case Screen::Builder: return {"افزودن جسم", "مدیریت اجسام", "محیط", "بازی (PLAY)", "ذخیره", "منوی اصلی"};
     case Screen::Catalog:
@@ -650,7 +663,7 @@ std::vector<std::string> WorldEditor::optionLabels() const {
       // ladder: «بازی بعدی» walks it, and the champion screen starts a new
       // one.
       if (!matchMode())
-        return playOnly_ ? std::vector<std::string>{"دور جدید"} :
+        return playOnly_ ? std::vector<std::string>{"دور جدید", "منوی اصلی"} :
                            std::vector<std::string>{"دور جدید", "منو"};
       std::vector<std::string> labels;
       if (tournamentActive_ && !tournamentComplete_)
@@ -663,7 +676,7 @@ std::vector<std::string> WorldEditor::optionLabels() const {
         labels.push_back("پایان تورنومنت");
       else
         labels.push_back("تورنومنت");
-      if (!playOnly_) labels.push_back("منو");
+      if (!playOnly_) labels.push_back("منو"); else labels.push_back("منوی اصلی");
       return labels;
     }
     case Screen::Lobby: {
@@ -765,6 +778,45 @@ std::vector<std::pair<std::string, std::string>> WorldEditor::tapPad() const {
 
 void WorldEditor::choose(i32 optionIndex) {
   switch (screen_) {
+    case Screen::Title: {
+      if (optionIndex == 0) {
+        enterPlay();  // «شروع بازی» — the selected mode's match
+      } else if (optionIndex == 1) {
+        screen_ = Screen::ModeSelect;
+      } else if (optionIndex == 2) {
+        menuBack_ = Screen::Title;
+        screen_ = Screen::Controls;
+      } else if (optionIndex == 3) {
+        quitRequested_ = true;
+      }
+      break;
+    }
+    case Screen::ModeSelect: {
+      if (optionIndex >= 0 && optionIndex < 5) menuMode_ = optionIndex;
+      screen_ = Screen::Title;
+      break;
+    }
+    case Screen::Controls: {
+      screen_ = menuBack_;
+      break;
+    }
+    case Screen::Paused: {
+      if (optionIndex == 0) {
+        resumeGame();
+      } else if (optionIndex == 1) {
+        enterPlay();  // «شروع دوباره» — a fresh match
+      } else if (optionIndex == 2) {
+        menuBack_ = Screen::Paused;
+        screen_ = Screen::Controls;
+      } else if (optionIndex == 3) {
+        showTitle();
+      }
+      break;
+    }
+    case Screen::Play: {
+      if (optionIndex == 0) pauseGame();  // «توقف»
+      break;
+    }
     case Screen::Main: {
       if (optionIndex == 0) {
         // «دنیای جدید» asks which game first; one game skips the question.
@@ -1074,7 +1126,7 @@ void WorldEditor::choose(i32 optionIndex) {
           endTournament();
         } else if (optionIndex == 2) {
           endTournament();
-          backToMenu();
+          if (playOnly_) showTitle(); else backToMenu();
         }
         break;
       }
@@ -1086,9 +1138,11 @@ void WorldEditor::choose(i32 optionIndex) {
       } else if (optionIndex == 1) {
         if (matchMode() && !tournamentComplete_) startTournament();  // «تورنومنت»
         else if (matchMode() && tournamentComplete_) enterPlay();    // «دور جدید»
+        else if (playOnly_) showTitle();
         else backToMenu();
       } else if (optionIndex == 2) {
-        backToMenu();
+        if (playOnly_) showTitle();
+        else backToMenu();
       }
       break;
     }

@@ -536,6 +536,7 @@ int main(int argc, char** argv) {
   bool aiPredictivePass = false;
   std::string brandingDir = "-";  // intro OFF by default; --branding DIR opts in
   std::string playWorld;    // non-empty = a published game, not the editor
+  bool gameMenu = false;    // --menu: open the published game on the title
   bool desktopMode = false;
   i32 frameWidth = 640;  // software-capture size; the phone runs cooler with less
   i32 frameHeight = 480;
@@ -588,6 +589,10 @@ int main(int argc, char** argv) {
       // A published game: open this world and go straight into play, with
       // no builder anywhere on screen.
       playWorld = argv[++i];
+    } else if (arg == "--menu") {
+      // The published game opens on its cinematic title screen instead of
+      // dropping straight into the match.
+      gameMenu = true;
     } else if (arg == "--broker" && i + 1 < argc) {
       broker = argv[++i];
     } else if (arg == "--room" && i + 1 < argc) {
@@ -636,6 +641,7 @@ int main(int argc, char** argv) {
   opts.aiPredictivePass = aiPredictivePass;
   opts.brandingDir = brandingDir;
   opts.playWorld = playWorld;
+  opts.gameMenu = gameMenu;
   opts.desktopMode = desktopMode;
   opts.frameWidth = frameWidth;
   opts.frameHeight = frameHeight;
@@ -659,6 +665,7 @@ int runWorldServer(const WorldServerOptions& opts) {
   const std::string musicDir = opts.musicDir;
   std::string brandingDir = opts.brandingDir;
   const std::string playWorld = opts.playWorld;
+  const bool gameMenu = opts.gameMenu;
   const bool desktopMode = opts.desktopMode;
   const i32 frameWidth = opts.frameWidth;
   const i32 frameHeight = opts.frameHeight;
@@ -726,6 +733,7 @@ int runWorldServer(const WorldServerOptions& opts) {
     std::string startError;
     if (editor.startPublished(playWorld, startError)) {
       publishedGame = true;
+      if (gameMenu) editor.showTitle();  // the cinematic title, not straight in
     } else {
       std::printf("cannot open the game '%s': %s\n", playWorld.c_str(), startError.c_str());
       return 2;

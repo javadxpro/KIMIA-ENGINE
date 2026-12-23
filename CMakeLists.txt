@@ -464,6 +464,7 @@ add_executable(kimia_tests
     Tests/src/NetSessionTests.cpp
     Tests/src/NetMatchTests.cpp
     Tests/src/KoocheTests.cpp
+    Tests/src/StreetMenuTests.cpp
     Tests/src/KngTests.cpp
     Tests/src/WorldSquadTests.cpp
 )

@@ -3631,8 +3631,46 @@ const char* WorldEditor::screenName(Screen screen) {
     case Screen::AskProfile: return "PROFILE";
     case Screen::RoundEnd: return "ROUNDEND";
     case Screen::Lobby: return "LOBBY";
+    case Screen::Title: return "TITLE";
+    case Screen::ModeSelect: return "MODE";
+    case Screen::Controls: return "CONTROLS";
+    case Screen::Paused: return "PAUSED";
   }
   return "ROUNDEND";
+}
+
+// --- The published game's menu ----------------------------------------------
+
+// The game modes the title screen offers. «league» is the full 5v5 street
+// match; the others pick their rules when the match starts.
+const char* WorldEditor::menuModeName(i32 mode) {
+  switch (mode) {
+    case 1: return "پنای ۱v۱";
+    case 2: return "گل‌رَش";
+    case 3: return "تمرین آزاد";
+    case 4: return "پنالتی";
+    default: return "مسابقهٔ ۵v۵";
+  }
+}
+
+void WorldEditor::showTitle() {
+  if (!hasWorld_) return;
+  playOnly_ = true;
+  screen_ = Screen::Title;
+}
+
+void WorldEditor::pauseGame() {
+  if (screen_ != Screen::Play) return;
+  screen_ = Screen::Paused;
+}
+
+void WorldEditor::resumeGame() {
+  if (screen_ != Screen::Paused) return;
+  screen_ = Screen::Play;
+}
+
+bool WorldEditor::menuCinematic() const {
+  return screen_ == Screen::Title || screen_ == Screen::ModeSelect || screen_ == Screen::Controls;
 }
 
 // --- The alley lobby ---------------------------------------------------------

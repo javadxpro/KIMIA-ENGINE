@@ -354,6 +354,22 @@ bool crossSiteRequest(const std::string& request) {
 // breaks that by pointing a public name at 127.0.0.1, and the only trace it
 // leaves is that Host. So the Host has to be a loopback name (with or
 // without a port), or absent (an HTTP/1.0 client).
+// A rejected visitor gets a dark page that says what to do — not a bare word
+// on the browser's white default. The token itself is never printed here.
+const char* const kAuthHintPage =
+    "<!doctype html><html dir=\"rtl\"><head><meta charset=\"utf-8\">"
+    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+    "<title>KIMIA</title><style>body{background:#101014;color:#e8e8ec;"
+    "font-family:system-ui,sans-serif;display:flex;min-height:100vh;"
+    "align-items:center;justify-content:center;margin:0}div{max-width:26rem;"
+    "padding:0 1.5rem;line-height:2.1;text-align:center}code{background:#23232c;"
+    "padding:2px 8px;border-radius:6px}</style></head><body><div>"
+    "بازی در حالِ اجراست، ولی این آدرس <b>توکن</b> ندارد."
+    "<br>همان لینک را باز کنید و در انتهای آدرس این را اضافه کنید:"
+    "<br><code dir=\"ltr\">?token=YOUR_TOKEN</code>"
+    "<br><small>توکن را مدیرِ سرور (در گفتگو) می‌دهد.</small>"
+    "</div></body></html>";
+
 bool loopbackHost(const std::string& hostHeader) {
   if (hostHeader.empty()) return true;
   std::string host = asciiLowered(hostHeader);
@@ -566,13 +582,13 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
   // page is not local at all. (With a token the token decides; a LAN bind
   // has no fixed name to check against.)
   if (impl->authToken.empty() && !loopbackHost(headerValue(request, "Host"))) {
-    sendAll(socket, httpResponse(statusLine(403), "text/plain; charset=utf-8", "host not allowed"));
+    sendAll(socket, httpResponse(statusLine(403), "text/html; charset=utf-8", kAuthHintPage));
     closeSocket(socket);
     return;
   }
 
   if (!authorized(request, impl->authToken)) {
-    sendAll(socket, httpResponse(statusLine(401), "text/plain; charset=utf-8", "unauthorized"));
+    sendAll(socket, httpResponse(statusLine(401), "text/html; charset=utf-8", kAuthHintPage));
     closeSocket(socket);
     return;
   }
