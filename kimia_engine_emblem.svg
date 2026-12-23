@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">KIMIA Engine Emblem</title>
+  <desc id="desc">A clean geometric K emblem with a subtle gear motif and violet orbit, designed as a game splash logo or watermark.</desc>
+  <defs>
+    <linearGradient id="violet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#D9B8FF"/>
+      <stop offset=".52" stop-color="#A855F7"/>
+      <stop offset="1" stop-color="#6D28D9"/>
+    </linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#C7C5D4"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Transparent background: suitable for in-game overlays and splash screens. -->
+  <g transform="translate(256 222)">
+    <!-- Minimal gear silhouette -->
+    <path d="M-24-166h48l10 25 24 9 23-13 34 34-13 23 9 24 25 10v48l-25 10-9 24 13 23-34 34-23-13-24 9-10 25h-48l-10-25-24-9-23 13-34-34 13-23-9-24-25-10v-48l25-10 9-24-13-23 34-34 23 13 24-9z"
+          fill="none" stroke="url(#violet)" stroke-width="10" stroke-linejoin="round" opacity=".95"/>
+    <!-- Bold K monogram -->
+    <path d="M-92-116h54v91l91-91h68L12-8l112 124H54L-38 17v99h-54z"
+          fill="url(#silver)" stroke="#171225" stroke-width="8" stroke-linejoin="round"/>
+    <!-- Orbit accent -->
+    <path d="M-166 91C-104 163 72 165 169 64" fill="none" stroke="url(#violet)" stroke-width="13" stroke-linecap="round"/>
+    <path d="M145 44l28 20-35 8" fill="none" stroke="#D9B8FF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <!-- Wordmark -->
+  <text x="256" y="420" text-anchor="middle" fill="url(#silver)"
+        font-family="Arial, Helvetica, sans-serif" font-size="54" font-weight="800" letter-spacing="9">KIMIA</text>
+  <text x="256" y="462" text-anchor="middle" fill="#A855F7"
+        font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="700" letter-spacing="11">ENGINE</text>
+</svg>
