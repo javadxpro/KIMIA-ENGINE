@@ -660,6 +660,54 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
          Mat4::translation(editor.ballPosition()) * Mat4::scaling(Vec3{ballRadius, ballRadius, ballRadius}),
          editor.world().ball.color, 0.3});
   }
+  // --- Stage 39: the sun's shadows and the rain --------------------------
+  //
+  // The software rasteriser has no shadow pass, so the sun's shadows are
+  // scene geometry: one soft dark disc per player and one under the ball,
+  // stretched along the sun's slant (sunDirectionAt is the light's TRAVEL —
+  // it points down while the sun is up). They walk with the players and grow
+  // longer as the afternoon wears on — dynamic shadows, deterministic in the
+  // frame that draws them.
+  const Vec3 sun = sunDirectionAt(hour);
+  if (sun.y < -0.05) {
+    const f64 slant = std::min(2.5, std::sqrt(sun.x * sun.x + sun.z * sun.z) / std::max(0.25, -sun.y));
+    const Mat4 spin = Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, std::atan2(sun.x, sun.z)).toMat4();
+    auto disc = [&](const Vec3& center, f64 radius) {
+      scene.objects.push_back(
+          {&sphereMesh_,
+           Mat4::translation(center) * spin *
+               Mat4::scaling(Vec3{radius * (1.0 + slant), 0.02, radius * (1.0 + 0.3 * slant)}),
+           Vec3{0.07, 0.07, 0.08}, 1.0});
+    };
+    if ((editor.playing() || editor.inLobby()) && editor.squadCount() > 1U) {
+      for (const u32 id : editor.squadIds()) {
+        const Vec3 at = editor.squadPosition(id);
+        disc(Vec3{at.x, 0.012, at.z}, 0.45);
+      }
+    }
+    if (!editor.arenaMode() && (editor.world().scene.find("Ball") != 0 || editor.playing())) {
+      const Vec3 ballAt = editor.ballPosition();
+      disc(Vec3{ballAt.x, 0.012, ballAt.z}, std::max(0.12, editor.world().ball.radius * 1.15));
+    }
+  }
+  // Rain: thin lit streaks falling around the play, wrapped by the figure
+  // clock. The profile's rain is what makes them — a dry world has none.
+  if (rain > 0.02) {
+    const f64 t = editor.figureClock();
+    const Vec3 center = editor.cameraTarget();
+    const i32 streaks = 24 + static_cast<i32>(rain * 48.0);
+    for (i32 i = 0; i < streaks; ++i) {
+      const f64 h1 = std::fmod(std::fabs(std::sin(static_cast<f64>(i) * 12.9898) * 43758.5453), 1.0);
+      const f64 h2 = std::fmod(std::fabs(std::sin(static_cast<f64>(i) * 78.233) * 12543.853), 1.0);
+      const f64 x = center.x + (h1 * 2.0 - 1.0) * 15.0;
+      const f64 z = center.z + (h2 * 2.0 - 1.0) * 15.0;
+      const f64 fall = std::fmod(h1 * 7.0 + h2 * 5.0 - t * 9.0, 8.5);
+      const f64 y = 0.2 + (fall < 0.0 ? fall + 8.5 : fall);
+      scene.objects.push_back({&cubeMesh_,
+                               Mat4::translation(Vec3{x, y, z}) * Mat4::scaling(Vec3{0.015, 0.45, 0.015}),
+                               Vec3{0.62, 0.66, 0.75}, 1.0});
+    }
+  }
   // Ghost preview while placing, selection markers while managing.
   if (editor.placing()) addGhostShape(scene, editor);
   // Particles: small camera-facing cubes. A cube rather than a sprite because
