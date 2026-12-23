@@ -167,27 +167,38 @@ int runGpuInfo() {
 // here moved into Engine/View (RenderSceneBuilder); these four are the
 // app's own presentation of the engine's HUD lines.
 const Vec3 kHudText{1.0, 1.0, 1.0};
+const Vec3 kHudAccent{0.96, 0.80, 0.28};  // gold, the court's trim colour
+const Vec3 kHudQuiet{0.82, 0.85, 0.90};
 const Vec3 kHudBackdrop{0.0, 0.0, 0.0};
 const Vec3 kPowerFill{1.0, 0.55, 0.1};
 const Vec3 kPowerBack{0.15, 0.15, 0.15};
 constexpr i32 kHudScale = 2;  // 10x14 pixel glyphs
 constexpr i32 kHudMargin = 8;
 
-// The on-frame HUD: game lines top-left, the power meter bottom-centre.
-// Drawn into the captured frame, so it looks the same on GL and software.
+// The on-frame HUD: a broadcast score bug — one slim strip centred at the
+// top, the score line gold and the detail lines quiet underneath, closed by
+// a gold rule. The old top-left block read like a debug overlay. Drawn into
+// the captured frame, so it looks the same on GL and software.
 void drawHud(Image& image, const WorldEditor& editor) {
   const std::vector<std::string> lines = editor.hudLines();
   if (!lines.empty()) {
     i32 widest = 0;
     for (const std::string& line : lines) widest = std::max(widest, kimia::font::textWidth(line, kHudScale));
-    const i32 lineStep = kimia::font::textHeight(kHudScale) + kHudScale * 2;
-    const i32 boxWidth = widest + kHudMargin * 2;
-    const i32 boxHeight = static_cast<i32>(lines.size()) * lineStep + kHudMargin * 2 - kHudScale * 2;
-    kimia::font::fillRect(image, kHudMargin, kHudMargin, boxWidth, boxHeight, kHudBackdrop, 0.55);
+    const i32 lineStep = kimia::font::textHeight(kHudScale) + kHudScale;
+    const i32 padX = kHudMargin * 2;
+    const i32 boxWidth = widest + padX * 2;
+    const i32 boxHeight = static_cast<i32>(lines.size()) * lineStep + kHudMargin;
+    const i32 boxX = (image.width - boxWidth) / 2;
+    const i32 boxY = kHudMargin;
+    kimia::font::fillRect(image, boxX, boxY, boxWidth, boxHeight, kHudBackdrop, 0.5);
     for (usize i = 0; i < lines.size(); ++i) {
-      kimia::font::drawText(image, kHudMargin * 2, kHudMargin * 2 + static_cast<i32>(i) * lineStep, lines[i],
-                            kHudText, kHudScale);
+      const i32 textW = kimia::font::textWidth(lines[i], kHudScale);
+      kimia::font::drawText(image, boxX + (boxWidth - textW) / 2,
+                            boxY + kHudMargin / 2 + static_cast<i32>(i) * lineStep, lines[i],
+                            i == 0U ? kHudAccent : kHudQuiet, kHudScale);
     }
+    kimia::font::fillRect(image, boxX, boxY + boxHeight - kHudScale * 2, boxWidth, kHudScale * 2, kHudAccent,
+                          0.9);
   }
   const f64 power = editor.hudPower();
   if (power >= 0.0) {

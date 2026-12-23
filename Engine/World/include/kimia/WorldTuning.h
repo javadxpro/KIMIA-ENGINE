@@ -267,8 +267,11 @@ inline constexpr f64 kCameraFollowRate = 6.0;
 // A broadcast camera pulls back as the ball and player separate: this is
 // the closest it ever gets, and how much further per meter between them.
 inline constexpr f64 kCameraBroadcastNear = 7.0;
-inline constexpr f64 kCameraBroadcastPerMeter = 0.9;
-inline constexpr f64 kCameraBroadcastFar = 18.0;
+// A broadcast camera stays a touchline camera: the old pull-back ran to 18
+// metres and turned the match into a drone shot of a toy box. It now eases
+// out gently and never leaves the cinematic band.
+inline constexpr f64 kCameraBroadcastPerMeter = 0.4;
+inline constexpr f64 kCameraBroadcastFar = 10.5;
 // --- The laws of the game (stage 29) ---
 // How long play is stopped for a restart (throw-in, free kick) before the
 // ball is live again, in seconds.

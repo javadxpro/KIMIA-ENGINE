@@ -670,14 +670,14 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
   // frame that draws them.
   const Vec3 sun = sunDirectionAt(hour);
   if (sun.y < -0.05) {
-    const f64 slant = std::min(2.5, std::sqrt(sun.x * sun.x + sun.z * sun.z) / std::max(0.25, -sun.y));
+    const f64 slant = std::min(1.15, std::sqrt(sun.x * sun.x + sun.z * sun.z) / std::max(0.25, -sun.y));
     const Mat4 spin = Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, std::atan2(sun.x, sun.z)).toMat4();
     auto disc = [&](const Vec3& center, f64 radius) {
       scene.objects.push_back(
           {&sphereMesh_,
            Mat4::translation(center) * spin *
                Mat4::scaling(Vec3{radius * (1.0 + slant), 0.02, radius * (1.0 + 0.3 * slant)}),
-           Vec3{0.07, 0.07, 0.08}, 1.0});
+           Vec3{0.12, 0.12, 0.135}, 1.0});
     };
     if ((editor.playing() || editor.inLobby()) && editor.squadCount() > 1U) {
       for (const u32 id : editor.squadIds()) {

@@ -122,6 +122,27 @@ Vec3 WorldEditor::clampCameraEye(const Vec3& target, const Vec3& wanted) const {
   }
   Vec3 out = target + direction * allowed;
   if (out.y < kCameraMinHeight) out.y = kCameraMinHeight;
+  // The up-angled ray can sail clean OVER the boards and leave the eye
+  // outside the box, so the bottom of the frame becomes a wall edge. A
+  // second ray at shoulder height keeps the eye's horizontal stand inside
+  // the walls whatever the pitch angle: the camera may rise as high as it
+  // likes, but it never stands past a board. Only during play — in the
+  // editor the user may orbit anywhere.
+  if (playing()) {
+    Vec3 flat{out.x - target.x, 0.0, out.z - target.z};
+    const f64 flatLength = flat.length();
+    if (flatLength > 1e-4) {
+      const Vec3 flatDir = flat / flatLength;
+      const Vec3 shoulder{target.x, 2.2, target.z};
+      const PhysicsWorld::RayHit wall =
+          physics_.raycast(shoulder, flatDir, flatLength, 0U, physics_.characterIds());
+      if (wall.hit && wall.distance < flatLength) {
+        const f64 allowedFlat = std::max(kCameraMinClearance, wall.distance - kCameraWallGap);
+        out.x = target.x + flatDir.x * allowedFlat;
+        out.z = target.z + flatDir.z * allowedFlat;
+      }
+    }
+  }
   return out;
 }
 
