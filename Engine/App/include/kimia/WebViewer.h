@@ -24,6 +24,13 @@ struct Menu {
   std::string title;
   std::vector<PadButton> holds;
   std::vector<PadButton> taps;
+  // How the page should DRESS this menu (the published game's street menu):
+  // "title" (cinematic start), "menu" (a list screen), "controls",
+  // "pause", "play" (the title line is a live scoreboard), or "" for the
+  // editor's plain pages. Optional: old pages ignore it.
+  std::string kind;
+  // The game's display name («لیگ خیابانی») — the wordmark under the emblem.
+  std::string game;
 };
 
 // Input drained from the web page. `held` is LEVEL state (server keeps it),
@@ -41,9 +48,12 @@ struct DrainedInput {
 // to is a player, and a route into the builder is a way to break it.
 // `uiFont` dresses the page (menu title and buttons especially) in the
 // optional TTF the server holds at /ui-font.ttf — the IFS font.
+// `streetMenu` turns the plain page into the published game's own screen:
+// full-bleed live scene behind a FIFA-Street-style menu (Persian, RTL,
+// Vazirmatn, the KIMIA and V2ZAS STUDIO emblems from /emblem/*.svg).
 std::string makePageHtml(const std::string& title, const std::vector<PadButton>& padButtons,
                          const std::string& keymapJs, const std::string& hint, bool showEditorLink = true,
-                         bool uiFont = false);
+                         bool uiFont = false, bool streetMenu = false);
 
 struct MusicTrack {
   std::string label;
@@ -150,6 +160,13 @@ class Server {
   u64 soundSequence() const;
   // The page's own font (a TTF, served at /ui-font.ttf): the IFS menu look.
   void setUiFont(std::vector<u8> fontBytes);
+  // Optional bold weight of the same font, served at /ui-font-bold.ttf —
+  // menu headings need real weight, not the browser's smeared fake bold.
+  void setUiFontBold(std::vector<u8> fontBytes);
+  // The two SVG emblems of the street menu, served at /emblem/kimia.svg
+  // and /emblem/studio.svg. Text, not pixels: they stay sharp at any size
+  // on any phone, which is the whole point.
+  void setEmblems(std::string kimiaSvg, std::string studioSvg);
 
  private:
   // shared_ptr, not unique_ptr: each connection is served on its own detached
@@ -164,6 +181,13 @@ class Server {
 // ../Branding, so it works from a build tree and from a release package
 // alike. Returns false when nothing was found — which is not an error.
 bool loadIntroFrom(Server& server, const std::string& folder);
+
+// Finds the street menu's SVG emblems (any *.svg whose name mentions kimia
+// for the game's own mark, v2zas/z2zas/studio for the studio's) in `folder`
+// and the usual places around the app, and serves them from /emblem/*.svg.
+// Returns true when at least one was found; a missing emblem just leaves
+// the wordmark to stand alone.
+bool loadEmblemsFrom(Server& server, const std::string& folder);
 
 }  // namespace web
 }  // namespace kimia

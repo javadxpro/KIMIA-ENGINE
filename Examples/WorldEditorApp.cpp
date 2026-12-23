@@ -494,6 +494,9 @@ void printUsage() {
       "  --music-dir DIR  music files for the browser viewer (optional)\n"
       "  --sfx-dir DIR    SoundEffects WAVs for the game cues (optional)\n"
       "  --ui-font FILE   TTF for the page's menu type, the IFS font (optional)\n"
+      "  --ui-font-bold F bold TTF of the same family, for the street menu's headings (optional)\n"
+      "  --frame-hud on|off bake the pixel-font score strip into the frame (default on;\n"
+      "                    the street page shows the score crisply, so off there)\n"
       "  --ai code|neural choose football AI mode (default code)\n"
       "  --ai-model FILE  load an offline-trained neural football policy\n"
       "  --ai-alt-model FILE  preload a second selectable local football policy\n"
@@ -530,6 +533,8 @@ int main(int argc, char** argv) {
   std::string musicDir;
   std::string sfxDir;
   std::string uiFontPath;
+  std::string uiFontBoldPath;
+  bool frameHud = true;  // --frame-hud off: no pixel-font strip baked into the frame
   std::string aiModel;
   std::string aiAlternateModel;
   std::string aiMode = "code";
@@ -573,6 +578,11 @@ int main(int argc, char** argv) {
       sfxDir = argv[++i];
     } else if (arg == "--ui-font" && i + 1 < argc) {
       uiFontPath = argv[++i];
+    } else if (arg == "--ui-font-bold" && i + 1 < argc) {
+      uiFontBoldPath = argv[++i];
+    } else if (arg == "--frame-hud" && i + 1 < argc) {
+      const std::string value = argv[++i];
+      frameHud = value != "off" && value != "0" && value != "no";
     } else if (arg == "--ai-model" && i + 1 < argc) {
       aiModel = argv[++i];
     } else if (arg == "--ai-alt-model" && i + 1 < argc) {
@@ -635,6 +645,8 @@ int main(int argc, char** argv) {
   opts.musicDir = musicDir;
   opts.sfxDir = sfxDir;
   opts.uiFontPath = uiFontPath;
+  opts.uiFontBoldPath = uiFontBoldPath;
+  opts.frameHud = frameHud;
   opts.aiModel = aiModel;
   opts.aiAlternateModel = aiAlternateModel;
   opts.aiMode = aiMode;
@@ -664,6 +676,7 @@ int runWorldServer(const WorldServerOptions& opts) {
   std::string profilesDir = opts.profilesDir;
   const std::string musicDir = opts.musicDir;
   std::string brandingDir = opts.brandingDir;
+  const bool frameHud = opts.frameHud;
   const std::string playWorld = opts.playWorld;
   const bool gameMenu = opts.gameMenu;
   const bool desktopMode = opts.desktopMode;
@@ -943,6 +956,19 @@ int runWorldServer(const WorldServerOptions& opts) {
     }
     if (!uiFont) std::fprintf(stderr, "ui font: cannot read %s\n", opts.uiFontPath.c_str());
   }
+  if (uiFont && !opts.uiFontBoldPath.empty()) {
+    std::ifstream fontFile(std::filesystem::u8path(opts.uiFontBoldPath), std::ios::binary);
+    if (fontFile) {
+      std::vector<kimia::u8> fontBytes((std::istreambuf_iterator<char>(fontFile)),
+                                       std::istreambuf_iterator<char>());
+      if (!fontBytes.empty()) engine.server()->setUiFontBold(std::move(fontBytes));
+    } else {
+      std::fprintf(stderr, "ui font (bold): cannot read %s\n", opts.uiFontBoldPath.c_str());
+    }
+  }
+  // The street menu's emblems (KIMIA / V2ZAS STUDIO), when their SVGs sit
+  // where the app can see them. Missing marks are fine: the wordmarks stand.
+  const bool emblems = kimia::web::loadEmblemsFrom(*engine.server(), brandingDir);
   if (!engine.server()->start(
           options.webPort,
           kimia::web::makePageHtml(
@@ -953,7 +979,7 @@ int runWorldServer(const WorldServerOptions& opts) {
                   : std::string("everything is menus: tap 1-9 for the options, arrows move, Shift = fine, "
                                 "r resets, b opens the menu, Space = jump (or hold to charge a shot), "
                                 "hold c = dribble, hold q/e = curl, p = pass"),
-              !publishedGame, uiFont),
+              !publishedGame, uiFont, publishedGame),
           kimia::web::ServerOptions{options.webBindAddress, options.webAuthToken})) {
     std::printf("web server failed to restart on %s:%d\n", options.webBindAddress.c_str(), port);
     return 1;
@@ -979,6 +1005,7 @@ int runWorldServer(const WorldServerOptions& opts) {
               static_cast<i32>(engine.server()->port()), glStatus.c_str(), d3dStatus.c_str(),
               static_cast<i32>(editor.profileCount()));
   std::printf("intro: %s\n", intro ? "yes" : "no (no Branding/kimia-intro.mp4)");
+  std::printf("emblems: %s\n", emblems ? "yes (svg)" : "no (wordmark only)");
 
   Renderer renderer;
   std::string rendererError;
@@ -1292,7 +1319,7 @@ int runWorldServer(const WorldServerOptions& opts) {
         std::fflush(stdout);
       }
     }
-    drawHud(image, editor);
+    if (frameHud) drawHud(image, editor);
     // The interface the USER laid out, over the engine's own corner text.
     // Drawn second so a panel can deliberately sit on top of it.
     kimia::drawHud(image, editor.hud(), editor.logic());
@@ -1331,6 +1358,19 @@ int runWorldServer(const WorldServerOptions& opts) {
     // --- Menu (buttons the user sees) ---
     kimia::web::Menu menu;
     menu.title = editor.menuTitle();
+    // How the street page should dress this menu, and the name under the
+    // emblem: the published game's screens get the FIFA-Street look, the
+    // editor keeps its plain page.
+    if (publishedGame) {
+      const char* screen = editor.currentScreenName();
+      const std::string screenName = screen != nullptr ? screen : "";
+      if (screenName == "TITLE") menu.kind = "title";
+      else if (screenName == "MODE" || screenName == "LOBBY" || screenName == "ROUNDEND") menu.kind = "menu";
+      else if (screenName == "CONTROLS") menu.kind = "controls";
+      else if (screenName == "PAUSED") menu.kind = "pause";
+      else if (screenName == "PLAY" || screenName == "GOAL") menu.kind = "play";
+      menu.game = editor.profile().title.empty() ? editor.world().name : editor.profile().title;
+    }
     const std::vector<std::string> labels = editor.optionLabels();
     for (usize i = 0; i < labels.size(); ++i) {
       menu.taps.push_back({labels[i], "num" + std::to_string(i + 1U)});

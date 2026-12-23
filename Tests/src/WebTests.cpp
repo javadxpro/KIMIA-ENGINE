@@ -492,6 +492,66 @@ KIMIA_TEST(web_menu_default_empty) {
   server.stop();
 }
 
+KIMIA_TEST(web_menu_kind_and_game_fields_round_trip) {
+  kimia::web::Server server;
+  KIMIA_REQUIRE(server.start(0, makeTestPage()));
+  kimia::web::Menu menu;
+  menu.title = "x";
+  menu.kind = "title";
+  menu.game = "\xD9\x84\xDB\x8C\xDA\xAF \xD8\xAE\xDB\x8C\xD8\xA7\xD8\xA8\xD8\xA7\xD9\x86\xDB\x8C";  // «لیگ خیابانی»
+  server.setMenu(menu);
+  const HttpResponse response = request(server.port(), "GET", "/menu");
+  KIMIA_REQUIRE(response.status == 200);
+  KIMIA_REQUIRE(response.body.find("\"kind\":\"title\"") != std::string::npos);
+  KIMIA_REQUIRE(response.body.find("\xD9\x84\xDB\x8C\xDA\xAF") != std::string::npos);  // UTF-8 game name verbatim
+  // The old fields keep their shape: kind/game come after taps, never inside.
+  KIMIA_REQUIRE(response.body.find("\"holds\":[]") != std::string::npos);
+  server.setMenu(kimia::web::Menu{});
+  const HttpResponse cleared = request(server.port(), "GET", "/menu");
+  KIMIA_REQUIRE(cleared.body.find("\"kind\":\"\"") != std::string::npos);
+  server.stop();
+}
+
+KIMIA_TEST(web_emblem_routes_serve_svg_or_404) {
+  kimia::web::Server server;
+  KIMIA_REQUIRE(server.start(0, makeTestPage()));
+  KIMIA_REQUIRE(request(server.port(), "GET", "/emblem/kimia.svg").status == 404);
+  KIMIA_REQUIRE(request(server.port(), "GET", "/emblem/studio.svg").status == 404);
+  const std::string svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 8 8\"></svg>";
+  server.setEmblems(svg, svg);
+  const HttpResponse kimia = request(server.port(), "GET", "/emblem/kimia.svg");
+  KIMIA_REQUIRE(kimia.status == 200);
+  KIMIA_REQUIRE(kimia.headers.find("content-type")->second.find("image/svg+xml") != std::string::npos);
+  KIMIA_REQUIRE(kimia.body == svg);
+  KIMIA_REQUIRE(request(server.port(), "GET", "/emblem/studio.svg").status == 200);
+  server.stop();
+}
+
+KIMIA_TEST(web_street_menu_page_is_rtl_persian_with_both_marks) {
+  // The published game's page: Persian RTL, the street menu's furniture,
+  // and the two SVG emblem slots. The plain page must NOT change shape.
+  const std::string page = kimia::web::makePageHtml(
+      "\xD9\x84\xDB\x8C\xDA\xAF \xD8\xAE\xDB\x8C\xD8\xA7\xD8\xA8\xD8\xA7\xD9\x86\xDB\x8C", {}, "", "", false, true,
+      true);
+  KIMIA_REQUIRE(page.find("dir=\"rtl\"") != std::string::npos);
+  KIMIA_REQUIRE(page.find("lang=\"fa\"") != std::string::npos);
+  KIMIA_REQUIRE(page.find("id=\"streetui\"") != std::string::npos);
+  KIMIA_REQUIRE(page.find("/emblem/kimia.svg") != std::string::npos);
+  KIMIA_REQUIRE(page.find("/emblem/studio.svg") != std::string::npos);
+  KIMIA_REQUIRE(page.find("V2ZAS STUDIO") != std::string::npos);
+  KIMIA_REQUIRE(page.find("/ui-font-bold.ttf") != std::string::npos);
+  // The pad machinery every test depends on is still in the page, and the
+  // street dresser is a separate poller after it.
+  KIMIA_REQUIRE(page.find("id=\"pad\"") != std::string::npos);
+  KIMIA_REQUIRE(page.find("setInterval(showMenu,300)") != std::string::npos);
+  KIMIA_REQUIRE(page.find("sm-play") != std::string::npos);
+  // The plain page (the editor, the examples) keeps lang=en and no street ui.
+  const std::string plain = kimia::web::makePageHtml("KIMIA World", {}, "", "");
+  KIMIA_REQUIRE(plain.find("lang=\"en\"") != std::string::npos);
+  KIMIA_REQUIRE(plain.find("streetui") == std::string::npos);
+  KIMIA_REQUIRE(plain.find("dir=\"rtl\"") == std::string::npos);
+}
+
 KIMIA_TEST(web_menu_roundtrip_with_persian_labels) {
   kimia::web::Server server;
   KIMIA_REQUIRE(server.start(0, makeTestPage()));

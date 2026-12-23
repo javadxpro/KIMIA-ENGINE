@@ -21,6 +21,8 @@ struct WorldServerOptions {
   std::string musicDir;  // optional MP3 directory for the browser viewer
   std::string sfxDir;    // optional IFS SoundEffects directory (WAV cues)
   std::string uiFontPath;  // optional TTF for the page's menu type (IFS font)
+  std::string uiFontBoldPath;  // optional bold weight of the same family
+  bool frameHud = true;  // false: the pixel-font score strip is not baked into the frame
   std::string aiModel;   // optional validated offline-trained model file
   std::string aiAlternateModel;  // optional second local policy, preloaded before serving
   std::string aiMode = "code";  // code or neural; neural requires aiModel

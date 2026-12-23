@@ -25,7 +25,7 @@ const document = {hidden: false, addEventListener(name, handler) { (documentHand
 const context = {window, document, fetch(url) {
   if (url === '/menu') return Promise.resolve({json() { return Promise.resolve(menuResponse); }});
   sent.push(url); return Promise.resolve();
-}};
+}, playSfx() {}};
 // Exercise only the pad bridge; unrelated controls may precede it.
 const padStart = html.indexOf('var padPointers=', start);
 assert.ok(padStart > start && padStart < end);

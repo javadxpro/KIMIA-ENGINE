@@ -21,6 +21,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -459,7 +460,10 @@ std::string menuJson(const Menu& menu) {
     out << "[\"" << escapeJsonString(menu.taps[i].label) << "\",\"" << escapeJsonString(menu.taps[i].key)
         << "\"]";
   }
-  out << "]}";
+  // Dress hints for the published game's street menu. Always present, even
+  // when empty, so a page can tell "plain menu" from "no field at all".
+  out << "],\"kind\":\"" << escapeJsonString(menu.kind) << "\",\"game\":\"" << escapeJsonString(menu.game)
+      << "\"}";
   return out.str();
 }
 
@@ -481,7 +485,10 @@ struct Server::Impl {
   Server::UploadHandler upload;                   // POST body handler, may be null
   Menu menu;
   std::map<std::string, std::vector<u8>> sounds;
-  std::vector<u8> uiFont;  // optional TTF for the page's own type
+  std::vector<u8> uiFont;      // optional TTF for the page's own type
+  std::vector<u8> uiFontBold;  // optional bold weight of the same family
+  std::string kimiaEmblem;     // SVG text served at /emblem/kimia.svg
+  std::string studioEmblem;    // SVG text served at /emblem/studio.svg
   std::vector<MusicTrack> music;
   std::string musicPhase = "menu";
   std::vector<u8> intro;  // the mp4 film, empty = no intro
@@ -814,6 +821,28 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
       const std::string body(reinterpret_cast<const char*>(impl->uiFont.data()), impl->uiFont.size());
       response = httpResponse(statusLine(200), "font/ttf", body);
     }
+  } else if (path == "/ui-font-bold.ttf" && method == "GET") {
+    std::lock_guard<std::mutex> lock(impl->mutex);
+    if (impl->uiFontBold.empty()) {
+      response = httpResponse(statusLine(404), "text/plain; charset=utf-8", "no bold ui font");
+    } else {
+      const std::string body(reinterpret_cast<const char*>(impl->uiFontBold.data()), impl->uiFontBold.size());
+      response = httpResponse(statusLine(200), "font/ttf", body);
+    }
+  } else if (path == "/emblem/kimia.svg" && method == "GET") {
+    std::lock_guard<std::mutex> lock(impl->mutex);
+    if (impl->kimiaEmblem.empty()) {
+      response = httpResponse(statusLine(404), "text/plain; charset=utf-8", "no kimia emblem");
+    } else {
+      response = httpResponse(statusLine(200), "image/svg+xml", impl->kimiaEmblem);
+    }
+  } else if (path == "/emblem/studio.svg" && method == "GET") {
+    std::lock_guard<std::mutex> lock(impl->mutex);
+    if (impl->studioEmblem.empty()) {
+      response = httpResponse(statusLine(404), "text/plain; charset=utf-8", "no studio emblem");
+    } else {
+      response = httpResponse(statusLine(200), "image/svg+xml", impl->studioEmblem);
+    }
   } else if (path.rfind("/sfx/", 0) == 0) {
     std::lock_guard<std::mutex> lock(impl->mutex);
     const auto found = impl->sounds.find(path.substr(5U));
@@ -1069,6 +1098,17 @@ void Server::setUiFont(std::vector<u8> fontBytes) {
   impl_->uiFont = std::move(fontBytes);
 }
 
+void Server::setUiFontBold(std::vector<u8> fontBytes) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->uiFontBold = std::move(fontBytes);
+}
+
+void Server::setEmblems(std::string kimiaSvg, std::string studioSvg) {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->kimiaEmblem = std::move(kimiaSvg);
+  impl_->studioEmblem = std::move(studioSvg);
+}
+
 DrainedInput Server::drain() {
   DrainedInput out;
   std::lock_guard<std::mutex> lock(impl_->mutex);
@@ -1086,15 +1126,23 @@ DrainedInput Server::drain() {
 
 std::string makePageHtml(const std::string& title, const std::vector<PadButton>& padButtons,
                          const std::string& keymapJs, const std::string& hint, bool showEditorLink,
-                         bool uiFont) {
+                         bool uiFont, bool streetMenu) {
   std::ostringstream out;
-  out << "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n";
+  out << "<!DOCTYPE html>\n<html lang=\"" << (streetMenu ? "fa\" dir=\"rtl" : "en") << "\">\n<head>\n<meta charset=\"utf-8\">\n";
   out << "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n";
-  out << "<title>" << htmlEscape(title) << "</title>\n<style>\n";
+  out << "<title>" << htmlEscape(title) << "</title>\n";
+  if (streetMenu) {
+    // The KIMIA mark as the tab icon, in SVG — the game wears no png/jpg
+    // logos anywhere, the tab included.
+    out << "<link rel=\"icon\" href=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23121018'/%3E%3Ccircle cx='32' cy='32' r='23' fill='none' stroke='%23a855f7' stroke-width='4'/%3E%3Cpath d='M20 14h8v14l12-14h10L36 30l14 20H40L28 34v16h-8z' fill='%23e9d5ff'/%3E%3C/svg%3E\">\n";
+  }
+  out << "<style>\n";
   if (uiFont) {
     // The IFS font: the menu and its buttons come up dressed in it.
     out << "@font-face{font-family:'KIMIA UI';src:url('/ui-font.ttf') format('truetype');"
            "font-display:swap}\n";
+    out << "@font-face{font-family:'KIMIA UI';font-weight:700;src:url('/ui-font-bold.ttf') "
+           "format('truetype');font-display:swap}\n";
   }
   out << "body{background:#101014;color:#e8e8ec;font-family:"
       << (uiFont ? "'KIMIA UI',system-ui,sans-serif" : "system-ui,sans-serif")
@@ -1122,7 +1170,124 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
          "background:#22272e;color:#d9a441;border:1px solid #333b45;border-radius:6px;"
          "text-decoration:none;font-size:14px}\n";
   out << "#benchlink:hover{border-color:#d9a441}\n";
-  out << "</style>\n</head>\n<body>\n";
+  if (streetMenu) {
+    // --- The street menu -------------------------------------------------
+    // The published game's own screen, in the language of a street-football
+    // menu: the live scene edge to edge, a dark broadcast shade over it, an
+    // orange heading with a sprayed white bar, the options stacked big and
+    // white with the chosen one on an orange slab, the game's emblem where
+    // the game logo goes and the studio's line where the copyright goes.
+    // All type is the UI font (Vazirmatn); all marks are SVG.
+    out << ":root{--so:#f2a03d;--so2:#f7c06a}\n";
+    out << "html,body{height:100%}\n";
+    out << "body.street{background:#05070c;color:#fff;margin:0;padding:0;overflow:hidden;"
+           "touch-action:manipulation;user-select:none;-webkit-user-select:none}\n";
+    out << "body.street h1,body.street .hint,body.street #menutitle{display:none!important}\n";
+    out << "body.street #frame{position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;"
+           "max-width:none;border-radius:0;background:#000;z-index:0}\n";
+    out << "body.street #stats{display:none}\n";
+    out << "#shade{position:fixed;inset:0;z-index:1;pointer-events:none;background:"
+           "linear-gradient(180deg,rgba(8,11,18,.62) 0%,rgba(8,11,18,.28) 34%,rgba(8,11,18,.40) 62%,"
+           "rgba(4,6,11,.88) 100%),"
+           "radial-gradient(120% 95% at 50% 42%,rgba(10,14,24,0) 38%,rgba(5,7,12,.72) 100%)}\n";
+    out << "body.street.sm-play #shade,body.street:not(.has-menu) #shade{display:none}\n";
+    out << "#streetui{position:fixed;inset:0;z-index:2;pointer-events:none;display:none}\n";
+    out << "body.street.has-menu:not(.sm-play) #streetui{display:block}\n";
+    out << "#st-logo{position:absolute;top:5vh;inset-inline-start:5vw;text-align:center}\n";
+    out << "#st-logo img{height:clamp(46px,9.5vh,92px);display:block;margin:0 auto;"
+           "filter:drop-shadow(0 6px 22px rgba(0,0,0,.65))}\n";
+    out << "#st-logo .word{font-size:clamp(27px,4.6vw,56px);font-weight:700;line-height:1.05;"
+           "letter-spacing:.06em;background:linear-gradient(180deg,#fff 8%,#d9b8ff 45%,#a855f7 100%);"
+           "-webkit-background-clip:text;background-clip:text;color:transparent;"
+           "filter:drop-shadow(0 4px 14px rgba(0,0,0,.7))}\n";
+    out << "#st-logo .game{font-size:clamp(17px,2.6vw,28px);font-weight:700;color:var(--so);"
+           "text-shadow:0 2px 0 rgba(0,0,0,.55),0 6px 18px rgba(0,0,0,.7);margin-top:.12em}\n";
+    out << "#st-logo .mode{font-size:clamp(12px,1.6vw,16px);font-weight:400;color:#cdd6e4;"
+           "text-shadow:0 1px 4px rgba(0,0,0,.8);margin-top:.28em}\n";
+    out << "body.street:not(.sm-title) #st-logo{top:auto;bottom:10.5vh;inset-inline-start:auto;"
+           "inset-inline-end:3.5vw;transform:scale(.5);transform-origin:bottom left}\n";
+    out << "#st-head{position:absolute;top:6.5vh;inset-inline-start:5vw;font-size:clamp(28px,4.8vw,54px);"
+           "font-weight:700;color:var(--so);text-shadow:0 2px 0 rgba(0,0,0,.5),0 10px 28px rgba(0,0,0,.65);"
+           "display:none;max-width:88vw;line-height:1.25}\n";
+    out << "#st-head::after{content:'';display:block;height:.30em;width:104%;margin-top:.22em;"
+           "transform:skewX(-10deg);border-radius:3px;background:linear-gradient(90deg,rgba(255,255,255,0),"
+           "rgba(255,255,255,.9) 10%,rgba(255,255,255,.72) 62%,rgba(255,255,255,0));"
+           "box-shadow:0 2px 10px rgba(0,0,0,.45)}\n";
+    out << "body.street.sm-menu #st-head,body.street.sm-controls #st-head,body.street.sm-pause #st-head"
+           "{display:block}\n";
+    out << "body.street.sm-controls #st-head{font-size:clamp(16px,2.4vw,27px)}\n";
+    out << "body.street #pad{position:absolute;z-index:3;top:30vh;inset-inline-start:6vw;display:flex;"
+           "flex-direction:column;align-items:flex-start;gap:.5rem;margin:0;max-width:none;width:auto}\n";
+    out << "body.street.sm-title #pad{top:38vh}\n";
+    out << "@media (max-height:460px){#st-logo img{height:38px}#st-logo .word{font-size:26px}"
+           "#st-logo .game{font-size:16px}#st-logo .mode{display:none}"
+           "body.street.sm-title #pad{top:42vh}"
+           "body.street #pad .btn{font-size:18px;min-width:min(52vw,280px)}"
+           "#st-press{font-size:13px;bottom:13vh}}\n";
+    out << "body.street.sm-menu #pad{top:23vh}\n";
+    out << "body.street.sm-pause #pad{top:26vh}\n";
+    out << "body.street.sm-controls #pad{top:34vh}\n";
+    out << "body.street #pad .btn{min-width:min(46vw,330px);min-height:0;padding:.3em .9em;"
+           "padding-inline-start:1.7em;border:0;border-radius:2px;background:transparent;color:#fff;"
+           "font-size:clamp(19px,3.2vw,30px);font-weight:700;text-align:start;cursor:pointer;"
+           "text-shadow:0 2px 10px rgba(0,0,0,.85);position:relative;transition:transform .12s ease}\n";
+    out << "body.street #pad .btn::before{content:'\\2715';position:absolute;inset-inline-start:.55em;"
+           "top:50%;transform:translateY(-55%);font-size:.72em;color:var(--so);opacity:0}\n";
+    out << "body.street #pad .btn:first-child{background:linear-gradient(90deg,var(--so) 0%,var(--so2) 55%,"
+           "var(--so) 100%);color:#17130a;text-shadow:none;box-shadow:0 8px 26px rgba(242,160,61,.35)}\n";
+    out << "body.street #pad .btn:first-child::before{opacity:1;color:#17130a}\n";
+    out << "body.street #pad .btn:active{transform:scale(.97);background:linear-gradient(90deg,var(--so),"
+           "var(--so2),var(--so));color:#17130a;text-shadow:none}\n";
+    out << "#st-press{position:absolute;bottom:16.5vh;inset-inline:0;text-align:center;color:var(--so);"
+           "font-weight:700;font-size:clamp(15px,2.5vw,23px);"
+           "text-shadow:0 2px 0 rgba(0,0,0,.6),0 8px 22px rgba(0,0,0,.8);display:none}\n";
+    out << "body.street.sm-title #st-press{display:block;animation:stpulse 1.8s ease-in-out infinite}\n";
+    out << "@keyframes stpulse{0%,100%{opacity:1}50%{opacity:.55}}\n";
+    out << "#st-studio{position:absolute;bottom:0;inset-inline:0;display:flex;align-items:center;"
+           "justify-content:center;gap:.7em;padding:.55em 4vw .6em;font-size:clamp(11px,1.7vw,14px);"
+           "color:#ffd9a1;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.8);"
+           "background:linear-gradient(90deg,rgba(242,160,61,0),rgba(242,160,61,.30) 14%,"
+           "rgba(242,160,61,.30) 86%,rgba(242,160,61,0))}\n";
+    out << "#st-studio img{height:1.9em;filter:drop-shadow(0 2px 6px rgba(0,0,0,.7))}\n";
+    out << "#st-score{position:fixed;top:2.2vh;left:50%;transform:translateX(-50%);z-index:3;display:none;"
+           "max-width:92vw;background:rgba(8,11,18,.62);border:1px solid rgba(255,255,255,.16);"
+           "border-radius:12px;padding:.45em 1.2em;text-align:center;pointer-events:none;"
+           "backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}\n";
+    out << "#st-score .l1{color:var(--so);font-weight:700;font-size:clamp(15px,2.4vw,22px);"
+           "text-shadow:0 1px 4px #000;white-space:nowrap}\n";
+    out << "#st-score .l2{color:#dfe6f2;font-weight:400;font-size:clamp(11px,1.6vw,14px);margin-top:.15em}\n";
+    out << "body.street.sm-play #st-score{display:block}\n";
+    out << "body.street.sm-play #pad,body.street:not(.has-menu) #pad,body.street:not(.has-menu) "
+           "#staticpad{position:fixed;z-index:3;top:auto;bottom:2.5vh;inset-inline:3vw;display:flex;"
+           "flex-wrap:wrap;justify-content:center;gap:8px;max-width:none;margin:0}\n";
+    out << "body.street.sm-play #pad .btn,body.street:not(.has-menu) #pad .btn,"
+           "body.street:not(.has-menu) #staticpad .btn{min-width:54px;min-height:48px;padding:8px 14px;"
+           "border-radius:14px;border:1px solid rgba(255,255,255,.22);background:rgba(10,14,22,.55);"
+           "color:#fff;font-size:15px;font-weight:700;text-shadow:0 1px 3px #000;"
+           "backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}\n";
+    out << "body.street.sm-play #pad .btn:first-child,body.street:not(.has-menu) #pad .btn:first-child"
+           "{background:rgba(10,14,22,.55);color:#fff;box-shadow:none}\n";
+    out << "body.street.sm-play #pad .btn::before,body.street:not(.has-menu) #pad .btn::before"
+           "{display:none}\n";
+    out << "body.street.has-menu #staticpad{display:none}\n";
+    out << "body.street #look{position:fixed;inset:0;z-index:2;width:auto;max-width:none;height:auto;"
+           "border:0;border-radius:0;margin:0;background:transparent;color:transparent;font-size:0;"
+           "touch-action:none}\n";
+    out << "#st-gear{position:fixed;bottom:8px;inset-inline-end:8px;z-index:5;width:40px;height:40px;"
+           "border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(10,14,22,.55);"
+           "color:#fff;font-size:18px;display:none;align-items:center;justify-content:center;"
+           "cursor:pointer}\n";
+    out << "body.street #st-gear{display:flex}\n";
+    out << "body.street #music-control,body.street #ai-control{display:none;position:fixed;z-index:6;"
+           "bottom:56px;inset-inline-end:10px;background:rgba(8,11,18,.92);border:1px solid rgba(255,255,255,.2);"
+           "border-radius:10px;padding:8px 12px;max-width:86vw;font-size:13px;color:#dfe6f2}\n";
+    out << "body.street.debug #music-control{display:block}\n";
+    out << "body.street.debug #ai-control{display:block;bottom:126px}\n";
+    out << "body.street.debug #stats{display:block;position:fixed;z-index:6;top:8px;inset-inline-start:8px;"
+           "background:rgba(0,0,0,.7);padding:6px;border-radius:8px;max-width:90vw}\n";
+    out << "body.street #benchlink{display:none}\n";
+  }
+  out << "</style>\n</head>\n<body" << (streetMenu ? " class=\"street\"" : "") << ">\n";
   // No poster attribute on purpose: a still poster frame is impossible to
   // tell apart from a video that failed to decode ("it is only a picture").
   // With no poster, a broken decode shows black and the watchdog below
@@ -1153,6 +1318,27 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
          "<span id=\"ai-status\" role=\"status\"></span></div>\n";
   out << "<div id=\"menutitle\"></div>\n";
   out << "<div id=\"pad\"></div>\n";  // dynamic menu buttons (from GET /menu)
+  if (streetMenu) {
+    // The street overlay: pure scenery (pointer-events none), the pads and
+    // the look area sit above it. The emblems are the user's own SVG marks
+    // at /emblem/*.svg — a missing file hides its <img>, and the wordmark
+    // still stands, so a build without the SVGs degrades to clean type.
+    out << "<div id=\"shade\"></div>\n";
+    out << "<div id=\"streetui\">\n";
+    out << "<div id=\"st-logo\"><img src=\"/emblem/kimia.svg\" alt=\"\" "
+           "onerror=\"this.style.display='none'\"><div class=\"word\">KIMIA</div>"
+           "<div class=\"game\" id=\"st-game\"></div><div class=\"mode\" id=\"st-mode\"></div></div>\n";
+    out << "<div id=\"st-head\"></div>\n";
+    out << "<div id=\"st-press\">برای شروع، «شروع بازی» را بزن</div>\n";
+    out << "<div id=\"st-studio\"><img src=\"/emblem/studio.svg\" alt=\"\" "
+           "onerror=\"this.style.display='none'\"><span>همهٔ حقوق محفوظ است —</span>"
+           "<span dir=\"ltr\">© ۲۰۲۶ V2ZAS STUDIO</span>"
+           "<span style=\"opacity:.75\">·</span><span dir=\"ltr\" style=\"opacity:.75\">KIMIA ENGINE</span></div>\n";
+    out << "</div>\n";
+    out << "<div id=\"st-score\"><div class=\"l1\" id=\"st-score1\"></div>"
+           "<div class=\"l2\" id=\"st-score2\"></div></div>\n";
+    out << "<div id=\"st-gear\">&#9881;</div>\n";
+  }
   out << "<div id=\"staticpad\">\n";
   for (const PadButton& button : padButtons) {
     out << "<div class=\"btn\" data-key=\"" << htmlEscape(button.key) << "\" data-hold=\""
@@ -1312,6 +1498,34 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
   out << "  if(sfxSeq<0){sfxSeq=seq;return;}\n";  // first poll: sync, do not replay old cues
   out << "  if(seq!==sfxSeq){sfxSeq=seq;if(name)playSfx(name);}\n";
   out << "}).catch(function(){});},150);\n";
+  if (streetMenu) {
+    // The street menu's dresser: its own /menu poller, so the pad machinery
+    // above stays exactly what every other page already tests. It only
+    // toggles body classes and fills text — the layout itself is CSS.
+    out << "(function(){var b=document.body,head=document.getElementById('st-head'),"
+           "game=document.getElementById('st-game'),mode=document.getElementById('st-mode'),"
+           "s1=document.getElementById('st-score1'),"
+           "s2=document.getElementById('st-score2'),gear=document.getElementById('st-gear');\n";
+    out << "if(gear)gear.addEventListener('click',function(){b.classList.toggle('debug');});\n";
+    out << "function apply(){fetch('/menu').then(function(r){return r.json();}).then(function(m){\n";
+    out << "  var kind=(m&&m.kind)||'',title=(m&&m.title)||'',name=(m&&m.game)||'';\n";
+    out << "  b.classList.toggle('has-menu',!!title);\n";
+    out << "  var play=(kind==='play');\n";
+    out << "  b.classList.toggle('sm-play',play);\n";
+    out << "  b.classList.toggle('sm-title',kind==='title');\n";
+    out << "  b.classList.toggle('sm-menu',!play&&kind!=='title'&&!!title);\n";
+    out << "  b.classList.toggle('sm-controls',kind==='controls');\n";
+    out << "  b.classList.toggle('sm-pause',kind==='pause');\n";
+    out << "  if(kind!=='title'&&head)head.textContent=title;\n";
+    out << "  if(name&&game)game.textContent=name;\n";
+    out << "  if(mode){var cut=title.indexOf(' \u2014 ');\n";
+    out << "    mode.textContent=(kind==='title'&&cut>=0)?title.slice(cut+3):'';}\n";
+    out << "  if(play){var parts=title.split(' \\u2014 ');\n";
+    out << "    s1.textContent=parts.slice(0,2).join(' \\u2014 ')||title;\n";
+    out << "    s2.textContent=parts.slice(2).join(' \\u2014 ');}\n";
+    out << "}).catch(function(){});}\n";
+    out << "setInterval(apply,300);apply();})();\n";
+  }
   if (!keymapJs.empty()) out << keymapJs << '\n';
   out << "</script>\n<script src=\"/music/controller.js\"></script>\n</body>\n</html>\n";
   return out.str();
@@ -1353,6 +1567,50 @@ bool loadIntroFrom(Server& server, const std::string& folder) {
     return true;
   }
   return false;
+}
+
+bool loadEmblemsFrom(Server& server, const std::string& folder) {
+  // The street menu's two marks. Any *.svg in the folder counts: one whose
+  // name mentions kimia is the game's emblem, one that mentions v2zas,
+  // z2zas or studio is the studio's. Names are matched case-insensitively
+  // and only in the folder itself — the icons arrive by hand, not by a
+  // recursive hunt through somebody's disk.
+  std::vector<std::string> roots;
+  if (!folder.empty() && folder != "-") roots.push_back(folder);
+  roots.push_back(".");
+  roots.push_back("Branding");
+  roots.push_back("assets");
+  roots.push_back("..");
+  roots.push_back("../..");
+  std::string kimia;
+  std::string studio;
+  for (const std::string& root : roots) {
+    std::error_code ec;
+    std::filesystem::directory_iterator it(std::filesystem::u8path(root), ec), end;
+    for (; !ec && it != end; it.increment(ec)) {
+      std::error_code entryError;
+      if (!it->is_regular_file(entryError) || entryError) continue;
+      std::string name = it->path().filename().u8string();
+      std::string lower = name;
+      std::transform(lower.begin(), lower.end(), lower.begin(),
+                     [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      if (lower.size() < 5U || lower.compare(lower.size() - 4U, 4U, ".svg") != 0) continue;
+      const bool isKimia = lower.find("kimia") != std::string::npos;
+      const bool isStudio = lower.find("v2zas") != std::string::npos ||
+                            lower.find("z2zas") != std::string::npos ||
+                            lower.find("studio") != std::string::npos;
+      std::vector<u8> bytes;
+      if (isKimia && kimia.empty() && readWholeFile(it->path().u8string(), bytes)) {
+        kimia.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+      } else if (isStudio && studio.empty() && readWholeFile(it->path().u8string(), bytes)) {
+        studio.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+      }
+    }
+    if (!kimia.empty() && !studio.empty()) break;  // both found in the first folder that has them
+  }
+  if (kimia.empty() && studio.empty()) return false;
+  server.setEmblems(std::move(kimia), std::move(studio));
+  return true;
 }
 
 }  // namespace web
