@@ -50,7 +50,15 @@ u32 WorldEditor::fireTrigger(const std::string& trigger) {
   world_.scene.forEach([this, &trigger, &fired](EntityHandle, const EntityData& entity) {
     for (const AnimationComponent& clip : entity.animations) {
       if (clip.trigger != trigger) continue;
-      startClip(entity.name, clip.clip, clip.loop, clip.speed);
+      // The clip's own FBX when it lives outside the character (the Mixamo-
+      // style packs); the entity's model file otherwise. Starting the clip
+      // with no source file at all used to look every trigger-fired clip up
+      // inside the character's own model — which never carries clips — so
+      // key- and event-triggered animations silently never played and the
+      // figure stood in its bind pose.
+      std::string source = clip.clipFile;
+      if (source == "-") source.clear();
+      startClipFrom(entity.name, source, clip.clip, clip.loop, clip.speed, entity.name);
       ++fired;
     }
     for (const SoundComponent& sound : entity.sounds) {

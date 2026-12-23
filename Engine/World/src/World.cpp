@@ -1032,6 +1032,9 @@ void WorldEditor::enterPlay() {
   arenaKills1_ = 0U;
   arenaKills2_ = 0U;
   fireHeld_ = false;
+  // The menu's tableau stops where it stood: everyone back to their own idle
+  // loop, so a cover-shot dribble does not keep running through the match.
+  fireTrigger("idle");
   playerPos_ = playerRest();
   physics_.resetCharacter(playerPos_);  // feet on the ground, velocity zero
   jumpQueued_ = false;
@@ -3659,6 +3662,13 @@ void WorldEditor::showTitle() {
   if (!hasWorld_) return;
   playOnly_ = true;
   screen_ = Screen::Title;
+  // The tableau comes alive: the hero dribbles on the ball, a teammate
+  // shapes a pass, two defenders close down — the street is already playing
+  // before anyone presses the button. These are the scene's own menu-*
+  // trigger names, wired per entity in the world file.
+  fireTrigger("menu-hero");
+  fireTrigger("menu-pass");
+  fireTrigger("menu-run");
 }
 
 void WorldEditor::pauseGame() {

@@ -101,3 +101,4 @@ KIMIA_TEST(street_menu_paused_controls_card_returns_to_the_pause) {
   editor.choose(0);   // «بازگشت» — back to the pause, not to the title
   KIMIA_REQUIRE(std::string(editor.currentScreenName()) == "PAUSED");
 }
+

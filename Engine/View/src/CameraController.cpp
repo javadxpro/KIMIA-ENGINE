@@ -40,11 +40,23 @@ void CameraController::applyInput(const CameraInput& input) {
 
 void CameraController::update(const WorldEditor& editor, f64 dt) {
   if (editor.menuCinematic()) {
-    // The menu's cinematic: the scene slowly orbits behind the options.
+    // The menu's cover shot: the scene slowly orbits behind the options,
+    // LOW and CLOSE on the hero the way a street-football cover frames them.
     // A hand on the view wins — the drift resumes once it is let go.
     userOrbitIdle_ += dt;
     if (userOrbitIdle_ >= kCameraHomeDelay) orbit_.yaw += 0.12 * dt;
     orbit_.center = editor.cameraTarget();
+    orbit_.pitch += (kMenuCameraPitch - orbit_.pitch) * std::min(1.0, kCameraFollowRate * dt);
+    const f64 wantedDistance = editor.cameraDistance(restingDistance_);
+    orbit_.distance += (wantedDistance - orbit_.distance) * std::min(1.0, kCameraFollowRate * dt);
+    // Same wall promise as the match: the eye never sits behind the boards.
+    const Vec3 wantedEye = orbit_.eye();
+    const Vec3 clampedEye = editor.clampCameraEye(orbit_.center, wantedEye);
+    const f64 wantedLength = (wantedEye - orbit_.center).length();
+    const f64 clampedLength = (clampedEye - orbit_.center).length();
+    if (wantedLength > 1e-4 && clampedLength + 1e-4 < wantedLength) {
+      orbit_.distance *= clampedLength / wantedLength;
+    }
     return;
   }
   if (editor.cameraFollowsAim()) {

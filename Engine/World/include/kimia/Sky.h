@@ -74,6 +74,18 @@ inline f64 sunIntensityAt(f64 hour, f64 rain) {
   return kSkySunPeak * sunLiftAt(hour) * (1.0 - kSkyRainDim * rain);
 }
 
+// The sun's COLOR as well as its strength: high noon is plain white, but a
+// low sun burns gold — the warm light the street games live in. The tint
+// deepens as the sun drops toward the horizon; the strength itself is still
+// sunIntensityAt's, so a dimmed sun is never also a dimmed story.
+inline Vec3 sunColorAt(f64 hour, f64 rain) {
+  const f64 share = sunIntensityAt(hour, rain) / kSkySunPeak;
+  f64 warmth = 1.0 - sunHeightAt(hour);  // 0 at noon (white) .. 1 at the horizon
+  if (warmth < 0.0) warmth = 0.0;
+  if (warmth > 1.0) warmth = 1.0;
+  return Vec3{share, share * (1.0 - 0.18 * warmth), share * (1.0 - 0.45 * warmth)};
+}
+
 // The sky's brightness: the floodlit floor at night, the cloudy day sky by
 // day. Rain flattens the day sky; at night the floodlights are what there is.
 inline f64 skyIntensityAt(f64 hour, f64 rain) {

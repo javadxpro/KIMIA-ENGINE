@@ -457,9 +457,11 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
   // Share of the clear-noon sun (0 at night), and the sky's share of a clear
   // noon sky (0.2 at night: the floodlights). Both are 1 at clear noon, so a
   // midday world is lit exactly as it was before this existed.
-  const f64 sunShare = sunIntensityAt(hour, rain) / kSkySunPeak;
   const f64 skyShare = skyIntensityAt(hour, rain) / kSkyPeak;
-  scene.lightColor = Vec3{sunShare, sunShare, sunShare};
+  // The sun warms as it drops (one model in Sky.h for the renderer, the ray
+  // tracer and the HUD): noon stays white, the golden hours burn gold. A flat
+  // white sun is what made every street evening look like a grey afternoon.
+  scene.lightColor = sunColorAt(hour, rain);
   scene.ambient = 0.25 * skyShare;
   // Last frame's posed meshes: the world may have changed, and a stale pose
   // must never be drawn for an entity that stopped animating.

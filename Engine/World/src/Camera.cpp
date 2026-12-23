@@ -24,6 +24,23 @@ using namespace worldinternal;  // the World module's own toolbox (see the heade
 
 Vec3 WorldEditor::cameraTarget() const {
   if (placing() || movingObject()) return Vec3{ghost_.x, 0.2, ghost_.z};
+  if (menuCinematic()) {
+    // The menu's cover shot: low and close on the street's hero — the player
+    // on the ball — framed the way a street-football cover frames them, not
+    // the wide view a match needs. The authored "Player"/"Ball" entities are
+    // the tableau (kick-off lays the squads out again), so this reads their
+    // positions and splits the difference between hero and ball.
+    const EntityData* hero = entity("Player");
+    const EntityData* ball = entity("Ball");
+    if (hero != nullptr) {
+      Vec3 focus{hero->transform.position.x, 0.55, hero->transform.position.z};
+      if (ball != nullptr) {
+        focus.x = hero->transform.position.x * 0.6 + ball->transform.position.x * 0.4;
+        focus.z = hero->transform.position.z * 0.6 + ball->transform.position.z * 0.4;
+      }
+      return focus;
+    }
+  }
   // A world may say what the camera should watch (CameraTargetComponent): the
   // highest weight wins, ties go to the lowest handle, the same rule the name
   // index follows. While the person is working on an object (selection
@@ -75,6 +92,7 @@ bool WorldEditor::aliveCameraTarget(EntityHandle handle) const {
 }
 
 f64 WorldEditor::cameraDistance(f64 restingDistance) const {
+  if (menuCinematic()) return kMenuCameraDistance;  // close: the hero fills the frame
   if (!playing() || world_.profile.camera != CameraStyle::Broadcast) return restingDistance;
   // Pull back as the ball and the player separate, so a long ball never
   // leaves half the play off screen.
