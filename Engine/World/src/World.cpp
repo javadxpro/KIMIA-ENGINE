@@ -3644,11 +3644,13 @@ const char* WorldEditor::screenName(Screen screen) {
 // The game modes the title screen offers. «league» is the full 5v5 street
 // match; the others pick their rules when the match starts.
 const char* WorldEditor::menuModeName(i32 mode) {
+  // Only مسابقهٔ ۵v۵ plays its own rules today; the rest pick their rules in
+  // the next milestone. The title says so honestly instead of pretending.
   switch (mode) {
-    case 1: return "پنای ۱v۱";
-    case 2: return "گل‌رَش";
-    case 3: return "تمرین آزاد";
-    case 4: return "پنالتی";
+    case 1: return "پنای ۱v۱ (در حالِ ساخت)";
+    case 2: return "گل‌رَش (در حالِ ساخت)";
+    case 3: return "تمرین آزاد (در حالِ ساخت)";
+    case 4: return "پنالتی (در حالِ ساخت)";
     default: return "مسابقهٔ ۵v۵";
   }
 }
