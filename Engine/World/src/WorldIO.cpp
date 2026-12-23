@@ -128,6 +128,18 @@ bool WorldIO::save(const WorldData& world, std::string& out) {
          << formatFixed6(world.player.color.x) << ' ' << formatFixed6(world.player.color.y) << ' '
          << formatFixed6(world.player.color.z) << '\n';
   stream << "# ball type " << ballTypeName(world.ball.type) << '\n';
+  {
+    // The ball color line is written only when the world skinned the ball
+    // away from its type's default: every shipped world round-trips byte for
+    // byte, and a custom look still survives a save.
+    BallConfig defaults;
+    applyBallType(defaults, world.ball.type);
+    if (world.ball.color.x != defaults.color.x || world.ball.color.y != defaults.color.y ||
+        world.ball.color.z != defaults.color.z) {
+      stream << "# ball color " << formatFixed6(world.ball.color.x) << ' ' << formatFixed6(world.ball.color.y)
+             << ' ' << formatFixed6(world.ball.color.z) << '\n';
+    }
+  }
   stream << "# env " << environmentName(world.environment) << '\n';
   stream << "# score " << world.score << '\n';
   // Match score: only written for a match in progress, so no existing world
@@ -313,6 +325,14 @@ bool WorldIO::load(const std::string& text, WorldData& out, std::string& error) 
       BallType type = BallType::Accurate;
       ballTypeFromName(line.substr(12U), type);
       applyBallType(out.ball, type);
+    } else if (line.rfind("# ball color ", 0) == 0) {
+      // An optional skin on top of the ball type: the type owns the physics,
+      // the color is presentation (a street ball reads white, not purple).
+      std::istringstream tokens(line.substr(13U));
+      f64 r = 0.0;
+      f64 g = 0.0;
+      f64 b = 0.0;
+      if (tokens >> r >> g >> b) out.ball.color = Vec3{r, g, b};
     } else if (line.rfind("# env ", 0) == 0) {
       EnvironmentKind kind = EnvironmentKind::Grass;
       environmentFromName(line.substr(6U), kind);

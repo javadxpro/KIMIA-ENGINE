@@ -26,38 +26,17 @@
 # profile surface asphalt
 # player speed 5.600000 color 0.250000 0.450000 0.950000
 # ball type fantasy
+# ball color 0.950000 0.950000 0.920000
 # env asphalt
 # score 0
 e "Ground" mesh plane pos 0 0 0 scale 44 1 44 color 0.13 0.13 0.15 rough 0.95
-e "Pitch" mesh plane pos 0 0.005 0 scale 5 1 16 color 0.24 0.30 0.32 rough 0.95
-e "LineN" mesh cube pos 0 0.012 7.5 scale 5 0.02 0.08 color 0.85 0.85 0.82 rough 0.9
-e "LineS" mesh cube pos 0 0.012 -7.5 scale 5 0.02 0.08 color 0.85 0.85 0.82 rough 0.9
-e "LineW" mesh cube pos -2.5 0.012 0 scale 0.08 0.02 15 color 0.85 0.85 0.82 rough 0.9
-e "LineE" mesh cube pos 2.5 0.012 0 scale 0.08 0.02 15 color 0.85 0.85 0.82 rough 0.9
-e "LineMid" mesh cube pos 0 0.012 0 scale 5 0.02 0.08 color 0.85 0.85 0.82 rough 0.9
-e "Circle" mesh cube pos 0 0.012 0 scale 2.2 0.02 2.2 color 0.24 0.30 0.32 rough 0.95
-e "Wall_left" mesh cube pos -4 1.5 0 scale 0.5 3 17.5 color 0.68 0.30 0.14 rough 0.9
-e "Wall_right" mesh cube pos 4 1.5 0 scale 0.5 3 17.5 color 0.10 0.38 0.42 rough 0.9
-e "Wall_back" mesh cube pos 0 1.5 -9 scale 8.5 3 0.5 color 0.68 0.30 0.14 rough 0.9
-e "Wall_front" mesh cube pos 0 1.5 9 scale 8.5 3 0.5 color 0.10 0.38 0.42 rough 0.9
-e "WallBand_left" mesh cube pos -4 3.15 0 scale 0.56 0.3 17.6 color 0.9 0.72 0.18 rough 0.8
-e "WallBand_right" mesh cube pos 4 3.15 0 scale 0.56 0.3 17.6 color 0.9 0.72 0.18 rough 0.8
-e "WallBand_back" mesh cube pos 0 3.15 -9 scale 8.6 0.3 0.56 color 0.9 0.72 0.18 rough 0.8
-e "WallBand_front" mesh cube pos 0 3.15 9 scale 8.6 0.3 0.56 color 0.9 0.72 0.18 rough 0.8
-e "NetA" mesh cube meshfile "assets/street/props/goal_small.obj" pos 0 0 -6.95 scale 1 1 1 color 1 1 1 rough 0.6
-e "GoalAPostLeft" mesh cube pos -0.835 0.5 -7 scale 0.12 1 0.12 color 0.95 0.95 0.93 rough 0.5
-e "GoalAPostRight" mesh cube pos 0.835 0.5 -7 scale 0.12 1 0.12 color 0.95 0.95 0.93 rough 0.5
-e "GoalABar" mesh cube pos 0 1 -7 scale 1.79 0.1 0.12 color 0.95 0.95 0.93 rough 0.5
-e "GoalBPostLeft" mesh cube pos -0.8 0.35 7 scale 0.12 0.7 0.12 color 0.92 0.9 0.86 rough 0.8
-e "GoalBPostRight" mesh cube pos 0.8 0.35 7 scale 0.12 0.7 0.12 color 0.92 0.9 0.86 rough 0.8
-e "GoalBBar" mesh cube pos 0 0.68 7 scale 1.84 0.1 0.14 color 0.92 0.9 0.86 rough 0.8
-e "BricksA" mesh cube meshfile "assets/street/props/brick_stack.obj" pos -1.35 0 7 scale 2 3 4 color 1 1 1 rough 0.9
-e "BricksB" mesh cube meshfile "assets/street/props/brick_stack.obj" pos 1.35 0 7 scale 2 3 4 color 1 1 1 rough 0.9
-e "Tires" mesh cube meshfile "assets/street/props/tire_stack.obj" pos 3.5 0 -4 scale 1 1 1 color 1 1 1 rough 0.9
-e "Cone1" mesh cube meshfile "assets/street/props/cone.obj" pos 3.3 0 1.5 scale 1 1 1 color 1 1 1 rough 0.7
-e "Cone2" mesh cube meshfile "assets/street/props/cone.obj" pos 3.3 0 0.5 scale 1 1 1 color 1 1 1 rough 0.7
-e "Cone3" mesh cube meshfile "assets/street/props/cone.obj" pos 3.3 0 -0.5 scale 1 1 1 color 1 1 1 rough 0.7
-e "Bench" mesh cube meshfile "assets/street/props/bench.obj" pos -3.3 0 2 scale 1 1 1 rot 0 0.707106781 0 0.707106781 color 1 1 1 rough 0.8
+e "Map1H" mesh cube meshfile "assets-ifs/models/maps/map1H.obj" pos 4.68 3.83 -2.11 rot 0 0.70710678 0 0.70710678 scale 4.35 4.35 4.35 color 1 1 1 rough 0.9
+e "Wall_L" mesh cube pos -2.55 1.5 0 scale 0.2 3 17.5 color 0.5 0.5 0.5 rough 0.9 alpha 0
+e "Wall_R" mesh cube pos 2.55 1.5 0 scale 0.2 3 17.5 color 0.5 0.5 0.5 rough 0.9 alpha 0
+e "Wall_N" mesh cube pos 0 1.5 -8.55 scale 5.5 3 0.2 color 0.5 0.5 0.5 rough 0.9 alpha 0
+e "Wall_S" mesh cube pos 0 1.5 8.55 scale 5.5 3 0.2 color 0.5 0.5 0.5 rough 0.9 alpha 0
+e "GoalA" mesh cube meshfile "assets-ifs/models/ground objects/football goal.obj" pos 0 0 -7.2 scale 2.5 2.5 2.5 color 1 1 1 rough 0.7
+e "GoalB" mesh cube meshfile "assets-ifs/models/ground objects/football goal.obj" pos 0 0 7.2 scale 2.5 2.5 2.5 rot 0 1 0 0 color 1 1 1 rough 0.7
 e "Player" mesh cube pos 0 0.5 7.2 scale 1 1 1 meshfile "assets/ifs/characters/team-A/James.fbx" rough 0.6 anim "Goalkeeper Idle" "idle" loop 1 "assets/ifs/animations/goalkeeper/Goalkeeper Idle.fbx" anim "walk" "walk" loop 1 "assets/ifs/animations/pleyer move/walk.fbx" anim "Jog Forward" "run" loop 1 "assets/ifs/animations/pleyer move/Jog Forward.fbx" anim "Jog Forward" "sprint" loop 1 "assets/ifs/animations/pleyer move/Jog Forward.fbx" anim "Soccer Penalty Kick" "shoot" once 1 "assets/ifs/animations/actions/Soccer Penalty Kick.fbx" anim "Soccer Pass" "pass" once 1 "assets/ifs/animations/actions/Soccer Pass.fbx" anim "Soccer Tackle" "tackle" once 1 "assets/ifs/animations/actions/Soccer Tackle.fbx" anim "Goalkeeper Diving Save" "save" once 1 "assets/ifs/animations/goalkeeper/Goalkeeper Diving Save.fbx" anim "Victory" "victory" once 1 "assets/ifs/animations/reactions/Victory.fbx" anim "Defeated" "defeat" once 1 "assets/ifs/animations/reactions/Defeated.fbx"
 e "Team1Slot0" mesh cube pos 0 0.5 7.2 scale 1 1 1 meshfile "assets/ifs/characters/team-A/Adam.fbx" rough 0.6 anim "Goalkeeper Idle" "idle" loop 1 "assets/ifs/animations/goalkeeper/Goalkeeper Idle.fbx" anim "walk" "walk" loop 1 "assets/ifs/animations/pleyer move/walk.fbx" anim "Jog Forward" "run" loop 1 "assets/ifs/animations/pleyer move/Jog Forward.fbx" anim "Jog Forward" "sprint" loop 1 "assets/ifs/animations/pleyer move/Jog Forward.fbx" anim "Soccer Penalty Kick" "shoot" once 1 "assets/ifs/animations/actions/Soccer Penalty Kick.fbx" anim "Soccer Pass" "pass" once 1 "assets/ifs/animations/actions/Soccer Pass.fbx" anim "Soccer Tackle" "tackle" once 1 "assets/ifs/animations/actions/Soccer Tackle.fbx" anim "Goalkeeper Diving Save" "save" once 1 "assets/ifs/animations/goalkeeper/Goalkeeper Diving Save.fbx" anim "Victory" "victory" once 1 "assets/ifs/animations/reactions/Victory.fbx" anim "Defeated" "defeat" once 1 "assets/ifs/animations/reactions/Defeated.fbx"
 e "Team1Slot1" mesh cube pos 0 0.5 7.2 scale 1 1 1 meshfile "assets/ifs/characters/team-A/Alex.fbx" rough 0.6 anim "Goalkeeper Idle" "idle" loop 1 "assets/ifs/animations/goalkeeper/Goalkeeper Idle.fbx" anim "walk" "walk" loop 1 "assets/ifs/animations/pleyer move/walk.fbx" anim "Jog Forward" "run" loop 1 "assets/ifs/animations/pleyer move/Jog Forward.fbx" anim "Jog Forward" "sprint" loop 1 "assets/ifs/animations/pleyer move/Jog Forward.fbx" anim "Soccer Penalty Kick" "shoot" once 1 "assets/ifs/animations/actions/Soccer Penalty Kick.fbx" anim "Soccer Pass" "pass" once 1 "assets/ifs/animations/actions/Soccer Pass.fbx" anim "Soccer Tackle" "tackle" once 1 "assets/ifs/animations/actions/Soccer Tackle.fbx" anim "Goalkeeper Diving Save" "save" once 1 "assets/ifs/animations/goalkeeper/Goalkeeper Diving Save.fbx" anim "Victory" "victory" once 1 "assets/ifs/animations/reactions/Victory.fbx" anim "Defeated" "defeat" once 1 "assets/ifs/animations/reactions/Defeated.fbx"
@@ -68,7 +47,7 @@ e "Team2Slot1" mesh cube pos 0 0.5 7.2 scale 1 1 1 meshfile "assets/ifs/characte
 e "Team2Slot2" mesh cube pos 0 0.5 7.2 scale 1 1 1 meshfile "assets/ifs/characters/team-B/Pete.fbx" rough 0.6 anim "Goalkeeper Idle" "idle" loop 1 "assets/ifs/animations/goalkeeper/Goalkeeper Idle.fbx" anim "walk" "walk" loop 1 "assets/ifs/animations/pleyer move/walk.fbx" anim "Jog Forward" "run" loop 1 "assets/ifs/animations/pleyer move/Jog Forward.fbx" anim "Jog Forward" "sprint" loop 1 "assets/ifs/animations/pleyer move/Jog Forward.fbx" anim "Soccer Penalty Kick" "shoot" once 1 "assets/ifs/animations/actions/Soccer Penalty Kick.fbx" anim "Soccer Pass" "pass" once 1 "assets/ifs/animations/actions/Soccer Pass.fbx" anim "Soccer Tackle" "tackle" once 1 "assets/ifs/animations/actions/Soccer Tackle.fbx" anim "Goalkeeper Diving Save" "save" once 1 "assets/ifs/animations/goalkeeper/Goalkeeper Diving Save.fbx" anim "Victory" "victory" once 1 "assets/ifs/animations/reactions/Victory.fbx" anim "Defeated" "defeat" once 1 "assets/ifs/animations/reactions/Defeated.fbx"
 e "Team2Slot3" mesh cube pos 0 0.5 7.2 scale 1 1 1 meshfile "assets/ifs/characters/team-B/Shannon.fbx" rough 0.6 anim "Goalkeeper Idle" "idle" loop 1 "assets/ifs/animations/goalkeeper/Goalkeeper Idle.fbx" anim "walk" "walk" loop 1 "assets/ifs/animations/pleyer move/walk.fbx" anim "Jog Forward" "run" loop 1 "assets/ifs/animations/pleyer move/Jog Forward.fbx" anim "Jog Forward" "sprint" loop 1 "assets/ifs/animations/pleyer move/Jog Forward.fbx" anim "Soccer Penalty Kick" "shoot" once 1 "assets/ifs/animations/actions/Soccer Penalty Kick.fbx" anim "Soccer Pass" "pass" once 1 "assets/ifs/animations/actions/Soccer Pass.fbx" anim "Soccer Tackle" "tackle" once 1 "assets/ifs/animations/actions/Soccer Tackle.fbx" anim "Goalkeeper Diving Save" "save" once 1 "assets/ifs/animations/goalkeeper/Goalkeeper Diving Save.fbx" anim "Victory" "victory" once 1 "assets/ifs/animations/reactions/Victory.fbx" anim "Defeated" "defeat" once 1 "assets/ifs/animations/reactions/Defeated.fbx"
 e "Team2Slot4" mesh cube pos 0 0.5 7.2 scale 1 1 1 meshfile "assets/ifs/characters/team-B/Swat.fbx" rough 0.6 anim "Goalkeeper Idle" "idle" loop 1 "assets/ifs/animations/goalkeeper/Goalkeeper Idle.fbx" anim "walk" "walk" loop 1 "assets/ifs/animations/pleyer move/walk.fbx" anim "Jog Forward" "run" loop 1 "assets/ifs/animations/pleyer move/Jog Forward.fbx" anim "Jog Forward" "sprint" loop 1 "assets/ifs/animations/pleyer move/Jog Forward.fbx" anim "Soccer Penalty Kick" "shoot" once 1 "assets/ifs/animations/actions/Soccer Penalty Kick.fbx" anim "Soccer Pass" "pass" once 1 "assets/ifs/animations/actions/Soccer Pass.fbx" anim "Soccer Tackle" "tackle" once 1 "assets/ifs/animations/actions/Soccer Tackle.fbx" anim "Goalkeeper Diving Save" "save" once 1 "assets/ifs/animations/goalkeeper/Goalkeeper Diving Save.fbx" anim "Victory" "victory" once 1 "assets/ifs/animations/reactions/Victory.fbx" anim "Defeated" "defeat" once 1 "assets/ifs/animations/reactions/Defeated.fbx"
-e "Reza" mesh cube meshfile "assets/street/kids/kid_reza.obj" pos 3.4 0 3.5 scale 1 1 1 rot 0 -0.707106781 0 0.707106781 color 1 1 1 rough 0.8
-e "Hassan" mesh cube meshfile "assets/street/kids/kid_hassan.obj" pos -3.4 0 -1 scale 1 1 1 rot 0 0.707106781 0 0.707106781 color 1 1 1 rough 0.8
-e "Karim" mesh cube meshfile "assets/street/kids/kid_reza.obj" pos -3.4 0 3 scale 1 1 1 rot 0 0.707106781 0 0.707106781 color 1 1 1 rough 0.8
-e "Ball" mesh sphere pos 0 0.15 0 scale 0.3 0.3 0.3 color 0.95 0.95 0.92 rough 0.3
+e "Reza" mesh cube meshfile "assets/street/kids/kid_reza.obj" pos 2.15 0 3.5 scale 1 1 1 rot 0 -0.707106781 0 0.707106781 color 1 1 1 rough 0.8
+e "Hassan" mesh cube meshfile "assets/street/kids/kid_hassan.obj" pos -2.15 0 -1 scale 1 1 1 rot 0 0.707106781 0 0.707106781 color 1 1 1 rough 0.8
+e "Karim" mesh cube meshfile "assets/street/kids/kid_reza.obj" pos -2.15 0 3 scale 1 1 1 rot 0 0.707106781 0 0.707106781 color 1 1 1 rough 0.8
+e "Ball" mesh sphere pos 0 0.15 0 scale 0.3 0.3 0.3 color 0.98 0.98 0.98 texture assets/ifs/football_ball_albedo_equirectangular.png rough 0.3

@@ -51,6 +51,9 @@ void CameraController::update(const WorldEditor& editor, f64 dt) {
     userOrbitIdle_ += dt;
     if (userOrbitIdle_ >= kCameraHomeDelay) {
       orbit_.yaw += angleDelta(orbit_.yaw, *home) * std::min(1.0, kCameraFollowRate * dt);
+      // The pitch finds its home too: a street camera settles low where the
+      // walls frame the play, while the editor keeps whatever pitch it had.
+      orbit_.pitch += (kCameraHomePitch - orbit_.pitch) * std::min(1.0, kCameraFollowRate * dt);
     }
   } else {
     userOrbitIdle_ = 0.0;

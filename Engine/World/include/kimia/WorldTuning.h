@@ -272,6 +272,9 @@ inline constexpr f64 kCameraBroadcastNear = 7.0;
 // out gently and never leaves the cinematic band.
 inline constexpr f64 kCameraBroadcastPerMeter = 0.4;
 inline constexpr f64 kCameraBroadcastFar = 10.5;
+// The broadcast camera settles at this height above the horizon — low
+// enough that the street's own walls frame the shot instead of sky.
+inline constexpr f64 kCameraHomePitch = 0.40;
 // --- The laws of the game (stage 29) ---
 // How long play is stopped for a restart (throw-in, free kick) before the
 // ball is live again, in seconds.
