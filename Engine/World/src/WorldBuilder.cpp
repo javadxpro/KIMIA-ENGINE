@@ -518,9 +518,10 @@ std::string WorldEditor::menuTitle() const {
   switch (screen_) {
     case Screen::Title: {
       const std::string name = world_.profile.title.empty() ? world_.name : world_.profile.title;
-      return name + " — حالت: " + menuModeName(menuMode_);
+      return name + " — حالت: " + menuModeName(menuMode_) +
+             " — منطقه: " + menuRegionName(menuRegion_);
     }
-    case Screen::ModeSelect: return "کدام حالت بازی؟";
+    case Screen::ModeSelect: return "حالت و منطقه؟";
     case Screen::Controls: return "کنترل‌ها — جهت‌ها: حرکت | شوت، پاس، ترفند: دکمه‌های پایین";
     case Screen::Paused: return "بازی متوقف است";
     case Screen::Main: return "KIMIA World — منوی اصلی";
@@ -562,6 +563,10 @@ std::string WorldEditor::menuTitle() const {
         // clock (they were computed and shown nowhere), then the play hint
         // and — while fresh — why the last skill move was refused.
         std::string title;
+        if (menuRegion_ != 1 && !tournamentActive_) {
+          title += menuRegionName(menuRegion_);
+          title += " — ";
+        }
         if (menuMode_ >= 1 && menuMode_ <= 4 && !tournamentActive_) {
           title += menuModeName(menuMode_);
           title += " — ";
@@ -592,7 +597,8 @@ std::vector<std::string> WorldEditor::optionLabels() const {
   switch (screen_) {
     case Screen::Title: return {"شروع بازی", "حالت بازی", "کنترل‌ها", "خروج"};
     case Screen::ModeSelect:
-      return {"مسابقهٔ ۵v۵", "پنای ۱v۱", "گل‌رَش", "تمرین آزاد", "پنالتی", "بازگشت"};
+      return {"مسابقهٔ ۵v۵", "پنای ۱v۱", "گل‌رَش", "تمرین آزاد", "پنالتی",
+              "چهارراه محله", "کوچهٔ باریک", "میدانچهٔ محله", "بازگشت"};
     case Screen::Controls: return {"بازگشت"};
     case Screen::Paused: return {"ادامه", "شروع دوباره", "کنترل‌ها", "منوی اصلی"};
     case Screen::Play: return playOnly_ ? std::vector<std::string>{"توقف"} : std::vector<std::string>{};
@@ -796,8 +802,14 @@ void WorldEditor::choose(i32 optionIndex) {
       break;
     }
     case Screen::ModeSelect: {
-      if (optionIndex >= 0 && optionIndex < 5) menuMode_ = optionIndex;
-      screen_ = Screen::Title;
+      if (optionIndex >= 0 && optionIndex < 5) {
+        menuMode_ = optionIndex;
+        screen_ = Screen::Title;
+      } else if (optionIndex >= 5 && optionIndex < 8) {
+        chooseRegion(optionIndex - 5);  // lands on Title itself on success
+      } else {
+        screen_ = Screen::Title;
+      }
       break;
     }
     case Screen::Controls: {

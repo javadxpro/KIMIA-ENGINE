@@ -176,6 +176,11 @@ class WorldEditor {
   const char* currentScreenName() const { return screenName(screen_); }
   i32 menuMode() const { return menuMode_; }
   static const char* menuModeName(i32 mode);
+  i32 menuRegion() const { return menuRegion_; }
+  static const char* menuRegionName(i32 region);
+  // Loads a district's world (menuRegionName) as the playable scene and
+  // lands on the title. False (scene untouched) when the file won't load.
+  bool chooseRegion(i32 region);
 
   // --- Import directory (files the user can place in the scene) ---
   // The editor lists OBJ/FBX files from this directory in the catalog and
@@ -1448,6 +1453,7 @@ class WorldEditor {
   u32 effectSeed_ = 1U;
   bool playOnly_ = false;
   i32 menuMode_ = 0;  // Title's chosen game mode (menuModeName)
+  i32 menuRegion_ = 1;  // Title's district (menuRegionName); 1 = the loaded alley
   // The profile as loaded, so a menu mode's overrides (applyMenuModeRules)
   // never stack or leak into the next match, the editor or another world.
   bool menuProfileSaved_ = false;

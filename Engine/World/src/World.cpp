@@ -3682,6 +3682,41 @@ const char* WorldEditor::menuModeName(i32 mode) {
   }
 }
 
+// The districts (منطقه) the title screen offers, each a real playable world
+// of the neighborhood: the crossroads (چهارراه محله, the big 50x60 pitch),
+// the narrow alley (کوچهٔ باریک — the league's home map1H scan, and the
+// default), and the little central square (میدانچهٔ محله). Walking between
+// districts inside one scene is the free-roam milestone; arriving by the
+// menu is honest travel until then (StreetIranRoadmap phase 1).
+const char* WorldEditor::menuRegionName(i32 region) {
+  switch (region) {
+    case 0: return "چهارراه محله";
+    case 2: return "میدانچهٔ محله";
+    default: return "کوچهٔ باریک";
+  }
+}
+
+namespace {
+
+const char* const kMenuRegionWorlds[3] = {
+    "Worlds/kooche_abuzar.kimia",  // چهارراه محله (the Blender crossroads, mosque side 60 m)
+    "Worlds/street_league.kimia",  // کوچهٔ باریک (the default pitch)
+    "Worlds/street_kids.kimia",    // میدانچهٔ محله
+};
+
+}  // namespace
+
+bool WorldEditor::chooseRegion(i32 region) {
+  if (region < 0 || region > 2) return false;
+  std::string error;
+  if (!loadWorld(kMenuRegionWorlds[region], error)) return false;
+  menuRegion_ = region;
+  menuProfileSaved_ = false;  // the new world's own profile, snapshotted fresh
+  playOnly_ = true;
+  showTitle();
+  return true;
+}
+
 // The title mode's match setup. The loaded profile is snapshotted once per
 // world and restored first, so modes never stack: each match starts from the
 // file's own team size and clock, then this mode's override lands. A
