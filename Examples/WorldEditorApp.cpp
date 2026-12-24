@@ -1212,7 +1212,15 @@ int runWorldServer(const WorldServerOptions& opts) {
       std::printf("frame generation: KIMIA_FRAME_GEN out of range (0..3); stays off\n");
     }
   }
-  kimia::FrameInterpolator frameInterpolator;
+  // Cheaper motion-compensated settings for the live capture path: bigger
+  // blocks and a narrower search keep the synthesized frame honest without
+  // costing a second of CPU per captured frame on small machines.
+  kimia::FrameInterpolator::Config frameInterpConfig;
+  frameInterpConfig.mode = kimia::FrameGenOptions::Mode::MotionCompensated;
+  frameInterpConfig.blockSize = 16;
+  frameInterpConfig.searchRadius = 4;
+  frameInterpConfig.occlusionThreshold = 30;
+  kimia::FrameInterpolator frameInterpolator(frameInterpConfig);
   std::string frameInterpScreen;
   if (frameGenInBetweens > 0U) {
     std::printf("frame generation: %u synthesized frame(s) between captures\n", frameGenInBetweens);
