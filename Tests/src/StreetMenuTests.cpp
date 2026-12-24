@@ -1,7 +1,8 @@
 // World suite: the street league's game menu — the shell a player meets
 // before the match: the cinematic title over map1H, the mode screen, the
-// controls card, the pause menu, and every way back. The rules of the modes
-// themselves come in their own milestone; this file guards the shell.
+// controls card, the pause menu, and every way back — plus the title modes'
+// own rules (پنای ۱v۱ / گل‌رَش / تمرین آزاد / پنالتی), which enterPlay applies
+// on top of the loaded profile and restores when the league is picked again.
 #include <world_test_helpers.h>
 
 #include <string>
@@ -102,3 +103,158 @@ KIMIA_TEST(street_menu_paused_controls_card_returns_to_the_pause) {
   KIMIA_REQUIRE(std::string(editor.currentScreenName()) == "PAUSED");
 }
 
+
+// --- The title modes' rules --------------------------------------------------
+// The menuModeName labels used to say «در حالِ ساخت»; these tests are why they
+// no longer do: each mode changes how the match is laid out and how it ends.
+
+namespace {
+
+// A street-profile pitch with one goal on the -Z line (team 2's net), the
+// same small stage the match tests score on.
+void streetWithFarGoal(WorldEditor& editor) {
+  createWorldFor(editor, "street");
+  addGolfBall(editor, kimia::Vec3{0.0, 0.0, 0.0});
+  exitPlace(editor);
+  addGoal(editor, 1, kimia::Vec3{0.0, 0.0, -2.0});
+  exitPlace(editor);
+}
+
+// Title -> «حالت بازی» -> pick the mode -> «شروع بازی».
+void startTitleMode(WorldEditor& editor, kimia::i32 mode) {
+  editor.showTitle();
+  editor.choose(1);
+  editor.choose(mode);
+  editor.choose(0);
+  KIMIA_REQUIRE(editor.playing());
+}
+
+// Scores on the far (-Z) net the way the match tests do: the opposition
+// switched off, the human walks the ball into the mouth from behind it.
+void scoreFarGoal(WorldEditor& editor) {
+  editor.setAiSkill(0.0);
+  editor.setBallPosition(kimia::Vec3{0.0, editor.world().ball.radius, 0.0});
+  editor.setPlayerPosition(kimia::Vec3{0.0, 0.5, 0.6});
+  editor.setMoveInput(0.0, -1.0);
+  editor.update(0.0);  // kick it toward -Z
+  bool scored = false;
+  for (kimia::i32 i = 0; i < 600; ++i) {
+    editor.update(1.0 / 60.0);
+    if (editor.celebrating()) {
+      scored = true;
+      break;
+    }
+  }
+  editor.setMoveInput(0.0, 0.0);
+  KIMIA_REQUIRE(scored);
+  KIMIA_REQUIRE(editor.teamScore(1U) >= 1U);
+}
+
+}  // namespace
+
+KIMIA_TEST(street_modes_panna_duel_is_one_v_one_and_the_first_panna_wins) {
+  WorldEditor editor;
+  streetWithFarGoal(editor);
+  startTitleMode(editor, 1);
+  // The duel layout: just the human and one opponent, on a 2-minute clock.
+  KIMIA_REQUIRE(editor.teamSize() == 1U);
+  KIMIA_REQUIRE(editor.matchMode());
+  KIMIA_REQUIRE(editor.squadCount() == 2U);
+  KIMIA_REQUIRE(editor.world().profile.matchSeconds == 120.0);
+  KIMIA_REQUIRE(kimia::test::contains(editor.menuTitle(), "پنای ۱v۱"));
+  // Stage the nutmeg the way the panna tests do: the foe holds still, the
+  // ball crosses its stance at leg height.
+  editor.setAiSkill(0.0);
+  kimia::u32 foe = 0U;
+  for (const kimia::u32 id : editor.characterIds()) {
+    if (id != editor.localCharacter()) foe = id;
+  }
+  KIMIA_REQUIRE(foe != 0U);
+  const kimia::Vec3 at = editor.squadPosition(foe);
+  editor.setPlayerPosition(kimia::Vec3{at.x - 1.5, 0.5, at.z + 0.9});
+  editor.setBallPosition(kimia::Vec3{at.x - 1.2, editor.world().ball.radius, at.z + 0.6});
+  editor.setMoveInput(1.0, 0.0);
+  for (kimia::i32 i = 0; i < 40 && editor.playing(); ++i) editor.update(1.0 / 60.0);
+  editor.setMoveInput(0.0, 0.0);
+  KIMIA_REQUIRE(editor.pannaCount(1U) >= 1U);
+  // One panna ends the duel on the spot.
+  KIMIA_REQUIRE(std::string(editor.currentScreenName()) == "ROUNDEND");
+  KIMIA_REQUIRE(editor.hudAnnounceText().find("PANNA!") == 0U);
+}
+
+KIMIA_TEST(street_modes_goal_rush_is_a_race_to_three_goals) {
+  WorldEditor editor;
+  streetWithFarGoal(editor);
+  const kimia::u32 leagueSize = editor.teamSize();
+  startTitleMode(editor, 2);
+  KIMIA_REQUIRE(editor.teamSize() == leagueSize);  // full squads stay
+  KIMIA_REQUIRE(editor.world().profile.matchSeconds == 120.0);
+  editor.setAiSkill(0.0);
+  scoreFarGoal(editor);
+  editor.update(2.5);  // celebration ends in a kick-off, match alive
+  KIMIA_REQUIRE(editor.playing());
+  KIMIA_REQUIRE(editor.teamScore(1U) == 1U);
+  scoreFarGoal(editor);
+  editor.update(2.5);
+  KIMIA_REQUIRE(editor.playing());
+  KIMIA_REQUIRE(editor.teamScore(1U) == 2U);
+  scoreFarGoal(editor);
+  KIMIA_REQUIRE(editor.teamScore(1U) == 3U);
+  editor.update(2.5);  // the third goal's celebration ends the rush
+  KIMIA_REQUIRE(std::string(editor.currentScreenName()) == "ROUNDEND");
+  KIMIA_REQUIRE(editor.matchWinner() == 1U);
+}
+
+KIMIA_TEST(street_modes_free_practice_never_runs_a_clock) {
+  WorldEditor editor;
+  streetWithFarGoal(editor);
+  startTitleMode(editor, 3);
+  // Solo kickabout: nobody to play against, no clock to run out.
+  KIMIA_REQUIRE(editor.teamSize() == 0U);
+  KIMIA_REQUIRE(!editor.matchMode());
+  KIMIA_REQUIRE(editor.squadCount() == 1U);
+  for (kimia::i32 i = 0; i < 10; ++i) editor.update(5.0);
+  KIMIA_REQUIRE(editor.playing());
+  KIMIA_REQUIRE(std::string(editor.currentScreenName()) == "PLAY");
+}
+
+KIMIA_TEST(street_modes_penalty_starts_on_the_spot_and_five_goals_end_it) {
+  WorldEditor editor;
+  streetWithFarGoal(editor);
+  startTitleMode(editor, 4);
+  KIMIA_REQUIRE(editor.teamSize() == 1U);
+  KIMIA_REQUIRE(editor.squadCount() == 2U);  // shooter + the keeper-foe
+  // The ball waits on the spot, 3 m in front of the far goal.
+  const kimia::f64 radius = editor.world().ball.radius;
+  const kimia::f64 spotZ = -(editor.world().halfLength() - 3.0);
+  KIMIA_REQUIRE(kimia::test::near3(editor.ballPosition(), kimia::Vec3{0.0, radius, spotZ}, 1e-6));
+  editor.setAiSkill(0.0);
+  for (kimia::u32 goal = 1U; goal <= 5U; ++goal) {
+    scoreFarGoal(editor);
+    KIMIA_REQUIRE(editor.teamScore(1U) == goal);
+    editor.update(2.5);
+    if (goal < 5U) {
+      KIMIA_REQUIRE(editor.playing());
+      // The taker resets to the spot for the next kick.
+      KIMIA_REQUIRE(kimia::test::near3(editor.ballPosition(), kimia::Vec3{0.0, radius, spotZ}, 1e-6));
+    }
+  }
+  KIMIA_REQUIRE(std::string(editor.currentScreenName()) == "ROUNDEND");
+  KIMIA_REQUIRE(editor.matchWinner() == 1U);
+}
+
+KIMIA_TEST(street_modes_picking_the_league_again_restores_the_profile) {
+  WorldEditor editor;
+  streetWithFarGoal(editor);
+  const kimia::u32 leagueSize = editor.teamSize();
+  const kimia::f64 leagueSeconds = editor.world().profile.matchSeconds;
+  startTitleMode(editor, 1);
+  KIMIA_REQUIRE(editor.teamSize() == 1U);
+  // Pause -> back to the title -> the league match again.
+  editor.choose(0);  // «توقف»
+  editor.choose(3);  // «منوی اصلی»
+  KIMIA_REQUIRE(std::string(editor.currentScreenName()) == "TITLE");
+  startTitleMode(editor, 0);
+  KIMIA_REQUIRE(editor.teamSize() == leagueSize);
+  KIMIA_REQUIRE(editor.world().profile.matchSeconds == leagueSeconds);
+}

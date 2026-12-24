@@ -562,6 +562,10 @@ std::string WorldEditor::menuTitle() const {
         // clock (they were computed and shown nowhere), then the play hint
         // and — while fresh — why the last skill move was refused.
         std::string title;
+        if (menuMode_ >= 1 && menuMode_ <= 4 && !tournamentActive_) {
+          title += menuModeName(menuMode_);
+          title += " — ";
+        }
         if (matchMode()) title += matchScoreText() + " — " + matchClockText() + " — ";
         if (trickActive()) title += std::string(trickName(trick_)) + "! — ";
         title += "در حال بازی — با جهت‌ها حرکت کن";

@@ -1300,6 +1300,11 @@ class WorldEditor {
   bool goalAtMinusEnd_ = false;
   void resetBallToCenter();
   void enterPlay();
+  // Applies the title menu's chosen mode (menuMode_) to the profile for this
+  // match: restores the loaded profile first, then the mode's team size and
+  // clock. Tournament matches always play the loaded profile untouched.
+  void applyMenuModeRules();
+  void placePenaltySpot();           // پنالتی mode: ball on the spot, shooter behind it
   void spawnSquads();                // formation for the current profile's «team N»
   void kickOff();                    // ball to the center spot, squads back to formation
   Vec3 takeCurlSpin();               // the curl stick as spin, and reset the stick
@@ -1443,6 +1448,12 @@ class WorldEditor {
   u32 effectSeed_ = 1U;
   bool playOnly_ = false;
   i32 menuMode_ = 0;  // Title's chosen game mode (menuModeName)
+  // The profile as loaded, so a menu mode's overrides (applyMenuModeRules)
+  // never stack or leak into the next match, the editor or another world.
+  bool menuProfileSaved_ = false;
+  std::string menuProfileWorld_;
+  u32 savedTeamSize_ = 0U;
+  f64 savedMatchSeconds_ = 0.0;
   Screen menuBack_ = Screen::Title;  // where the Controls screen returns to
   std::vector<std::string> hudEvents_;
   std::string currentStage_ = "Main";

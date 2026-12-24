@@ -1005,6 +1005,15 @@ void WorldEditor::creditGoal(u32 team) {
   // Goal screen's timer ends the match afterwards (it already checks
   // matchOver_), so the winner is announced over the cheering.
   if (goldenGoalActive_) matchOver_ = true;
+  // Title-mode goal targets: گل‌رَش is a race to 3, پنالتی practice is 5
+  // takings. The celebration still plays; its timer ends the match.
+  if (!tournamentActive_ && menuMode_ == 2 &&
+      (world_.scoreTeam1 >= 3U || world_.scoreTeam2 >= 3U)) {
+    matchOver_ = true;
+  }
+  if (!tournamentActive_ && menuMode_ == 4 && world_.scoreTeam1 >= 5U) {
+    matchOver_ = true;
+  }
 }
 
 // Kick-off: the ball on the center spot, both squads back in formation and
@@ -1023,10 +1032,12 @@ void WorldEditor::kickOff() {
     if (id != kPrimaryCharacter) physics_.removeCharacter(id);
   }
   spawnSquads();
+  if (menuMode_ == 4 && !tournamentActive_) placePenaltySpot();
   if (world_.profile.aiSeed.has_value()) randomizeCharacterAiPower(*world_.profile.aiSeed);
 }
 
 void WorldEditor::enterPlay() {
+  applyMenuModeRules();
   sceneHistory_.clear();
   seatOf_.clear();  // the alley lobby, when play starts from one, stands up
   arenaKills1_ = 0U;
@@ -1057,6 +1068,7 @@ void WorldEditor::enterPlay() {
   // placed spots and velocities.
   rebuildPhysics();
   spawnSquads();
+  if (menuMode_ == 4 && !tournamentActive_) placePenaltySpot();
   if (world_.profile.aiSeed.has_value()) randomizeCharacterAiPower(*world_.profile.aiSeed);
   // Everyone starts the round whole and loaded (no-op outside arena mode).
   arenaReset();
@@ -1210,6 +1222,19 @@ void WorldEditor::update(f64 hostSeconds) {
     return;
   }
   if (screen_ == Screen::Play) {
+    // Panna duel (title mode 1): the first nutmeg wins the match on the
+    // spot — the street rule the mode is named after.
+    if (menuMode_ == 1 && !tournamentActive_ && !matchOver_ &&
+        (pannas1_ >= 1U || pannas2_ >= 1U)) {
+      matchOver_ = true;
+      screen_ = Screen::RoundEnd;
+      events_.push_back(GameEvent::Whistle);
+      events_.push_back(GameEvent::RoundOver);
+      announce(pannas1_ >= 1U ? "PANNA! YOU WIN THE DUEL" : "PANNA! DUEL LOST");
+      SphereBody* deadBall = physics_.sphere(ballId_);
+      if (deadBall != nullptr) deadBall->velocity = Vec3{0.0, 0.0, 0.0};
+      return;
+    }
     // Apply the zone over the time that actually remains in the match. Its
     // position sample is the start of this simulation step, before movement.
     if (safeZoneActive()) {
@@ -3644,18 +3669,69 @@ const char* WorldEditor::screenName(Screen screen) {
 
 // --- The published game's menu ----------------------------------------------
 
-// The game modes the title screen offers. «league» is the full 5v5 street
-// match; the others pick their rules when the match starts.
+// The game modes the title screen offers; enterPlay applies each one's
+// rules (applyMenuModeRules): the duel's clock and team size, the goal
+// targets in creditGoal, the panna win in update, the penalty spot.
 const char* WorldEditor::menuModeName(i32 mode) {
-  // Only مسابقهٔ ۵v۵ plays its own rules today; the rest pick their rules in
-  // the next milestone. The title says so honestly instead of pretending.
   switch (mode) {
-    case 1: return "پنای ۱v۱ (در حالِ ساخت)";
-    case 2: return "گل‌رَش (در حالِ ساخت)";
-    case 3: return "تمرین آزاد (در حالِ ساخت)";
-    case 4: return "پنالتی (در حالِ ساخت)";
+    case 1: return "پنای ۱v۱";
+    case 2: return "گل‌رَش — تا ۳ گل";
+    case 3: return "تمرین آزاد";
+    case 4: return "پنالتی — تا ۵ گل";
     default: return "مسابقهٔ ۵v۵";
   }
+}
+
+// The title mode's match setup. The loaded profile is snapshotted once per
+// world and restored first, so modes never stack: each match starts from the
+// file's own team size and clock, then this mode's override lands. A
+// tournament match always plays the loaded profile, whatever the title says.
+void WorldEditor::applyMenuModeRules() {
+  if (!menuProfileSaved_ || menuProfileWorld_ != world_.name) {
+    savedTeamSize_ = world_.profile.teamSize;
+    savedMatchSeconds_ = world_.profile.matchSeconds;
+    menuProfileWorld_ = world_.name;
+    menuProfileSaved_ = true;
+  }
+  world_.profile.teamSize = savedTeamSize_;
+  world_.profile.matchSeconds = savedMatchSeconds_;
+  if (tournamentActive_) return;
+  switch (menuMode_) {
+    case 1:  // پنای ۱v۱: the duel spawn (teamSize 1 + match clock), 2 minutes.
+      world_.profile.teamSize = 1U;
+      world_.profile.matchSeconds = 120.0;
+      break;
+    case 2:  // گل‌رَش: full squads, short clock — first to 3 goals wins.
+      world_.profile.matchSeconds = 120.0;
+      break;
+    case 3:  // تمرین آزاد: solo kickabout — no opponents, no clock, no end.
+      world_.profile.teamSize = 0U;
+      world_.profile.matchSeconds = 0.0;
+      break;
+    case 4:  // پنالتی: duel spawn (the foe is the keeper the AI minds), long
+             // clock; the shooter resets to the spot (placePenaltySpot).
+      world_.profile.teamSize = 1U;
+      world_.profile.matchSeconds = 300.0;
+      break;
+    default: break;  // مسابقهٔ ۵v۵: the loaded profile as it stands
+  }
+}
+
+// Penalty practice: the ball on the spot, 3 m in front of the goal the
+// player attacks, the shooter a step behind it. Runs at the start and after
+// every goal (kickOff), like a real taker resetting for the next kick.
+void WorldEditor::placePenaltySpot() {
+  const f64 forward = attackDirectionZ(1U, sidesSwapped_);
+  const f64 spotZ = forward * (world_.halfLength() - 3.0);
+  SphereBody* ball = physics_.sphere(ballId_);
+  if (ball != nullptr) {
+    ball->position = Vec3{0.0, world_.ball.radius, spotZ};
+    ball->velocity = Vec3{0.0, 0.0, 0.0};
+  }
+  playerPos_ = Vec3{0.0, playerRest().y, spotZ - forward * 1.2};
+  physics_.resetCharacter(playerPos_);
+  moveVelocity_ = Vec3{0.0, 0.0, 0.0};
+  aimYaw_ = forward < 0.0 ? 0.0 : kPi;
 }
 
 void WorldEditor::showTitle() {
