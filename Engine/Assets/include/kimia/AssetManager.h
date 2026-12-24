@@ -42,6 +42,22 @@ class AssetManager {
     u64 failures = 0U;
   };
 
+  // --- Texture quality policy (the Kimia image technologies, opt-in) ----
+  //
+  // Applied once, when a texture is first read, to every image the render
+  // scene asks for through texture(): small sources are upscaled to the
+  // floor with TextureUpscale (CatmullRom, sRGB) and the base level is
+  // CAS-sharpened (QualityEnhance). Off by default: with the policy at its
+  // defaults the stored pixels are byte-for-byte the file's. A failed
+  // quality step never fails the load — the original pixels are kept.
+  struct TextureQuality {
+    i32 upscaleFloor = 0;  // 0 = off; 8..8192 = longest-side floor
+    f32 sharpen = 0.0f;    // 0 = off; 0..1 = CAS sharpness
+    bool active() const { return upscaleFloor > 0 || sharpen > 0.0f; }
+  };
+  void setTextureQuality(const TextureQuality& quality) { textureQuality_ = quality; }
+  const TextureQuality& textureQuality() const { return textureQuality_; }
+
   AssetManager() = default;
   // Copying is refused (a second copy of every cached mesh is never wanted),
   // moving is fine: the editor owns one of these and is itself returned by
@@ -153,7 +169,11 @@ class AssetManager {
   std::map<std::string, Entry<std::optional<assets::MeshAsset>>> meshAssets_;
   std::map<std::string, Entry<std::optional<assets::SkinnedAsset>>> skinned_;
   std::map<std::string, ImageEntry> images_;
+  // Applies the texture quality policy to freshly loaded pixels (no-op when off).
+  void applyTextureQuality(Image& image) const;
+
   std::string lastError_;
+  TextureQuality textureQuality_;  // applied at texture() load time; off by default
   u64 nextRevision_ = 1U;
   Stats stats_;
 };

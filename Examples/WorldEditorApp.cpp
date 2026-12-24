@@ -14,6 +14,8 @@
 #include <kimia/Mesh.h>
 #include <kimia/Renderer.h>
 #include <kimia/SoftwareQuality.h>
+#include <kimia/EdgeSmooth.h>
+#include <kimia/FrameInterpolation.h>
 #include <kimia/AdaptiveSoftwareQuality.h>
 #include <kimia/JobSystem.h>
 #include <kimia/MeshLod.h>
@@ -515,6 +517,14 @@ void printUsage() {
       "  --gpuinfo         probe the GPU (libGL + headless EGL) and report which\n"
       "                    renderer the engine will use, then exit\n"
       "  --version         print the engine version and exit\n"
+      "  env KIMIA_TEXTURE_UPSCALE=N upscale small textures at load to N px longest side\n"
+      "                            (8..8192; TextureUpscale CatmullRom)\n"
+      "      KIMIA_TEXTURE_SHARPEN=F   CAS sharpen 0..1 (QualityEnhance), after upscale\n"
+      "      KIMIA_EDGE_SMOOTH=F       edge softening 0..1 on captured frames (EdgeSmooth)\n"
+      "      KIMIA_FRAME_GEN=N         synthesized in-between frames per capture, 0..3\n"
+      "                            (FrameGeneration, motion-compensated)\n"
+      "      KIMIA_SOFTWARE_AA=ssaa2x|auto, KIMIA_SOFTWARE_CULLING=off|side|parallel,\n"
+      "      KIMIA_SOFTWARE_LOD=off|distance   software-capture quality options\n"
       "  --help            print this text and exit\n"
       "\n"
       "then open http://127.0.0.1:<port> in a browser and tap the menus.\n",
@@ -1150,6 +1160,64 @@ int runWorldServer(const WorldServerOptions& opts) {
     lodOptions.errorSlope = 0.01;  // allowed position error = 1% of distance
     softwareLodCache = std::make_unique<kimia::MeshLodCache>(lodOptions);
   }
+  // The Kimia image technologies (opt-in, capture path): TextureUpscale +
+  // CAS sharpen as a load-time texture policy (AssetManager), EdgeSmooth on
+  // each captured frame, and FrameGeneration between published frames.
+  // All off by default; the existing rendering path is unchanged.
+  i32 textureUpscaleFloor = 0;
+  if (const char* env = std::getenv("KIMIA_TEXTURE_UPSCALE"); env != nullptr && env[0] != '\0') {
+    textureUpscaleFloor = std::atoi(env);
+    if (textureUpscaleFloor < 8 || textureUpscaleFloor > 8192) {
+      std::printf("texture quality: KIMIA_TEXTURE_UPSCALE out of range (8..8192); upscale stays off\n");
+      textureUpscaleFloor = 0;
+    }
+  }
+  kimia::f32 textureSharpen = 0.0f;
+  if (const char* env = std::getenv("KIMIA_TEXTURE_SHARPEN"); env != nullptr && env[0] != '\0') {
+    const f64 value = std::atof(env);
+    if (value >= 0.0 && value <= 1.0) {
+      textureSharpen = static_cast<kimia::f32>(value);
+    } else {
+      std::printf("texture quality: KIMIA_TEXTURE_SHARPEN out of range (0..1); sharpen stays off\n");
+    }
+  }
+  if (textureUpscaleFloor > 0 || textureSharpen > 0.0f) {
+    kimia::AssetManager::TextureQuality quality;
+    quality.upscaleFloor = textureUpscaleFloor;
+    quality.sharpen = textureSharpen;
+    editor.assetManager().setTextureQuality(quality);
+    std::printf("texture quality: upscale floor=%d sharpen=%.2f (applies as textures load)\n",
+                textureUpscaleFloor, static_cast<f64>(textureSharpen));
+    std::fflush(stdout);
+  }
+  kimia::f32 edgeSmoothStrength = 0.0f;
+  if (const char* env = std::getenv("KIMIA_EDGE_SMOOTH"); env != nullptr && env[0] != '\0') {
+    const f64 value = std::atof(env);
+    if (value >= 0.0 && value <= 1.0) {
+      edgeSmoothStrength = static_cast<kimia::f32>(value);
+    } else {
+      std::printf("edge smooth: KIMIA_EDGE_SMOOTH out of range (0..1); stays off\n");
+    }
+  }
+  if (edgeSmoothStrength > 0.0f) {
+    std::printf("edge smooth: strength=%.2f on captured frames\n", static_cast<f64>(edgeSmoothStrength));
+    std::fflush(stdout);
+  }
+  kimia::u32 frameGenInBetweens = 0;
+  if (const char* env = std::getenv("KIMIA_FRAME_GEN"); env != nullptr && env[0] != '\0') {
+    const i32 value = std::atoi(env);
+    if (value >= 0 && value <= 3) {
+      frameGenInBetweens = static_cast<kimia::u32>(value);
+    } else {
+      std::printf("frame generation: KIMIA_FRAME_GEN out of range (0..3); stays off\n");
+    }
+  }
+  kimia::FrameInterpolator frameInterpolator;
+  std::string frameInterpScreen;
+  if (frameGenInBetweens > 0U) {
+    std::printf("frame generation: %u synthesized frame(s) between captures\n", frameGenInBetweens);
+    std::fflush(stdout);
+  }
   kimia::AdaptiveSoftwareQuality adaptiveSoftwareQuality(std::chrono::duration<f64, std::milli>(frameBudget).count());
   std::string lastSoftwareAAState;
 
@@ -1319,6 +1387,16 @@ int runWorldServer(const WorldServerOptions& opts) {
         std::fflush(stdout);
       }
     }
+    if (edgeSmoothStrength > 0.0f && !image.isEmpty()) {
+      kimia::EdgeSmoothOptions smoothOptions;
+      smoothOptions.strength = edgeSmoothStrength;
+      smoothOptions.lumaThreshold = 16;
+      kimia::Image smoothed;
+      std::string smoothError;
+      if (kimia::smoothEdges(image, smoothOptions, image.pixels.size(), smoothed, smoothError)) {
+        image = std::move(smoothed);
+      }
+    }
     if (frameHud) drawHud(image, editor);
     // The interface the USER laid out, over the engine's own corner text.
     // Drawn second so a panel can deliberately sit on top of it.
@@ -1379,9 +1457,25 @@ int runWorldServer(const WorldServerOptions& opts) {
     for (const auto& pad : editor.tapPad()) menu.taps.push_back({pad.first, pad.second});
 
     const std::string stats = editor.statsLine();
+    const char* screenNow = editor.currentScreenName();
+    const std::string screenTag = screenNow != nullptr ? screenNow : "";
     const std::string musicPhase = musicDir.empty() ? "" : kimia::musicPhaseFor(editor);
     editorLock.unlock();  // never hold the world lock while calling the server
     if (!musicPhase.empty()) engine.server()->setMusicPhase(musicPhase);
+    if (frameGenInBetweens > 0U) {
+      // Reset on a screen cut so two unrelated screens are never blended.
+      if (screenTag != frameInterpScreen) {
+        frameInterpScreen = screenTag;
+        frameInterpolator.reset();
+      }
+      std::vector<kimia::Image> inBetweens;
+      std::string interpError;
+      if (frameInterpolator.advance(image, frameGenInBetweens, inBetweens, interpError)) {
+        for (const kimia::Image& mid : inBetweens) {
+          engine.server()->publishFrame(mid.encodeJPG(jpegQuality), stats);
+        }
+      }
+    }
     engine.server()->publishFrame(std::move(jpg), stats);
     engine.server()->setMenu(menu);
     engine.endFrame();

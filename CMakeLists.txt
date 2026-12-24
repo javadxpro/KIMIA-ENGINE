@@ -540,7 +540,7 @@ if(KIMIA_BUILD_TOOLS)
 
   add_executable(kimia_raytrace_cli Tools/src/kimia_raytrace.cpp)
   set_target_properties(kimia_raytrace_cli PROPERTIES OUTPUT_NAME kimia_raytrace)
-  target_link_libraries(kimia_raytrace_cli PRIVATE kimia_raytracer kimia_world)
+  target_link_libraries(kimia_raytrace_cli PRIVATE kimia_raytracer kimia_world kimia_view)
   kimia_strict_warnings(kimia_raytrace_cli)
 endif()
 

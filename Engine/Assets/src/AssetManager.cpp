@@ -1,4 +1,6 @@
 #include <kimia/AssetManager.h>
+#include <kimia/QualityEnhance.h>
+#include <kimia/TextureUpscale.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -204,6 +206,38 @@ const assets::SkinnedAsset* AssetManager::skinned(const std::string& file) {
   return nullptr;
 }
 
+// The texture quality policy (opt-in): upscale small sources to the floor
+// with CatmullRom in sRGB, then CAS-sharpen the result. Any failure keeps
+// the pixels as loaded — quality is a bonus, never a load failure.
+void AssetManager::applyTextureQuality(Image& image) const {
+  if (!textureQuality_.active() || image.isEmpty()) return;
+  constexpr usize kBudget = 256U * 1024U * 1024U;
+  if (textureQuality_.upscaleFloor > 0 &&
+      std::max(image.width, image.height) < textureQuality_.upscaleFloor) {
+    const i32 longest = std::max(image.width, image.height);
+    const f64 scale = static_cast<f64>(textureQuality_.upscaleFloor) / static_cast<f64>(longest);
+    const i32 outWidth = std::max(1, static_cast<i32>(static_cast<f64>(image.width) * scale));
+    const i32 outHeight = std::max(1, static_cast<i32>(static_cast<f64>(image.height) * scale));
+    TextureUpscaleOptions options;
+    options.filter = UpscaleFilter::CatmullRom;
+    options.colorSpace = ImageColorSpace::Srgb;
+    Image upscaled;
+    std::string qualityError;
+    if (upscaleTexture(image, outWidth, outHeight, options, kBudget, upscaled, qualityError)) {
+      image = std::move(upscaled);
+    }
+  }
+  if (textureQuality_.sharpen > 0.0f) {
+    QualityEnhanceOptions options;
+    options.sharpness = textureQuality_.sharpen;
+    Image sharpened;
+    std::string qualityError;
+    if (enhanceQuality(image, options, kBudget, sharpened, qualityError) == QualityEnhanceStatus::Success) {
+      image = std::move(sharpened);
+    }
+  }
+}
+
 AssetManager::Texture AssetManager::texture(const std::string& file) {
   if (file.empty()) {
     lastError_ = "empty asset path";
@@ -229,6 +263,7 @@ AssetManager::Texture AssetManager::texture(const std::string& file) {
     std::optional<Image> loaded = assets::loadImage(path, error);
     if (loaded.has_value() && !loaded->isEmpty()) {
       entry.image = std::move(*loaded);
+      applyTextureQuality(entry.image);
       entry.revision = nextRevision_++;
       ++stats_.loads;
       lastError_.clear();
