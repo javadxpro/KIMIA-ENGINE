@@ -58,6 +58,16 @@ uniform vec3 uPointLightColor[8];
 uniform float uPointLightRadius[8];
 uniform vec3 uFogColor;
 uniform float uFogDensity;
+// Cine pass (all default off: uProceduralNoise/uNormalDetail/uWetness/
+// uClearcoat = 0, uFogHeightScale = 0, uExposure = 1, uShadowRadius = 1).
+uniform float uClearcoat;
+uniform float uWetness;
+uniform float uProceduralNoise;
+uniform float uNormalDetail;
+uniform float uFogHeightScale;
+uniform float uFogSunTint;
+uniform float uExposure;
+uniform float uShadowRadius;
 out vec4 fragColor;
 
 const float PI = 3.14159265358979323846;
@@ -108,15 +118,110 @@ vec3 cookTorrance(vec3 albedo, float roughness, float metallic, vec3 N, vec3 V, 
   return (kd * albedo / PI + specular) * radiance * nDotL;
 }
 
+// Cine helpers: the same structures as Engine/Renderer/include/kimia/
+// CinePost.h (float hash here, integer hash there — same masks, same
+// thresholds, same wet/dry/puddle numbers; the grain itself differs).
+float cineHash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float cineNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = cineHash(i);
+  float b = cineHash(i + vec2(1.0, 0.0));
+  float c = cineHash(i + vec2(0.0, 1.0));
+  float d = cineHash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float cineFbm(vec2 p) {
+  float s = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 3; ++i) {
+    s += a * cineNoise(p);
+    p = p * 2.03 + vec2(11.3, 7.9);
+    a *= 0.5;
+  }
+  return s / 0.875;
+}
+
+float procFactor(vec3 wp, vec3 n) {
+  vec2 p = wp.xz;
+  if (abs(n.x) >= abs(n.y) && abs(n.x) >= abs(n.z)) p = wp.zy;
+  else if (abs(n.z) >= abs(n.x) && abs(n.z) >= abs(n.y)) p = wp.xy;
+  float big = cineFbm(p * 0.22 + vec2(13.7, 7.3));
+  float fine = cineNoise(p * 5.0 + vec2(3.1, 9.4));
+  return clamp(1.0 + (big - 0.5) * 0.6 + (fine - 0.5) * 0.28, 0.6, 1.45);
+}
+
+vec3 clearcoatLobe(float amount, float roughness, vec3 N, vec3 V, vec3 L, vec3 lightColor) {
+  if (amount <= 0.0) return vec3(0.0);
+  float nDotL = max(dot(N, L), 0.0);
+  if (nDotL <= 0.0) return vec3(0.0);
+  float nDotV = max(dot(N, V), 0.0);
+  vec3 H = normalize(V + L);
+  float nDotH = max(dot(N, H), 0.0);
+  float vDotH = max(dot(V, H), 0.0);
+  float alpha = roughnessAlpha(0.03 + 0.12 * clamp(roughness, 0.0, 1.0));
+  vec3 f = fresnelSchlick(vDotH, vec3(0.04));
+  float d = ggxDistribution(nDotH, alpha);
+  float g = smithG1(nDotL, alpha) * smithG1(nDotV, alpha);
+  float spec = f.x * (d * g / max(4.0 * nDotL * nDotV, 1e-4)) * amount;
+  return vec3(spec) * lightColor * PI * nDotL;
+}
+
+// Mikkelsen's derivative-based normal perturbation: tilts surfNorm by
+// the screen-space gradient of a height field without a tangent basis.
+vec3 perturbNormalArb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy) {
+  vec3 vSigmaX = dFdx(surfPos);
+  vec3 vSigmaY = dFdy(surfPos);
+  vec3 R1 = cross(vSigmaY, surfNorm);
+  vec3 R2 = cross(surfNorm, vSigmaX);
+  float fDet = dot(vSigmaX, R1);
+  if (abs(fDet) < 1e-12) return surfNorm;
+  vec3 vGrad = sign(fDet) * (dHdxy.x * R1 + dHdxy.y * R2);
+  return normalize(abs(fDet) * surfNorm - vGrad);
+}
+
 void main() {
   vec3 N = normalize(vNormal);
   vec3 V = normalize(uCameraPos - vWorldPos);
   vec3 L = normalize(-uLightDir);
   vec3 albedo = uColor;
-  if (uHasTexture > 0.5) albedo *= texture(uBaseTexture, vUV).rgb;
+  vec3 texRgb = vec3(1.0);
+  if (uHasTexture > 0.5) {
+    texRgb = texture(uBaseTexture, vUV).rgb;
+    albedo *= texRgb;
+  }
+  float rough = uRoughness;
+  float puddle = 0.0;
+  if (uWetness > 0.0) {
+    float wn = cineFbm(vWorldPos.xz * 0.09 + vec2(31.0, 17.0));
+    float wetm = smoothstep(0.40, 0.56, wn);
+    float pud = smoothstep(0.58, 0.74, wn);
+    float wr = rough * (1.0 - wetm) + 0.20 * wetm;
+    wr = wr * (1.0 - pud) + 0.10 * pud;
+    rough = clamp(rough * (1.0 - uWetness) + wr * uWetness, 0.05, 1.0);
+    puddle = pud * uWetness;
+    albedo *= 1.0 - 0.45 * puddle;
+  }
+  if (uProceduralNoise > 0.0) {
+    albedo *= 1.0 + (procFactor(vWorldPos, N) - 1.0) * uProceduralNoise;
+  }
+  vec3 Np = N;
+  if (uNormalDetail > 0.0 && uHasTexture > 0.5) {
+    float hgt = dot(texRgb, vec3(0.299, 0.587, 0.114));
+    vec2 dH = vec2(dFdx(hgt), dFdy(hgt)) * uNormalDetail * 3.0;
+    Np = perturbNormalArb(vWorldPos, N, dH);
+  }
 
   // Key light (shadowed below) + additive point lights + ambient fill.
-  vec3 key = cookTorrance(albedo, uRoughness, uMetallic, N, V, L, uLightColor);
+  vec3 key = cookTorrance(albedo, rough, uMetallic, Np, V, L, uLightColor);
+  vec3 coat = clearcoatLobe(uClearcoat, rough, Np, V, L, uLightColor);
   vec3 points = vec3(0.0);
   for (int i = 0; i < uPointLightCount; ++i) {
     vec3 toLight = uPointLightPos[i] - vWorldPos;
@@ -125,7 +230,9 @@ void main() {
     float falloff = 1.0 - dist / max(uPointLightRadius[i], 1e-4);
     float attenuation = falloff * falloff;
     vec3 lampColor = uPointLightColor[i] * attenuation;
-    points += cookTorrance(albedo, uRoughness, uMetallic, N, V, toLight / max(dist, 1e-4), lampColor);
+    vec3 ldir = toLight / max(dist, 1e-4);
+    points += cookTorrance(albedo, rough, uMetallic, Np, V, ldir, lampColor);
+    points += clearcoatLobe(uClearcoat, rough, Np, V, ldir, lampColor);
   }
 
   float shadow = 1.0;
@@ -144,14 +251,30 @@ void main() {
 
   // Shadow falls on the key light only; ambient and point lights are free.
   // Emissive is self-illumination, independent of every light.
-  vec3 color = albedo * uAmbient + key * shadow + points + uEmissive;
+  vec3 color = albedo * uAmbient + (key + coat) * shadow + points + uEmissive;
 
   // Exponential-squared distance fog, linear space (matches the software
   // rasteriser). uFogDensity == 0 -> factor 1 -> no fog.
   float dist = distance(uCameraPos, vWorldPos);
-  float fogK = uFogDensity * dist;
-  float fogFactor = exp(-fogK * fogK);
-  color = mix(uFogColor, color, fogFactor);
+  vec3 fogCol = uFogColor;
+  float fogFactor;
+  if (uFogHeightScale > 0.0) {
+    float avgH = (vWorldPos.y + uCameraPos.y) * 0.5;
+    float eff = uFogDensity * exp(-max(avgH, 0.0) / uFogHeightScale);
+    float fk = eff * dist;
+    fogFactor = exp(-fk * fk);
+    if (uFogSunTint > 0.0) {
+      float scatter = pow(max(dot(normalize(vWorldPos - uCameraPos), -uLightDir), 0.0), 3.0);
+      float m = clamp(scatter * uFogSunTint, 0.0, 1.0);
+      vec3 sunTint = min(uLightColor, vec3(1.6));
+      fogCol = mix(fogCol, sunTint, m);
+    }
+  } else {
+    float fogK = uFogDensity * dist;
+    fogFactor = exp(-fogK * fogK);
+  }
+  color = mix(fogCol, color, fogFactor);
+  color *= uExposure;
 
   // Display pipeline, identical to the software rasteriser: filmic tone
   // map (ACES fit) then the sRGB transfer function.

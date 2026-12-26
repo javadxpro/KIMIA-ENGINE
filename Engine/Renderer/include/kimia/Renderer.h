@@ -47,6 +47,26 @@ struct RenderObject {
   // and never enters the pointer cache. Static geometry (the default) keeps
   // the zero-cost cached path.
   bool dynamic = false;
+  // --- Cine pass (opt-in per object; all default off) -----------------------
+  // Clearcoat weight 0..1: a polished lacquer lobe over the base BRDF (car
+  // paint). See Pbr.h clearcoatRadiance.
+  f64 clearcoat = 0.0;
+  // Tangent-space normal map (linear data, NOT sRGB-decoded). When set it
+  // wins over the height-gradient perturbation of the albedo.
+  const Image* normalTexture = nullptr;
+  // Procedural wetness 0..1 for asphalt/stone: low-frequency world-space
+  // patches drop the roughness from dry (~0.85) through wet (~0.2) to
+  // puddles (~0.04) and darken the albedo where the puddles sit. See
+  // CinePost.h wetSurfaceAt. Zero keeps the authored scalar roughness.
+  f64 wetness = 0.0;
+  // Planar-reflection strength 0..1 for ground surfaces: the mirrored
+  // scene (rendered from the mirrored world) is projected onto the
+  // fragment and blurred by its roughness. Needs scene.planarReflection.
+  f64 reflectivity = 0.0;
+  // World-space velocity (m/s) for per-object motion blur: the screen
+  // motion is this MINUS the camera velocity, so a tracking shot keeps the
+  // tracked car sharp while the road smears past it.
+  Vec3 velocity{0.0, 0.0, 0.0};
 };
 
 // A local point light: a finite lamp in the world. `color` is LINEAR light
@@ -82,6 +102,50 @@ struct RenderScene {
   // default so every scene built before fog keeps its look.
   Vec3 fogColor{0.55, 0.6, 0.68};
   f64 fogDensity = 0.0;
+
+  // --- Cine pass (the twelve-item finishing track; every field defaults
+  // to OFF, so a scene built before this existed renders byte-identically)
+  // 1. World-space procedural noise breakup of flat colour (0..1).
+  f64 proceduralNoise = 0.0;
+  // 2. Normal detail strength: per-pixel perturbation of the shading
+  //    normal from the albedo height gradient (0 = off). ~2-3 reads well.
+  f64 normalDetail = 0.0;
+  // 5. Software shadow map with PCF softness (texel radius). The GL path
+  //    always had shadows; the software rasteriser gains them here and
+  //    the scene builder drops its blob-disc stand-ins when they are on.
+  bool softwareShadows = false;
+  f64 shadowSoftness = 2.0;
+  // 9. Height fog: >0 is the fog's vertical scale (metres); 0 keeps the
+  //    legacy exp2 distance fog. fogSunTint adds forward-scatter sun
+  //    glow to the fog colour (0..1).
+  f64 fogHeightScale = 0.0;
+  f64 fogSunTint = 0.0;
+  // 4. Screen-space ambient occlusion from the depth buffer.
+  bool ssao = false;
+  f64 ssaoStrength = 0.55;
+  f64 ssaoRadius = 0.6;
+  // 11. Emissive bloom: only pixels whose LINEAR radiance exceeded 1.0
+  //     before tone mapping feed the blurred halo.
+  bool bloom = false;
+  f64 bloomStrength = 0.8;
+  // 10. Per-object motion blur from the velocity buffer.
+  bool motionBlur = false;
+  Vec3 cameraVelocity{0.0, 0.0, 0.0};
+  f64 motionBlurDt = 1.0 / 30.0;
+  // 8. Planar reflection (mirrored-world render, projective sampling).
+  bool planarReflection = false;
+  f64 reflectionPlaneY = 0.0;
+  // 12. Exposure applied in linear light just before the ACES fit.
+  f64 cineExposure = 1.0;
+};
+
+// Auxiliary buffers the software rasteriser can hand back for post work:
+// NDC depth (1 = sky), per-pixel screen velocity in pixels/frame, and
+// the per-pixel HDR excess above 1.0 that feeds the bloom pass.
+struct SoftwareFrameBuffers {
+  std::vector<f64> depth;
+  std::vector<Vec2> velocity;
+  std::vector<Vec3> excess;
 };
 
 // OpenGL 3.3 renderer: Cook-Torrance PBR + filmic tone mapping + key-light
@@ -170,6 +234,7 @@ bool glRendererIsSoftware(const char* rendererString);
 // CPU rasterizer: flat-shaded, z-buffered, perspective-correct. Runs anywhere
 // (no GL needed) — this is the guaranteed display path on devices without a
 // GPU driver (Termux software rendering).
-bool renderSoftware(const RenderScene& scene, i32 width, i32 height, const Vec3& clearColor, Image& out);
+bool renderSoftware(const RenderScene& scene, i32 width, i32 height, const Vec3& clearColor, Image& out,
+                    SoftwareFrameBuffers* buffers = nullptr);
 
 }  // namespace kimia

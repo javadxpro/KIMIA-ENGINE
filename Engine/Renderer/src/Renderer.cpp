@@ -205,6 +205,12 @@ void Renderer::render(const RenderScene& scene, i32 width, i32 height) {
   phong_.setVec3("uCameraPos", scene.cameraPosition);
   phong_.setVec3("uFogColor", scene.fogColor);
   phong_.setFloat("uFogDensity", scene.fogDensity);
+  phong_.setFloat("uProceduralNoise", static_cast<GLfloat>(scene.proceduralNoise));
+  phong_.setFloat("uNormalDetail", static_cast<GLfloat>(scene.normalDetail));
+  phong_.setFloat("uFogHeightScale", static_cast<GLfloat>(scene.fogHeightScale));
+  phong_.setFloat("uFogSunTint", static_cast<GLfloat>(scene.fogSunTint));
+  phong_.setFloat("uExposure", static_cast<GLfloat>(scene.cineExposure));
+  phong_.setFloat("uShadowRadius", scene.softwareShadows ? static_cast<GLfloat>(scene.shadowSoftness) : 1.0f);
   gl.activeTexture(GL_TEXTURE0 + 1);
   gl.bindTexture(GL_TEXTURE_2D, shadowTexture_);
   phong_.setInt("uShadowMap", 1);
@@ -231,6 +237,8 @@ void Renderer::render(const RenderScene& scene, i32 width, i32 height) {
     phong_.setFloat("uMetallic", object.metallic);
     phong_.setVec3("uEmissive", object.emissive);
     phong_.setFloat("uAlpha", object.alpha);
+    phong_.setFloat("uClearcoat", static_cast<GLfloat>(object.clearcoat));
+    phong_.setFloat("uWetness", static_cast<GLfloat>(object.wetness));
     const GLuint texture = textureFor(object.texture);
     gl.activeTexture(GL_TEXTURE0);
     gl.bindTexture(GL_TEXTURE_2D, texture);

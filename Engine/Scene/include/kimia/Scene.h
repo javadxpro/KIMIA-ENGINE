@@ -175,6 +175,13 @@ struct EntityData {
   Vec3 emissive{0.0, 0.0, 0.0};
   // Opacity: 1.0 = opaque; below blends over the frame (back-to-front).
   f64 alpha = 1.0;
+  // Cine material extras (all default off, so older files are untouched):
+  // clearcoat weight 0..1 (lacquer over the base paint), procedural
+  // wetness 0..1 (dry -> wet -> puddle roughness on asphalt/stone) and
+  // planar-reflection strength 0..1 for ground surfaces.
+  f64 clearcoat = 0.0;
+  f64 wetness = 0.0;
+  f64 reflectivity = 0.0;
 
   // --- Components (stage 31) ---
   // Free-form labels. A tag is how one object refers to a GROUP of others

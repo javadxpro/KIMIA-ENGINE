@@ -525,6 +525,9 @@ void printUsage() {
       "                            (FrameGeneration, motion-compensated)\n"
       "      KIMIA_WEB_NO_AUTH=1       serve a non-loopback bind without --auth (the\n"
       "                            preview/proxy in front owns authentication)\n"
+      "      KIMIA_CINE=1              cine finishing pass on captured frames: 14-degree\n"
+      "                            warm sun, soft shadows, wet asphalt, height fog,\n"
+      "                            SSAO, planar reflections, motion blur, bloom\n"
       "      KIMIA_SOFTWARE_AA=ssaa2x|auto, KIMIA_SOFTWARE_CULLING=off|side|parallel,\n"
       "      KIMIA_SOFTWARE_LOD=off|distance   software-capture quality options\n"
       "  --help            print this text and exit\n"
@@ -1228,6 +1231,22 @@ int runWorldServer(const WorldServerOptions& opts) {
     std::printf("frame generation: %u synthesized frame(s) between captures\n", frameGenInBetweens);
     std::fflush(stdout);
   }
+  // The cine finishing pass (opt-in, software capture path): a low warm
+  // sun at 14 degrees, a real soft shadow map, procedural breakup of
+  // flat colour, wet asphalt with puddles, height fog, SSAO, planar
+  // reflections, per-object motion blur and emissive bloom. Applied to
+  // the built scene per frame below; see Documentation/CineRender.md.
+  const char* cineEnv = std::getenv("KIMIA_CINE");
+  const bool cineEnabled = cineEnv != nullptr && std::string(cineEnv) == "1";
+  if (cineEnabled) {
+    // Real shadows replace the builder's blob-disc stand-ins.
+    sceneBuilder.setSoftwareShadows(true);
+    std::printf("cine pass: on (KIMIA_CINE=1; software capture path)\n");
+    std::fflush(stdout);
+  }
+  kimia::Vec3 cinePrevCamera{0.0, 0.0, 0.0};
+  bool cineHaveCamera = false;
+  auto cinePrevTime = std::chrono::steady_clock::now();
   kimia::AdaptiveSoftwareQuality adaptiveSoftwareQuality(std::chrono::duration<f64, std::milli>(frameBudget).count());
   std::string lastSoftwareAAState;
 
@@ -1306,6 +1325,53 @@ int runWorldServer(const WorldServerOptions& opts) {
     RenderScene scene;
     sceneBuilder.build(editor, scene);
     cameraController.applyTo(scene, width, height);
+    if (cineEnabled) {
+      // Camera velocity for per-object motion blur: measured between
+      // the last two frames and clamped, so a hitch cannot smear the
+      // whole frame and a still camera blurs nothing.
+      const auto cineNow = std::chrono::steady_clock::now();
+      const f64 cineDt = std::chrono::duration<f64>(cineNow - cinePrevTime).count();
+      cinePrevTime = cineNow;
+      if (cineHaveCamera && cineDt > 1e-4 && cineDt < 0.5) {
+        kimia::Vec3 camVel = (scene.cameraPosition - cinePrevCamera) * (1.0 / cineDt);
+        const f64 camLen = camVel.length();
+        if (camLen > 12.0) camVel = camVel * (12.0 / camLen);
+        scene.cameraVelocity = camVel;
+      }
+      cinePrevCamera = scene.cameraPosition;
+      cineHaveCamera = true;
+      // The low warm sun: keep the profile hour's azimuth, pin the
+      // elevation to 14 degrees above the horizon, deepen the gold.
+      // The ACES fit at the end of the pipeline rolls it into sunset.
+      kimia::Vec3 travel = scene.lightDirection.normalized();
+      f64 horizLen = std::sqrt(travel.x * travel.x + travel.z * travel.z);
+      if (horizLen < 1e-6) {
+        travel.x = 0.6;
+        travel.z = -0.35;
+        horizLen = std::sqrt(travel.x * travel.x + travel.z * travel.z);
+      }
+      const f64 elev = 14.0 * 3.141592653589793 / 180.0;
+      const f64 cosE = std::cos(elev);
+      scene.lightDirection =
+          kimia::Vec3{travel.x / horizLen * cosE, -std::sin(elev), travel.z / horizLen * cosE};
+      scene.lightColor =
+          kimia::Vec3{scene.lightColor.x * 4.2, scene.lightColor.y * 2.6, scene.lightColor.z * 1.35};
+      scene.ambient = std::max(scene.ambient, 0.34);
+      scene.proceduralNoise = 0.22;
+      scene.normalDetail = 0.12;
+      scene.softwareShadows = true;
+      scene.shadowSoftness = 2.5;
+      scene.fogColor = kimia::Vec3{0.55, 0.40, 0.25};
+      scene.fogDensity = 0.008;
+      scene.fogHeightScale = 3.0;
+      scene.fogSunTint = 0.75;
+      scene.ssao = true;
+      scene.bloom = true;
+      scene.motionBlur = true;
+      scene.planarReflection = true;
+      scene.reflectionPlaneY = 0.0;
+      scene.cineExposure = 1.35;
+    }
 
     // The PC path renders directly to the native swap chain. The web view
     // still receives a software/GL capture below, so hybrid editing works
@@ -1318,7 +1384,7 @@ int runWorldServer(const WorldServerOptions& opts) {
       }
     }
     Image image;
-    if (renderer.ready()) {
+    if (renderer.ready() && !cineEnabled) {
       renderer.render(scene, width, height);
       if (!renderer.captureImage(width, height, image)) image = Image{};
     }

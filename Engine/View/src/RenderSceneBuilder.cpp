@@ -373,6 +373,7 @@ void RenderSceneBuilder::addSquads(RenderScene& scene, WorldEditor& editor) {
       const Vec3 modelColor = individual && !down ? role->color : color;
       MeshData& whole = posedMeshes_.insert_or_assign(key, std::move(posed)).first->second;
       RenderObject object{&whole, model, modelColor, 0.5};
+      object.velocity = trackedVelocity(key, at);
       if (role != nullptr && !role->meshFile.empty()) {
         const std::string& path = modelTexturePath(role->meshFile);
         if (!path.empty()) object.texture = assets_.texture(path).image;
@@ -440,6 +441,18 @@ const std::string& RenderSceneBuilder::modelTexturePath(const std::string& meshF
 std::map<std::string, std::string> RenderSceneBuilder::failedAssets() const { return failedModels_; }
 
 // --- The frame --------------------------------------------------------------
+
+Vec3 RenderSceneBuilder::trackedVelocity(const std::string& key, const Vec3& position) {
+  const auto found = previousPositions_.find(key);
+  Vec3 velocity{0.0, 0.0, 0.0};
+  if (found != previousPositions_.end()) {
+    velocity = (position - found->second) * 30.0;
+    const f64 len = velocity.length();
+    if (len > 20.0) velocity = velocity * (20.0 / len);
+  }
+  previousPositions_[key] = position;
+  return velocity;
+}
 
 void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
   report_ = SceneBuildReport{};
@@ -589,8 +602,14 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
     }
     const Mat4 model = Mat4::translation(position) * facing.toMat4() * Mat4::scaling(scale);
     if (isPosed) {
-      const RenderObject prototype{mesh, model, entity.color, entity.roughness, entity.metallic,
-                                   texture, entity.emissive, entity.alpha};
+      RenderObject prototype{mesh, model, entity.color, entity.roughness, entity.metallic,
+                             texture, entity.emissive, entity.alpha};
+      prototype.clearcoat = entity.clearcoat;
+      prototype.wetness = entity.wetness;
+      prototype.reflectivity = entity.reflectivity;
+      if (kind == ObjectKind::Player) {
+        prototype.velocity = trackedVelocity("entity:" + entity.name, position);
+      }
       // `mesh` is one of our mutable per-frame pose entries.
       MeshData& whole = posedMeshes_.at(posedCharacter ? "@player" : entity.name);
       const int materials = addPosedMaterials(scene, "entity:" + entity.name, entity, whole, prototype);
@@ -639,6 +658,12 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
       // The per-material pieces come straight from the asset (static); only
       // the whole-mesh draw can be this frame's pose.
       object.dynamic = dynamicMesh && draw.mesh == mesh;
+      object.clearcoat = entity.clearcoat;
+      object.wetness = entity.wetness;
+      object.reflectivity = entity.reflectivity;
+      if (kind == ObjectKind::Player && draw.mesh == mesh) {
+        object.velocity = trackedVelocity("entity:" + entity.name, position);
+      }
       scene.objects.push_back(object);
     }
     // A full-body model needs no extra block head; the bare cube does.
@@ -657,10 +682,12 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
   // where the game needs one to run).
   if (!editor.arenaMode() && (editor.world().scene.find("Ball") != 0 || editor.playing())) {
     const f64 ballRadius = editor.world().ball.radius;
-    scene.objects.push_back(
-        {&sphereMesh_,
-         Mat4::translation(editor.ballPosition()) * Mat4::scaling(Vec3{ballRadius, ballRadius, ballRadius}),
-         editor.world().ball.color, 0.3});
+    RenderObject ball{&sphereMesh_,
+                      Mat4::translation(editor.ballPosition()) *
+                          Mat4::scaling(Vec3{ballRadius, ballRadius, ballRadius}),
+                      editor.world().ball.color, 0.3};
+    ball.velocity = editor.ballVelocity();
+    scene.objects.push_back(ball);
   }
   // --- Stage 39: the sun's shadows and the rain --------------------------
   //
@@ -671,7 +698,8 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
   // longer as the afternoon wears on — dynamic shadows, deterministic in the
   // frame that draws them.
   const Vec3 sun = sunDirectionAt(hour);
-  if (sun.y < -0.05) {
+  // With the cine shadow map on, real cast shadows replace these discs.
+  if (!softwareShadows_ && sun.y < -0.05) {
     const f64 slant = std::min(1.15, std::sqrt(sun.x * sun.x + sun.z * sun.z) / std::max(0.25, -sun.y));
     const Mat4 spin = Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, std::atan2(sun.x, sun.z)).toMat4();
     auto disc = [&](const Vec3& center, f64 radius) {

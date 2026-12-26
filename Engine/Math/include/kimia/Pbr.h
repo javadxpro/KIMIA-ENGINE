@@ -88,4 +88,36 @@ inline Vec3 cookTorrance(const Vec3& albedo, f64 roughness, f64 metallic, const 
               (kd.z * albedo.z * (1.0 / kPi) + specular.z) * radiance.z * nDotL};
 }
 
+// The clearcoat layer of a physical material (item 7 of the cine pass):
+// a second, almost-mirror GGX lobe with the dielectric F0 of a transparent
+// lacquer (4%), riding on top of the base BRDF. `amount` is the coat
+// weight 0..1 and its roughness follows the base roughness down (a coat
+// over rough paint is still polished). The base is NOT attenuated here —
+// callers that want the physical energy split scale the base by
+// (1 - amount * F) themselves; the additive lobe alone already reads as
+// lacquered paint because Fresnel keeps it faint face-on and strong at
+// grazing angles. Same light convention as cookTorrance.
+inline Vec3 clearcoatRadiance(f64 amount, f64 roughness, const Vec3& normal,
+                              const Vec3& viewDir, const Vec3& lightDir,
+                              const Vec3& lightColor) {
+  if (amount <= 0.0) return Vec3{0.0, 0.0, 0.0};
+  const f64 nDotL = std::max(dot(normal, lightDir), 0.0);
+  if (nDotL <= 0.0) return Vec3{0.0, 0.0, 0.0};
+  const f64 nDotV = std::max(dot(normal, viewDir), 0.0);
+  const Vec3 halfVec = (viewDir + lightDir).normalized();
+  const f64 nDotH = std::max(dot(normal, halfVec), 0.0);
+  const f64 vDotH = std::max(dot(viewDir, halfVec), 0.0);
+  const f64 alpha = roughnessAlpha(0.03 + 0.12 * std::min(std::max(roughness, 0.0), 1.0));
+
+  const Vec3 f = fresnelSchlick(vDotH, Vec3{0.04, 0.04, 0.04});
+  const f64 d = ggxDistribution(nDotH, alpha);
+  const f64 g = smithG1(nDotL, alpha) * smithG1(nDotV, alpha);
+  const f64 specScale = d * g / std::max(4.0 * nDotL * nDotV, 1e-4) * amount;
+
+  // radiance = color * PI, the same convention note as cookTorrance.
+  return Vec3{f.x * specScale * lightColor.x * kPi * nDotL,
+              f.y * specScale * lightColor.y * kPi * nDotL,
+              f.z * specScale * lightColor.z * kPi * nDotL};
+}
+
 }  // namespace kimia

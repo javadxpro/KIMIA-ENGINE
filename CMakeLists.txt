@@ -404,6 +404,7 @@ add_executable(kimia_tests
     Tests/src/WebTests.cpp
     Tests/src/KwgTests.cpp
     Tests/src/RendererTests.cpp
+    Tests/src/CineTests.cpp
     Tests/src/Bc1Tests.cpp
     Tests/src/Bc7Tests.cpp
     Tests/src/AstcTests.cpp

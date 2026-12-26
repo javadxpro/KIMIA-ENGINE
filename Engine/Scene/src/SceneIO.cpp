@@ -235,6 +235,9 @@ static bool saveScene(const Scene& scene, std::string& out, int precision) {
              << format(entity.emissive.z, precision);
     }
     if (entity.alpha != 1.0) stream << " alpha " << format(entity.alpha, precision);
+    if (entity.clearcoat != 0.0) stream << " coat " << format(entity.clearcoat, precision);
+    if (entity.wetness != 0.0) stream << " wet " << format(entity.wetness, precision);
+    if (entity.reflectivity != 0.0) stream << " refl " << format(entity.reflectivity, precision);
     // Components (stage 31). Each is optional, so a scene that uses none
     // of them saves byte-identically to before they existed.
     for (const std::string& tag : entity.tags) stream << " tag " << quoteName(tag);
@@ -654,6 +657,36 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
           break;
         }
         entity.alpha = value;
+        i += 2U;
+        continue;
+      }
+      if (keyword == "coat" && i + 1U < tokens.size()) {
+        f64 value = 0.0;
+        if (!parseF64Token(tokens[i + 1U], value)) {
+          complete = false;
+          break;
+        }
+        entity.clearcoat = value;
+        i += 2U;
+        continue;
+      }
+      if (keyword == "wet" && i + 1U < tokens.size()) {
+        f64 value = 0.0;
+        if (!parseF64Token(tokens[i + 1U], value)) {
+          complete = false;
+          break;
+        }
+        entity.wetness = value;
+        i += 2U;
+        continue;
+      }
+      if (keyword == "refl" && i + 1U < tokens.size()) {
+        f64 value = 0.0;
+        if (!parseF64Token(tokens[i + 1U], value)) {
+          complete = false;
+          break;
+        }
+        entity.reflectivity = value;
         i += 2U;
         continue;
       }

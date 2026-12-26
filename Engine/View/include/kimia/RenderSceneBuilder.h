@@ -57,6 +57,11 @@ class RenderSceneBuilder {
   // material table and image here comes from the AssetManager.
   void build(WorldEditor& editor, RenderScene& scene);
 
+  // The software cine pass draws real shadow-mapped shadows, so the
+  // blob-disc stand-ins under the sun are dropped while it is on.
+  void setSoftwareShadows(bool on) { softwareShadows_ = on; }
+  bool softwareShadows() const { return softwareShadows_; }
+
   const SceneBuildReport& report() const { return report_; }
   // The primitives, exposed so an example can reuse them for its own props.
   const MeshData& cubeMesh() const { return cubeMesh_; }
@@ -89,6 +94,11 @@ class RenderSceneBuilder {
   // uses "Player", and everyone else falls back to a "Squad" entity if the
   // world defines one, so a whole team can be re-boned in one go.
   const std::vector<CustomBone>* customRigFor(const WorldEditor& editor, u32 id);
+  // World velocity of a moving character from its previous built
+  // position (the editor has no squad-velocity getter). The capture
+  // loop works at about 30 Hz; only the motion-blur amount rides on
+  // the estimate, and it is clamped.
+  Vec3 trackedVelocity(const std::string& key, const Vec3& position);
   // The rig every character without bones of its own uses. Shared, because
   // building it per character per frame would be waste.
   const Skeleton& figureRig() const;
@@ -107,6 +117,8 @@ class RenderSceneBuilder {
   // that stutters on a phone.
   std::vector<Transform3D> poseScratch_;
   std::vector<FigureLimb> limbScratch_;
+  bool softwareShadows_ = false;
+  std::map<std::string, Vec3> previousPositions_;
   std::vector<CustomBone> boneScratch_;
   // This frame's posed meshes, keyed by entity name (map: stable addresses).
   std::map<std::string, MeshData> posedMeshes_;
