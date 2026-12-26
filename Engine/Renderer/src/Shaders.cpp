@@ -21,12 +21,24 @@ uniform mat4 uModel;
 uniform mat4 uViewProj;
 uniform mat4 uLightViewProj;
 uniform mat4 uNormalMat;
+uniform float uWind;
+uniform float uTime;
 out vec3 vWorldPos;
 out vec3 vNormal;
 out vec4 vShadowCoord;
 out vec2 vUV;
 void main() {
   vec4 world = uModel * vec4(aPos, 1.0);
+  if (uWind > 0.0) {
+    // Wind sway mirrors CinePost.h windOffsetAt (flags, palm crowns).
+    float hgt = clamp(world.y * 0.34, 0.0, 1.0);
+    float gust = 0.65 + 0.35 * sin(uTime * 0.9 + world.x * 0.11 + world.z * 0.07);
+    float sway = sin(uTime * 1.9 + world.x * 0.8 + world.z * 0.6) * 0.055 * uWind * hgt * gust;
+    float lift = sin(uTime * 2.7 + world.x * 1.3) * 0.02 * uWind * hgt;
+    world.x += sway;
+    world.y += lift;
+    world.z += sway * 0.6;
+  }
   vWorldPos = world.xyz;
   vNormal = mat3(uNormalMat) * aNormal;
   vShadowCoord = uLightViewProj * world;
@@ -48,6 +60,7 @@ uniform float uAlpha;
 uniform vec3 uLightDir;
 uniform vec3 uLightColor;
 uniform vec3 uAmbient;
+uniform vec3 uAmbientGround;
 uniform vec3 uCameraPos;
 uniform sampler2DShadow uShadowMap;
 uniform sampler2D uBaseTexture;
@@ -62,6 +75,8 @@ uniform float uFogDensity;
 // uClearcoat = 0, uFogHeightScale = 0, uExposure = 1, uShadowRadius = 1).
 uniform float uClearcoat;
 uniform float uWetness;
+uniform float uSheen;
+uniform float uSss;
 uniform float uProceduralNoise;
 uniform float uNormalDetail;
 uniform float uFogHeightScale;
@@ -174,6 +189,30 @@ vec3 clearcoatLobe(float amount, float roughness, vec3 N, vec3 V, vec3 L, vec3 l
   return vec3(spec) * lightColor * PI * nDotL;
 }
 
+// Fabric sheen + subsurface wrap: GLSL mirrors of Pbr.h sheenRadiance /
+// sssRadiance (same formulas, same thresholds).
+vec3 sheenLobe(float amount, vec3 albedo, vec3 N, vec3 V, vec3 L, vec3 lightColor) {
+  if (amount <= 0.0) return vec3(0.0);
+  float nDotL = max(dot(N, L), 0.0);
+  if (nDotL <= 0.0) return vec3(0.0);
+  vec3 H = normalize(V + L);
+  float rim = 1.0 - max(dot(V, H), 0.0);
+  float rim2 = rim * rim;
+  float k = amount * nDotL * (rim2 * rim2 * rim * 1.8 + rim2 * 0.18);
+  return albedo * lightColor * k;
+}
+
+vec3 sssDiffuse(float amount, vec3 albedo, float metallic, vec3 N, vec3 V, vec3 L, vec3 lightColor) {
+  if (amount <= 0.0 || metallic >= 0.999) return vec3(0.0);
+  float w = 0.85 * amount;
+  float nDotLraw = dot(N, L);
+  float wrapped = clamp((nDotLraw + w) / (1.0 + w), 0.0, 1.0);
+  float missed = max(0.0, wrapped - max(nDotLraw, 0.0));
+  float back = pow(max(dot(V, -L), 0.0), 3.0);
+  float k = amount * (1.0 - metallic) * (missed * 1.45 + back * 0.35);
+  return albedo * lightColor * k;
+}
+
 // Mikkelsen's derivative-based normal perturbation: tilts surfNorm by
 // the screen-space gradient of a height field without a tangent basis.
 vec3 perturbNormalArb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy) {
@@ -222,6 +261,8 @@ void main() {
   // Key light (shadowed below) + additive point lights + ambient fill.
   vec3 key = cookTorrance(albedo, rough, uMetallic, Np, V, L, uLightColor);
   vec3 coat = clearcoatLobe(uClearcoat, rough, Np, V, L, uLightColor);
+  vec3 sheen = sheenLobe(uSheen, albedo, Np, V, L, uLightColor);
+  vec3 sss = sssDiffuse(uSss, albedo, uMetallic, Np, V, L, uLightColor);
   vec3 points = vec3(0.0);
   for (int i = 0; i < uPointLightCount; ++i) {
     vec3 toLight = uPointLightPos[i] - vWorldPos;
@@ -233,6 +274,8 @@ void main() {
     vec3 ldir = toLight / max(dist, 1e-4);
     points += cookTorrance(albedo, rough, uMetallic, Np, V, ldir, lampColor);
     points += clearcoatLobe(uClearcoat, rough, Np, V, ldir, lampColor);
+    points += sheenLobe(uSheen, albedo, Np, V, ldir, lampColor);
+    points += sssDiffuse(uSss, albedo, uMetallic, Np, V, ldir, lampColor);
   }
 
   float shadow = 1.0;
@@ -251,7 +294,11 @@ void main() {
 
   // Shadow falls on the key light only; ambient and point lights are free.
   // Emissive is self-illumination, independent of every light.
-  vec3 color = albedo * uAmbient + (key + coat) * shadow + points + uEmissive;
+  vec3 amb = uAmbient;
+  if (dot(uAmbientGround, uAmbientGround) > 0.0) {
+    amb = mix(uAmbientGround, uAmbient, 0.5 + 0.5 * Np.y);
+  }
+  vec3 color = albedo * amb + (key + coat + sheen + sss) * shadow + points + uEmissive;
 
   // Exponential-squared distance fog, linear space (matches the software
   // rasteriser). uFogDensity == 0 -> factor 1 -> no fog.

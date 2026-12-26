@@ -1357,6 +1357,9 @@ int runWorldServer(const WorldServerOptions& opts) {
       scene.lightColor =
           kimia::Vec3{scene.lightColor.x * 4.2, scene.lightColor.y * 2.6, scene.lightColor.z * 1.35};
       scene.ambient = std::max(scene.ambient, 0.34);
+      // Warm sand bounce (GI approximation): the court uplights
+      // shadow sides with golden light, not flat grey.
+      scene.ambientGround = kimia::Vec3{0.22, 0.155, 0.08};
       scene.proceduralNoise = 0.22;
       scene.normalDetail = 0.12;
       scene.softwareShadows = true;

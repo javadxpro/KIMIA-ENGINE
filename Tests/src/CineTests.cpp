@@ -5,6 +5,7 @@
 #include <kimia/Mesh.h>
 #include <kimia/Pbr.h>
 #include <kimia/Renderer.h>
+#include <kimia/World.h>
 #include <kimia_test.h>
 
 #include <cmath>
@@ -26,6 +27,10 @@ using kimia::u8;
 using kimia::u32;
 using kimia::Quat;
 using kimia::usize;
+using kimia::EntityData;
+using kimia::EntityHandle;
+using kimia::Scene;
+using kimia::WorldEditor;
 
 Image grayImage(i32 w, i32 h, u8 value) {
   Image img;
@@ -91,6 +96,134 @@ i32 countChangedBeyond(const Image& a, const Image& b, i32 threshold) {
     }
   }
   return changed;
+}
+
+KIMIA_TEST(cine_sheen_and_sss_wrap_the_terminator) {
+  const Vec3 albedo{0.8, 0.6, 0.45};
+  const Vec3 up{0.0, 1.0, 0.0};
+  const Vec3 white{1.0, 1.0, 1.0};
+  // Off means off.
+  KIMIA_REQUIRE(kimia::sheenRadiance(0.0, albedo, up, up, up, white).x == 0.0);
+  KIMIA_REQUIRE(kimia::sssRadiance(0.0, albedo, 0.0, up, up, up, white).x == 0.0);
+  // Sheen is a rim effect: nothing face-on, something at grazing.
+  const Vec3 facing = kimia::sheenRadiance(0.6, albedo, up, up, up, white);
+  const Vec3 grazing = kimia::sheenRadiance(0.6, albedo, up, Vec3{1.0, 0.0, 0.0}, up, white);
+  KIMIA_REQUIRE(facing.x < 0.001);
+  KIMIA_REQUIRE(grazing.x > facing.x);
+  // SSS wraps light around the terminator (where cookTorrance gives 0)...
+  const Vec3 wrapped =
+      kimia::sssRadiance(0.55, albedo, 0.0, Vec3{1.0, 0.0, 0.0}, Vec3{0.0, 0.0, 1.0}, up, white);
+  KIMIA_REQUIRE(wrapped.x > 0.05);
+  // ...and glows through from behind, but never on a metal.
+  const Vec3 through =
+      kimia::sssRadiance(0.7, albedo, 0.0, Vec3{0.0, 0.0, 1.0}, Vec3{0.0, 0.0, 1.0},
+                         Vec3{0.0, 0.0, -1.0}, white);
+  KIMIA_REQUIRE(through.x > 0.05);
+  KIMIA_REQUIRE(kimia::sssRadiance(0.7, albedo, 1.0, Vec3{0.0, 0.0, 1.0}, Vec3{0.0, 0.0, 1.0},
+                                   Vec3{0.0, 0.0, -1.0}, white)
+                  .x == 0.0);
+}
+
+KIMIA_TEST(cine_wind_sway_holds_the_base_and_moves_the_crown) {
+  const Vec3 base{0.0, 0.2, 0.0};
+  const Vec3 crown{2.0, 3.2, -1.0};
+  KIMIA_REQUIRE(kimia::windOffsetAt(crown, 1.7, 0.0).lengthSquared() == 0.0);
+  KIMIA_REQUIRE(kimia::windOffsetAt(base, 1.7, 1.0).lengthSquared() <
+                kimia::windOffsetAt(crown, 1.7, 1.0).lengthSquared());
+  KIMIA_REQUIRE(kimia::windOffsetAt(crown, 1.7, 1.0).lengthSquared() > 0.0);
+  // Same instant, same answer: the sway is a pure function of place+time.
+  KIMIA_REQUIRE(kimia::windOffsetAt(crown, 1.7, 1.0).x ==
+                kimia::windOffsetAt(crown, 1.7, 1.0).x);
+}
+
+KIMIA_TEST(cine_grade_vignette_grain_and_flare) {
+  // Grade: chroma grows on colour, grey only warms.
+  Image warm;
+  warm.width = 4;
+  warm.height = 4;
+  warm.channels = 3;
+  warm.pixels.assign(48U, 0U);
+  for (usize i = 0; i < 16U; ++i) {
+    warm.pixels[i * 3U] = 190U;
+    warm.pixels[i * 3U + 1U] = 110U;
+    warm.pixels[i * 3U + 2U] = 90U;
+  }
+  const i32 before = static_cast<i32>(warm.pixels[0]) - static_cast<i32>(warm.pixels[1]);
+  kimia::applyColorGrade(warm);
+  const i32 after = static_cast<i32>(warm.pixels[0]) - static_cast<i32>(warm.pixels[1]);
+  KIMIA_REQUIRE(after > before);
+  Image grey = grayImage(4, 4, 128);
+  kimia::applyColorGrade(grey);
+  KIMIA_REQUIRE(grey.pixels[0] >= 128U);
+  // Vignette: corners darken, centre survives.
+  Image vig = grayImage(16, 16, 200);
+  kimia::applyVignette(vig, 0.35);
+  KIMIA_REQUIRE(static_cast<i32>(vig.at(0, 0)[0]) < static_cast<i32>(vig.at(8, 8)[0]) - 10);
+  // Grain: same seed, same picture; different seed, different grain.
+  Image g1 = grayImage(16, 16, 128);
+  Image g2 = g1;
+  Image g3 = g1;
+  kimia::applyFilmGrain(g1, 7, 0.05);
+  kimia::applyFilmGrain(g2, 7, 0.05);
+  kimia::applyFilmGrain(g3, 8, 0.05);
+  KIMIA_REQUIRE(g1.pixels == g2.pixels);
+  KIMIA_REQUIRE(g1.pixels != g3.pixels);
+  // Dither moves pixels by at most one step.
+  Image d = grayImage(16, 16, 128);
+  kimia::applyDither(d);
+  i32 moved = 0;
+  for (u8 v : d.pixels) {
+    KIMIA_REQUIRE(std::abs(static_cast<i32>(v) - 128) <= 1);
+    if (v != 128U) ++moved;
+  }
+  KIMIA_REQUIRE(moved > 0);
+  // Chromatic split visibly moves a gradient's corners.
+  Image grad;
+  grad.width = 16;
+  grad.height = 16;
+  grad.channels = 3;
+  grad.pixels.resize(16U * 16U * 3U);
+  for (i32 y = 0; y < 16; ++y) {
+    for (i32 x = 0; x < 16; ++x) {
+      u8* px = grad.at(x, y);
+      px[0] = static_cast<u8>(x * 16);
+      px[1] = static_cast<u8>(y * 16);
+      px[2] = 128U;
+    }
+  }
+  const Image gradBefore = grad;
+  kimia::applyChromaticAberration(grad, 2.0);
+  KIMIA_REQUIRE(grad.pixels != gradBefore.pixels);
+  // Flare: bright at the sun, nothing when the sun is off-frame.
+  Image dark = grayImage(16, 16, 0);
+  kimia::applyLensFlare(dark, Vec2{0.0, 0.0}, 0.9);
+  KIMIA_REQUIRE(static_cast<i32>(dark.at(8, 8)[0]) > 40);
+  KIMIA_REQUIRE(static_cast<i32>(dark.at(0, 0)[0]) < static_cast<i32>(dark.at(8, 8)[0]));
+  Image off = grayImage(16, 16, 0);
+  kimia::applyLensFlare(off, Vec2{3.0, 3.0}, 0.9);
+  KIMIA_REQUIRE(off.pixels == std::vector<u8>(16U * 16U * 3U, 0U));
+}
+
+KIMIA_TEST(cine_brazil_world_carries_the_new_materials) {
+  WorldEditor editor;
+  std::string error;
+  KIMIA_REQUIRE(editor.startPublished("Worlds/brazil_street.kimia", error));
+  const Scene& scene = editor.world().scene;
+  const auto entityNamed = [&](const char* name) -> const EntityData* {
+    const EntityHandle handle = scene.find(name);
+    return handle == kimia::kNullEntity ? nullptr : scene.get(handle);
+  };
+  const EntityData* flag = entityNamed("FlagBR1");
+  KIMIA_REQUIRE(flag != nullptr);
+  KIMIA_REQUIRE(flag->wind > 0.9);
+  const EntityData* player = entityNamed("Player");
+  KIMIA_REQUIRE(player != nullptr);
+  KIMIA_REQUIRE(player->subsurface > 0.5);
+  KIMIA_REQUIRE(player->sheen > 0.4);
+  const EntityData* bar = entityNamed("GoalSBar");
+  KIMIA_REQUIRE(bar != nullptr);
+  KIMIA_REQUIRE(std::abs(bar->color.x - 0.42) < 0.001);  // rusted steel
+  KIMIA_REQUIRE(bar->metallic > 0.5);
 }
 
 }  // namespace

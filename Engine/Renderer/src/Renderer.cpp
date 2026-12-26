@@ -202,6 +202,7 @@ void Renderer::render(const RenderScene& scene, i32 width, i32 height) {
   phong_.setVec3("uLightDir", lightDirection);
   phong_.setVec3("uLightColor", scene.lightColor);
   phong_.setVec3("uAmbient", Vec3{scene.ambient, scene.ambient, scene.ambient});
+  phong_.setVec3("uAmbientGround", scene.ambientGround);
   phong_.setVec3("uCameraPos", scene.cameraPosition);
   phong_.setVec3("uFogColor", scene.fogColor);
   phong_.setFloat("uFogDensity", scene.fogDensity);
@@ -238,6 +239,10 @@ void Renderer::render(const RenderScene& scene, i32 width, i32 height) {
     phong_.setVec3("uEmissive", object.emissive);
     phong_.setFloat("uAlpha", object.alpha);
     phong_.setFloat("uClearcoat", static_cast<GLfloat>(object.clearcoat));
+    phong_.setFloat("uSheen", static_cast<GLfloat>(object.sheen));
+    phong_.setFloat("uSss", static_cast<GLfloat>(object.subsurface));
+    phong_.setFloat("uWind", static_cast<GLfloat>(object.wind));
+    phong_.setFloat("uTime", static_cast<GLfloat>(scene.timeSeconds));
     phong_.setFloat("uWetness", static_cast<GLfloat>(object.wetness));
     const GLuint texture = textureFor(object.texture);
     gl.activeTexture(GL_TEXTURE0);

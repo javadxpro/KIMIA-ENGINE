@@ -259,9 +259,15 @@ bool renderSoftwareImpl(const RenderScene& scene, i32 width, i32 height, const V
       // Mirroring the world flips every winding; swap so the reflected
       // render keeps its outward faces (see the planar reflection pass).
       if (mirrorWinding) std::swap(i1, i2);
-      const Vec3 w0 = object.model * mesh.positions[i0];
-      const Vec3 w1 = object.model * mesh.positions[i1];
-      const Vec3 w2 = object.model * mesh.positions[i2];
+      Vec3 w0 = object.model * mesh.positions[i0];
+      Vec3 w1 = object.model * mesh.positions[i1];
+      Vec3 w2 = object.model * mesh.positions[i2];
+      if (object.wind > 0.0) {
+        // Wind sway (doc 5.10): flags and palm crowns travel, bases hold.
+        w0 += kimia::windOffsetAt(w0, scene.timeSeconds, object.wind);
+        w1 += windOffsetAt(w1, scene.timeSeconds, object.wind);
+        w2 += windOffsetAt(w2, scene.timeSeconds, object.wind);
+      }
 
       // Flat shading with the world-space face normal.
       Vec3 normal = kimia::cross(w1 - w0, w2 - w0);
@@ -337,9 +343,32 @@ bool renderSoftwareImpl(const RenderScene& scene, i32 width, i32 height, const V
           lit.y += coat.y * shadowF;
           lit.z += coat.z * shadowF;
         }
-        lit.x += albedo.x * scene.ambient;
-        lit.y += albedo.y * scene.ambient;
-        lit.z += albedo.z * scene.ambient;
+        if (object.sheen > 0.0) {
+          const Vec3 sh = kimia::sheenRadiance(object.sheen, albedo, surfNormal, surfViewDir,
+                                               light * -1.0, scene.lightColor);
+          lit.x += sh.x * shadowF;
+          lit.y += sh.y * shadowF;
+          lit.z += sh.z * shadowF;
+        }
+        if (object.subsurface > 0.0) {
+          const Vec3 ss = kimia::sssRadiance(object.subsurface, albedo, object.metallic, surfNormal,
+                                             surfViewDir, light * -1.0, scene.lightColor);
+          lit.x += ss.x * shadowF;
+          lit.y += ss.y * shadowF;
+          lit.z += ss.z * shadowF;
+        }
+        if (scene.ambientGround.lengthSquared() > 0.0) {
+          // Hemisphere bounce (doc 3.2): the ground colour uplights
+          // shadow sides, the sky scalar fills the rest.
+          const f64 up = 0.5 + 0.5 * surfNormal.y;
+          lit.x += albedo.x * (scene.ambientGround.x + (scene.ambient - scene.ambientGround.x) * up);
+          lit.y += albedo.y * (scene.ambientGround.y + (scene.ambient - scene.ambientGround.y) * up);
+          lit.z += albedo.z * (scene.ambientGround.z + (scene.ambient - scene.ambientGround.z) * up);
+        } else {
+          lit.x += albedo.x * scene.ambient;
+          lit.y += albedo.y * scene.ambient;
+          lit.z += albedo.z * scene.ambient;
+        }
         for (usize i = 0; i < lightCount; ++i) {
           const PointLight& lamp = scene.pointLights[i];
           const Vec3 toLight = lamp.position - centroid;
@@ -364,6 +393,20 @@ bool renderSoftwareImpl(const RenderScene& scene, i32 width, i32 height, const V
             lit.x += coat.x;
             lit.y += coat.y;
             lit.z += coat.z;
+          }
+          if (object.sheen > 0.0) {
+            const Vec3 sh = kimia::sheenRadiance(object.sheen, albedo, surfNormal, surfViewDir,
+                                                 direction, lampColor);
+            lit.x += sh.x;
+            lit.y += sh.y;
+            lit.z += sh.z;
+          }
+          if (object.subsurface > 0.0) {
+            const Vec3 ss = kimia::sssRadiance(object.subsurface, albedo, object.metallic, surfNormal,
+                                               surfViewDir, direction, lampColor);
+            lit.x += ss.x;
+            lit.y += ss.y;
+            lit.z += ss.z;
           }
         }
         return lit;
@@ -503,7 +546,14 @@ bool renderSoftwareImpl(const RenderScene& scene, i32 width, i32 height, const V
                 albedo = Vec3{albedo.x * darken, albedo.y * darken, albedo.z * darken};
               }
               if (cineNoise) {
-                const f64 factor = 1.0 + (proceduralDetailFactor(world, normal) - 1.0) * scene.proceduralNoise;
+                Vec3 noiseWorld = world;
+                if (object.reflectivity > 0.0 && scene.timeSeconds > 0.0) {
+                  // Animated normals (doc 1.13): reflective water detail
+                  // drifts with the render clock instead of sitting frozen.
+                  noiseWorld.x += scene.timeSeconds * 0.35;
+                  noiseWorld.z += scene.timeSeconds * 0.22;
+                }
+                const f64 factor = 1.0 + (proceduralDetailFactor(noiseWorld, normal) - 1.0) * scene.proceduralNoise;
                 albedo = Vec3{albedo.x * factor, albedo.y * factor, albedo.z * factor};
               }
               // Normal detail (item 2): tilt the flat face normal by the
@@ -555,7 +605,14 @@ bool renderSoftwareImpl(const RenderScene& scene, i32 width, i32 height, const V
                 albedo = Vec3{albedo.x * darken, albedo.y * darken, albedo.z * darken};
               }
               if (cineNoise) {
-                const f64 factor = 1.0 + (proceduralDetailFactor(world, normal) - 1.0) * scene.proceduralNoise;
+                Vec3 noiseWorld = world;
+                if (object.reflectivity > 0.0 && scene.timeSeconds > 0.0) {
+                  // Animated normals (doc 1.13): reflective water detail
+                  // drifts with the render clock instead of sitting frozen.
+                  noiseWorld.x += scene.timeSeconds * 0.35;
+                  noiseWorld.z += scene.timeSeconds * 0.22;
+                }
+                const f64 factor = 1.0 + (proceduralDetailFactor(noiseWorld, normal) - 1.0) * scene.proceduralNoise;
                 albedo = Vec3{albedo.x * factor, albedo.y * factor, albedo.z * factor};
               }
               const f64 pixelShadow = shadowOn ? shadowFactorAt(world, surfNormal) : 1.0;
@@ -727,6 +784,22 @@ bool renderSoftwareImpl(const RenderScene& scene, i32 width, i32 height, const V
   }
   if (scene.bloom && buf != nullptr) {
     applyBloom(out, buf->excess, scene.bloomStrength);
+  }
+  if (scene.proceduralNoise > 0.0) {
+    // The Brazil finishing stack (doc 10.3 grade, 7.4 flare, 7.7 colour
+    // split, 8.5 vignette, 8.6 grain, 10.8 dither): display-space, after
+    // bloom, gated by the cine preset that turns the noise on.
+    applyColorGrade(out);
+    const Vec3 toSun = (scene.lightDirection * -1.0).normalized();
+    const Mat4 sunViewProj = scene.projection * scene.view;
+    const Vec4 sunClip = sunViewProj * Vec4{scene.cameraPosition + toSun * 250.0, 1.0};
+    if (sunClip.w > 0.0) {
+      applyLensFlare(out, Vec2{sunClip.x / sunClip.w, sunClip.y / sunClip.w});
+    }
+    applyChromaticAberration(out);
+    applyVignette(out);
+    applyFilmGrain(out, static_cast<i32>(scene.timeSeconds * 24.0) + 1);
+    applyDither(out);
   }
 
   return true;

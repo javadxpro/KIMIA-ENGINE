@@ -379,4 +379,175 @@ inline void applySsao(Image& image, const std::vector<f64>& ndcDepth, const Mat4
   }
 }
 
+
+// --- Advanced finishing (the Brazil pass) -----------------------------------
+// Everything below is display-space work on the encoded frame, gated by
+// the caller (the cine preset). Each function is a no-op at strength 0.
+
+// Wind sway (advanced doc 5.10): a world-space vertex offset for flags,
+// palm crowns and cloth — bases hold still, crowns travel, and a slow
+// gust term keeps neighbouring crowns out of phase. `strength` is
+// metres at the crown (world y ~3+). Mirrored in the GL vertex shader.
+inline Vec3 windOffsetAt(const Vec3& worldPos, f64 timeSeconds, f64 strength) {
+  if (strength <= 0.0) return Vec3{0.0, 0.0, 0.0};
+  const f64 h = std::min(1.0, std::max(0.0, worldPos.y * 0.34));
+  const f64 gust =
+      0.65 + 0.35 * std::sin(timeSeconds * 0.9 + worldPos.x * 0.11 + worldPos.z * 0.07);
+  const f64 sway = std::sin(timeSeconds * 1.9 + worldPos.x * 0.8 + worldPos.z * 0.6) * 0.055 *
+                   strength * h * gust;
+  const f64 lift = std::sin(timeSeconds * 2.7 + worldPos.x * 1.3) * 0.02 * strength * h;
+  return Vec3{sway, lift, sway * 0.6};
+}
+
+namespace {
+inline f64 cineClamp01(f64 v) { return std::min(1.0, std::max(0.0, v)); }
+}  // namespace
+
+// Brazil grade (doc 10.3): saturation around luma plus a warm tint that
+// lives in the shadows — golden-hour street colour without clipping the
+// highlights ACES already rolled off.
+inline void applyColorGrade(Image& image, f64 saturation = 1.11, f64 warmth = 0.042) {
+  const i32 w = image.width;
+  const i32 h = image.height;
+  if (w <= 0 || h <= 0 || image.channels < 3) return;
+  for (i32 y = 0; y < h; ++y) {
+    for (i32 x = 0; x < w; ++x) {
+      u8* px = image.at(x, y);
+      f64 r = static_cast<f64>(px[0]) / 255.0;
+      f64 g = static_cast<f64>(px[1]) / 255.0;
+      f64 b = static_cast<f64>(px[2]) / 255.0;
+      const f64 luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = cineClamp01(luma + (r - luma) * saturation);
+      g = cineClamp01(luma + (g - luma) * saturation);
+      b = cineClamp01(luma + (b - luma) * saturation);
+      const f64 wf = warmth * (1.0 - luma);
+      r = cineClamp01(r * (1.0 + wf));
+      g = cineClamp01(g * (1.0 + wf * 0.25));
+      b = cineClamp01(b * (1.0 - wf * 0.75));
+      px[0] = static_cast<u8>(std::lround(r * 255.0));
+      px[1] = static_cast<u8>(std::lround(g * 255.0));
+      px[2] = static_cast<u8>(std::lround(b * 255.0));
+    }
+  }
+}
+
+// Vignetting (doc 8.5): the lens darkens toward the corners.
+inline void applyVignette(Image& image, f64 strength = 0.18) {
+  const i32 w = image.width;
+  const i32 h = image.height;
+  if (w <= 1 || h <= 1 || strength <= 0.0 || image.channels < 3) return;
+  for (i32 y = 0; y < h; ++y) {
+    const f64 ny = (static_cast<f64>(y) / static_cast<f64>(h - 1) - 0.5) * 2.0;
+    for (i32 x = 0; x < w; ++x) {
+      const f64 nx = (static_cast<f64>(x) / static_cast<f64>(w - 1) - 0.5) * 2.0;
+      const f64 d = std::sqrt(nx * nx + ny * ny);
+      const f64 f = 1.0 - strength * cineSmoothstep(0.75, 1.50, d);
+      if (f >= 0.999) continue;
+      u8* px = image.at(x, y);
+      px[0] = static_cast<u8>(std::lround(static_cast<f64>(px[0]) * f));
+      px[1] = static_cast<u8>(std::lround(static_cast<f64>(px[1]) * f));
+      px[2] = static_cast<u8>(std::lround(static_cast<f64>(px[2]) * f));
+    }
+  }
+}
+
+// Film grain (doc 8.6): deterministic hash grain per (pixel, seed) so a
+// replay of the same frame grains identically.
+inline void applyFilmGrain(Image& image, i32 seed, f64 amount = 0.018) {
+  const i32 w = image.width;
+  const i32 h = image.height;
+  if (w <= 0 || h <= 0 || amount <= 0.0 || image.channels < 3) return;
+  for (i32 y = 0; y < h; ++y) {
+    for (i32 x = 0; x < w; ++x) {
+      const f64 n = (cineHash2(x + seed * 7919, y - seed * 104729) - 0.5) * 2.0 * amount * 255.0;
+      u8* px = image.at(x, y);
+      px[0] = static_cast<u8>(std::min(255.0, std::max(0.0, static_cast<f64>(px[0]) + n)));
+      px[1] = static_cast<u8>(std::min(255.0, std::max(0.0, static_cast<f64>(px[1]) + n)));
+      px[2] = static_cast<u8>(std::min(255.0, std::max(0.0, static_cast<f64>(px[2]) + n)));
+    }
+  }
+}
+
+// Dithering (doc 10.8): a 4x4 Bayer nudge of +/-1 LSB kills the banding
+// that 8-bit gradients (sky, sand haze) love to show.
+inline void applyDither(Image& image) {
+  const i32 w = image.width;
+  const i32 h = image.height;
+  if (w <= 0 || h <= 0 || image.channels < 3) return;
+  static const f64 bayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+  for (i32 y = 0; y < h; ++y) {
+    for (i32 x = 0; x < w; ++x) {
+      const f64 n = (bayer[y & 3][x & 3] / 16.0 - 0.5);
+      u8* px = image.at(x, y);
+      px[0] = static_cast<u8>(std::min(255.0, std::max(0.0, static_cast<f64>(px[0]) + n)));
+      px[1] = static_cast<u8>(std::min(255.0, std::max(0.0, static_cast<f64>(px[1]) + n)));
+      px[2] = static_cast<u8>(std::min(255.0, std::max(0.0, static_cast<f64>(px[2]) + n)));
+    }
+  }
+}
+
+// Chromatic aberration (doc 7.7): the red and blue channels drift apart
+// toward the corners, the way a real lens smears the spectrum.
+inline void applyChromaticAberration(Image& image, f64 maxShiftPx = 0.9) {
+  const i32 w = image.width;
+  const i32 h = image.height;
+  if (w <= 1 || h <= 1 || maxShiftPx <= 0.0 || image.channels < 3) return;
+  const std::vector<u8> src = image.pixels;
+  const i32 ch = image.channels;
+  const auto sample = [&](i32 x, i32 y, i32 c) -> f64 {
+    x = std::min(w - 1, std::max(0, x));
+    y = std::min(h - 1, std::max(0, y));
+    return static_cast<f64>(src[(static_cast<usize>(y) * static_cast<usize>(w) +
+                                  static_cast<usize>(x)) *
+                                     static_cast<usize>(ch) +
+                                 static_cast<usize>(c)]);
+  };
+  for (i32 y = 0; y < h; ++y) {
+    const f64 ny = (static_cast<f64>(y) / static_cast<f64>(h - 1) - 0.5) * 2.0;
+    for (i32 x = 0; x < w; ++x) {
+      const f64 nx = (static_cast<f64>(x) / static_cast<f64>(w - 1) - 0.5) * 2.0;
+      const f64 shift = maxShiftPx * 0.5 * (nx * nx + ny * ny);
+      if (shift < 0.05) continue;
+      const i32 dx = static_cast<i32>(std::lround(nx * shift));
+      const i32 dy = static_cast<i32>(std::lround(ny * shift));
+      if (dx == 0 && dy == 0) continue;
+      u8* px = image.at(x, y);
+      px[0] = static_cast<u8>(sample(x + dx, y + dy, 0));
+      px[2] = static_cast<u8>(sample(x - dx, y - dy, 2));
+    }
+  }
+}
+
+// Lens flare (doc 7.4): a warm sun glow at the projected sun position
+// plus a faint cool ghost mirrored through the frame centre. `sunNdc`
+// is the sun's position in normalised device coordinates (y up); a sun
+// well outside the frame adds nothing.
+inline void applyLensFlare(Image& image, const Vec2& sunNdc, f64 strength = 0.16) {
+  const i32 w = image.width;
+  const i32 h = image.height;
+  if (w <= 0 || h <= 0 || strength <= 0.0 || image.channels < 3) return;
+  if (sunNdc.x < -1.05 || sunNdc.x > 1.05 || sunNdc.y < -1.05 || sunNdc.y > 1.05) return;
+  const f64 sunX = (sunNdc.x * 0.5 + 0.5) * static_cast<f64>(w);
+  const f64 sunY = (0.5 - sunNdc.y * 0.5) * static_cast<f64>(h);
+  const f64 ghostX = static_cast<f64>(w) - sunX;
+  const f64 ghostY = static_cast<f64>(h) - sunY;
+  const f64 sigma = std::min(static_cast<f64>(w), static_cast<f64>(h)) * 0.13;
+  const f64 inv = 1.0 / (2.0 * sigma * sigma);
+  for (i32 y = 0; y < h; ++y) {
+    for (i32 x = 0; x < w; ++x) {
+      const f64 dSun = static_cast<f64>(x - sunX) * static_cast<f64>(x - sunX) +
+                       static_cast<f64>(y - sunY) * static_cast<f64>(y - sunY);
+      f64 glow = strength * std::exp(-dSun * inv);
+      const f64 dGhost = static_cast<f64>(x - ghostX) * static_cast<f64>(x - ghostX) +
+                         static_cast<f64>(y - ghostY) * static_cast<f64>(y - ghostY);
+      const f64 ghost = strength * 0.30 * std::exp(-dGhost * inv * 6.0);
+      if (glow + ghost < 0.004) continue;
+      u8* px = image.at(x, y);
+      px[0] = static_cast<u8>(std::min(255.0, static_cast<f64>(px[0]) + (glow * 1.0 + ghost * 0.55) * 255.0));
+      px[1] = static_cast<u8>(std::min(255.0, static_cast<f64>(px[1]) + (glow * 0.80 + ghost * 0.72) * 255.0));
+      px[2] = static_cast<u8>(std::min(255.0, static_cast<f64>(px[2]) + (glow * 0.52 + ghost * 1.0) * 255.0));
+    }
+  }
+}
+
 }  // namespace kimia

@@ -120,4 +120,44 @@ inline Vec3 clearcoatRadiance(f64 amount, f64 roughness, const Vec3& normal,
               f.z * specScale * lightColor.z * kPi * nDotL};
 }
 
+
+// Fabric sheen (advanced-materials doc 1.10): the soft velvet rim of
+// cloth — a retroreflective grazing highlight weighted by the albedo,
+// strongest where the surface turns edge-on to the view (kit shoulders,
+// jersey folds). `amount` 0..1. Same light convention as cookTorrance:
+// at full facing it adds nothing; the rim glow is the whole effect.
+inline Vec3 sheenRadiance(f64 amount, const Vec3& albedo, const Vec3& normal,
+                          const Vec3& viewDir, const Vec3& lightDir,
+                          const Vec3& lightColor) {
+  if (amount <= 0.0) return Vec3{0.0, 0.0, 0.0};
+  const f64 nDotL = std::max(dot(normal, lightDir), 0.0);
+  if (nDotL <= 0.0) return Vec3{0.0, 0.0, 0.0};
+  const Vec3 halfVec = (viewDir + lightDir).normalized();
+  const f64 rim = 1.0 - std::max(dot(viewDir, halfVec), 0.0);
+  const f64 rim2 = rim * rim;
+  const f64 k = amount * nDotL * (rim2 * rim2 * rim * 1.8 + rim2 * 0.18);
+  return Vec3{albedo.x * lightColor.x * k, albedo.y * lightColor.y * k,
+              albedo.z * lightColor.z * k};
+}
+
+// Subsurface wrap (doc 1.8): light wraps around the terminator so skin
+// and leaves glow softly on the shadow side instead of cutting to black,
+// plus a back-scatter term for light seen THROUGH the surface (ears
+// against the sun, palm leaves over the light). Only the part of the
+// wrap the base diffuse missed is added, so a face-on surface gains
+// nothing. `amount` 0..1 (skin ~0.55, leaves ~0.7).
+inline Vec3 sssRadiance(f64 amount, const Vec3& albedo, f64 metallic,
+                        const Vec3& normal, const Vec3& viewDir,
+                        const Vec3& lightDir, const Vec3& lightColor) {
+  if (amount <= 0.0 || metallic >= 0.999) return Vec3{0.0, 0.0, 0.0};
+  const f64 w = 0.85 * amount;
+  const f64 nDotLraw = dot(normal, lightDir);
+  const f64 wrapped = std::min(1.0, std::max(0.0, (nDotLraw + w) / (1.0 + w)));
+  const f64 missed = std::max(0.0, wrapped - std::max(nDotLraw, 0.0));
+  const f64 back = std::pow(std::max(0.0, dot(viewDir, lightDir * -1.0)), 3.0);
+  const f64 k = amount * (1.0 - metallic) * (missed * 1.45 + back * 0.35);
+  return Vec3{albedo.x * lightColor.x * k, albedo.y * lightColor.y * k,
+              albedo.z * lightColor.z * k};
+}
+
 }  // namespace kimia

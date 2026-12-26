@@ -81,6 +81,7 @@ class CameraController {
   // jitters. update() records the state; applyTo() shakes with it.
   f64 shakeTime_ = 0.0;
   bool shakeOn_ = false;
+  f64 shakeScale_ = 0.0;  // 0..1 envelope (goal kick / Gamebreaker)
   // Seconds since the player last orbited the view by hand; past a short
   // pause the play camera resumes its walk home to the goal.
   f64 userOrbitIdle_ = 0.0;

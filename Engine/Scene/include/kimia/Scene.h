@@ -182,6 +182,12 @@ struct EntityData {
   f64 clearcoat = 0.0;
   f64 wetness = 0.0;
   f64 reflectivity = 0.0;
+  // Advanced-material extras (all default off): subsurface wrap light
+  // 0..1 (skin, leaves), fabric sheen 0..1 (kits, cloth) and wind sway
+  // strength at the crown (flags, palm leaves).
+  f64 subsurface = 0.0;
+  f64 sheen = 0.0;
+  f64 wind = 0.0;
 
   // --- Components (stage 31) ---
   // Free-form labels. A tag is how one object refers to a GROUP of others

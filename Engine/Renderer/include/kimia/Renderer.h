@@ -63,6 +63,12 @@ struct RenderObject {
   // scene (rendered from the mirrored world) is projected onto the
   // fragment and blurred by its roughness. Needs scene.planarReflection.
   f64 reflectivity = 0.0;
+  // Advanced materials (opt-in): subsurface wrap 0..1 (skin, leaves),
+  // fabric sheen 0..1 (kits, cloth), wind sway strength (metres at the
+  // crown). See Pbr.h and CinePost.h windOffsetAt.
+  f64 subsurface = 0.0;
+  f64 sheen = 0.0;
+  f64 wind = 0.0;
   // World-space velocity (m/s) for per-object motion blur: the screen
   // motion is this MINUS the camera velocity, so a tracking shot keeps the
   // tracked car sharp while the road smears past it.
@@ -137,6 +143,14 @@ struct RenderScene {
   f64 reflectionPlaneY = 0.0;
   // 12. Exposure applied in linear light just before the ACES fit.
   f64 cineExposure = 1.0;
+  // 13. Hemisphere ground bounce: warm uplight colour (linear) blended
+  // under the scalar ambient by the normal's up-facing factor — sand and
+  // painted walls bounce golden light onto shadow sides. Zero vector
+  // keeps the flat scalar ambient exactly as before.
+  Vec3 ambientGround{0.0, 0.0, 0.0};
+  // Seconds on the render clock: drives wind sway and animated water
+  // detail. The builder stamps the editor's clock here.
+  f64 timeSeconds = 0.0;
 };
 
 // Auxiliary buffers the software rasteriser can hand back for post work:

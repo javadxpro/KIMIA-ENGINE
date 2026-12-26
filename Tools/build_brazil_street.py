@@ -124,22 +124,26 @@ for line in SRC.read_text().splitlines():
         line = set_color(line, (0.09, 0.48, 0.22)); bump("lines")
     elif name in ("CenterSpot", "SpotS", "SpotN"):
         line = set_color(line, (0.98, 0.80, 0.12)); bump("spots")
+    elif name in ("GoalSPostLeft", "GoalSPostRight", "GoalSBar",
+                "GoalNPostLeft", "GoalNPostRight", "GoalNBar"):
+        line = set_color(line, (0.42, 0.24, 0.14))
+        line = set_kv(line, "rough", 0.72); line = set_kv(line, "metal", 0.55); bump("rustgoal")
     elif name in ("FlagGoalSL", "FlagGoalSR", "FlagGoalNL", "FlagGoalNR"):
         line = set_color(line, (0.08, 0.40, 0.18)); bump("flagpole")
     elif name in ("FlagGoalSLC", "FlagGoalSRC"):
-        line = set_color(line, (0.06, 0.55, 0.22)); bump("flagclothS")
+        line = set_color(line, (0.06, 0.55, 0.22)); line += " wind 0.800000"; bump("flagclothS")
     elif name in ("FlagGoalNLC", "FlagGoalNRC"):
-        line = set_color(line, (0.97, 0.78, 0.10)); bump("flagclothN")
+        line = set_color(line, (0.97, 0.78, 0.10)); line += " wind 0.800000"; bump("flagclothN")
     elif re.fullmatch(r"Tree\dTrunk", name):
         line = set_color(line, (0.45, 0.34, 0.20))
         line = set_pos_y(line, 1.5); line = set_scale(line, 0.16, 3.0, 0.16); bump("palmtrunk")
     elif re.fullmatch(r"Tree\dLeaf0", name):
         line = set_color(line, (0.14, 0.52, 0.20))
-        line = set_pos_y(line, 2.95); line = set_scale(line, 1.5, 0.50, 1.5); bump("palmleaf")
+        line = set_pos_y(line, 2.95); line = set_scale(line, 1.5, 0.50, 1.5); line += " wind 0.550000"; bump("palmleaf")
     elif re.fullmatch(r"Tree\dLeaf[12]", name):
         col = (0.18, 0.58, 0.24) if name.endswith("1") else (0.12, 0.48, 0.18)
         line = set_color(line, col)
-        line = set_pos_y(line, 2.75); line = set_scale(line, 1.1, 0.42, 1.1); bump("palmleaf")
+        line = set_pos_y(line, 2.75); line = set_scale(line, 1.1, 0.42, 1.1); line += " wind 0.450000"; bump("palmleaf")
     elif name in BODIES:
         line = set_color(line, BODIES[name]); bump("bodies")
     elif re.fullmatch(r"Bld.*BalR?\d*", name):
@@ -182,6 +186,10 @@ for line in SRC.read_text().splitlines():
         line = set_color(line, (0.95, 0.75, 0.15)); bump("stools")
     elif re.fullmatch(r"Fan\dBody", name):
         line = set_color(line, FANS[(trailing_digit(name) - 1) % 4]); bump("fans")
+    elif name == "Player" or name.startswith("Team1Slot") or name.startswith("Team2Slot"):
+        line += " sss 0.550000 sheen 0.500000"; bump("playersss")
+    elif name == "Ball":
+        line += " sheen 0.250000"; bump("ballsheen")
     elif name == "Car1Body":
         line = set_color(line, (0.88, 0.64, 0.08)); bump("taxi")
     elif name == "Car2Body":
@@ -222,22 +230,75 @@ for i in range(25):
 # Brazilian flags on the far wall, above the far goal.
 for i, x in enumerate((-5.8, 0.0, 5.8), start=1):
     extra.append(f'e "FlagBR{i}" mesh cube pos {x:.6f} 3.100000 -12.400000 scale 1.700000 1.100000 0.060000 '
-                 f'color 0.070000 0.520000 0.240000 rough 0.800000 metal 0.000000')
+                 f'color 0.070000 0.520000 0.240000 rough 0.800000 metal 0.000000 wind 1.000000')
     extra.append(f'e "FlagBR{i}Dia" mesh cube rot 0.000000 0.000000 0.382683 0.923880 '
                  f'pos {x:.6f} 3.100000 -12.360000 scale 0.660000 0.660000 0.070000 '
-                 f'color 0.970000 0.780000 0.100000 rough 0.800000 metal 0.000000')
+                 f'color 0.970000 0.780000 0.100000 rough 0.800000 metal 0.000000 wind 1.000000')
     extra.append(f'e "FlagBR{i}Dot" mesh sphere pos {x:.6f} 3.100000 -12.340000 '
                  f'scale 0.360000 0.360000 0.090000 color 0.100000 0.250000 0.650000 '
                  f'rough 0.600000 metal 0.000000')
 # Beach umbrellas and towels in front of the far wall.
 extra += [
-    'e "UmbrellaW" mesh sphere pos -7.400000 1.550000 -12.000000 scale 1.900000 0.550000 1.900000 color 0.960000 0.780000 0.100000 rough 0.800000 metal 0.000000',
+    'e "UmbrellaW" mesh sphere pos -7.400000 1.550000 -12.000000 scale 1.900000 0.550000 1.900000 color 0.960000 0.780000 0.100000 rough 0.800000 metal 0.000000 wind 1.000000',
     'e "UmbrellaWPole" mesh cube pos -7.400000 0.750000 -12.000000 scale 0.060000 1.500000 0.060000 color 0.850000 0.850000 0.850000 rough 0.600000 metal 0.300000',
-    'e "UmbrellaE" mesh sphere pos 7.200000 1.550000 -12.000000 scale 1.900000 0.550000 1.900000 color 0.070000 0.520000 0.240000 rough 0.800000 metal 0.000000',
+    'e "UmbrellaE" mesh sphere pos 7.200000 1.550000 -12.000000 scale 1.900000 0.550000 1.900000 color 0.070000 0.520000 0.240000 rough 0.800000 metal 0.000000 wind 1.000000',
     'e "UmbrellaEPole" mesh cube pos 7.200000 0.750000 -12.000000 scale 0.060000 1.500000 0.060000 color 0.850000 0.850000 0.850000 rough 0.600000 metal 0.300000',
     'e "TowelW" mesh cube pos -7.300000 0.130000 -11.200000 scale 1.300000 0.030000 0.650000 color 0.100000 0.300000 0.700000 rough 0.900000 metal 0.000000',
     'e "TowelE" mesh cube pos 7.100000 0.130000 -11.200000 scale 1.300000 0.030000 0.650000 color 0.940000 0.940000 0.940000 rough 0.900000 metal 0.000000',
 ]
+
+# Posters and graffiti (geometry decals): vivid flats on the far and side
+# walls, plus sprayed stripes low on the far wall.
+extra += [
+    'e "PosterWBack" mesh cube pos -8.700000 2.300000 -12.410000 scale 1.300000 1.700000 0.050000 color 0.940000 0.930000 0.880000 rough 0.850000 metal 0.000000',
+    'e "PosterW" mesh cube pos -8.700000 2.300000 -12.390000 scale 1.150000 1.500000 0.060000 color 0.850000 0.150000 0.450000 rough 0.800000 metal 0.000000',
+    'e "PosterWSun" mesh sphere pos -8.700000 2.600000 -12.360000 scale 0.500000 0.500000 0.080000 color 0.970000 0.780000 0.100000 rough 0.700000 metal 0.000000',
+    'e "PosterEBack" mesh cube pos 8.700000 2.300000 -12.410000 scale 1.300000 1.700000 0.050000 color 0.940000 0.930000 0.880000 rough 0.850000 metal 0.000000',
+    'e "PosterE" mesh cube pos 8.700000 2.300000 -12.390000 scale 1.150000 1.500000 0.060000 color 0.950000 0.450000 0.080000 rough 0.800000 metal 0.000000',
+    'e "PosterESeo" mesh sphere pos 8.700000 2.600000 -12.360000 scale 0.500000 0.500000 0.080000 color 0.100000 0.350000 0.750000 rough 0.700000 metal 0.000000',
+    'e "PosterSideE1" mesh cube pos 8.030000 2.200000 -6.000000 scale 0.060000 1.500000 1.150000 color 0.080000 0.650000 0.750000 rough 0.800000 metal 0.000000',
+    'e "PosterSideE2" mesh cube pos 8.030000 2.200000 4.500000 scale 0.060000 1.500000 1.150000 color 0.900000 0.750000 0.100000 rough 0.800000 metal 0.000000',
+    'e "PosterSideW1" mesh cube pos -8.030000 2.200000 -3.000000 scale 0.060000 1.500000 1.150000 color 0.900000 0.300000 0.550000 rough 0.800000 metal 0.000000',
+    'e "PosterSideW2" mesh cube pos -8.030000 2.200000 6.000000 scale 0.060000 1.500000 1.150000 color 0.120000 0.350000 0.800000 rough 0.800000 metal 0.000000',
+]
+graffiti_cols = ["0.070000 0.520000 0.240000", "0.970000 0.780000 0.100000",
+                 "0.850000 0.200000 0.550000", "0.080000 0.650000 0.750000",
+                 "0.950000 0.450000 0.080000"]
+graffiti_pos = [(-7.4, 0.8), (-6.2, 1.3), (-4.9, 0.7), (-3.4, 1.5), (-2.0, 0.9),
+                (-0.6, 1.4), (0.9, 0.75), (2.3, 1.35), (3.8, 0.85), (5.1, 1.45),
+                (6.4, 0.7), (7.5, 1.25), (-5.6, 1.9), (4.5, 2.0)]
+for i, (gx, gy) in enumerate(graffiti_pos):
+    gw = 0.55 + (i * 37 % 40) / 100.0
+    extra.append(
+        f'e "Graffiti{i:02d}" mesh cube pos {gx:.6f} {gy:.6f} -12.440000 '
+        f'scale {gw:.6f} 0.180000 0.050000 color {graffiti_cols[i % 5]} '
+        f'rough 0.750000 metal 0.000000')
+# Street clutter: bottles, cans and cardboard by the kiosk and walls.
+bottle_cols = ["0.080000 0.450000 0.180000", "0.550000 0.300000 0.060000", "0.100000 0.300000 0.700000"]
+for i, (bx, bz) in enumerate([(-8.9, -5.2), (-9.1, -4.7), (-8.8, -6.0), (-9.0, 3.5), (9.0, -11.6), (8.9, -11.3)]):
+    extra.append(
+        f'e "ClutterBottle{i}" mesh cube pos {bx:.6f} 0.130000 {bz:.6f} '
+        f'scale 0.080000 0.260000 0.080000 color {bottle_cols[i % 3]} rough 0.250000 metal 0.100000')
+for i, (cx, cz) in enumerate([(-8.6, -4.4), (8.7, -11.9), (-8.7, 4.1), (9.2, 2.2), (-9.3, -5.8)]):
+    extra.append(
+        f'e "ClutterCan{i}" mesh cube pos {cx:.6f} 0.060000 {cz:.6f} '
+        f'scale 0.090000 0.120000 0.090000 color 0.780000 0.780000 0.800000 rough 0.350000 metal 0.900000')
+extra += [
+    'e "ClutterBox0" mesh cube pos 9.300000 0.180000 -3.000000 scale 0.500000 0.350000 0.500000 color 0.620000 0.480000 0.300000 rough 0.950000 metal 0.000000',
+    'e "ClutterBox1" mesh cube pos 9.250000 0.150000 7.000000 scale 0.450000 0.300000 0.450000 color 0.580000 0.450000 0.280000 rough 0.950000 metal 0.000000',
+]
+# Distant clouds over the bay and foam lines where sea meets sand.
+for ci, (ccx, ccz, ccy) in enumerate([(-35, -85, 44), (5, -95, 47), (45, -80, 42), (72, -100, 46)]):
+    for j, (ox, oy, sx, sy) in enumerate([(0, 0, 13, 3.2), (-7, -0.8, 8, 2.4), (8, -0.5, 9, 2.8)]):
+        extra.append(
+            f'e "Cloud{ci}{j}" mesh sphere pos {ccx + ox:.6f} {ccy + oy:.6f} {ccz:.6f} '
+            f'scale {sx:.6f} {sy:.6f} 5.500000 color 0.970000 0.960000 0.940000 '
+            f'rough 1.000000 metal 0.000000 emissive 0.220000 0.210000 0.200000')
+extra += [
+    'e "FoamE" mesh cube pos 14.200000 0.030000 0.000000 scale 1.500000 0.040000 110.000000 color 0.950000 0.970000 0.960000 rough 0.500000 metal 0.000000 wet 0.500000',
+    'e "FoamFar" mesh cube pos 0.000000 0.030000 -52.500000 scale 220.000000 0.040000 1.800000 color 0.950000 0.970000 0.960000 rough 0.500000 metal 0.000000 wet 0.500000',
+]
+
 
 ball_at = next(i for i, l in enumerate(out) if l.startswith('e "Ball"'))
 out[ball_at:ball_at] = extra

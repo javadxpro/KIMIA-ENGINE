@@ -992,6 +992,12 @@ std::string WorldEditor::gamebreakerHudText() const {
 void WorldEditor::creditGoal(u32 team) {
   ++world_.score;
   if (!matchMode()) return;
+  // Brazil match FX: the net bulges on its spring, the sideline crowd
+  // jumps and the camera takes a kick (all decaying envelopes).
+  netVel_ += 3.2;
+  netSide_ = attackDirectionZ(team, sidesSwapped_) < 0.0 ? -1.0 : 1.0;
+  crowdT_ = 2.4;
+  shakeAmt_ = std::min(1.0, shakeAmt_ + 0.55);
   if (team == 1U) ++world_.scoreTeam1;
   if (team == 2U) ++world_.scoreTeam2;
   // A Gamebreaker goal counts double — and the special shot is spent on it.
@@ -1013,6 +1019,104 @@ void WorldEditor::creditGoal(u32 team) {
   }
   if (!tournamentActive_ && menuMode_ == 4 && world_.scoreTeam1 >= 5U) {
     matchOver_ = true;
+  }
+}
+
+
+// Match surface FX: the living layer between the game and the picture.
+// Ball impacts raise dust sized by the hit, sprinting feet puff sand,
+// a goal bulges the net on its spring, the sideline crowd jumps and the
+// camera takes a decaying kick. Resting transforms are captured on
+// first use, so every spring and bob returns exactly home.
+void WorldEditor::updateMatchFx(f64 hostSeconds) {
+  fxTime_ += hostSeconds;
+  if (hostSeconds <= 0.0) return;
+  const auto entityNamed = [&](const std::string& name) -> EntityData* {
+    const EntityHandle handle = world_.scene.find(name);
+    return handle == kNullEntity ? nullptr : world_.scene.get(handle);
+  };
+
+  // --- the crowd: sideline figures sway at idle and jump on a goal
+  crowdT_ = std::max(0.0, crowdT_ - hostSeconds);
+  const f64 crowdAmp = crowdT_ > 0.0 ? crowdT_ / 2.4 : 0.0;
+  for (i32 fan = 1; fan <= 6; ++fan) {
+    const f64 jump =
+        crowdAmp > 0.0
+            ? std::abs(std::sin(fxTime_ * 9.0 + static_cast<f64>(fan) * 1.7)) * 0.14 * crowdAmp
+            : std::sin(fxTime_ * 1.4 + static_cast<f64>(fan) * 2.1) * 0.012;
+    for (const char* suffix : {"Body", "Head"}) {
+      const std::string name = "Fan" + std::to_string(fan) + suffix;
+      EntityData* entity = entityNamed(name);
+      if (entity == nullptr) continue;
+      const auto base = fxBasePos_.try_emplace(name, entity->transform.position).first->second;
+      entity->transform.position = Vec3{base.x, base.y + jump, base.z};
+    }
+  }
+
+  // --- the goal shake envelope and the net spring (damped oscillation)
+  shakeAmt_ = std::max(0.0, shakeAmt_ * std::exp(-2.1 * hostSeconds));
+  if (netVel_ != 0.0 || netDisp_ != 0.0) {
+    const f64 accel = -110.0 * netDisp_ - 9.0 * netVel_;
+    netVel_ += accel * hostSeconds;
+    netDisp_ += netVel_ * hostSeconds;
+    if (std::abs(netDisp_) < 0.0005 && std::abs(netVel_) < 0.002) {
+      netDisp_ = 0.0;
+      netVel_ = 0.0;
+    }
+    const std::string prefix = netSide_ < 0.0 ? "NetGoalS" : "NetGoalN";
+    const std::string names[] = {prefix + "Top", prefix + "V0", prefix + "V1", prefix + "V2",
+                                 prefix + "V3",  prefix + "V4", prefix + "H0", prefix + "H1",
+                                 prefix + "H2"};
+    for (const std::string& name : names) {
+      EntityData* entity = entityNamed(name);
+      if (entity == nullptr) continue;
+      const auto base = fxBasePos_.try_emplace(name, entity->transform.position).first->second;
+      entity->transform.position = Vec3{base.x, base.y, base.z + netSide_ * netDisp_};
+    }
+  }
+
+  const auto dustEmitter = [](u32 count, f64 speed, f64 life, f64 size) {
+    Emitter dust;
+    dust.name = "dust";
+    dust.count = count;
+    dust.life = life;
+    dust.speed = speed;
+    dust.spread = 1.0;
+    dust.direction = Vec3{0.0, 1.0, 0.0};
+    dust.gravity = -0.85;
+    dust.size = size;
+    dust.shrink = 0.5;
+    dust.colorStart = Vec3{0.80, 0.69, 0.47};
+    dust.colorEnd = Vec3{0.90, 0.84, 0.68};
+    dust.drag = 1.4;
+    return dust;
+  };
+
+  // --- ball impact dust: sized by how hard the ball met the ground
+  SphereBody* ball = ballId_ != 0U ? physics_.sphere(ballId_) : nullptr;
+  if (ball != nullptr) {
+    const bool contact = ball->position.y - world_.ball.radius < 0.07;
+    if (contact && prevBallVy_ < -2.4 && ball->velocity.y > prevBallVy_ * 0.4) {
+      const u32 count =
+          static_cast<u32>(std::min(22.0, std::max(6.0, -prevBallVy_ * 2.4)));
+      particles_.burst(dustEmitter(count, 1.15, 0.8, 0.17),
+                       Vec3{ball->position.x, 0.10, ball->position.z}, effectSeed_++);
+    }
+    prevBallVy_ = ball->velocity.y;
+  }
+
+  // --- sprint dust at the player's feet on the sand
+  const f64 hSpeed =
+      std::sqrt(moveVelocity_.x * moveVelocity_.x + moveVelocity_.z * moveVelocity_.z);
+  if (screen_ == Screen::Play && hSpeed > 4.2 && playerPos_.y <= playerRest().y + 0.09) {
+    dustTimer_ -= hostSeconds;
+    if (dustTimer_ <= 0.0) {
+      particles_.burst(dustEmitter(7U, 0.8, 0.6, 0.17),
+                       Vec3{playerPos_.x, 0.06, playerPos_.z}, effectSeed_++);
+      dustTimer_ = 0.14;
+    }
+  } else {
+    dustTimer_ = 0.0;
   }
 }
 
@@ -1118,6 +1222,7 @@ void WorldEditor::update(f64 hostSeconds) {
   if (tournamentActive_ && matchOver_ && !tournamentScored_) recordTournamentMatch();
   if (paused_ && playing()) return;  // toolbar Pause: the sim freezes, the menus don't
   ageArenaEffects(hostSeconds);
+  updateMatchFx(hostSeconds);
   // The ghost and a live-moved object stay inside the field (same margin
   // as the inspector nudges) — on a 5-wide street court this matters.
   const f64 editBoundX = world_.halfWidth() - kEditMargin;

@@ -476,6 +476,7 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
   // white sun is what made every street evening look like a grey afternoon.
   scene.lightColor = sunColorAt(hour, rain);
   scene.ambient = 0.25 * skyShare;
+  scene.timeSeconds = editor.fxTime();  // wind sway + animated water detail
   // Last frame's posed meshes: the world may have changed, and a stale pose
   // must never be drawn for an entity that stopped animating.
   posedMeshes_.clear();
@@ -607,6 +608,9 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
       prototype.clearcoat = entity.clearcoat;
       prototype.wetness = entity.wetness;
       prototype.reflectivity = entity.reflectivity;
+      prototype.subsurface = entity.subsurface;
+      prototype.sheen = entity.sheen;
+      prototype.wind = entity.wind;
       if (kind == ObjectKind::Player) {
         prototype.velocity = trackedVelocity("entity:" + entity.name, position);
       }
@@ -661,10 +665,29 @@ void RenderSceneBuilder::build(WorldEditor& editor, RenderScene& scene) {
       object.clearcoat = entity.clearcoat;
       object.wetness = entity.wetness;
       object.reflectivity = entity.reflectivity;
+      object.subsurface = entity.subsurface;
+      object.sheen = entity.sheen;
+      object.wind = entity.wind;
       if (kind == ObjectKind::Player && draw.mesh == mesh) {
         object.velocity = trackedVelocity("entity:" + entity.name, position);
       }
       scene.objects.push_back(object);
+    }
+    // Lamp heads carry real light: a hot emissive head (the street lamps'
+    // 2.6/1.9/1.1 triple) becomes a warm point light, so the wall and sand
+    // around it bloom with light instead of only glowing on their own.
+    // Capped by the renderer's fixed budget; cooler heads stay
+    // emissive-only, exactly as before.
+    if (scene.pointLights.size() < kMaxPointLights && entity.name.size() >= 4U &&
+        entity.name.find("Lamp") != std::string::npos &&
+        entity.name.substr(entity.name.size() - 4U) == "Head") {
+      const f64 glow = entity.emissive.x + entity.emissive.y + entity.emissive.z;
+      if (glow > 3.0) {
+        scene.pointLights.push_back(PointLight{
+            position,
+            Vec3{entity.emissive.x * 1.6, entity.emissive.y * 1.6, entity.emissive.z * 1.6},
+            11.0});
+      }
     }
     // A full-body model needs no extra block head; the bare cube does.
     if (kind == ObjectKind::Player && entity.meshFile.empty()) {

@@ -907,6 +907,12 @@ class WorldEditor {
   // Fires a burst by name. Returns false when there is no such recipe.
   bool playEffect(const std::string& name, const Vec3& at);
   const ParticleSystem& particles() const { return particles_; }
+  // The render clock (seconds, ever advancing while the app runs):
+  // wind sway, animated water and film grain all read it via the builder.
+  f64 fxTime() const { return fxTime_; }
+  // Camera shake envelope 0..1 for the controller: the Gamebreaker's
+  // full shake, or the decaying kick a goal lands with.
+  f64 cameraShakeAmount() const { return gamebreakerActive_ ? 1.0 : shakeAmt_; }
 
   // --- The game's own interface ---
   // A HUD the user laid out, rather than the fixed corner text the engine
@@ -1451,6 +1457,16 @@ class WorldEditor {
   Library library_;
   ParticleSystem particles_;
   u32 effectSeed_ = 1U;
+  // Match surface FX (updateMatchFx): dust, net spring, crowd, shake.
+  f64 fxTime_ = 0.0;          // ever-advancing render/game clock
+  f64 prevBallVy_ = 0.0;      // last frame's ball vertical velocity
+  f64 dustTimer_ = 0.0;       // sprint-puff cadence
+  f64 netDisp_ = 0.0;         // goal-net spring displacement (m)
+  f64 netVel_ = 0.0;          // ... and its velocity
+  f64 netSide_ = -1.0;        // which goal bulges: sign of its z
+  f64 crowdT_ = 0.0;          // seconds of crowd celebration left
+  f64 shakeAmt_ = 0.0;        // camera shake envelope 0..1
+  std::map<std::string, Vec3> fxBasePos_;  // resting transforms, captured once
   bool playOnly_ = false;
   i32 menuMode_ = 0;  // Title's chosen game mode (menuModeName)
   i32 menuRegion_ = 1;  // Title's district (menuRegionName); 1 = the loaded alley
@@ -1508,6 +1524,7 @@ class WorldEditor {
   std::map<u32, f64> gaitPrevSpeed_;
   std::map<u32, Vec3> gaitPrevPos_;  // achieved speed = displacement, not asked speed
   void updateGait(f64 seconds);
+  void updateMatchFx(f64 hostSeconds);  // dust, net spring, crowd, shake
 
   // One locomotion animation per character, driven by the gait above. The
   // Animator does the retargeting and the cross-fade; this holds which state

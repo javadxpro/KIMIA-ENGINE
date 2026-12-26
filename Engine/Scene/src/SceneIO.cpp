@@ -690,6 +690,36 @@ bool SceneIO::load(const std::string& text, Scene& out, std::string& error, Load
         i += 2U;
         continue;
       }
+      if (keyword == "sss" && i + 1U < tokens.size()) {
+        f64 value = 0.0;
+        if (!parseF64Token(tokens[i + 1U], value)) {
+          complete = false;
+          break;
+        }
+        entity.subsurface = value;
+        i += 2U;
+        continue;
+      }
+      if (keyword == "sheen" && i + 1U < tokens.size()) {
+        f64 value = 0.0;
+        if (!parseF64Token(tokens[i + 1U], value)) {
+          complete = false;
+          break;
+        }
+        entity.sheen = value;
+        i += 2U;
+        continue;
+      }
+      if (keyword == "wind" && i + 1U < tokens.size()) {
+        f64 value = 0.0;
+        if (!parseF64Token(tokens[i + 1U], value)) {
+          complete = false;
+          break;
+        }
+        entity.wind = value;
+        i += 2U;
+        continue;
+      }
       // Unknown keyword: skip it (tolerant), but remember it. A file written
       // by a newer engine lands here, and "which words did I not understand"
       // is the first question anybody asks about a scene that came out
