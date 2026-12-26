@@ -598,7 +598,7 @@ std::vector<std::string> WorldEditor::optionLabels() const {
     case Screen::Title: return {"شروع بازی", "حالت بازی", "کنترل‌ها", "خروج"};
     case Screen::ModeSelect:
       return {"مسابقهٔ ۵v۵", "پنای ۱v۱", "گل‌رَش", "تمرین آزاد", "پنالتی",
-              "چهارراه محله", "کوچهٔ باریک", "میدانچهٔ محله", "بازگشت"};
+              "چهارراه محله", "کوچهٔ باریک", "میدانچهٔ محله", "ساحل برزیل", "بازگشت"};
     case Screen::Controls: return {"بازگشت"};
     case Screen::Paused: return {"ادامه", "شروع دوباره", "کنترل‌ها", "منوی اصلی"};
     case Screen::Play: return playOnly_ ? std::vector<std::string>{"توقف"} : std::vector<std::string>{};
@@ -805,7 +805,7 @@ void WorldEditor::choose(i32 optionIndex) {
       if (optionIndex >= 0 && optionIndex < 5) {
         menuMode_ = optionIndex;
         screen_ = Screen::Title;
-      } else if (optionIndex >= 5 && optionIndex < 8) {
+      } else if (optionIndex >= 5 && optionIndex < 9) {
         chooseRegion(optionIndex - 5);  // lands on Title itself on success
       } else {
         screen_ = Screen::Title;

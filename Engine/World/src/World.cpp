@@ -3692,22 +3692,24 @@ const char* WorldEditor::menuRegionName(i32 region) {
   switch (region) {
     case 0: return "چهارراه محله";
     case 2: return "میدانچهٔ محله";
+    case 3: return "ساحل برزیل";
     default: return "کوچهٔ باریک";
   }
 }
 
 namespace {
 
-const char* const kMenuRegionWorlds[3] = {
+const char* const kMenuRegionWorlds[4] = {
     "Worlds/kooche_abuzar.kimia",  // چهارراه محله (the Blender crossroads, mosque side 60 m)
     "Worlds/street_league.kimia",  // کوچهٔ باریک (the default pitch)
     "Worlds/street_kids.kimia",    // میدانچهٔ محله
+    "Worlds/brazil_street.kimia",  // ساحل برزیل (the Copacabana beach court)
 };
 
 }  // namespace
 
 bool WorldEditor::chooseRegion(i32 region) {
-  if (region < 0 || region > 2) return false;
+  if (region < 0 || region > 3) return false;
   std::string error;
   if (!loadWorld(kMenuRegionWorlds[region], error)) return false;
   menuRegion_ = region;

@@ -44,7 +44,7 @@ KIMIA_TEST(street_menu_navigation_walks_modes_and_controls_and_back) {
   // «حالت بازی» → the five modes; picking گل‌رَش stores it and lands back.
   editor.choose(1);
   KIMIA_REQUIRE(std::string(editor.currentScreenName()) == "MODE");
-  KIMIA_REQUIRE(editor.optionLabels().size() == 9U);  // 5 modes + 3 regions + back
+  KIMIA_REQUIRE(editor.optionLabels().size() == 10U);  // 5 modes + 4 regions + back
   editor.choose(2);
   KIMIA_REQUIRE(std::string(editor.currentScreenName()) == "TITLE");
   KIMIA_REQUIRE(editor.menuMode() == 2);
@@ -261,8 +261,9 @@ KIMIA_TEST(street_modes_picking_the_league_again_restores_the_profile) {
 
 
 // --- The districts (منطقه) ----------------------------------------------------
-// Three real worlds behind the title's region list: the crossroads, the
-// league's alley (the default), and the little kids' square. Picking one
+// Four real worlds behind the title's region list: the crossroads,
+// the league's alley (the default), the little kids' square, and the
+// Copacabana beach court. Picking one
 // loads its world; the chosen mode's rules still land on top.
 
 KIMIA_TEST(street_regions_the_alley_is_the_default_district) {
@@ -310,6 +311,22 @@ KIMIA_TEST(street_regions_picking_the_square_loads_and_plays_it) {
   KIMIA_REQUIRE(editor.world().name == "StreetKids");
   editor.choose(0);
   KIMIA_REQUIRE(editor.playing());
+}
+
+KIMIA_TEST(street_regions_picking_brazil_loads_and_plays_it) {
+  WorldEditor editor;
+  std::string error;
+  KIMIA_REQUIRE(editor.startPublished(kGame, error));
+  editor.showTitle();
+  editor.choose(1);
+  editor.choose(8);  // ساحل برزیل
+  KIMIA_REQUIRE(std::string(editor.currentScreenName()) == "TITLE");
+  KIMIA_REQUIRE(editor.menuRegion() == 3);
+  KIMIA_REQUIRE(editor.world().name == "BrazilStreet");
+  KIMIA_REQUIRE(kimia::test::contains(editor.menuTitle(), "ساحل برزیل"));
+  editor.choose(0);  // start on the beach court
+  KIMIA_REQUIRE(editor.playing());
+  KIMIA_REQUIRE(editor.squadCount() > 1U);
 }
 
 KIMIA_TEST(street_regions_a_mode_still_applies_after_a_region_switch) {
