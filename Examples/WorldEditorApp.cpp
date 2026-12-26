@@ -523,6 +523,8 @@ void printUsage() {
       "      KIMIA_EDGE_SMOOTH=F       edge softening 0..1 on captured frames (EdgeSmooth)\n"
       "      KIMIA_FRAME_GEN=N         synthesized in-between frames per capture, 0..3\n"
       "                            (FrameGeneration, motion-compensated)\n"
+      "      KIMIA_WEB_NO_AUTH=1       serve a non-loopback bind without --auth (the\n"
+      "                            preview/proxy in front owns authentication)\n"
       "      KIMIA_SOFTWARE_AA=ssaa2x|auto, KIMIA_SOFTWARE_CULLING=off|side|parallel,\n"
       "      KIMIA_SOFTWARE_LOD=off|distance   software-capture quality options\n"
       "  --help            print this text and exit\n"

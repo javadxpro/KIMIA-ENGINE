@@ -304,6 +304,36 @@ KIMIA_TEST(web_token_bootstrap_never_shifts_or_truncates_the_body) {
   server.stop();
 }
 
+KIMIA_TEST(web_no_auth_opt_in_serves_a_public_bind_and_host) {
+  // A preview proxy (the Arena/E2B gateway) reaches the game on a public
+  // host name, and there is no token to type into that page: the proxy in
+  // front owns authentication. The engine still refuses that shape by
+  // default — a LAN bind with no token never starts, and a loopback bind
+  // with no token refuses a public Host. KIMIA_WEB_NO_AUTH=1 is the
+  // explicit opt-in that lifts both, for that deployment only.
+  ::unsetenv("KIMIA_WEB_NO_AUTH");
+  {
+    kimia::web::Server refused;
+    kimia::web::ServerOptions options;
+    options.bindAddress = "0.0.0.0";
+    KIMIA_REQUIRE(!refused.start(0, makeTestPage(), options));
+  }
+  ::setenv("KIMIA_WEB_NO_AUTH", "1", 1);
+  {
+    kimia::web::Server server;
+    kimia::web::ServerOptions options;
+    options.bindAddress = "0.0.0.0";
+    KIMIA_REQUIRE(server.start(0, makeTestPage(), options));
+    // The gateway's public host name is served like any local page now.
+    KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/",
+                                     "Host: 8128-test.e2b.app\r\n").status == 200);
+    KIMIA_REQUIRE(requestWithHeaders(server.port(), "GET", "/menu",
+                                     "Host: 8128-test.e2b.app\r\n").status == 200);
+    server.stop();
+  }
+  ::unsetenv("KIMIA_WEB_NO_AUTH");
+}
+
 KIMIA_TEST(web_another_pages_request_cannot_drive_the_api) {
   // The API mutates on GET and the browser attaches the auth cookie to any
   // request for this origin, so a page from ANYWHERE could have driven the

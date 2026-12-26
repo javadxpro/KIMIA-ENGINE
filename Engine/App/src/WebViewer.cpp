@@ -502,6 +502,10 @@ struct Server::Impl {
   u16 boundPort = 0;
   std::string bindAddress = "127.0.0.1";
   std::string authToken;
+  // KIMIA_WEB_NO_AUTH=1 at start(): serve a non-loopback bind with no token
+  // (a preview/proxy in front owns authentication). Off by default; see the
+  // start guard below and the Host guard in the accept path.
+  bool allowNoAuth = false;
 #ifdef _WIN32
   bool winsockStarted = false;
 #endif
@@ -588,7 +592,7 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
   // by a public name that resolves to 127.0.0.1 (DNS rebinding), and that
   // page is not local at all. (With a token the token decides; a LAN bind
   // has no fixed name to check against.)
-  if (impl->authToken.empty() && !loopbackHost(headerValue(request, "Host"))) {
+  if (!impl->allowNoAuth && impl->authToken.empty() && !loopbackHost(headerValue(request, "Host"))) {
     sendAll(socket, httpResponse(statusLine(403), "text/html; charset=utf-8", kAuthHintPage));
     closeSocket(socket);
     return;
@@ -936,7 +940,10 @@ bool Server::start(u16 port, const std::string& pageHtml, const ServerOptions& o
   impl_->page = pageHtml;
   impl_->bindAddress = options.bindAddress.empty() ? "127.0.0.1" : options.bindAddress;
   impl_->authToken = options.authToken;
-  if (impl_->bindAddress != "127.0.0.1" && impl_->authToken.empty()) {
+  const char* noAuthEnv = std::getenv("KIMIA_WEB_NO_AUTH");
+  impl_->allowNoAuth =
+      noAuthEnv != nullptr && (std::string(noAuthEnv) == "1" || std::string(noAuthEnv) == "true");
+  if (impl_->bindAddress != "127.0.0.1" && impl_->authToken.empty() && !impl_->allowNoAuth) {
     // A non-loopback editor API without authentication is an accidental LAN
     // file/project control surface, not a valid release configuration.
 #ifdef _WIN32
