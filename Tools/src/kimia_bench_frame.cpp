@@ -143,6 +143,22 @@ int main(int argc, char** argv) {
   RenderSceneBuilder sceneBuilder(editor.assetManager());
   CameraController camera;
 
+  // Optional deterministic camera pin for framing captures (env-gated, off by
+  // default): KIMIA_BENCH_YAW / KIMIA_BENCH_PITCH (radians) and
+  // KIMIA_BENCH_DIST (metres) are re-applied after every camera update, so a
+  // still can be composed exactly instead of being left to the home ease.
+  const auto benchEnvOr = [](const char* name, f64 fallback) {
+    const char* text = std::getenv(name);
+    if (text == nullptr || *text == '\0') return fallback;
+    char* end = nullptr;
+    const f64 value = std::strtod(text, &end);
+    return (end != text && *end == '\0') ? value : fallback;
+  };
+  const f64 benchYaw = benchEnvOr("KIMIA_BENCH_YAW", 0.0);
+  const f64 benchPitch = benchEnvOr("KIMIA_BENCH_PITCH", -1.0);
+  const f64 benchDist = benchEnvOr("KIMIA_BENCH_DIST", 0.0);
+  const bool benchPinCamera = benchPitch >= 0.0 || benchDist > 0.0 || benchYaw != 0.0;
+
   // The GL stage is only timed if a context comes up — which on a chroot with
   // no GPU driver means llvmpipe, and the table then shows what that costs.
   Renderer renderer;
@@ -180,6 +196,13 @@ int main(int argc, char** argv) {
     t0 = Clock::now();
     RenderScene scene;
     sceneBuilder.build(editor, scene);
+    if (benchPinCamera) {
+      CameraInput pin;
+      pin.yawDelta = benchYaw - camera.rig().yaw;
+      if (benchPitch >= 0.0) pin.pitchDelta = benchPitch - camera.rig().pitch;
+      if (benchDist > 0.0) pin.zoom(benchDist / camera.distance());
+      camera.applyInput(pin);
+    }
     camera.applyTo(scene, width, height);
     f64 tBuild = elapsedMs(t0);
 
