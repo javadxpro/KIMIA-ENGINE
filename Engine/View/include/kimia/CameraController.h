@@ -61,6 +61,11 @@ class CameraController {
   pick::Viewport viewport(i32 width, i32 height) const;
 
   const OrbitCamera& rig() const { return orbit_; }
+  // Hands the rig to an outside driver (the agent walker's camera)
+  // verbatim. The resting distance is left alone, so when the outsider
+  // lets go the rig eases home from wherever it was put instead of
+  // adopting a first-person 1-metre distance as the user's zoom.
+  void setRig(const OrbitCamera& rig) { orbit_ = rig; }
   Vec3 eye() const { return orbit_.eye(); }
   Vec3 target() const { return orbit_.target(); }
   f64 distance() const { return orbit_.distance; }

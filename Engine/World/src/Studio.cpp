@@ -340,6 +340,83 @@ bool fileExists(const std::string& path) {
 
 }  // namespace
 
+
+// --- The agent walker: what a remote pilot sees ---------------------------
+//
+// One JSON document an outside agent (a script, an AI, a test) can steer
+// by: where its body is, which way it faces, how fast it really moves,
+// and the nearest named things with their distance and the bearing to
+// turn to face them. Bearing uses the aim convention (0 = straight
+// ahead, positive = to the walker's left), so "turn by bearingDeg" is a
+// complete instruction. Live bodies (the ball, the crates) report their
+// physics positions; everything else reports where it was placed.
+static std::string agentObservationJson(WorldEditor& editor, f64 radius, i32 nearCount) {
+  const AgentWalker& walker = editor.agentWalker();
+  const Vec3 pos = editor.playerPosition();
+  const f64 toDeg = 180.0 / kPi;
+  std::string out = "{\"ok\":true,\"playing\":" + std::string(editor.playing() ? "true" : "false");
+  out += ",\"paused\":" + std::string(editor.paused() ? "true" : "false");
+  out += ",\"world\":" + quoted(editor.profile().title);
+  out += ",\"agentActive\":" + std::string(walker.active() ? "true" : "false");
+  out += ",\"cameraMode\":" + quoted(agentCameraModeName(walker.cameraMode()));
+  out += ",\"position\":" + vec3Json(pos);
+  out += ",\"yawDeg\":" + number(walker.yaw() * toDeg);
+  out += ",\"pitchDeg\":" + number(walker.pitch() * toDeg);
+  out += ",\"aimYawDeg\":" + number(editor.aimYaw() * toDeg);
+  out += ",\"forwardInput\":" + number(walker.forwardInput());
+  out += ",\"strafeInput\":" + number(walker.strafeInput());
+  out += ",\"sprint\":" + std::string(walker.sprintHeld() ? "true" : "false");
+  out += ",\"speed\":" + number(editor.squadSpeed(kPrimaryCharacter));
+  out += ",\"pace\":" + number(editor.playerPace());
+  out += ",\"onGround\":" + std::string(editor.physicsCharacterOnGround() ? "true" : "false");
+  out += ",\"gait\":" + quoted(WorldEditor::gaitStateName(editor.gaitState(editor.localCharacter())));
+  out += ",\"bounds\":{\"halfWidth\":" + number(editor.world().halfWidth()) +
+         ",\"halfLength\":" + number(editor.world().halfLength()) + "}";
+  out += ",\"near\":[";
+  if (nearCount > 0 && editor.hasWorld()) {
+    struct NearItem {
+      std::string name;
+      f64 dist;
+      f64 bearingDeg;
+      Vec3 at;
+    };
+    std::vector<NearItem> items;
+    const f64 limit = std::clamp(radius, 0.0, 1000.0);
+    for (const std::string& name : editor.entityNames()) {
+      if (name == "Player") continue;  // the walker's own rest transform, not a sight
+      const EntityData* entity = editor.entity(name);
+      if (entity == nullptr) continue;
+      Vec3 at = entity->transform.position;
+      if (name == "Ball") {
+        at = editor.ballPosition();
+      } else if (objectKindForName(name) == ObjectKind::Crate) {
+        at = editor.cratePosition(name);
+      }
+      const f64 dx = at.x - pos.x;
+      const f64 dz = at.z - pos.z;
+      const f64 dist = std::sqrt(dx * dx + dz * dz);
+      if (dist > limit) continue;
+      f64 bearing = 0.0;
+      if (dist > 1e-6) {
+        bearing = AgentWalker::wrapAngle(std::atan2(-dx, -dz) - walker.yaw()) * toDeg;
+      }
+      items.push_back(NearItem{name, dist, bearing, at});
+    }
+    std::sort(items.begin(), items.end(),
+              [](const NearItem& a, const NearItem& b) { return a.dist < b.dist; });
+    const usize shown =
+        std::min<usize>(static_cast<usize>(std::clamp(nearCount, 0, 50)), items.size());
+    for (usize i = 0; i < shown; ++i) {
+      if (i > 0U) out += ",";
+      out += "{\"name\":" + quoted(items[i].name);
+      out += ",\"dist\":" + number(items[i].dist);
+      out += ",\"bearingDeg\":" + number(items[i].bearingDeg);
+      out += ",\"position\":" + vec3Json(items[i].at) + "}";
+    }
+  }
+  return out + "]}";
+}
+
 static std::string handleApiImpl(WorldEditor& editor, const std::string& path,
                                  const std::map<std::string, std::string>& params, bool networkRequested) {
   // --- Reading the world ---
@@ -1589,6 +1666,131 @@ static std::string handleApiImpl(WorldEditor& editor, const std::string& path,
   if (path == "/api/object/stop-clips") {
     const bool stopped = editor.stopEntityClips(param(params, "name"));
     return "{\"ok\":true,\"stopped\":" + std::string(stopped ? "true" : "false") + "}";
+  }
+
+
+  // --- The agent walker: a remote pilot for the primary character -------
+  //
+  // An outside agent walks the scene like a person: start a session,
+  // hold a move stick, turn its head, jump, step the simulation
+  // deterministically, and read back where it ended up and what is
+  // nearby. The frame it sees is /frame.jpg as always. Movement is
+  // heading-relative (forward = where the walker looks), clamped by the
+  // character controller and the field bounds like any player.
+  if (path.rfind("/api/agent/", 0) == 0) {
+    const f64 toRad = kPi / 180.0;
+    AgentWalker& walker = editor.agentWalker();
+    const auto ensureAgent = [&]() -> bool {
+      if (walker.active()) return true;
+      if (!editor.playing() && !editor.enterPlayMode()) return false;
+      return walker.start(editor, AgentCameraMode::Follow, editor.aimYaw(), 0.0);
+    };
+    const auto observe = [&](f64 radius, i32 nearCount) {
+      return agentObservationJson(editor, radius, nearCount);
+    };
+
+    if (path == "/api/agent/start") {
+      if (!editor.hasWorld()) return errorJson("no world is open");
+      if (!editor.playing() && !editor.enterPlayMode()) return errorJson("no world is open");
+      AgentCameraMode mode = AgentCameraMode::Follow;
+      agentCameraModeFromName(param(params, "mode", "follow").c_str(), mode);
+      const f64 yawRad =
+          params.count("yaw") != 0U ? numberParam(params, "yaw", 0.0) * toRad
+                                    : editor.aimYaw();
+      const f64 pitchRad = params.count("pitch") != 0U
+                               ? std::clamp(numberParam(params, "pitch", 0.0) * toRad,
+                                            -AgentWalker::kMaxPitch, AgentWalker::kMaxPitch)
+                               : walker.pitch();
+      if (!walker.start(editor, mode, yawRad, pitchRad)) return errorJson("could not start the walker");
+      if (params.count("x") != 0U && params.count("z") != 0U) {
+        Vec3 at = editor.playerPosition();
+        at.x = std::clamp(numberParam(params, "x", at.x), -editor.world().halfWidth(),
+                          editor.world().halfWidth());
+        at.z = std::clamp(numberParam(params, "z", at.z), -editor.world().halfLength(),
+                          editor.world().halfLength());
+        editor.setPlayerPosition(at);  // a spawn, not a walk: the body teleports, velocity zeroed
+      }
+      return observe(30.0, static_cast<i32>(wholeParam(params, "near", 8.0, 0.0, 50.0)));
+    }
+
+    if (path == "/api/agent/stop") {
+      walker.stop(editor);
+      return observe(0.0, 0);
+    }
+
+    if (path == "/api/agent/move") {
+      if (!ensureAgent()) return errorJson("no world is open");
+      const f64 forward = std::clamp(numberParam(params, "forward", 0.0), -1.0, 1.0);
+      const f64 strafe = std::clamp(numberParam(params, "strafe", 0.0), -1.0, 1.0);
+      walker.setMove(forward, strafe, flagParam(params, "sprint", false));
+      return observe(0.0, 0);
+    }
+
+    if (path == "/api/agent/look") {
+      if (!ensureAgent()) return errorJson("no world is open");
+      if (params.count("dyaw") != 0U || params.count("dpitch") != 0U) {
+        walker.turn(numberParam(params, "dyaw", 0.0) * toRad,
+                    numberParam(params, "dpitch", 0.0) * toRad);
+      } else {
+        walker.look(params.count("yaw") != 0U ? numberParam(params, "yaw", 0.0) * toRad
+                                               : walker.yaw(),
+                    params.count("pitch") != 0U ? numberParam(params, "pitch", 0.0) * toRad
+                                                 : walker.pitch());
+      }
+      if (params.count("zoom") != 0U) walker.zoomFollow(numberParam(params, "zoom", 1.0));
+      return observe(0.0, 0);
+    }
+
+    if (path == "/api/agent/jump") {
+      if (!ensureAgent()) return errorJson("no world is open");
+      walker.queueJump();
+      return observe(0.0, 0);
+    }
+
+    if (path == "/api/agent/camera") {
+      AgentCameraMode mode = walker.cameraMode();
+      if (!agentCameraModeFromName(param(params, "mode").c_str(), mode))
+        return errorJson("mode must be follow or first");
+      walker.setCameraMode(mode);
+      return observe(0.0, 0);
+    }
+
+    if (path == "/api/agent/goto") {
+      // A teleport to a ground point (velocity zeroed by the setter):
+      // for repositioning between walks, not a substitute for one.
+      if (!editor.playing()) return errorJson("enter play first (/api/agent/start)");
+      Vec3 at = editor.playerPosition();
+      at.x = std::clamp(numberParam(params, "x", at.x), -editor.world().halfWidth(),
+                        editor.world().halfWidth());
+      at.z = std::clamp(numberParam(params, "z", at.z), -editor.world().halfLength(),
+                        editor.world().halfLength());
+      editor.setPlayerPosition(at);
+      return observe(numberParam(params, "radius", 30.0),
+                     static_cast<i32>(wholeParam(params, "near", 8.0, 0.0, 50.0)));
+    }
+
+    if (path == "/api/agent/step") {
+      // Advance the simulation by exact fixed steps, walker input held,
+      // whatever the render loop's wall-clock pace is. This is the
+      // deterministic walk: count steps of dt seconds, read the result.
+      if (!editor.hasWorld()) return errorJson("no world is open");
+      const i32 count = static_cast<i32>(wholeParam(params, "count", 60.0, 1.0, 3600.0));
+      const f64 dt = std::clamp(numberParam(params, "dt", 1.0 / 60.0), 0.001, 0.1);
+      for (i32 i = 0; i < count; ++i) {
+        if (walker.active()) walker.applyTo(editor, dt);
+        editor.stepOnce(dt);
+      }
+      return observe(numberParam(params, "radius", 30.0),
+                     static_cast<i32>(wholeParam(params, "near", 8.0, 0.0, 50.0)));
+    }
+
+    if (path == "/api/agent/observe" || path == "/api/agent/state") {
+      const bool brief = path == "/api/agent/state";
+      return observe(brief ? 0.0 : numberParam(params, "radius", 30.0),
+                     brief ? 0 : static_cast<i32>(wholeParam(params, "near", 8.0, 0.0, 50.0)));
+    }
+
+    return errorJson("unknown agent command");
   }
 
   // --- Transport: the toolbar's Play/Pause/Step ---

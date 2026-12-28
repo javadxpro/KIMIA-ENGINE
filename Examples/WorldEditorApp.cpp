@@ -1278,6 +1278,12 @@ int runWorldServer(const WorldServerOptions& opts) {
     const kimia::RoutedInput routed = kimia::routeEditorInput(editor, input, dt);
     cameraController.applyInput(routed.camera);
     cameraController.update(editor, dt);
+    // The agent walker's session (see /api/agent/*) owns the player and
+    // the camera while it runs: it overrides the keyboard's move stick
+    // below and puts the rig where the walker stands and looks.
+    if (editor.agentWalker().active()) {
+      cameraController.setRig(editor.agentWalker().rigFor(editor));
+    }
     // Hand the camera to the engine so a tap on the picture can be turned
     // into an object. The app owns the camera; the engine owns the decision
     // about what was hit, where it can be tested.
@@ -1292,6 +1298,7 @@ int runWorldServer(const WorldServerOptions& opts) {
       // the room agreed on, never one per wall-clock frame.
       online->netStep(editor, dt, routed.moveX, routed.moveZ, routed.sprint);
     } else {
+      if (editor.agentWalker().active()) editor.agentWalker().applyTo(editor, dt);
       runtimeLoop.tick(dt, [&editor](f64 fixedStep) { editor.update(fixedStep); });
     }
     runtimeLoop.beginRenderFrame();

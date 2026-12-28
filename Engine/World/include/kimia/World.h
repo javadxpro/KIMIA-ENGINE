@@ -1,5 +1,6 @@
 #pragma once
 
+#include <kimia/AgentWalker.h>
 #include <kimia/Loot.h>
 #include <kimia/Animator.h>
 #include <kimia/Architecture.h>
@@ -308,6 +309,12 @@ class WorldEditor {
   // reads playerPos_ internally and never this, which is what keeps phones
   // with different seats bit-identical.
   Vec3 playerPosition() const;
+  // The remote pilot (kimia/AgentWalker.h): an outside agent's hands on
+  // this same player — held heading-relative movement, look, jump and
+  // camera, driven through the very setters a keyboard uses. Inactive
+  // until an agent session starts one; owns no simulation of its own.
+  AgentWalker& agentWalker() { return agentWalker_; }
+  const AgentWalker& agentWalker() const { return agentWalker_; }
   bool physicsCharacterOnGround() const { return physics_.character()->onGround; }
   // A digest of every piece of state two phones executing the same input
   // frames must agree on: all scene transforms, the ball and character
@@ -1384,6 +1391,7 @@ class WorldEditor {
   std::map<std::string, u32> crateIds_;  // crate entity name -> dynamic box id
   std::vector<u32> crateBodyIds_;        // dynamic box ids in scene order
   Vec3 playerPos_{0.0, 0.5, 4.0};
+  AgentWalker agentWalker_;  // the remote pilot's session state (inactive by default)
   Vec3 moveInput_{0.0, 0.0, 0.0};
   // What the motor has actually reached (m/s). Only a motor reads this: with
   // no motor the controller sets velocity directly, as it always has.

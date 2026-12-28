@@ -668,6 +668,7 @@ add_library(kimia_world STATIC
     ${KIMIA_EDITOR_HTML_CPP}
     ${KIMIA_ARCH_HTML_CPP}
     Engine/World/src/World.cpp
+    Engine/World/src/AgentWalker.cpp
     Engine/World/src/Architecture.cpp
     Engine/World/src/ArchitectureLevels.cpp
     Engine/World/src/SceneHistory.cpp

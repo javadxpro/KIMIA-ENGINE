@@ -841,3 +841,161 @@ KIMIA_TEST(world_nutmeg_trick_lands_as_a_panna_with_an_announcement) {
   KIMIA_REQUIRE(editor.pannaCount(2U) == 0U);
   KIMIA_REQUIRE(editor.hudAnnounceText().find("NUTMEG! PANNA +1") == 0U);
 }
+
+// --- The agent walker (the remote pilot) ------------------------------------
+//
+// An outside agent drives the same player a keyboard does: held
+// heading-relative movement through the character controller, look and
+// camera from the rig, sprint through the pace. These tests pin the
+// directions (the aim convention: yaw 0 faces -Z, +yaw turns left),
+// the ramp, the jump and the two camera rigs.
+
+namespace {
+
+// A playing sandbox with the human at the middle, squads off, so a
+// walk is measured in world metres and nothing else moves the player.
+WorldEditor agentStage() {
+  WorldEditor editor = editorWithWorld();
+  addPlayer(editor, 1, Vec3{0.0, 0.0, 0.0});  // 1 = معمولی pace
+  exitPlace(editor);
+  editor.choose(3);  // PLAY
+  editor.setAiSkill(0.0);
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 0.0});
+  return editor;
+}
+
+// Holds the walker's stick for `steps` fixed steps exactly the way the
+// frame loop does: apply the pilot, then let the world step.
+void agentStep(WorldEditor& editor, i32 steps) {
+  for (i32 i = 0; i < steps; ++i) {
+    editor.agentWalker().applyTo(editor, 1.0 / 60.0);
+    editor.update(1.0 / 60.0);
+  }
+}
+
+}  // namespace
+
+KIMIA_TEST(agent_walker_walks_forward_relative_to_its_look) {
+  WorldEditor editor = agentStage();
+  KIMIA_REQUIRE(editor.agentWalker().start(editor, kimia::AgentCameraMode::Follow, 0.0, 0.0));
+  editor.agentWalker().setMove(1.0, 0.0, false);  // forward = toward -Z at yaw 0
+  const Vec3 before = editor.playerPosition();
+  agentStep(editor, 60);
+  const Vec3 after = editor.playerPosition();
+  KIMIA_REQUIRE(after.z < before.z - 2.0);       // a full second at pace, minus the ramp
+  KIMIA_REQUIRE(near(after.x, before.x, 0.25));  // forward is straight ahead
+  KIMIA_REQUIRE(editor.squadSpeed(kimia::kPrimaryCharacter) > 3.0);
+  editor.agentWalker().stop(editor);
+}
+
+KIMIA_TEST(agent_walker_strafes_right_and_turns_like_a_person) {
+  WorldEditor editor = agentStage();
+  KIMIA_REQUIRE(editor.agentWalker().start(editor, kimia::AgentCameraMode::Follow, 0.0, 0.0));
+
+  // Strafe right while facing -Z: +X, the walker's own right hand.
+  editor.agentWalker().setMove(0.0, 1.0, false);
+  agentStep(editor, 45);
+  KIMIA_REQUIRE(editor.playerPosition().x > 1.5);
+  KIMIA_REQUIRE(near(editor.playerPosition().z, 0.0, 0.35));
+
+  // Turn left a quarter circle (yaw +90 degrees faces -X), then forward
+  // must walk west, not north: movement follows the look.
+  editor.agentWalker().setMove(0.0, 0.0, false);
+  editor.agentWalker().turn(kimia::kPi / 2.0, 0.0);
+  KIMIA_REQUIRE(editor.agentWalker().applyTo(editor, 1.0 / 60.0));  // the look reaches the editor per frame
+  KIMIA_REQUIRE(near(editor.aimYaw(), kimia::kPi / 2.0, 1e-9));
+  editor.setPlayerPosition(Vec3{0.0, 0.5, 0.0});
+  editor.agentWalker().setMove(1.0, 0.0, false);
+  agentStep(editor, 45);
+  KIMIA_REQUIRE(editor.playerPosition().x < -1.5);
+  KIMIA_REQUIRE(near(editor.playerPosition().z, 0.0, 0.35));
+  editor.agentWalker().stop(editor);
+}
+
+KIMIA_TEST(agent_walker_Ramps_instead_of_snapping_and_sprints_by_pace) {
+  WorldEditor editor = agentStage();
+  KIMIA_REQUIRE(editor.agentWalker().start(editor, kimia::AgentCameraMode::Follow, 0.0, 0.0));
+  const f64 basePace = editor.playerPace();
+  KIMIA_REQUIRE(basePace > 0.0);
+
+  // One frame at 1/60 with a full-forward stick: the smoothed stick has
+  // only travelled its acceleration step, so the walk starts like feet,
+  // not like a switch.
+  editor.agentWalker().setMove(1.0, 0.0, false);
+  KIMIA_REQUIRE(editor.agentWalker().applyTo(editor, 1.0 / 60.0));
+  KIMIA_REQUIRE(editor.agentWalker().smoothedForward() > 0.0);
+  KIMIA_REQUIRE(editor.agentWalker().smoothedForward() < 0.5);
+  editor.update(1.0 / 60.0);
+  KIMIA_REQUIRE(editor.squadSpeed(kimia::kPrimaryCharacter) < basePace * 0.6);
+
+  // Sprint held: the pace itself rises, and stopping the session puts
+  // the menu's pace back byte for byte.
+  editor.agentWalker().setMove(1.0, 0.0, true);
+  KIMIA_REQUIRE(editor.agentWalker().applyTo(editor, 1.0 / 60.0));
+  KIMIA_REQUIRE(near(editor.playerPace(), basePace * kimia::AgentWalker::kSprintFactor, 1e-9));
+  editor.agentWalker().setMove(1.0, 0.0, false);
+  KIMIA_REQUIRE(editor.agentWalker().applyTo(editor, 1.0 / 60.0));
+  KIMIA_REQUIRE(near(editor.playerPace(), basePace, 1e-9));
+  editor.agentWalker().stop(editor);
+  KIMIA_REQUIRE(near(editor.playerPace(), basePace, 1e-9));
+  KIMIA_REQUIRE(!editor.agentWalker().active());
+}
+
+KIMIA_TEST(agent_walker_jumps_through_the_character_controller) {
+  WorldEditor editor = agentStage();
+  kimia::CharacterMotorComponent motor;
+  motor.jumpSpeed = 5.0;
+  KIMIA_REQUIRE(editor.setEntityMotor("Player", motor));
+  KIMIA_REQUIRE(editor.agentWalker().start(editor, kimia::AgentCameraMode::Follow, 0.0, 0.0));
+  editor.agentWalker().queueJump();
+  f64 highest = editor.playerPosition().y;
+  for (i32 i = 0; i < 180; ++i) {
+    editor.agentWalker().applyTo(editor, 1.0 / 60.0);
+    editor.update(1.0 / 60.0);
+    highest = std::max(highest, editor.playerPosition().y);
+  }
+  KIMIA_REQUIRE(highest > 0.5 + 0.8);  // left the ground on the walker's tap
+  KIMIA_REQUIRE(editor.physicsCharacterOnGround());  // ...and landed
+  KIMIA_REQUIRE(!editor.agentWalker().jumpPending());
+  editor.agentWalker().stop(editor);
+}
+
+KIMIA_TEST(agent_walker_camera_rigs_sit_where_a_persons_would) {
+  WorldEditor editor = agentStage();
+  const Vec3 pos = editor.playerPosition();
+
+  // First person: the eye is at the walker's head, whatever the look.
+  KIMIA_REQUIRE(editor.agentWalker().start(editor, kimia::AgentCameraMode::FirstPerson, 0.0, 0.0));
+  const Vec3 eye = editor.agentWalker().eyeFor(editor);
+  KIMIA_REQUIRE(near(eye.x, pos.x, 1e-9));
+  KIMIA_REQUIRE(near(eye.z, pos.z, 1e-9));
+  KIMIA_REQUIRE(eye.y > pos.y + 0.8);
+  const kimia::OrbitCamera first = editor.agentWalker().rigFor(editor);
+  KIMIA_REQUIRE(near(first.eye().x, eye.x, 1e-9));
+  KIMIA_REQUIRE(near(first.eye().y, eye.y, 1e-9));
+  KIMIA_REQUIRE(near(first.eye().z, eye.z, 1e-9));
+  // Looking down -Z from yaw 0, the rig centre sits ahead of the eye.
+  KIMIA_REQUIRE(first.center.z < eye.z);
+
+  // Follow: the eye stands behind the walker (+Z when facing -Z) and
+  // above it, looking at its back — the human player's chase view.
+  editor.agentWalker().setCameraMode(kimia::AgentCameraMode::Follow);
+  const Vec3 chaseEye = editor.agentWalker().eyeFor(editor);
+  KIMIA_REQUIRE(chaseEye.z > pos.z + 2.0);
+  KIMIA_REQUIRE(chaseEye.y > pos.y + 1.0);
+  KIMIA_REQUIRE(near(chaseEye.x, pos.x, 0.6));
+
+  // Pitch is clamped where a neck stops, and yaw wraps the short way.
+  editor.agentWalker().turn(0.0, 10.0);
+  KIMIA_REQUIRE(editor.agentWalker().pitch() <= kimia::AgentWalker::kMaxPitch + 1e-12);
+  editor.agentWalker().look(3.0 * kimia::kPi, 0.0);
+  KIMIA_REQUIRE(std::abs(editor.agentWalker().yaw()) <= kimia::kPi + 1e-12);
+  editor.agentWalker().stop(editor);
+}
+
+KIMIA_TEST(agent_walker_refuses_to_start_outside_play) {
+  WorldEditor editor = editorWithWorld();
+  KIMIA_REQUIRE(!editor.playing());
+  KIMIA_REQUIRE(!editor.agentWalker().start(editor, kimia::AgentCameraMode::Follow, 0.0, 0.0));
+  KIMIA_REQUIRE(!editor.agentWalker().applyTo(editor, 1.0 / 60.0));
+}
