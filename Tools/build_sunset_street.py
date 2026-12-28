@@ -347,7 +347,8 @@ for i, dz3 in enumerate((-0.36, 0.36)):
       rot=qmul(q((0, 1, 0), 32), q((0, 0, 1), -22)))
 
 # ---------------------------------------------------------------- buildings
-def building(tag, cx, cz, w, h, d, color, seed0, face="+z", lit_cut=0.42):
+def building(tag, cx, cz, w, h, d, color, seed0, face="+z", lit_cut=0.42,
+             hero_cells=()):
     e(f"Bld{tag}Body", "cube", (cx, h / 2, cz), (w, h, d), color, rough=0.92)
     e(f"Bld{tag}Roof", "cube", (cx, h + 0.12, cz), (w + 0.3, 0.24, d + 0.3),
       tuple(min(1.0, c * 0.72) for c in color), rough=0.95)
@@ -377,7 +378,8 @@ def building(tag, cx, cz, w, h, d, color, seed0, face="+z", lit_cut=0.42):
             off = -w / 2 + (c + 0.5) * (w / cols)
             win_h = 0.85
             r1 = lit01(seed0 + f * 131 + c * 17)
-            lit = r1 > lit_cut
+            hero = (f, c) in hero_cells
+            lit = hero or r1 > lit_cut
             # window frame backing (dark border proud of the wall a hair less
             # than the glass) + sill + optional shutters
             fx, fz = face_point(off, 0.015)
@@ -399,11 +401,17 @@ def building(tag, cx, cz, w, h, d, color, seed0, face="+z", lit_cut=0.42):
             if lit:
                 e(f"Bld{tag}Win{f}_{c}", "cube", (wx, wy, wz), glass,
                   (0.95, 0.78, 0.48), rough=0.3,
-                  emissive=(1.5, 1.05, 0.55) if r1 > 0.75 else (0.8, 0.6, 0.35))
+                  emissive=((1.8, 1.2, 0.55) if hero else
+                            ((1.5, 1.05, 0.55) if r1 > 0.75 else (0.8, 0.6, 0.35))))
                 if lit01(seed0 + 500 + f * 31 + c * 7) < 0.35:
-                    # half curtain: brighter slit in the lower pane
+                    # half curtain: brighter lower pane, kept inside the
+                    # glass bounds and a hair prouder, so it never pokes
+                    # below the sill or z-fights the glass
+                    cxp, czp = face_point(off, 0.058)
+                    cur = ((0.62, win_h * 0.45, 0.07) if horizontal
+                           else (0.07, win_h * 0.45, 0.62))
                     e(f"Bld{tag}Cur{f}_{c}", "cube",
-                      (wx, wy - win_h * 0.28, wz), glass,
+                      (cxp, wy - win_h * 0.27, czp), cur,
                       (0.98, 0.85, 0.58), rough=0.4,
                       emissive=(1.9, 1.35, 0.7))
             else:
@@ -565,11 +573,14 @@ def building(tag, cx, cz, w, h, d, color, seed0, face="+z", lit_cut=0.42):
 
 
 # west skyline (pink, eta left edge) — lit windows are sparse here
-building("W1", -15.2, 0.5, 7, 6.2, 6, (0.68, 0.48, 0.42), 131, face="+x", lit_cut=0.72)
-building("W2", -15.5, -10.5, 7, 6.8, 6, (0.66, 0.52, 0.47), 137, face="+x", lit_cut=0.72)
+building("W1", -15.2, 0.5, 7, 6.2, 6, (0.68, 0.48, 0.42), 131, face="+x",
+         lit_cut=0.72, hero_cells=((1, 2), (0, 1)))
+building("W2", -15.5, -10.5, 7, 6.8, 6, (0.66, 0.52, 0.47), 137, face="+x",
+         lit_cut=0.72, hero_cells=((1, 2),))
 building("W3", -13.8, -17.5, 6, 4.6, 5, (0.60, 0.64, 0.66), 139, face="+x", lit_cut=0.66)
 # north-east beige block with the balcony, and low houses toward the sea
-building("N1", 11, -19.5, 8, 6.8, 6, (0.78, 0.70, 0.60), 149, face="+z", lit_cut=0.72)
+building("N1", 11, -19.5, 8, 6.8, 6, (0.78, 0.70, 0.60), 149, face="+z",
+         lit_cut=0.72, hero_cells=((1, 1),))
 building("N2", 2.0, -27, 6, 3.0, 5, (0.55, 0.50, 0.48), 151, face="+z", lit_cut=0.60)
 building("N3", -5.5, -27.5, 5, 2.8, 4, (0.52, 0.48, 0.46), 157, face="+z", lit_cut=0.60)
 # east and south backdrop blocks (other views / play)
@@ -579,18 +590,10 @@ building("S1", -7, 19, 9, 3.6, 4, (0.72, 0.64, 0.52), 97, face="-z")
 building("S2", 6, 19.5, 8, 4.4, 4, (0.66, 0.58, 0.50), 103, face="-z")
 
 # guaranteed lit windows + details on the hero buildings
-e("WinHeroW1a", "cube", (-11.66, 3.4, 0.5), (0.06, 0.95, 0.70), (0.98, 0.82, 0.52),
-  rough=0.3, emissive=(1.7, 1.15, 0.55))
-e("WinHeroW1b", "cube", (-11.66, 1.7, -0.9), (0.06, 0.85, 0.62), (0.95, 0.78, 0.48),
-  rough=0.3, emissive=(1.2, 0.85, 0.45))
-e("WinHeroW2", "cube", (-11.96, 3.6, -10.5), (0.06, 0.95, 0.70), (0.98, 0.82, 0.52),
-  rough=0.3, emissive=(1.6, 1.05, 0.5))
 e("BldW1AC", "cube", (-11.62, 2.4, 2.6), (0.18, 0.55, 0.75), (0.85, 0.85, 0.83),
   rough=0.6, metal=0.3)
 e("BldW1ACFan", "cube", (-11.50, 2.4, 2.6), (0.05, 0.34, 0.34), (0.13, 0.14, 0.16),
   rough=0.7)
-e("WinHeroN1", "cube", (10.3, 4.7, -16.46), (0.78, 1.05, 0.06), (0.98, 0.82, 0.52),
-  rough=0.3, emissive=(1.8, 1.2, 0.55))
 # balcony under the NE lit window
 e("BalconySlab", "cube", (10.8, 3.55, -15.95), (5.2, 0.14, 1.15), (0.62, 0.58, 0.54),
   rough=0.85)

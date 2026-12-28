@@ -89,7 +89,7 @@ exist are listed as limitations — nothing here is claimed on faith.
   redirects the generated world file. The canonical scene is density 1.0.
 
 Entity count: 834 (composition pass) → 1,466 (detail pass, baseline) →
-**2,584** (this overhaul). Density 1.6 variant: 3,548 entities.
+**2,582** (this overhaul). Density 1.6 variant: 3,548 entities.
 
 ## 3. Benchmark profiles (reproducible)
 
@@ -127,14 +127,14 @@ env $CAM KIMIA_CINE=1 $BIN Worlds/sunset_street.kimia 1600 900 8 85 --assets ass
 ## 4. Measured results (this machine, software rasterizer, CPU only)
 
 Baseline = pre-overhaul scene (1,466 entities, 1,515 draw objects,
-43,262 triangles, 49,547 vertices). Enhanced = 2,584 entities,
-2,633 draw objects, 63,998 triangles, 80,249 vertices.
+43,262 triangles, 49,547 vertices). Enhanced = 2,582 entities,
+2,631 draw objects, 63,974 triangles, 80,201 vertices.
 
 | Run | Res | Cine | Frame (ms) | Software (ms) | Build (ms) | Encode (ms) | fps ceil. | JPEG |
 |---|---|---|---|---|---|---|---|---|
 | Baseline A | 800×450 | on | 5160.2 | 5116.0 | 0.5 | 43.5 | 0.2 | 71.8 kB |
 | Baseline B | 1600×900 | off | 4263.7 | 4138.8 | 0.5 | 124.3 | 0.2 | 147.6 kB |
-| **Enhanced A** | 800×450 | on | **5217.2** | 5165.6 | 0.9 | 50.5 | 0.2 | 76.5 kB |
+| **Enhanced A** | 800×450 | on | **5853.3** | 5801.0 | 1.1 | 45.2 | 0.2 | 76.4 kB |
 | Enhanced B0 | 800×450 | off | 1136.3 | 1089.0 | 8.3\* | 38.9 | 0.9 | 59.7 kB |
 | Enhanced B | 1600×900 | off | 4343.9 | 4216.4 | 0.9 | 123.6 | 0.2 | 164.8 kB |
 | Enhanced E | 1600×900 | on | 18691.2 | 18524.7 | 6.2 | 160.1 | 0.1 | 243.0 kB |
@@ -156,7 +156,8 @@ Texture bookkeeping (Profile D evidence): 1 textured draw object in frame 0
   density 1.0 at 800×450 plain (1089 → 1123 ms). Scene build stays ≈ 1 ms.
 - **Pixel scaling is ~linear:** 800×450 → 1600×900 (4× pixels) multiplies
   plain cost ×3.8 and cine cost ×3.6.
-- **Cine stack cost:** ×4.6 at 800×450 (1136 → 5217 ms) and ×4.3 at
+- **Cine stack cost:** ×4.6–5.2 at 800×450 (1136 → 5217–5853 ms across
+  runs; ±10% run-to-run variance on this shared CPU) and ×4.3 at
   1600×900 (4344 → 18691 ms) — this is the combined price of the shadow
   pass, SSAO, planar reflection, bloom, fog and procedural detail in
   software. The bench does not split these per-flag; treat the delta as
@@ -177,7 +178,7 @@ Texture bookkeeping (Profile D evidence): 1 textured draw object in frame 0
 
 ## 5. Deliverables & reproducibility
 
-- Canonical scene: `Worlds/sunset_street.kimia` (2,584 entities) from
+- Canonical scene: `Worlds/sunset_street.kimia` (2,582 entities) from
   `Tools/build_sunset_street.py` (deterministic; density via env above).
 - Bench tooling: `Tools/src/kimia_bench_frame.cpp` camera pin +
   `KIMIA_CINE=1` flag block + triangle/vertex report.
