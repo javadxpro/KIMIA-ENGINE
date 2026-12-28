@@ -18,9 +18,23 @@ launch it as a game (`--play Worlds/sunset_street.kimia`); pair with
 KIMIA_CINE=1 for the full finishing pass.
 """
 import math
+import os
 import pathlib
 
 DST = pathlib.Path("Worlds/sunset_street.kimia")
+# Benchmark density profiles (Documentation/SunsetBenchmark.md): the
+# canonical scene builds at 1.0; KIMIA_STRESS_DENSITY scales the detail
+# scatter (leaflets, debris, gravel, weeds, net strands) for stress runs,
+# and KIMIA_STRESS_OUT redirects the output file.
+DENSITY = float(os.environ.get("KIMIA_STRESS_DENSITY", "1.0") or 1.0)
+_stress_out = os.environ.get("KIMIA_STRESS_OUT")
+if _stress_out:
+    DST = pathlib.Path(_stress_out)
+
+
+def dn(n):
+    """Detail count scaled by the active density profile."""
+    return max(1, int(round(n * DENSITY)))
 
 HEADER = [
     "# KIMIA scene v1",
@@ -251,15 +265,20 @@ for side, gz, inward in (("S", -11.0, 1), ("N", 11.0, -1)):
             e(f"NetGoal{side}SideH{sgn}_{j}", "cube",
               (sgn * 2.2, hy2, gz + inward * 0.45), (0.025, 0.025, 0.9),
               NET, rough=0.6, alpha=0.40)
-    for i in range(21):
-        vx = -2.2 + i * 0.22
-        e(f"NetGoal{side}V{i:02d}", "cube", (vx, 0.56, back_z), (0.022, 1.12, 0.022),
+    nvc = dn(41)
+    for i in range(nvc):
+        vx = -2.2 + i * (4.4 / max(1, nvc - 1))
+        e(f"NetGoal{side}V{i:02d}", "cube", (vx, 0.56, back_z), (0.018, 1.12, 0.018),
           NET, rough=0.6, alpha=0.45)
-    for i, hy in enumerate((0.19, 0.38, 0.57, 0.76, 0.95, 1.10)):
+    for i, hy in enumerate((0.14, 0.28, 0.42, 0.57, 0.71, 0.85, 0.99, 1.10)):
         e(f"NetGoal{side}H{i}", "cube", (0, hy, back_z), (4.4, 0.022, 0.022),
           NET, rough=0.6, alpha=0.45)
     e(f"NetGoal{side}Top", "cube", (0, 1.13, gz + inward * 0.45), (4.4, 0.03, 0.9),
-      NET, rough=0.6, alpha=0.28)
+      NET, rough=0.6, alpha=0.15)
+    for i in range(dn(9)):
+        tx2 = -2.2 + i * (4.4 / max(1, dn(9) - 1))
+        e(f"NetGoal{side}TopS{i}", "cube", (tx2, 1.13, gz + inward * 0.45),
+          (0.02, 0.02, 0.9), NET, rough=0.6, alpha=0.4)
 
 # ------------------------------------------------------------ perimeter cage
 WALL = (0.58, 0.54, 0.48)
@@ -407,6 +426,94 @@ def building(tag, cx, cz, w, h, d, color, seed0, face="+z", lit_cut=0.42):
                         sp = (wx, wy, wz + sgn * 0.55)
                         e(f"Bld{tag}Shu{f}_{c}{sgn}", "cube", sp, shut, scol,
                           rough=0.85, sheen=0.2)
+    # weathering: plaster patches, streak stains under windows, exposed
+    # brick at the foot (hero faces), bars on ground windows, one open
+    # window with a lit interior, gutter + junction box
+    for pi in range(3):
+        po = (lit01(seed0 + 601 + pi * 17) - 0.5) * w * 0.8
+        py3 = 1.2 + lit01(seed0 + 602 + pi * 23) * (h - 2.2)
+        pxp3, pzp3 = face_point(po, 0.012)
+        pcol = tuple(min(1.0, c * (1.18 if pi % 2 else 0.82)) for c in color)
+        psz = (0.9 + lit01(seed0 + pi * 31) * 0.8, 0.55 + lit01(seed0 + pi * 7) * 0.5)
+        if horizontal:
+            e(f"Bld{tag}Patch{pi}", "cube", (pxp3, py3, pzp3), (psz[0], psz[1], 0.02),
+              pcol, rough=0.97)
+        else:
+            e(f"Bld{tag}Patch{pi}", "cube", (pxp3, py3, pzp3), (0.02, psz[1], psz[0]),
+              pcol, rough=0.97)
+    for f in range(floors):
+        wy = 1.6 + f * 2.6
+        if wy > h - 0.8:
+            break
+        for c in range(cols):
+            off = -w / 2 + (c + 0.5) * (w / cols)
+            if lit01(seed0 + 800 + f * 41 + c * 19) < 0.5:
+                sxp, szp = face_point(off, 0.055)
+                if horizontal:
+                    e(f"Bld{tag}Streak{f}_{c}", "cube", (sxp, wy - 0.95, szp),
+                      (0.20, 0.85, 0.03), (0.20, 0.18, 0.16), rough=0.98, alpha=0.4)
+                else:
+                    e(f"Bld{tag}Streak{f}_{c}", "cube", (sxp, wy - 0.95, szp),
+                      (0.03, 0.85, 0.20), (0.20, 0.18, 0.16), rough=0.98, alpha=0.4)
+            if f == 0 and lit01(seed0 + 900 + c * 13) < 0.45:
+                sgx, sgz = face_point(off, 0.11)
+                for bi in range(3):
+                    bo = -0.2 + bi * 0.2
+                    if horizontal:
+                        e(f"Bld{tag}Bar{c}_{bi}", "cube", (sgx + bo, wy, sgz),
+                          (0.035, 0.95, 0.035), (0.16, 0.16, 0.17), rough=0.5, metal=0.7)
+                    else:
+                        e(f"Bld{tag}Bar{c}_{bi}", "cube", (sgx, wy, sgz + bo),
+                          (0.035, 0.95, 0.035), (0.16, 0.16, 0.17), rough=0.5, metal=0.7)
+    if tag in ("W1", "W2", "N1", "E1"):
+        for bi in range(10):
+            boff = -w / 2 + 0.5 + bi * (w - 1.0) / 9.0 + (lit01(seed0 + bi * 3) - 0.5) * 0.2
+            byy = 0.35 + (bi % 3) * 0.24
+            bxp, bzp = face_point(boff, 0.02)
+            bcol = (0.55, 0.30, 0.21) if bi % 2 else (0.48, 0.26, 0.19)
+            if horizontal:
+                e(f"Bld{tag}Brick{bi}", "cube", (bxp, byy, bzp), (0.30, 0.13, 0.04),
+                  bcol, rough=0.95)
+            else:
+                e(f"Bld{tag}Brick{bi}", "cube", (bxp, byy, bzp), (0.04, 0.13, 0.30),
+                  bcol, rough=0.95)
+    # one open window: dark reveal, warm interior back, slid casement pane
+    ow_f = 1 if floors > 1 else 0
+    ow_off = -w / 2 + (1.5) * (w / cols) if cols > 1 else 0.0
+    ow_y = 1.6 + ow_f * 2.6
+    if ow_y <= h - 0.8:
+        oxp, ozp = face_point(ow_off, 0.02)
+        if horizontal:
+            e(f"Bld{tag}OpenDark", "cube", (oxp, ow_y, ozp), (0.66, 0.92, 0.04),
+              (0.05, 0.04, 0.05), rough=1.0)
+            e(f"Bld{tag}OpenGlow", "cube", (oxp - 0.10, ow_y, ozp + 0.012),
+              (0.34, 0.80, 0.04), (0.55, 0.34, 0.16), rough=0.9,
+              emissive=(0.85, 0.5, 0.22))
+            e(f"Bld{tag}OpenPane", "cube", (oxp + 0.24, ow_y, ozp + 0.05),
+              (0.30, 0.85, 0.03), (0.55, 0.65, 0.75), rough=0.2, metal=0.3, alpha=0.55)
+        else:
+            e(f"Bld{tag}OpenDark", "cube", (oxp, ow_y, ozp), (0.04, 0.92, 0.66),
+              (0.05, 0.04, 0.05), rough=1.0)
+            e(f"Bld{tag}OpenGlow", "cube", (oxp + 0.012, ow_y, ozp - 0.10),
+              (0.04, 0.80, 0.34), (0.55, 0.34, 0.16), rough=0.9,
+              emissive=(0.85, 0.5, 0.22))
+            e(f"Bld{tag}OpenPane", "cube", (oxp + 0.05, ow_y, ozp + 0.24),
+              (0.03, 0.85, 0.30), (0.55, 0.65, 0.75), rough=0.2, metal=0.3, alpha=0.55)
+    # gutter trough under the cornice on the hero face + junction box
+    gxp, gzp = face_point(0.0, 0.14)
+    if horizontal:
+        e(f"Bld{tag}Gutter", "cube", (gxp, h - 0.42, gzp), (w + 0.1, 0.09, 0.13),
+          (0.42, 0.43, 0.44), rough=0.6, metal=0.5)
+    else:
+        e(f"Bld{tag}Gutter", "cube", (gxp, h - 0.42, gzp), (0.13, 0.09, w + 0.1),
+          (0.42, 0.43, 0.44), rough=0.6, metal=0.5)
+    jxp, jzp = face_point(w * 0.38, 0.07)
+    if horizontal:
+        e(f"Bld{tag}Jbox", "cube", (jxp, 2.7, jzp), (0.30, 0.42, 0.12),
+          (0.58, 0.58, 0.60), rough=0.7, metal=0.4)
+    else:
+        e(f"Bld{tag}Jbox", "cube", (jxp, 2.7, jzp), (0.12, 0.42, 0.30),
+          (0.58, 0.58, 0.60), rough=0.7, metal=0.4)
     # entrance door with step + little awning, drainpipe at a corner
     door_off = (lit01(seed0 + 7) - 0.5) * w * 0.5
     dxp, dzp = face_point(door_off, 0.04)
@@ -561,11 +668,16 @@ def palm(tag, x, z, height, lean_deg=0.0, lean_amt=0.0):
           (x + lx * off, (i + 0.5) * height / segs, z + lz * off),
           (0.26 - i * 0.016, height / segs + 0.03, 0.26 - i * 0.016),
           (0.42, 0.33, 0.22), rough=0.95)
+    for i in range(1, segs):
+        t = i / segs
+        off = lean_amt * t * t
+        e(f"{tag}Ring{i}", "cube", (x + lx * off, i * height / segs, z + lz * off),
+          (0.30 - i * 0.016, 0.07, 0.30 - i * 0.016), (0.34, 0.26, 0.17), rough=0.97)
     top = (x + lx * lean_amt, height, z + lz * lean_amt)
     elevs = (-6, -20, -34, -46, -14, -28, -40, -10, -24, -18, -36, -30, -16,
              -22, -42, -12, -32)
     greens = [(0.14, 0.36, 0.13), (0.19, 0.46, 0.16)]
-    for k in range(17):
+    for k in range(dn(17)):
         yaw_deg = k * 21.2 + (k % 3) * 8
         el_deg = elevs[k % len(elevs)]
         yaw_r, el_r = math.radians(yaw_deg), math.radians(el_deg)
@@ -590,6 +702,22 @@ def palm(tag, x, z, height, lean_deg=0.0, lean_amt=0.0):
           rough=0.9, sss=0.3, wind=0.65, rot=rot1)
         e(f"{tag}Frond{k}B", "cube", mid2, (0.26, 0.04, len2), col,
           rough=0.9, sss=0.3, wind=0.65, rot=rot2)
+        nleaf = dn(3)
+        for li2 in range(nleaf):
+            lt = 0.22 + (0.6 * li2 / max(1, nleaf - 1)) if nleaf > 1 else 0.4
+            lp = tuple(p2[i] + (p3[i] - p2[i]) * lt for i in range(3))
+            for sgn2 in (-1, 1):
+                yaw_l = yaw_deg + sgn2 * 48
+                el_l = el2_deg + 16
+                yr, er = math.radians(yaw_l), math.radians(el_l)
+                dl = (math.sin(yr) * math.cos(er), math.sin(er),
+                      math.cos(yr) * math.cos(er))
+                lp2 = tuple(lp[i] + dl[i] * (0.55 - li2 * 0.09) for i in range(3))
+                lm = tuple((a + b) / 2 for a, b in zip(lp, lp2))
+                ll = math.sqrt(sum((b - a) ** 2 for a, b in zip(lp, lp2)))
+                rotl = qmul(q((0, 1, 0), yaw_l), q((1, 0, 0), -el_l))
+                e(f"{tag}Frond{k}Leaf{li2}_{sgn2}", "cube", lm, (0.10, 0.03, ll),
+                  col, rough=0.9, sss=0.3, wind=0.65, rot=rotl)
     for k in range(6):  # dry skirt under the crown
         yaw_deg = k * 60 + 15
         el_deg = -78 + (k % 3) * 5
@@ -963,6 +1091,251 @@ for i, (bx7, by7, bz7, bs) in enumerate(((-14, 15.5, -42, 1.0), (-10.5, 16.8, -4
          0.07, 0.05, (0.10, 0.09, 0.12), rough=0.9)
     beam(f"Bird{i}R", (bx7, by7, bz7), (bx7 + bs, by7 + bs * 0.32, bz7),
          0.07, 0.05, (0.10, 0.09, 0.12), rough=0.9)
+
+# --------------------------------------------------- ground micro-detail
+# cracks: random-walk chains of thin dark segments on court and apron
+for ci in range(8):
+    cx4 = -6.0 + lit01(4000 + ci * 17) * 12.0
+    cz4 = -11.0 + lit01(4001 + ci * 23) * 22.0
+    ang = lit01(4002 + ci * 29) * 360.0
+    for si in range(6):
+        nxt = ang + (lit01(4100 + ci * 31 + si) - 0.5) * 70.0
+        step = 0.35 + lit01(4200 + ci * 13 + si) * 0.3
+        nx, nz = cx4 + math.sin(math.radians(nxt)) * step, cz4 + math.cos(math.radians(nxt)) * step
+        beam(f"Crack{ci}_{si}", (cx4, 0.02, cz4), (nx, 0.02, nz), 0.04, 0.015,
+             (0.15, 0.14, 0.13), rough=1.0, alpha=0.65)
+        cx4, cz4, ang = nx, nz, nxt
+# oil stains: dark glossy ellipses on the aprons
+for i, (ox4, oz4, os4) in enumerate(((-6.9, 7.6, 1.0), (5.6, -8.2, 0.8),
+                                     (-3.2, 10.6, 1.15), (7.7, 5.8, 0.9))):
+    e(f"OilStain{i}", "sphere", (ox4, 0.014, oz4), (os4, 0.03, os4 * 0.7),
+      (0.07, 0.07, 0.08), rough=0.18, refl=0.5, rot=q((0, 1, 0), i * 53.0))
+# tire arcs: twin dark tracks sweeping the west apron
+for ti2, lat in enumerate((-0.28, 0.28)):
+    prev = None
+    for ai in range(13):
+        t = ai / 12.0
+        bx7 = -8.0 + t * 1.3 + math.sin(t * math.pi) * 0.5
+        bz7 = 11.0 - t * 5.2
+        pt = (bx7 + lat, 0.018, bz7)
+        if prev is not None:
+            beam(f"TireTrack{ti2}_{ai}", prev, pt, 0.15, 0.012, (0.13, 0.12, 0.11),
+                 rough=1.0, alpha=0.55)
+        prev = pt
+# footprints trailing from the ball toward the centre spot
+for i in range(6):
+    t = (i + 1) / 7.0
+    fx4 = 4.8 + (1.4 - 4.8) * t
+    fz4 = 3.0 + (0.7 - 3.0) * t
+    side4 = 0.15 if i % 2 else -0.15
+    e(f"Footprint{i}", "sphere", (fx4 - 0.38 * side4, 0.016, fz4 + 0.93 * side4),
+      (0.10, 0.02, 0.24), (0.22, 0.20, 0.18), rough=1.0, alpha=0.55,
+      rot=q((0, 1, 0), -55))
+# scattered debris: paper scraps, stones, fallen leaves (density-scaled)
+for i in range(dn(90)):
+    r1 = lit01(5000 + i * 37)
+    r2 = lit01(5001 + i * 53)
+    r3 = lit01(5002 + i * 71)
+    dx5 = -7.9 + r1 * 15.8
+    dz5 = -12.6 + r2 * 25.2
+    if dx5 * dx5 + dz5 * dz5 < 5.0:
+        continue
+    near_wall = dx5 < -6.2 or dx5 > 6.2 or abs(dz5) > 10.5
+    if near_wall and r3 < 0.55:
+        e(f"DebrisLeaf{i}", "cube", (dx5, 0.02, dz5), (0.10, 0.015, 0.13),
+          (0.62, 0.38, 0.16) if i % 2 else (0.50, 0.34, 0.14), rough=1.0,
+          rot=q((0, 1, 0), r3 * 180.0))
+    elif r3 < 0.4:
+        e(f"DebrisPaper{i}", "cube", (dx5, 0.018, dz5), (0.16, 0.012, 0.20),
+          (0.82, 0.80, 0.74) if i % 3 else (0.60, 0.58, 0.54), rough=0.95,
+          rot=q((0, 1, 0), r3 * 180.0))
+    else:
+        sz5 = 0.04 + r3 * 0.05
+        e(f"DebrisStone{i}", "cube", (dx5, 0.03, dz5), (sz5, sz5 * 0.7, sz5),
+          (0.45, 0.42, 0.38) if i % 2 else (0.38, 0.34, 0.30), rough=1.0,
+          rot=q((0, 1, 0), r3 * 180.0))
+# gravel spill along the wall bases
+for i in range(dn(60)):
+    r1 = lit01(6000 + i * 41)
+    r2 = lit01(6001 + i * 59)
+    side5 = i % 2
+    gx5 = (-7.95 + r1 * 0.3) if side5 == 0 else (7.65 + r1 * 0.3)
+    gz5 = -12.5 + r2 * 25.0
+    sz5 = 0.03 + r1 * 0.035
+    e(f"Gravel{i}", "cube", (gx5, 0.025, gz5), (sz5, sz5 * 0.7, sz5),
+      (0.50, 0.46, 0.40) if i % 3 else (0.40, 0.37, 0.33), rough=1.0)
+
+# ------------------------------------------------------------- vegetation+
+# weed tufts in the cracks along the walls and fence corners
+WEEDS = [(0.16, 0.36, 0.14), (0.22, 0.44, 0.16), (0.13, 0.30, 0.12)]
+for i in range(dn(36)):
+    r1 = lit01(7000 + i * 43)
+    r2 = lit01(7001 + i * 61)
+    zone = i % 4
+    if zone == 0:
+        wx4, wz4 = -7.85 + r1 * 0.25, -12.0 + r2 * 24.0
+    elif zone == 1:
+        wx4, wz4 = 7.6 + r1 * 0.25, -12.0 + r2 * 24.0
+    elif zone == 2:
+        wx4, wz4 = -7.5 + r1 * 15.0, 12.9 - r2 * 0.2
+    else:
+        wx4, wz4 = -7.5 + r1 * 15.0, -12.9 + r2 * 0.2
+    for bi in range(3):
+        yaw_w = r1 * 360.0 + bi * 120.0
+        tilt_w = 18.0 + r2 * 22.0
+        e(f"Weed{i}_{bi}", "cube", (wx4, 0.13, wz4), (0.035, 0.30, 0.035),
+          WEEDS[(i + bi) % 3], rough=0.9, sss=0.3, wind=0.5,
+          rot=qmul(q((0, 1, 0), yaw_w), q((1, 0, 0), tilt_w)))
+# bush clusters at building feet
+for bi2, (bx8, bz8) in enumerate(((-11.2, 3.6), (-11.5, -8.2), (7.4, -15.8),
+                                  (7.7, -4.5), (-9.9, 13.4))):
+    for j, (ox5, oy5, oz5, osc) in enumerate(((0, 0.45, 0, 0.85), (0.55, 0.35, 0.2, 0.6),
+                                             (-0.5, 0.38, -0.15, 0.65))):
+        e(f"Bush{bi2}_{j}", "sphere", (bx8 + ox5, oy5, bz8 + oz5),
+          (osc * 1.15, osc * 0.8, osc * 1.15), WEEDS[j % 3], rough=0.95, sss=0.4,
+          wind=0.3)
+
+# ----------------------------------------------------------------- props+
+def plastic_chair(tag, x, z, yaw_deg, color, tipped=False):
+    yaw_r = math.radians(yaw_deg)
+    cy_, sy_ = math.cos(yaw_r), math.sin(yaw_r)
+
+    def place(ox, oz):
+        return (x + ox * cy_ + oz * sy_, z - ox * sy_ + oz * cy_)
+
+    def rot2(extra=None):
+        base = q((0, 1, 0), yaw_deg)
+        if extra is None:
+            return base
+        return qmul(base, extra)
+
+    if not tipped:
+        pp = place(0, 0)
+        e(f"{tag}Seat", "cube", (pp[0], 0.45, pp[1]), (0.46, 0.05, 0.44), color,
+          rough=0.55, sheen=0.3, rot=rot2())
+        bp = place(0, -0.22)
+        e(f"{tag}Back", "cube", (bp[0], 0.78, bp[1]), (0.46, 0.55, 0.05), color,
+          rough=0.55, sheen=0.3, rot=rot2(q((1, 0, 0), -10)))
+        for li3, (ox6, oz6) in enumerate(((-0.19, -0.18), (0.19, -0.18),
+                                          (-0.19, 0.18), (0.19, 0.18))):
+            lp = place(ox6, oz6)
+            e(f"{tag}Leg{li3}", "cube", (lp[0], 0.225, lp[1]), (0.05, 0.45, 0.05),
+              color, rough=0.55, rot=rot2())
+    else:
+        pp = place(0, 0)
+        e(f"{tag}Seat", "cube", (pp[0], 0.24, pp[1]), (0.46, 0.05, 0.44), color,
+          rough=0.55, sheen=0.3, rot=rot2(q((0, 0, 1), 92)))
+        bp = place(0, 0.30)
+        e(f"{tag}Back", "cube", (bp[0], 0.24, bp[1]), (0.46, 0.55, 0.05), color,
+          rough=0.55, sheen=0.3, rot=rot2(q((0, 0, 1), 92)))
+        for li3, (ox6, oz6) in enumerate(((-0.19, -0.18), (0.19, -0.18))):
+            lp = place(ox6, oz6)
+            e(f"{tag}Leg{li3}", "cube", (lp[0], 0.10, lp[1]), (0.05, 0.20, 0.05),
+              color, rough=0.55, rot=rot2())
+
+
+plastic_chair("ChairA", -8.55, 11.1, 25, (0.88, 0.86, 0.80))
+plastic_chair("ChairB", 8.7, -9.8, -50, (0.35, 0.50, 0.72))
+plastic_chair("ChairC", -7.35, 9.9, 115, (0.55, 0.62, 0.38), tipped=True)
+# striped street barrier at the NW apron corner
+for i in range(6):
+    bx9 = -7.6 + (i - 2.5) * 0.38 * math.cos(math.radians(25))
+    bz9 = -12.2 + (i - 2.5) * 0.38 * math.sin(math.radians(25))
+    e(f"BarrierSeg{i}", "cube", (bx9, 0.85, bz9), (0.38, 0.22, 0.06),
+      (0.88, 0.30, 0.16) if i % 2 else (0.90, 0.89, 0.85), rough=0.6,
+      rot=q((0, 1, 0), -25))
+for i, sgn8 in enumerate((-1, 1)):
+    lx8 = -7.6 + sgn8 * 0.95 * math.cos(math.radians(25))
+    lz8 = -12.2 + sgn8 * 0.95 * math.sin(math.radians(25))
+    e(f"BarrierLeg{i}a", "cube", (lx8, 0.42, lz8), (0.07, 0.9, 0.07),
+      (0.30, 0.30, 0.32), rough=0.5, metal=0.7, rot=q((0, 0, 1), 18))
+    e(f"BarrierLeg{i}b", "cube", (lx8, 0.42, lz8), (0.07, 0.9, 0.07),
+      (0.30, 0.30, 0.32), rough=0.5, metal=0.7, rot=q((0, 0, 1), -18))
+# two more cones (NW apron + east touchline)
+def cone_mk(tag, x, z, yaw_deg=0):
+    e(f"{tag}Base", "cube", (x, 0.03, z), (0.40, 0.05, 0.40), CONE_O, rough=0.8,
+      rot=q((0, 1, 0), yaw_deg))
+    for i, (wy2, ww, col) in enumerate(((0.11, 0.33, CONE_O), (0.24, 0.26, CONE_O),
+                                        (0.37, 0.20, (0.92, 0.90, 0.86)),
+                                        (0.50, 0.13, CONE_O))):
+        e(f"{tag}Layer{i}", "cube", (x, wy2, z), (ww, 0.13, ww), col, rough=0.8,
+          rot=q((0, 1, 0), yaw_deg))
+    e(f"{tag}Tip", "cube", (x, 0.60, z), (0.08, 0.08, 0.08), CONE_O, rough=0.8)
+
+
+cone_mk("Cone2", 6.9, -5.6, 20)
+cone_mk("Cone3", -7.85, -7.6, 40)
+# storefront sign on W2's ground floor + street sign at the NE corner
+e("ShopSign", "cube", (-11.93, 2.75, -10.5), (0.08, 0.75, 3.4), (0.88, 0.80, 0.62),
+  rough=0.7)
+e("ShopSignStrip", "cube", (-11.88, 2.42, -10.5), (0.06, 0.10, 3.4),
+  (0.95, 0.75, 0.40), rough=0.4, emissive=(1.4, 0.9, 0.4))
+for i in range(6):
+    e(f"ShopSignDot{i}", "cube", (-11.87, 2.80, -11.85 + i * 0.55), (0.05, 0.34, 0.30),
+      (0.16, 0.32, 0.34), rough=0.6)
+e("StreetSignPole", "cube", (7.85, 1.6, -12.85), (0.07, 3.2, 0.07), (0.35, 0.36, 0.37),
+  rough=0.5, metal=0.7)
+e("StreetSign", "cube", (7.85, 2.95, -12.85), (0.72, 0.5, 0.05), (0.15, 0.30, 0.62),
+  rough=0.5, rot=q((0, 1, 0), 35))
+e("StreetSignStripe", "cube", (7.85, 2.95, -12.85), (0.74, 0.12, 0.06),
+  (0.90, 0.89, 0.85), rough=0.5, rot=q((0, 1, 0), 35))
+# wall lanterns: real point lights (Lamp*Head, hot emissive) — budget to 8
+for i, (wx5, wy5, wz5, tx5, ty5, tz5) in enumerate((
+        (-11.95, 3.15, 3.4, -11.45, 2.95, 3.4),
+        (-12.2, 3.15, -8.0, -11.7, 2.95, -8.0),
+        (8.0, 3.3, -16.5, 8.0, 3.1, -16.0))):
+    beam(f"LampWallArm{i}", (wx5, wy5, wz5), (tx5, ty5 + 0.12, tz5), 0.05, 0.05,
+         LAMP_POLE, rough=0.5, metal=0.7)
+    e(f"LampWallHead{i}", "cube", (tx5, ty5, tz5), (0.20, 0.15, 0.30),
+      (0.95, 0.86, 0.62), rough=0.4, emissive=(3.2, 2.1, 1.0))
+    e(f"LampWallCap{i}", "cube", (tx5, ty5 + 0.11, tz5), (0.26, 0.05, 0.36),
+      (0.22, 0.22, 0.24), rough=0.6, metal=0.5)
+# building-to-building sagging cables + cage junction boxes
+cable_runs = [((-14.5, 7.7, 1.5), (-14.8, 8.3, -9.5)), ((12.0, 7.8, -18.0), (14.6, 9.0, -17.5)),
+              ((-8.2, 2.4, -6.0), (-8.2, 2.4, 3.0))]
+for ci2, (pa, pb) in enumerate(cable_runs):
+    mid = ((pa[0] + pb[0]) / 2, min(pa[1], pb[1]) - 0.9, (pa[2] + pb[2]) / 2)
+    beam(f"Cable{ci2}A", pa, mid, 0.05, 0.05, WIRE, rough=0.8)
+    beam(f"Cable{ci2}B", mid, pb, 0.05, 0.05, WIRE, rough=0.8)
+for i, (jx, jz) in enumerate(((-8.0, -6.0), (8.0, 4.0))):
+    e(f"CageJbox{i}", "cube", (jx, 1.35, jz), (0.14, 0.42, 0.30), (0.55, 0.55, 0.57),
+      rough=0.7, metal=0.4)
+# balcony furniture on N1: chair, plant pot, towel over the rail
+e("BalconyChairSeat", "cube", (9.7, 3.92, -15.85), (0.44, 0.05, 0.42),
+  (0.30, 0.48, 0.52), rough=0.6, sheen=0.3)
+e("BalconyChairBack", "cube", (9.7, 4.28, -16.05), (0.44, 0.52, 0.05),
+  (0.30, 0.48, 0.52), rough=0.6, sheen=0.3, rot=q((1, 0, 0), -8))
+for li4, (ox7, oz7) in enumerate(((-0.18, -0.17), (0.18, -0.17), (-0.18, 0.17), (0.18, 0.17))):
+    e(f"BalconyChairLeg{li4}", "cube", (9.7 + ox7, 3.78, -15.85 + oz7), (0.05, 0.3, 0.05),
+      (0.30, 0.48, 0.52), rough=0.6)
+e("BalconyPot", "cube", (12.35, 3.80, -15.75), (0.34, 0.36, 0.34), (0.62, 0.34, 0.22),
+  rough=0.9)
+e("BalconyPotPlant", "sphere", (12.35, 4.15, -15.75), (0.5, 0.42, 0.5),
+  (0.16, 0.38, 0.15), rough=0.9, sss=0.4, wind=0.4)
+e("BalconyTowelTop", "cube", (11.7, 4.33, -15.42), (0.55, 0.05, 0.08),
+  (0.85, 0.45, 0.30), rough=0.9, sheen=0.5)
+e("BalconyTowelFront", "cube", (11.7, 4.02, -15.37), (0.55, 0.58, 0.03),
+  (0.85, 0.45, 0.30), rough=0.9, sheen=0.5, wind=0.3)
+e("BalconyTowelBack", "cube", (11.7, 4.13, -15.48), (0.55, 0.36, 0.03),
+  (0.78, 0.40, 0.27), rough=0.9, sheen=0.5, wind=0.3)
+# flattened cardboard sheets on the aprons
+for i, (cx9, cz9, ca) in enumerate(((-7.2, 11.8, 20), (6.8, 9.2, -35), (-6.4, -10.8, 65),
+                                   (7.9, -3.4, 10))):
+    e(f"Cardboard{i}", "cube", (cx9, 0.025, cz9), (0.75, 0.03, 0.55),
+      (0.56, 0.43, 0.28), rough=1.0, rot=q((0, 1, 0), ca))
+# a worn spare ball by the bench + a ground pipe along the west wall
+e("BallSpare", "sphere", (-7.25, 0.23, 5.7), (0.46, 0.46, 0.46), (0.82, 0.80, 0.74),
+  rough=0.85, sheen=0.2)
+for i, dd in enumerate(((0.7, 0.4, 0.5), (-0.5, 0.6, 0.55), (0.2, -0.3, 0.9))):
+    dn2 = _norm(dd)
+    e(f"BallSpareDirt{i}", "sphere",
+      (-7.25 + dn2[0] * 0.20, 0.23 + dn2[1] * 0.20, 5.7 + dn2[2] * 0.20),
+      (0.11, 0.11, 0.11), (0.45, 0.38, 0.29), rough=1.0)
+beam("WallPipeW", (-8.02, 0.12, -12.0), (-8.02, 0.12, 10.0), 0.09, 0.09,
+     (0.40, 0.41, 0.42), rough=0.55, metal=0.6)
+for i, pz9 in enumerate((-6.0, 0.0, 6.0)):
+    e(f"WallPipeRiser{i}", "cube", (-8.08, 0.30, pz9), (0.08, 0.45, 0.08),
+      (0.40, 0.41, 0.42), rough=0.55, metal=0.6)
 
 DST.write_text("\n".join(lines) + "\n")
 print("wrote", DST, "entities:", len(names))

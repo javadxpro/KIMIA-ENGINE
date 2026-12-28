@@ -81,6 +81,9 @@ struct Stages {
   u64 imageSequenceHash = 14695981039346656037ULL;
   usize textured = 0U;   // draw objects carrying an image (frame 0)
   usize texBytes = 0U;   // their pixels, counted once per reference
+  usize triangles = 0U;  // summed over frame 0's draw objects
+  usize vertices = 0U;
+  f64 cineMs = 0.0;      // finishing flags' share is inside `software`
 };
 
 }  // namespace
@@ -158,6 +161,11 @@ int main(int argc, char** argv) {
   const f64 benchPitch = benchEnvOr("KIMIA_BENCH_PITCH", -1.0);
   const f64 benchDist = benchEnvOr("KIMIA_BENCH_DIST", 0.0);
   const bool benchPinCamera = benchPitch >= 0.0 || benchDist > 0.0 || benchYaw != 0.0;
+  // KIMIA_CINE=1 applies the same finishing flags as the app's capture path
+  // (Examples/WorldEditorApp.cpp) so benchmark stills can be composed with
+  // the full software cine stack: soft shadows, height fog, SSAO, bloom,
+  // planar reflection, procedural/normal detail and the ACES exposure.
+  const bool benchCine = benchEnvOr("KIMIA_CINE", 0.0) != 0.0;
 
   // The GL stage is only timed if a context comes up — which on a chroot with
   // no GPU driver means llvmpipe, and the table then shows what that costs.
@@ -204,11 +212,46 @@ int main(int argc, char** argv) {
       camera.applyInput(pin);
     }
     camera.applyTo(scene, width, height);
+    if (benchCine) {
+      Vec3 travel = scene.lightDirection.normalized();
+      f64 horizLen = std::sqrt(travel.x * travel.x + travel.z * travel.z);
+      if (horizLen < 1e-6) {
+        travel.x = 0.6;
+        travel.z = -0.35;
+        horizLen = std::sqrt(travel.x * travel.x + travel.z * travel.z);
+      }
+      const f64 elev = 14.0 * 3.141592653589793 / 180.0;
+      const f64 cosE = std::cos(elev);
+      scene.lightDirection =
+          Vec3{travel.x / horizLen * cosE, -std::sin(elev), travel.z / horizLen * cosE};
+      scene.lightColor =
+          Vec3{scene.lightColor.x * 4.2, scene.lightColor.y * 2.6, scene.lightColor.z * 1.35};
+      scene.ambient = std::max(scene.ambient, 0.34);
+      scene.ambientGround = Vec3{0.22, 0.155, 0.08};
+      scene.proceduralNoise = 0.22;
+      scene.normalDetail = 0.12;
+      scene.softwareShadows = true;
+      scene.shadowSoftness = 2.5;
+      scene.fogColor = Vec3{0.55, 0.40, 0.25};
+      scene.fogDensity = 0.008;
+      scene.fogHeightScale = 3.0;
+      scene.fogSunTint = 0.75;
+      scene.ssao = true;
+      scene.bloom = true;
+      scene.motionBlur = true;
+      scene.planarReflection = true;
+      scene.reflectionPlaneY = 0.0;
+      scene.cineExposure = 1.35;
+    }
     f64 tBuild = elapsedMs(t0);
 
     if (frame == 0) {
       stages.firstBuild = tBuild;
       for (const RenderObject& object : scene.objects) {
+        if (object.mesh != nullptr) {
+          stages.triangles += object.mesh->indices.size() / 3U;
+          stages.vertices += object.mesh->positions.size();
+        }
         if (object.texture == nullptr) continue;
         ++stages.textured;
         stages.texBytes += static_cast<usize>(object.texture->pixels.size());
@@ -284,6 +327,8 @@ int main(int argc, char** argv) {
   const f64 share = total > 0.0 ? total : 1e-9;  // never divide a 0 ms run
   std::printf("scene: %zu draw objects, %zu posed characters, %zu single-material poses reused\n",
               stages.objects, stages.posed, stages.reused);
+  std::printf("geometry: %zu triangles, %zu vertices (frame-0 draw list) | cine: %s\n",
+              stages.triangles, stages.vertices, benchCine ? "on (KIMIA_CINE=1)" : "off");
   std::printf("last measured image FNV-1a: %016llx (outside timing)\n",
               static_cast<unsigned long long>(stages.lastImageHash));
   std::printf("measured image sequence checksum (folded FNV-1a frame hashes): %016llx (outside timing)\n",
