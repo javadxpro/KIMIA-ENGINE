@@ -242,16 +242,18 @@ e("CenterSpot", "cube", (0, 0.018, 0), (0.28, 0.025, 0.28), LINE, rough=0.9,
   camtarget=(10.0, "edit", (-3.0, 0.32, -5.2)))
 
 # ---------------------------------------------------------------- goals
+# Posts stand on the goal line; the net box extends OUTWARD behind the
+# line, away from the centre spot — never into the pitch.
 GOAL = (0.94, 0.93, 0.91)
 NET = (0.90, 0.90, 0.88)
-for side, gz, inward in (("S", -11.0, 1), ("N", 11.0, -1)):
+for side, gz, outward in (("S", -11.0, -1), ("N", 11.0, 1)):
     e(f"Goal{side}PostLeft", "cube", (-2.2, 0.575, gz), (0.17, 1.15, 0.17), GOAL,
       rough=0.45, metal=0.6)
     e(f"Goal{side}PostRight", "cube", (2.2, 0.575, gz), (0.17, 1.15, 0.17), GOAL,
       rough=0.45, metal=0.6)
     e(f"Goal{side}Bar", "cube", (0, 1.18, gz), (4.72, 0.15, 0.17), GOAL,
       rough=0.45, metal=0.6)
-    back_z = gz + inward * 0.9
+    back_z = gz + outward * 0.9
     for sgn in (-1, 1):
         beam(f"Goal{side}Stanch{sgn}", (sgn * 2.2, 1.14, gz),
              (sgn * 2.2, 0.03, back_z), 0.07, 0.07, GOAL, rough=0.45, metal=0.6)
@@ -259,11 +261,11 @@ for side, gz, inward in (("S", -11.0, 1), ("N", 11.0, -1)):
              (sgn * 2.2, 1.12, back_z), 0.055, 0.055, GOAL, rough=0.45, metal=0.6)
         for j, dd in enumerate((0.22, 0.45, 0.68, 0.9)):
             e(f"NetGoal{side}Side{sgn}_{j}", "cube",
-              (sgn * 2.2, 0.55, gz + inward * dd), (0.025, 1.05, 0.025),
+              (sgn * 2.2, 0.55, gz + outward * dd), (0.025, 1.05, 0.025),
               NET, rough=0.6, alpha=0.40)
         for j, hy2 in enumerate((0.38, 0.72)):
             e(f"NetGoal{side}SideH{sgn}_{j}", "cube",
-              (sgn * 2.2, hy2, gz + inward * 0.45), (0.025, 0.025, 0.9),
+              (sgn * 2.2, hy2, gz + outward * 0.45), (0.025, 0.025, 0.9),
               NET, rough=0.6, alpha=0.40)
     nvc = dn(41)
     for i in range(nvc):
@@ -273,11 +275,11 @@ for side, gz, inward in (("S", -11.0, 1), ("N", 11.0, -1)):
     for i, hy in enumerate((0.14, 0.28, 0.42, 0.57, 0.71, 0.85, 0.99, 1.10)):
         e(f"NetGoal{side}H{i}", "cube", (0, hy, back_z), (4.4, 0.022, 0.022),
           NET, rough=0.6, alpha=0.45)
-    e(f"NetGoal{side}Top", "cube", (0, 1.13, gz + inward * 0.45), (4.4, 0.03, 0.9),
+    e(f"NetGoal{side}Top", "cube", (0, 1.13, gz + outward * 0.45), (4.4, 0.03, 0.9),
       NET, rough=0.6, alpha=0.15)
     for i in range(dn(9)):
         tx2 = -2.2 + i * (4.4 / max(1, dn(9) - 1))
-        e(f"NetGoal{side}TopS{i}", "cube", (tx2, 1.13, gz + inward * 0.45),
+        e(f"NetGoal{side}TopS{i}", "cube", (tx2, 1.13, gz + outward * 0.45),
           (0.02, 0.02, 0.9), NET, rough=0.6, alpha=0.4)
 
 # ------------------------------------------------------------ perimeter cage
