@@ -401,8 +401,8 @@ def building(tag, cx, cz, w, h, d, color, seed0, face="+z", lit_cut=0.42,
             if lit:
                 e(f"Bld{tag}Win{f}_{c}", "cube", (wx, wy, wz), glass,
                   (0.95, 0.78, 0.48), rough=0.3,
-                  emissive=((1.8, 1.2, 0.55) if hero else
-                            ((1.5, 1.05, 0.55) if r1 > 0.75 else (0.8, 0.6, 0.35))))
+                  emissive=((1.3, 0.8, 0.38) if hero else
+                            ((1.05, 0.68, 0.34) if r1 > 0.75 else (0.62, 0.44, 0.24))))
                 if lit01(seed0 + 500 + f * 31 + c * 7) < 0.35:
                     # half curtain: brighter lower pane, kept inside the
                     # glass bounds and a hair prouder, so it never pokes
@@ -413,7 +413,7 @@ def building(tag, cx, cz, w, h, d, color, seed0, face="+z", lit_cut=0.42,
                     e(f"Bld{tag}Cur{f}_{c}", "cube",
                       (cxp, wy - win_h * 0.27, czp), cur,
                       (0.98, 0.85, 0.58), rough=0.4,
-                      emissive=(1.9, 1.35, 0.7))
+                      emissive=(1.55, 1.05, 0.55))
             else:
                 e(f"Bld{tag}Win{f}_{c}", "cube", (wx, wy, wz), glass,
                   (0.10, 0.12, 0.16), rough=0.25, metal=0.4)
@@ -586,6 +586,7 @@ building("N3", -5.5, -27.5, 5, 2.8, 4, (0.52, 0.48, 0.46), 157, face="+z", lit_c
 # east and south backdrop blocks (other views / play)
 building("E1", 13.5, -7, 5, 7, 7, (0.74, 0.62, 0.50), 53, face="-x")
 building("E2", 13.5, 6, 5, 6, 7, (0.68, 0.64, 0.58), 67, face="-x")
+building("E3", 22, -0.5, 6, 5.2, 11, (0.62, 0.55, 0.48), 71, face="-x", lit_cut=0.62)
 building("S1", -7, 19, 9, 3.6, 4, (0.72, 0.64, 0.52), 97, face="-z")
 building("S2", 6, 19.5, 8, 4.4, 4, (0.66, 0.58, 0.50), 103, face="-z")
 
@@ -625,25 +626,25 @@ for li, (dy, dx) in enumerate(((0.0, 0.0), (0.55, 0.45))):
         beam(f"Wire{li}_{si}", pts[si], pts[si + 1], 0.13, 0.13, WIRE, rough=0.8)
 
 # ------------------------------------------------------------ skybox / sunset
-BANDS = [(0.92, 0.35, 0.08), (0.94, 0.44, 0.14), (0.95, 0.51, 0.22),
+BANDS = [(0.93, 0.44, 0.16), (0.94, 0.52, 0.24), (0.95, 0.56, 0.29),
          (0.92, 0.50, 0.30), (0.87, 0.45, 0.38), (0.80, 0.41, 0.45),
          (0.72, 0.38, 0.51), (0.62, 0.34, 0.56), (0.52, 0.29, 0.60),
          (0.42, 0.27, 0.59)]
 for k, col in enumerate(BANDS):
-    em = tuple(c * 0.75 for c in col)
+    em = tuple(c * 0.55 for c in col)
     y = 2.1 + k * 4.2
     e(f"SkyN{k}", "cube", (0, y, -52), (110, 4.3, 1), col, rough=1.0, emissive=em)
     e(f"SkyS{k}", "cube", (0, y, 52), (110, 4.3, 1), col, rough=1.0, emissive=em)
     e(f"SkyW{k}", "cube", (-52, y, 0), (1, 4.3, 110), col, rough=1.0, emissive=em)
     e(f"SkyE{k}", "cube", (52, y, 0), (1, 4.3, 110), col, rough=1.0, emissive=em)
-e("SunDisc", "sphere", (-27, 3.6, -44), (7.4, 7.4, 1.4), (1.0, 0.76, 0.42),
-  rough=1.0, emissive=(3.6, 2.2, 0.9))
-MNT = (0.22, 0.19, 0.32)
+e("SunDisc", "sphere", (-27, 4.2, -44), (6.8, 6.8, 1.4), (0.95, 0.50, 0.18),
+  rough=1.0, emissive=(1.25, 0.5, 0.16))
+MNT = (0.19, 0.19, 0.27)
 e("MtnW1", "cube", (-40, 4, -49), (30, 8, 3), MNT, rough=1.0, rot=q((0, 1, 0), 6))
 e("MtnW2", "cube", (-36, 9.5, -49), (18, 5, 3), MNT, rough=1.0, rot=q((0, 1, 0), 6))
 e("MtnE1", "cube", (28, 5, -49), (34, 10, 3), MNT, rough=1.0, rot=q((0, 1, 0), -5))
 e("MtnE2", "cube", (24, 11.5, -49), (20, 5, 3), MNT, rough=1.0, rot=q((0, 1, 0), -5))
-e("MtnC", "cube", (-8, 0.7, -50), (46, 1.4, 2), (0.28, 0.23, 0.34), rough=1.0)
+e("MtnC", "cube", (-8, 0.7, -50), (46, 1.4, 2), (0.24, 0.21, 0.29), rough=1.0)
 
 
 def cloud(tag, cx, cy, cz, s, col, em):
@@ -677,9 +678,9 @@ def palm(tag, x, z, height, lean_deg=0.0, lean_amt=0.0):
         e(f"{tag}Ring{i}", "cube", (x + lx * off, i * height / segs, z + lz * off),
           (0.30 - i * 0.016, 0.07, 0.30 - i * 0.016), (0.34, 0.26, 0.17), rough=0.97)
     top = (x + lx * lean_amt, height, z + lz * lean_amt)
-    elevs = (-6, -20, -34, -46, -14, -28, -40, -10, -24, -18, -36, -30, -16,
-             -22, -42, -12, -32)
-    greens = [(0.14, 0.36, 0.13), (0.19, 0.46, 0.16)]
+    elevs = (2, -8, -20, -30, -4, -16, -26, -2, -14, -10, -24, -18, -6,
+             -12, -28, -4, -20)
+    greens = [(0.13, 0.33, 0.12), (0.17, 0.41, 0.15)]
     for k in range(dn(17)):
         yaw_deg = k * 21.2 + (k % 3) * 8
         el_deg = elevs[k % len(elevs)]
@@ -689,7 +690,7 @@ def palm(tag, x, z, height, lean_deg=0.0, lean_amt=0.0):
         length = 2.2 + (k % 3) * 0.3
         p1 = tuple(top[i] + d[i] * 0.12 for i in range(3))
         p2 = tuple(top[i] + d[i] * length * 0.55 for i in range(3))
-        el2_deg = el_deg - 36
+        el2_deg = el_deg - 26
         el2_r = math.radians(el2_deg)
         d2 = (math.sin(yaw_r) * math.cos(el2_r), math.sin(el2_r),
               math.cos(yaw_r) * math.cos(el2_r))
@@ -701,9 +702,9 @@ def palm(tag, x, z, height, lean_deg=0.0, lean_amt=0.0):
         mid2 = tuple((a + b) / 2 for a, b in zip(p2, p3))
         len1 = math.sqrt(sum((b - a) ** 2 for a, b in zip(p1, p2)))
         len2 = math.sqrt(sum((b - a) ** 2 for a, b in zip(p2, p3)))
-        e(f"{tag}Frond{k}A", "cube", mid1, (0.44, 0.045, len1), col,
+        e(f"{tag}Frond{k}A", "cube", mid1, (0.56, 0.045, len1), col,
           rough=0.9, sss=0.3, wind=0.65, rot=rot1)
-        e(f"{tag}Frond{k}B", "cube", mid2, (0.26, 0.04, len2), col,
+        e(f"{tag}Frond{k}B", "cube", mid2, (0.36, 0.04, len2), col,
           rough=0.9, sss=0.3, wind=0.65, rot=rot2)
         nleaf = dn(3)
         for li2 in range(nleaf):
@@ -743,21 +744,27 @@ palm("PalmW", -10.8, -9.0, 6.8, lean_deg=65, lean_amt=0.7)
 palm("PalmN", 1.8, -17.0, 5.8, lean_deg=-30, lean_amt=0.5)
 palm("PalmNW", -9.0, -17.0, 7.4, lean_deg=20, lean_amt=0.6)
 palm("PalmNE", 10.5, -15.5, 6.4, lean_deg=140, lean_amt=0.5)
+palm("PalmE", 19.5, -4.8, 6.2, lean_deg=-90, lean_amt=0.5)  # east-gap layering
 
 
 def blobtree(tag, x, z, s=1.0):
     e(f"{tag}Trunk", "cube", (x, 1.1 * s, z), (0.24 * s, 2.2 * s, 0.24 * s),
       (0.40, 0.30, 0.18), rough=0.95)
-    for j, (ox, oy, oz, sc) in enumerate(((0, 2.9, 0, 2.0), (0.7, 2.4, 0.4, 1.4),
-                                         (-0.6, 2.5, -0.5, 1.3))):
+    # Six small flattened clusters with per-blob olive tones: the canopy
+    # silhouette breaks up instead of reading as three smooth balls.
+    blobs = ((0, 3.0, 0, 1.55), (0.85, 2.62, 0.35, 1.05), (-0.75, 2.7, -0.4, 1.1),
+             (0.35, 2.45, -0.65, 0.95), (-0.4, 2.5, 0.6, 0.9), (0.05, 3.3, -0.15, 0.95))
+    olives = [(0.11, 0.30, 0.12), (0.14, 0.35, 0.13), (0.10, 0.27, 0.11)]
+    for j, (ox, oy, oz, sc) in enumerate(blobs):
         e(f"{tag}Leaf{j}", "sphere", (x + ox * s, oy * s, z + oz * s),
-          (sc * s, sc * 0.75 * s, sc * s), (0.13, 0.34, 0.13),
-          rough=0.9, sss=0.5, wind=0.5)
+          (sc * s, sc * 0.66 * s, sc * s), olives[j % 3],
+          rough=0.95, sss=0.35, wind=0.5)
 
 
 blobtree("LeafW", -11.5, 4.5, 1.5)      # top-left framing foliage
 blobtree("LeafSW", -9.8, 13.5, 1.1)
 blobtree("LeafSE", 9.8, 13.5, 1.1)
+blobtree("LeafE", 18.5, 3.2, 1.25)   # east-gap layering, behind E1/E2
 blobtree("LeafNE", 10.5, -22.0, 1.2)
 
 # ------------------------------------------------------- west-wall graffiti
@@ -1018,8 +1025,12 @@ for i, (pz2, col) in enumerate(((7.6, (0.62, 0.38, 0.28)), (9.5, (0.32, 0.46, 0.
 for i, pz3 in enumerate((-6.2, -1.8, 6.8, 10.6)):
     e(f"Pot{i}", "cube", (-7.85, 0.17, pz3), (0.36, 0.34, 0.36), (0.62, 0.34, 0.22),
       rough=0.9)
-    e(f"Pot{i}Plant", "sphere", (-7.85, 0.52, pz3), (0.52, 0.44, 0.52),
-      (0.16, 0.38, 0.15), rough=0.9, sss=0.4, wind=0.4)
+    for pj, (pox, poy, poz, psc) in enumerate(((0, 0.55, 0, 0.34),
+                                                 (0.16, 0.45, 0.08, 0.26),
+                                                 (-0.15, 0.47, -0.07, 0.27))):
+        e(f"Pot{i}Plant{pj}", "sphere", (-7.85 + pox, poy, pz3 + poz),
+          (psc * 1.2, psc * 0.85, psc * 1.2), (0.14, 0.34, 0.13),
+          rough=0.95, sss=0.35, wind=0.4)
 # trash bags by the hero bin
 for i, (bgx, bgz) in enumerate(((-7.15, 2.85), (-7.35, 1.55))):
     e(f"TrashBag{i}", "sphere", (bgx, 0.16, bgz), (0.42, 0.34, 0.42),
@@ -1313,8 +1324,12 @@ for li4, (ox7, oz7) in enumerate(((-0.18, -0.17), (0.18, -0.17), (-0.18, 0.17), 
       (0.30, 0.48, 0.52), rough=0.6)
 e("BalconyPot", "cube", (12.35, 3.80, -15.75), (0.34, 0.36, 0.34), (0.62, 0.34, 0.22),
   rough=0.9)
-e("BalconyPotPlant", "sphere", (12.35, 4.15, -15.75), (0.5, 0.42, 0.5),
-  (0.16, 0.38, 0.15), rough=0.9, sss=0.4, wind=0.4)
+for bpj, (bpx, bpy, bpz, bpsc) in enumerate(((0, 4.18, 0, 0.32),
+                                               (0.15, 4.08, 0.07, 0.24),
+                                               (-0.14, 4.10, -0.06, 0.25))):
+    e(f"BalconyPotPlant{bpj}", "sphere", (12.35 + bpx, bpy, -15.75 + bpz),
+      (bpsc * 1.2, bpsc * 0.85, bpsc * 1.2), (0.14, 0.34, 0.13),
+      rough=0.95, sss=0.35, wind=0.4)
 e("BalconyTowelTop", "cube", (11.7, 4.33, -15.42), (0.55, 0.05, 0.08),
   (0.85, 0.45, 0.30), rough=0.9, sheen=0.5)
 e("BalconyTowelFront", "cube", (11.7, 4.02, -15.37), (0.55, 0.58, 0.03),

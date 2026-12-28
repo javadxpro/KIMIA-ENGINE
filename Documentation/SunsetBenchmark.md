@@ -89,7 +89,7 @@ exist are listed as limitations — nothing here is claimed on faith.
   redirects the generated world file. The canonical scene is density 1.0.
 
 Entity count: 834 (composition pass) → 1,466 (detail pass, baseline) →
-**2,582** (this overhaul). Density 1.6 variant: 3,548 entities.
+**2,812** (this overhaul). Density 1.6 variant: 3,548 entities (earlier build).
 
 ## 3. Benchmark profiles (reproducible)
 
@@ -127,14 +127,14 @@ env $CAM KIMIA_CINE=1 $BIN Worlds/sunset_street.kimia 1600 900 8 85 --assets ass
 ## 4. Measured results (this machine, software rasterizer, CPU only)
 
 Baseline = pre-overhaul scene (1,466 entities, 1,515 draw objects,
-43,262 triangles, 49,547 vertices). Enhanced = 2,582 entities,
-2,631 draw objects, 63,974 triangles, 80,201 vertices.
+43,262 triangles, 49,547 vertices). Enhanced = 2,812 entities,
+2,861 draw objects, 74,054 triangles, 89,591 vertices.
 
 | Run | Res | Cine | Frame (ms) | Software (ms) | Build (ms) | Encode (ms) | fps ceil. | JPEG |
 |---|---|---|---|---|---|---|---|---|
 | Baseline A | 800×450 | on | 5160.2 | 5116.0 | 0.5 | 43.5 | 0.2 | 71.8 kB |
 | Baseline B | 1600×900 | off | 4263.7 | 4138.8 | 0.5 | 124.3 | 0.2 | 147.6 kB |
-| **Enhanced A** | 800×450 | on | **5853.3** | 5801.0 | 1.1 | 45.2 | 0.2 | 76.4 kB |
+| **Enhanced A** | 800×450 | on | **5474.8** | 5422.4 | 6.3 | 45.9 | 0.2 | 76.7 kB |
 | Enhanced B0 | 800×450 | off | 1136.3 | 1089.0 | 8.3\* | 38.9 | 0.9 | 59.7 kB |
 | Enhanced B | 1600×900 | off | 4343.9 | 4216.4 | 0.9 | 123.6 | 0.2 | 164.8 kB |
 | Enhanced E | 1600×900 | on | 18691.2 | 18524.7 | 6.2 | 160.1 | 0.1 | 243.0 kB |
@@ -178,7 +178,7 @@ Texture bookkeeping (Profile D evidence): 1 textured draw object in frame 0
 
 ## 5. Deliverables & reproducibility
 
-- Canonical scene: `Worlds/sunset_street.kimia` (2,582 entities) from
+- Canonical scene: `Worlds/sunset_street.kimia` (2,812 entities) from
   `Tools/build_sunset_street.py` (deterministic; density via env above).
 - Bench tooling: `Tools/src/kimia_bench_frame.cpp` camera pin +
   `KIMIA_CINE=1` flag block + triangle/vertex report.
