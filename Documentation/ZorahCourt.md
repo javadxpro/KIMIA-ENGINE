@@ -34,6 +34,19 @@ real, walkable layout, north to south:
   prop), fallen-leaf drifts, dunes, mountains, clouds, birds and a
   banded sunset sky.
 
+A second detail pass then layered authored ornament over the main
+build (+459 entities): pilaster strips and gilded spandrel medallions
+on both wings, 46 balcony corbels, flower boxes under every lit
+window, statue niches in the dark bays, woven rugs at the door
+thresholds, windows on the wing end walls, pediment acroteria, podium
+stud bands, drum corbels, cella side windows, flank statues, festival
+banners between the portico columns, quoins and niche statues on the
+great arch with gilded bosses along its ring, a working pool fountain
+(bronze bowl, central and arc jets, splash rings), four stone lanterns
+at the pool corners, miniature amphorae, bench cushions, extra shrubs,
+lilies and fallen leaves. Close-up QA of the pass (portico banners,
+fountain, arcade rugs/niches) is in `build/zorah_tour2/`.
+
 ## Engine audit (verified before building, per the brief's §8)
 
 Capabilities were checked against the source, not assumed:
@@ -87,12 +100,12 @@ Capabilities were checked against the source, not assumed:
 
 | metric | value |
 |---|---|
-| entities | 1,777 |
-| draw objects | 1,790 |
-| triangles / vertices | 158,344 / 114,672 |
+| entities | 2,236 |
+| draw objects | 2,249 |
+| triangles / vertices | 200,444 / 144,828 |
 | point-light heads (`Lamp*Head`, hot) | 8 (engine cap) |
 | authored meshes | 8 OBJ+MTL pairs |
-| bench frame time (800×450, cine, llvmpipe) | ≈3.4–8.3 s/frame across runs (CPU variance; not a GPU figure) |
+| bench frame time (800×450, cine, llvmpipe) | ≈3.4–8.3 s/frame across runs (CPU variance; not a GPU figure; latest detail-pass run 4.1 s) |
 
 ## QA actually performed
 
@@ -138,6 +151,7 @@ python3 Tools/kimia_agent.py --url http://127.0.0.1:18231 goto --at=6.2,-15
 python3 Tools/kimia_agent.py --url http://127.0.0.1:18231 screenshot --out view.jpg --wait 2
 ```
 
-Delivered frames: `images/zorah-court-frame.jpg` (hero axis),
+Delivered frames: `images/zorah-court-frame.jpg` (hero axis, detail pass),
 `images/zorah-court-aerial.jpg` (elevated three-quarter),
-`images/zorah-portico.jpg` (first-person portico close-up).
+`images/zorah-portico.jpg` (first-person portico close-up with banners),
+`images/zorah-fountain.jpg` (pool fountain close-up).

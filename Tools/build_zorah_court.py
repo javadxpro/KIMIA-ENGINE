@@ -840,6 +840,204 @@ for i in range(dn(110)):
     e(f"FallenLeaf{i}", "cube", (lx3, 0.05, lz3), (0.2, 0.02, 0.13),
       LEAF_FALL[i % 4], rough=0.9, rot=q((0, 1, 0), lit01(1802 + i * 3) * 360.0))
 
+# ------------------------------------------------------------ detail pass
+# A second authorship pass: facade ornament, fountain, lanterns,
+# banners, niches and ground dressing, layered over the main build.
+for sgn in (-1, 1):
+    fx = sgn * 15.0
+    bx = sgn * 17.6
+    floor_y = 0.63
+    col_top = floor_y + 0.3 + 3.6
+    bal_y = col_top + 1.87
+    bay_c = [-20.0 + 4.5 * (i + 0.5) for i in range(8)]
+    tag = "W" if sgn < 0 else "E"
+    # pilaster strips at every bay division on the back wall
+    for i in range(9):
+        e(f"Det{tag}Pil{i}", "cube", (bx - sgn * 0.30, 4.85, -20.0 + 4.5 * i),
+          (0.16, 9.4, 0.55), TRIM, rough=0.85)
+    # gilded spandrel medallions on the architrave face
+    for i, bzc in enumerate(bay_c):
+        e(f"Det{tag}Medal{i}", "sphere", (fx - sgn * 0.40, col_top + 1.62, bzc),
+          (0.16, 0.85, 0.85), GOLD, rough=0.35, metal=0.8)
+    # corbels under the balcony slab
+    for i in range(23):
+        e(f"Det{tag}Corbel{i}", "cube", (fx - sgn * 1.0, bal_y - 0.45, -19.3 + i * 1.57),
+          (0.62, 0.2, 0.3), STONE_M, rough=0.88, rot=q((0, 0, 1), -sgn * 38))
+    # flower boxes under the lit windows
+    for bi in (1, 4, 7):
+        wz = bay_c[bi]
+        e(f"Det{tag}FlwBox{bi}", "cube", (bx - sgn * 0.55, floor_y + 0.62, wz),
+          (0.36, 0.3, 1.5), STONE_D, rough=0.9)
+        for j, zo in enumerate((-0.5, 0.0, 0.5)):
+            e(f"Det{tag}Flw{bi}_{j}", "sphere", (bx - sgn * 0.55, floor_y + 0.85, wz + zo),
+              (0.42, 0.34, 0.42), LEAF2, rough=0.95)
+            e(f"Det{tag}FlwDot{bi}_{j}", "sphere", (bx - sgn * 0.72, floor_y + 0.98, wz + zo),
+              (0.11, 0.11, 0.11), LOTUS if j % 2 else (0.95, 0.82, 0.45), rough=0.5)
+    for bi in (1, 5):
+        wz = bay_c[bi]
+        e(f"Det{tag}FlwUp{bi}", "cube", (bx - sgn * 0.55, bal_y + 1.12, wz),
+          (0.36, 0.3, 1.4), STONE_D, rough=0.9)
+        for j, zo in enumerate((-0.4, 0.35)):
+            e(f"Det{tag}FlwUpLeaf{bi}_{j}", "sphere", (bx - sgn * 0.55, bal_y + 1.34, wz + zo),
+              (0.4, 0.32, 0.4), LEAF1, rough=0.95)
+    # statue niches in the two dark-window bays
+    for ni, bi in enumerate((2, 6)):
+        wz = bay_c[bi]
+        e(f"Det{tag}Niche{ni}", "cube", (bx - sgn * 0.32, floor_y + 1.55, wz),
+          (0.18, 3.1, 1.3), shade(STONE_D, 0.75), rough=0.95)
+        e(f"Det{tag}NicheStatue{ni}", "cube", (bx - sgn * 0.62, floor_y + 0.08, wz),
+          (0.62, 0.62, 0.62), (0.95, 0.94, 0.90), rough=0.75, meshfile=STATUE)
+        arch_boxes(f"Det{tag}NicheArch{ni}_", bx - sgn * 0.34, floor_y + 3.1, wz,
+                   0.85, 0.55, 0.3, 0.24, 7, 90, TRIM)
+    # woven rugs at the door thresholds
+    for ri, bi in enumerate((0, 3, 6)):
+        wz = bay_c[bi]
+        e(f"Det{tag}Rug{ri}", "cube", (bx - sgn * 1.15, floor_y + 0.03, wz),
+          (1.5, 0.05, 1.9), (0.42, 0.14, 0.16) if ri % 2 else (0.16, 0.20, 0.34),
+          rough=0.95, sheen=0.5)
+        e(f"Det{tag}RugIn{ri}", "cube", (bx - sgn * 1.15, floor_y + 0.065, wz),
+          (1.15, 0.02, 1.5), (0.62, 0.44, 0.24), rough=0.95, sheen=0.5)
+    # windows on the end walls (lit to the south court, dark to the north)
+    for ei, (ez, lit_e) in enumerate(((16.25, True), (-20.25, False))):
+        fz = ez + (0.31 if ei == 0 else -0.31)
+        e(f"DetEndWin{sgn}_{ei}", "cube", (fx + sgn * 3.2, 3.1, fz), (1.35, 2.3, 0.12),
+          (0.95, 0.78, 0.48) if lit_e else (0.17, 0.20, 0.25), rough=0.35,
+          emissive=(1.15, 0.68, 0.34) if lit_e else None)
+        arch_boxes(f"DetEndArch{sgn}_{ei}_", fx + sgn * 3.2, 4.25, fz,
+                   0.85, 0.6, 0.32, 0.24, 7, 0, TRIM)
+
+# pavilion ornament: acroteria, podium stud bands, drum corbels,
+# cella side windows, flank statues
+for sgn in (-1, 1):
+    e(f"DetAcro{sgn}", "cube", (sgn * 7.4, ent_y + 0.95, -20.2), (0.55, 0.55, 0.55),
+      (1.0, 0.98, 0.92), rough=0.35, metal=0.85, meshfile=FINIAL)
+    sb = pod_top - 0.55
+    e(f"DetPavStatuePed{sgn}", "cube", (sgn * 8.2, sb + 0.45, -19.2), (1.25, 0.9, 1.25),
+      STONE_M, rough=0.88)
+    e(f"DetPavStatue{sgn}", "cube", (sgn * 8.2, sb + 0.9, -19.2), (1.12, 1.12, 1.12),
+      (0.96, 0.95, 0.91), rough=0.7, meshfile=STATUE)
+    for wi, wz in enumerate((-24.3, -22.2)):
+        lit_side = wi == 0
+        e(f"DetCellaWin{sgn}_{wi}", "cube", (sgn * 6.62, pod_top + 4.1, wz),
+          (0.12, 1.9, 1.05), (0.95, 0.78, 0.48) if lit_side else (0.17, 0.20, 0.25),
+          rough=0.35, emissive=(1.1, 0.65, 0.32) if lit_side else None)
+        e(f"DetCellaSill{sgn}_{wi}", "cube", (sgn * 6.68, pod_top + 3.05, wz),
+          (0.24, 0.16, 1.35), TRIM, rough=0.8)
+for ti, (fy, fz, fx0) in enumerate(((0.40, -17.88, -9.0), (0.95, -18.38, -8.4))):
+    for si in range(int(18.0 / 1.2) + 1):
+        e(f"DetStud{ti}_{si}", "cube", (fx0 + si * 1.2, fy, fz), (0.42, 0.3, 0.22),
+          TRIM, rough=0.85)
+for ci in range(16):
+    ca = math.pi * 2 * ci / 16
+    e(f"DetDrumCorbel{ci}", "cube",
+      (math.sin(ca) * 6.45, pod_top + 7.32, PAV_Z + math.cos(ca) * 6.45),
+      (0.5, 0.55, 0.45), STONE_D, rough=0.9, rot=q((0, 1, 0), math.degrees(ca)))
+# festival banners between the portico columns
+for gi, gx in enumerate((-5.0, -2.5, 0.0, 2.5, 5.0)):
+    bcol = (0.52, 0.15, 0.13) if gi % 2 == 0 else (0.16, 0.22, 0.38)
+    e(f"DetBanner{gi}", "cube", (gx, ent_y - 1.55, -19.5), (1.3, 2.4, 0.06), bcol,
+      rough=0.85, sheen=0.55, wind=0.5)
+    e(f"DetBannerBand{gi}", "cube", (gx, ent_y - 2.62, -19.5), (1.3, 0.28, 0.07), GOLD,
+      rough=0.6, sheen=0.4, wind=0.5)
+    e(f"DetBannerRod{gi}", "cube", (gx, ent_y - 0.12, -19.5), (1.6, 0.09, 0.09), BRONZE,
+      rough=0.45, metal=0.75)
+
+# great arch ornament: quoins, niche statues on shelves, attic finials,
+# gilded bosses along the outer ring
+for sgn in (-1, 1):
+    px = sgn * 12.5
+    for qi in range(5):
+        qy = 1.55 + qi * 1.24
+        qs = 0.52 if qi % 2 else 0.42
+        for qj, qx in enumerate((px - 1.82, px + 1.82)):
+            e(f"DetQuoin{sgn}_{qi}_{qj}", "cube", (qx, qy, 15.18), (qs, 0.6, qs),
+              TRIM if qi % 2 else STONE_M, rough=0.85)
+    e(f"DetArchShelf{sgn}", "cube", (px - sgn * 2.0, 1.62, 17), (1.0, 0.18, 1.2), TRIM,
+      rough=0.85)
+    e(f"DetArchStatue{sgn}", "cube", (px - sgn * 2.05, 1.72, 17), (0.95, 0.95, 0.95),
+      (0.95, 0.94, 0.90), rough=0.75, meshfile=STATUE)
+    e(f"DetArchFin{sgn}", "cube", (px, 9.32, 17), (0.9, 0.9, 0.9), (1.0, 0.98, 0.92),
+      rough=0.35, metal=0.85, meshfile=FINIAL)
+for bi in range(21):
+    am = math.pi * (bi + 0.5) / 21
+    e(f"DetBoss{bi}", "sphere", (math.cos(am) * 12.5, 7.0 + math.sin(am) * 6.0, 15.74),
+      (0.36, 0.36, 0.2), GOLD, rough=0.35, metal=0.8)
+
+# pool fountain near the north end: bronze bowl on a pedestal with
+# a central jet, six arc jets and splash rings
+FZ = -13.8
+e("DetFountainPed", "cube", (0, 0.37, FZ), (1.15, 0.7, 1.15), STONE_M, rough=0.85, wet=0.6)
+e("DetFountainStem", "cube", (0, 1.12, FZ), (0.3, 0.85, 0.3), BRONZE, rough=0.45, metal=0.75)
+e("DetFountainBowl", "cube", (0, 1.5, FZ), (1.7, 1.7, 1.7), (0.95, 0.93, 0.88), rough=0.5,
+  metal=0.7, meshfile=BOWL)
+e("DetFountainWater", "sphere", (0, 1.74, FZ), (1.15, 0.1, 1.15), WATER, rough=0.1,
+  refl=0.9, wet=1.0)
+beam("DetJetC", (0, 1.72, FZ), (0, 3.05, FZ), 0.11, 0.11, (0.78, 0.87, 0.90),
+     rough=0.25, alpha=0.55, emissive=(0.25, 0.3, 0.32))
+for ji in range(6):
+    ja = math.pi * 2 * ji / 6 + 0.3
+    jp = (math.sin(ja) * 1.65, 0.12, FZ + math.cos(ja) * 1.65)
+    beam(f"DetJet{ji}", (0, 1.8, FZ), jp, 0.07, 0.07, (0.78, 0.87, 0.90),
+         rough=0.25, alpha=0.5)
+    e(f"DetSplash{ji}", "sphere", (jp[0], 0.09, jp[2]), (0.55, 0.06, 0.55),
+      (0.8, 0.88, 0.9), rough=0.3, alpha=0.35)
+for sgn in (-1, 1):
+    e(f"DetGateFin{sgn}", "cube", (sgn * 5.42, 0.62, 14.18), (0.62, 0.62, 0.62),
+      (1.0, 0.98, 0.92), rough=0.35, metal=0.85, meshfile=FINIAL)
+
+# stone lanterns at the four pool corners (emissive only: the point
+# light budget stays with the eight Lamp*Head lanterns)
+for li, (lx, lz) in enumerate(((-8.6, 13.2), (8.6, 13.2), (-8.6, -15.8), (8.6, -15.8))):
+    e(f"DetLanternBase{li}", "cube", (lx, 0.13, lz), (0.74, 0.26, 0.74), STONE_D, rough=0.92)
+    e(f"DetLanternStem{li}", "cube", (lx, 0.62, lz), (0.24, 0.72, 0.24), STONE_M, rough=0.9)
+    e(f"DetLanternBox{li}", "cube", (lx, 1.18, lz), (0.52, 0.44, 0.52), (1.0, 0.8, 0.45),
+      rough=0.4, emissive=(1.25, 0.78, 0.38))
+    e(f"DetLanternCap{li}", "cube", (lx, 1.5, lz), (0.9, 0.16, 0.9), STONE_D, rough=0.9,
+      rot=q((0, 1, 0), 45))
+    e(f"DetLanternJewel{li}", "sphere", (lx, 1.68, lz), (0.2, 0.24, 0.2), GOLD,
+      rough=0.35, metal=0.8)
+
+# miniature amphorae by the trees and flanking the pavilion steps
+for mi2, (mx3, my3, mz3) in enumerate(((-11.0, 0.02, 11.0), (11.0, 0.02, 11.0),
+                                      (-11.0, 0.02, -14.9), (11.0, 0.02, -14.9),
+                                      (-4.6, 1.1, -19.0), (4.6, 1.1, -19.0))):
+    e(f"DetMiniAmph{mi2}", "cube", (mx3, my3, mz3), (0.52, 0.52, 0.52),
+      shade((1.0, 1.0, 1.0), 0.88 + lit01(2100 + mi2) * 0.2), rough=0.8, meshfile=AMPHORA)
+# cushions on the benches
+for bi2, (bx9, bz9, brot) in enumerate(((-8.8, -6, 90), (8.8, -6, -90),
+                                        (-8.8, 6, 90), (8.8, 6, -90))):
+    e(f"DetPillow{bi2}", "cube", (bx9, 0.66, bz9), (0.55, 0.16, 0.38),
+      (0.5, 0.18, 0.16) if bi2 % 2 else (0.18, 0.26, 0.4), rough=0.9, sheen=0.6,
+      rot=q((0, 1, 0), brot))
+# second flowering shrubs in the pool planters
+for si2, pz3 in enumerate((-14.5, -11.15, -7.8, -4.45, 1.85, 5.2, 8.55, 11.9)):
+    for sgn in (-1, 1):
+        i = si2 * 2 + (0 if sgn < 0 else 1)
+        e(f"DetShrub{i}", "sphere", (sgn * 7.3, 0.85, pz3), (0.85, 0.6, 0.85),
+          (LEAF1, LEAF2)[i % 2], rough=0.95, sss=0.3, wind=0.3)
+# more lilies in the open water between the clusters
+pad_clusters2 = ((-2.6, 9.0), (3.0, 5.0), (-3.8, -6.5), (3.6, -11.5),
+                 (0.8, -2.0), (-1.2, 13.0))
+for i in range(dn(16)):
+    cx0, cz0 = pad_clusters2[i % len(pad_clusters2)]
+    px = cx0 + (lit01(2200 + i * 3) - 0.5) * 2.0
+    pz = cz0 + (lit01(2201 + i * 3) - 0.5) * 2.2
+    pd = 0.26 + lit01(2202 + i * 3) * 0.4
+    e(f"DetLily{i}", "sphere", (px, 0.085, pz), (pd * 2, 0.05, pd * 1.7),
+      LILY2 if i % 2 else LILY, rough=0.5, wet=0.4,
+      rot=q((0, 1, 0), lit01(2203 + i * 3) * 180.0))
+# a second drift of fallen leaves by the arcades and steps
+for i in range(dn(40)):
+    zone = i % 3
+    if zone == 0:
+        lx3, lz3 = -13.0 + (lit01(2300 + i * 3) - 0.5) * 3.0, (lit01(2301 + i * 3) - 0.5) * 30
+    elif zone == 1:
+        lx3, lz3 = 13.0 + (lit01(2300 + i * 3) - 0.5) * 3.0, (lit01(2301 + i * 3) - 0.5) * 30
+    else:
+        lx3, lz3 = (lit01(2300 + i * 3) - 0.5) * 10.0, -17.8 + lit01(2301 + i * 3) * 2.0
+    e(f"DetLeaf{i}", "cube", (lx3, 0.05, lz3), (0.2, 0.02, 0.13), LEAF_FALL[i % 4],
+      rough=0.9, rot=q((0, 1, 0), lit01(2302 + i * 3) * 360.0))
+
 # ------------------------------------------------------------ sky / distance
 BANDS = [(0.93, 0.44, 0.16), (0.94, 0.52, 0.24), (0.95, 0.56, 0.29),
          (0.92, 0.50, 0.30), (0.87, 0.45, 0.38), (0.80, 0.41, 0.45),
