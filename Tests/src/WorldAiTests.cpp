@@ -951,6 +951,12 @@ KIMIA_TEST(world_characters_play_the_clip_of_the_gait_they_are_actually_in) {
         KIMIA_REQUIRE(clip == "Idle");
         KIMIA_REQUIRE(rate == 1.0);  // a stance is not a stride: authored rate
         sawIdle = true;
+      } else if (state == kimia::WorldEditor::Gait::Turn) {
+        // Phase 47: a turn in place falls back down its chain (turn ->
+        // turn_in_place -> idle) when no pivot clip is authored; with one
+        // it plays it. Either way it is never a frozen wrong clip.
+        KIMIA_REQUIRE(clip == "Idle" || clip == "Stride");
+        sawMove = true;
       } else if (state == kimia::WorldEditor::Gait::Stopping) {
         // A braking step borrows the walk it is leaving, not the idle it
         // has not reached: falling back is the chain, not a freeze.

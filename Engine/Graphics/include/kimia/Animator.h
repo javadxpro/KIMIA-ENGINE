@@ -97,9 +97,14 @@ class Animator final {
   // pop, momentum preserved). Replaces the cross-fade while active;
   // `settleSeconds` is the time for the offset to decay to ~4%. Bone
   // groups settle at different rates (legs/root full, arms 0.7, head 0.4).
-  void setInertialization(bool enabled, f64 settleSeconds = 0.18) {
+  // Phase 47: maxBones caps the per-transition capture/apply work for the
+  // Low/Medium quality profiles (0 = unlimited). Bones are selected by
+  // inertial group weight (root/legs first, then others, arms, head), so a
+  // budget cut drops the least visible momentum first.
+  void setInertialization(bool enabled, f64 settleSeconds = 0.18, usize maxBones = 0) {
     inertialOn_ = enabled;
     inertialOmega_ = settleSeconds > 0.0 ? 5.0 / settleSeconds : 27.8;
+    inertialMaxBones_ = maxBones;
   }
   bool inertializationEnabled() const { return inertialOn_; }
 
@@ -168,6 +173,8 @@ class Animator final {
   f64 inertialAge_ = 1e9;
   bool inertialOn_ = false;
   f64 inertialOmega_ = 27.8;  // 5 / 0.18 s settle
+  usize inertialMaxBones_ = 0;  // phase 47 budget (0 = unlimited)
+  std::vector<usize> inertialOrder_;  // reused scratch, capacity kept
 };
 
 }  // namespace kimia

@@ -503,7 +503,8 @@ bool WorldEditor::posedCharacterMesh(u32 id, MeshData& out) {
   if (lockRoot >= 0 && static_cast<usize>(lockRoot) < pose.size() &&
       (at->second.lockOffsetModel.x != 0.0 || at->second.lockOffsetModel.z != 0.0 ||
        at->second.warpOffsetModel.x != 0.0 || at->second.warpOffsetModel.z != 0.0 ||
-       at->second.rootDropY > 0.0)) {
+       at->second.rootDropY > 0.0 || at->second.pelvisTiltRoll != 0.0 ||
+       at->second.pelvisTiltPitch != 0.0 || at->second.warpYawApplied != 0.0)) {
     pose[static_cast<usize>(lockRoot)].position.x +=
         at->second.lockOffsetModel.x + at->second.warpOffsetModel.x;
     pose[static_cast<usize>(lockRoot)].position.z +=
@@ -511,6 +512,22 @@ bool WorldEditor::posedCharacterMesh(u32 id, MeshData& out) {
     // Phase 46 pelvis drop (see updateFootLock): root lowers so a planting
     // foot stays inside leg reach at tread edges.
     pose[static_cast<usize>(lockRoot)].position.y -= at->second.rootDropY;
+    // Phase 47 pelvis tilt: roll/pitch the root toward the support line so
+    // the hip follows split-level feet instead of stretching one leg.
+    // Root is parentless, so premultiplying is a world-space tilt.
+    if (at->second.pelvisTiltRoll != 0.0 || at->second.pelvisTiltPitch != 0.0) {
+      const Quat tilt = Quat::fromAxisAngle(Vec3{0.0, 0.0, 1.0}, at->second.pelvisTiltRoll) *
+                        Quat::fromAxisAngle(Vec3{1.0, 0.0, 0.0}, at->second.pelvisTiltPitch);
+      Transform3D& rootTr = pose[static_cast<usize>(lockRoot)];
+      rootTr.rotation = (tilt * rootTr.rotation).normalized();
+    }
+    // Phase 47 yaw warp: steer the root toward the desired facing by the
+    // ramped delta (clamped at query time); premultiplied like the tilt.
+    if (at->second.warpYawApplied != 0.0) {
+      Transform3D& rootTr = pose[static_cast<usize>(lockRoot)];
+      const Quat yawQ = Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, at->second.warpYawApplied);
+      rootTr.rotation = (yawQ * rootTr.rotation).normalized();
+    }
   }
   std::vector<Mat4> matrices;
   computeSkinMatrices(asset->skinned.skeleton, pose, matrices);
@@ -600,7 +617,28 @@ bool WorldEditor::posedCharacterMesh(u32 id, MeshData& out) {
         params.midBone = anim.lockFootBone[foot];
         params.endRest = anim.ikEndRest[foot];
         params.target = clampReach(goal);
-        params.poleDir = Vec3{0.0, 0.0, 1.0};  // knees bend toward model front (+Z)
+        // Phase 47: pole from smoothed travel/facing direction (world ->
+        // model), falling back to model front (+Z) before first smoothing.
+        {
+          const Vec3& pw = anim.poleDirWorld[foot];
+          Vec3 poleModel{0.0, 0.0, 1.0};
+          if (pw.length() > 1e-9) {
+            poleModel = Vec3{pw.x * cc - pw.z * ss, pw.y, pw.x * ss + pw.z * cc};
+            if (poleModel.length() > 1e-9) poleModel = poleModel.normalized();
+          }
+          params.poleDir = poleModel;
+        }
+        // Phase 47 foot orientation: align the sole to the probed surface
+        // normal (world -> model), weighted with engagement.
+        if (anim.supportValid[foot] && anim.groundNormalWorld[foot].length() > 1e-9) {
+          const Vec3& gn = anim.groundNormalWorld[foot];
+          Vec3 normalModel{gn.x * cc - gn.z * ss, gn.y, gn.x * ss + gn.z * cc};
+          if (normalModel.length() > 1e-9) {
+            params.endNormal = normalModel.normalized();
+            params.soleNormalBind = anim.soleNormalBind[foot];
+            params.endNormalWeight = anim.ikWeight[foot];
+          }
+        }
         params.maxFlexionDeg = 150.0;
         if (!solveTwoBoneIK(mesh.skeleton, pose, params)) break;
         ikDirty = true;
@@ -625,7 +663,34 @@ bool WorldEditor::posedCharacterMesh(u32 id, MeshData& out) {
         goal = goal + residual;
       }
     }
-    if (ikDirty) computeSkinMatrices(mesh.skeleton, pose, matrices);
+    if (ikDirty) {
+      computeSkinMatrices(mesh.skeleton, pose, matrices);
+      // Phase 47 debug capture: knee world position + achieved flexion for
+      // engaged chains (joint-limit visualization/data).
+      for (usize foot = 0; foot < 2U; ++foot) {
+        const i32 rootBone = anim.ikChainRoot[foot];
+        const i32 midBone = anim.lockFootBone[foot];
+        if (!anim.ikValid[foot] || rootBone < 0 || midBone < 0 ||
+            static_cast<usize>(rootBone) >= matrices.size() ||
+            static_cast<usize>(midBone) >= matrices.size())
+          continue;
+        const Vec3 hipM = matrices[static_cast<usize>(rootBone)] * Vec3{};
+        const Vec3 kneeM = matrices[static_cast<usize>(midBone)] * Vec3{};
+        const Vec3 endM = matrices[static_cast<usize>(midBone)] * anim.ikEndRest[foot];
+        const Vec3 a = hipM - kneeM;
+        const Vec3 b = endM - kneeM;
+        if (a.length() > 1e-9 && b.length() > 1e-9) {
+          const f64 cosI = std::clamp(a.x * b.x + a.y * b.y + a.z * b.z /
+                                          (a.length() * b.length()),
+                                      -1.0, 1.0);
+          anim.dbgFlexionDeg[foot] = 180.0 - std::acos(cosI) * 57.2957795130823208768;
+        }
+        anim.dbgKneeWorld[foot] =
+            Vec3{bodyPos.x + (kneeM.x * mScale.x) * cc + (kneeM.z * mScale.z) * ss,
+                 bodyPos.y - 0.5 + kneeM.y * mScale.y,
+                 bodyPos.z - (kneeM.x * mScale.x) * ss + (kneeM.z * mScale.z) * cc};
+      }
+    }
   }
   return skinMesh(asset->skinned, matrices, out);
 }

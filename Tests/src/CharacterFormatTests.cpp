@@ -908,6 +908,9 @@ KIMIA_TEST(kchar_squad_drives_character_gait_from_kanim_clips) {
         case WorldEditor::Gait::Run:
         case WorldEditor::Gait::Sprint: sawRun = true; break;
         case WorldEditor::Gait::Stopping: break;
+        case WorldEditor::Gait::Start: sawWalk = true; break;
+        case WorldEditor::Gait::Turn: sawIdle = true; break;
+        case WorldEditor::Gait::Backward: sawWalk = true; break;
       }
       MeshData pose;
       if (play.posedCharacterMesh(id, pose)) {
@@ -1251,6 +1254,9 @@ KIMIA_TEST(kchar_runtime_foot_ik_steps) {
     long long posedFrames = 0;
     f64 maxGroundY = 0.0;
     Vec3 lastBody{};
+    f64 maxTilt = 0.0;      // phase 47 pelvis tilt excursion (rad)
+    bool stepSeen = false;  // phase 47 step detection fired
+    f64 maxStride = 0.0;    // phase 47 measured plant-to-plant stride (m)
     std::vector<f64> pens;
   };
   const auto runOnce = [&](WorldEditor::AnimQuality quality) {
@@ -1283,6 +1289,15 @@ KIMIA_TEST(kchar_runtime_foot_ik_steps) {
       ++stats.posedFrames;
       const Vec3 body = play.squadPosition(kPrimaryCharacter);
       stats.lastBody = body;
+      {
+        WorldEditor::AnimDebugState dbg;
+        if (play.animDebugState(kPrimaryCharacter, dbg)) {
+          stats.maxTilt =
+              std::max({stats.maxTilt, std::abs(dbg.pelvisTiltRoll), std::abs(dbg.pelvisTiltPitch)});
+          if (dbg.stepAge < 0.5) stats.stepSeen = true;
+          stats.maxStride = std::max({stats.maxStride, dbg.strideLength[0], dbg.strideLength[1]});
+        }
+      }
       const f64 yaw = play.squadFacing(kPrimaryCharacter);
       const f64 c = std::cos(yaw), s = std::sin(yaw);
       for (usize foot = 0; foot < 2U; ++foot) {
@@ -1327,6 +1342,8 @@ KIMIA_TEST(kchar_runtime_foot_ik_steps) {
               medium.lastBody.x, medium.lastBody.y, medium.lastBody.z, low.lastBody.z);
   std::printf("NOTE footik pen mean/p95 medium=%.4f/%.4f low=%.4f/%.4f\n", penMean(medium),
               penP95(medium), penMean(low), penP95(low));
+  std::printf("NOTE footik47 medium maxTilt=%.4f stepSeen=%d maxStride=%.3f | low maxTilt=%.6f\n",
+              medium.maxTilt, medium.stepSeen ? 1 : 0, medium.maxStride, low.maxTilt);
   KIMIA_REQUIRE(medium.posedFrames >= 300);
   KIMIA_REQUIRE(low.posedFrames >= 300);
   KIMIA_REQUIRE(medium.maxGroundY > 0.25);  // the player really crossed the deck (0.30 m)
@@ -1339,6 +1356,199 @@ KIMIA_TEST(kchar_runtime_foot_ik_steps) {
   KIMIA_REQUIRE(penMean(medium) < penMean(low) * 0.5);
   KIMIA_REQUIRE(penP95(medium) < penP95(low) * 0.5);
   KIMIA_REQUIRE(medium.maxPen <= low.maxPen + 1e-9);
+  // Phase 47 pelvis/step behaviour: crossing the treads must actually
+  // tilt the pelvis (flat-ground runs stay at ~0) and fire step detection;
+  // Low (no probes) must keep the pelvis level. Stride is measured.
+  KIMIA_REQUIRE(medium.maxTilt > 0.015);
+  KIMIA_REQUIRE(medium.stepSeen);
+  KIMIA_REQUIRE(medium.maxStride > 0.25);
+  KIMIA_REQUIRE(low.maxTilt < 1e-6);
+}
+
+KIMIA_TEST(kchar_runtime_foot_ik_slope_and_material_filter) {
+  // Phase 47 integration proof for (a) sloped footing: a tilted ground
+  // plane must reach the foot-IK inputs (supportValid, groundNormalWorld
+  // == plane normal, positive penetration at the anchors) and (b)
+  // material filtering: an IkIgnore slab is collidable but reports NO
+  // footing, while ordinary ground does. The sole-alignment math itself
+  // is proven at solver level (two_bone_ik_aligns_end_to_surface_normal);
+  // here the plumbing is asserted. Walking protocols (idle invites the
+  // street match's kickoff reset onto the primary character). Fixture:
+  // anim46_test deck (top 0.30/0.20/0.10) + off-lane Block_IkIgnoreSlab
+  // (top 0.30, x 3.5..6.5, z -1..1).
+  std::string error;
+  const Vec3 slopeNormal = Vec3{0.40, 1.0, 0.15}.normalized();
+
+  struct Probe {
+    bool anySupport = false;
+    f64 bestUpDot = 0.0;    // max dot(groundNormal, +Y)
+    f64 bestSlopeDot = 0.0; // max dot(groundNormal, slopeNormal)
+    f64 maxPenetration = 0.0;
+    i32 slabFrames = 0;     // frames with an anchor over the slab x-range
+    i32 slabSupportLeaks = 0;  // anchors over the slab reporting support
+  };
+  const auto runProbe = [&](bool withSlope) {
+    Probe probe;
+    WorldEditor play;
+    KIMIA_REQUIRE(play.loadWorld("Worlds/anim46_test.kimia", error));
+    KIMIA_REQUIRE(play.enterPlayMode());
+    if (withSlope) KIMIA_REQUIRE(play.addGroundSlope(slopeNormal, 0.0) != 0U);
+    for (const u32 id : play.squadIds()) {
+      if (id != kPrimaryCharacter) play.setSquadPosition(id, Vec3{-14.0, 0.6, -14.0});
+    }
+    play.setBallPosition(Vec3{-14.0, 0.6, -14.0});
+    // Leg 1: descend the deck lane (-Z, the foot_ik protocol) — ordinary
+    // footing, up normals. Leg 2 is sampled in the same run below via a
+    // teleport to the slab lane and a +X walk (aim pi/2, input (0,-1)
+    // mirrors the -Z protocol rotated -90 degrees).
+    play.setPlayerPosition(Vec3{0.0, 0.8, 5.5});
+    play.setAimYaw(3.141592653589793);
+    play.setPlayerPace(2.0);
+    play.setMoveInput(0.0, -1.0);
+    const auto sample = [&]() {
+      WorldEditor::AnimDebugState dbg;
+      if (!play.animDebugState(kPrimaryCharacter, dbg)) return;
+      for (usize foot = 0; foot < 2U; ++foot) {
+        const Vec3& anchor = dbg.footAnchorWorld[foot];
+        if (anchor.x > 0.6 && anchor.x < 2.4 && anchor.z > -3.9 && anchor.z < -2.1) {
+          ++probe.slabFrames;
+          if (dbg.supportValid[foot]) ++probe.slabSupportLeaks;
+          continue;
+        }
+        if (!dbg.supportValid[foot]) continue;
+        probe.anySupport = true;
+        const Vec3& n = dbg.groundNormalWorld[foot];
+        probe.bestUpDot = std::max(probe.bestUpDot, n.y);
+        probe.bestSlopeDot = std::max(probe.bestSlopeDot, n.x * slopeNormal.x +
+                                                             n.y * slopeNormal.y +
+                                                             n.z * slopeNormal.z);
+        probe.maxPenetration = std::max(probe.maxPenetration, dbg.penetration[foot]);
+      }
+    };
+    for (i32 f = 0; f < 600; ++f) {
+      play.update(1.0 / 60.0);
+      if (f >= 30) sample();
+    }
+    // Leg 2: slab lane (x 0.5..2.5, z -4..-2). Teleport north of it and
+    // walk -Z across it (the motor clamps x to the pitch, so the slab
+    // lane runs along Z at x=1.5, clear of leg 1's x=0 lane).
+    play.setPlayerPosition(Vec3{1.5, 0.8, -1.0});
+    play.setAimYaw(3.141592653589793);
+    play.setMoveInput(0.0, -1.0);
+    for (i32 f = 0; f < 360; ++f) {
+      play.update(1.0 / 60.0);
+      if (f >= 10) sample();
+    }
+    return probe;
+  };
+
+  const Probe flat = runProbe(false);
+  const Probe slope = runProbe(true);
+
+  std::printf("NOTE slope47 flat support=%d upDot=%.3f slopeDot=%.3f slabFrames=%d leaks=%d genePen="
+              "%.3f | slope support=%d slopeDot=%.3f pen=%.3f leaks=%d\n",
+              flat.anySupport ? 1 : 0, flat.bestUpDot, flat.bestSlopeDot, flat.slabFrames,
+              flat.slabSupportLeaks, flat.maxPenetration, slope.anySupport ? 1 : 0,
+              slope.bestSlopeDot, slope.maxPenetration, slope.slabSupportLeaks);
+  // Ordinary ground: footing found with up normals, no slope claimed.
+  KIMIA_REQUIRE(flat.anySupport);
+  KIMIA_REQUIRE(flat.bestUpDot > 0.99);
+  KIMIA_REQUIRE(flat.bestSlopeDot < 0.98);
+  // The slab lane was actually crossed (anchors over the slab sampled)
+  // and the filter never leaked support there.
+  KIMIA_REQUIRE(flat.slabFrames > 30);
+  KIMIA_REQUIRE(flat.slabSupportLeaks == 0);
+  // Tilted plane: the probe reports the plane normal and penetration.
+  KIMIA_REQUIRE(slope.anySupport);
+  KIMIA_REQUIRE(slope.bestSlopeDot > 0.98);
+  KIMIA_REQUIRE(slope.maxPenetration > 0.03);
+  KIMIA_REQUIRE(slope.slabSupportLeaks == 0);
+}
+
+KIMIA_TEST(kchar_runtime_locomotion_direction) {
+  // Phase 47 locomotion completion proof: the gait state machine must
+  // classify direction changes honestly — running -Z, an instant
+  // 180-degree facing reversal (velocity travels against the still-
+  // turning facing => Backward), and settled travel again. All drives
+  // stay on the flat lane south of the steps (ascending a riser pins the
+  // character controller — a pre-existing physics limit outside this
+  // phase's no-Physics boundary) and the ball is held in play (a dead
+  // ball parked out of bounds makes the street match kickoff-reset every
+  // character mid-drive). Multi-character: squad members must pose in
+  // the same frame (probes/IK are per-foot per-character state).
+  std::string error;
+  WorldEditor play;
+  KIMIA_REQUIRE(play.loadWorld("Worlds/anim46_test.kimia", error));
+  KIMIA_REQUIRE(play.enterPlayMode());
+  // A motor with a slow turn rate (3 rad/s vs the 12 default): the body
+  // velocity reverses at 24 m/s^2 while the facing lags ~1 s behind, so
+  // travel genuinely runs against facing for a measurable window. The
+  // stock fixture Player has no motor (facing snaps to velocity), which
+  // makes Backward unreachable — this is the honest fixture for it.
+  {
+    CharacterMotorComponent motor;
+    motor.maxSpeed = 4.0;
+    motor.acceleration = 24.0;
+    motor.airControl = 0.25;
+    motor.jumpSpeed = 0.0;
+    motor.turnRate = 3.0;
+    KIMIA_REQUIRE(play.setEntityMotor("Player", motor));
+  }
+  for (const u32 id : play.squadIds()) {
+    if (id != kPrimaryCharacter) play.setSquadPosition(id, Vec3{-14.0, 0.6, -14.0});
+  }
+  play.setPlayerPace(2.0);
+
+  const auto drive = [&](f64 aimYaw, f64 inY, i32 frames, bool& sawMove, bool& sawBackward,
+                         bool& sawTurn) {
+    play.setAimYaw(aimYaw);
+    play.setMoveInput(0.0, inY);
+    for (i32 f = 0; f < frames; ++f) {
+      play.setBallPosition(Vec3{0.5, 0.6, -3.0});  // held in play: no kickoff reset
+      play.update(1.0 / 60.0);
+      const WorldEditor::Gait g = play.gaitState(kPrimaryCharacter);
+      if (g == WorldEditor::Gait::Walk || g == WorldEditor::Gait::Run ||
+          g == WorldEditor::Gait::Sprint)
+        sawMove = true;
+      if (g == WorldEditor::Gait::Backward) sawBackward = true;
+      if (g == WorldEditor::Gait::Turn) sawTurn = true;
+    }
+  };
+
+  bool moveA = false, backA = false, turnA = false;
+  bool moveB = false, backB = false, turnB = false;
+  bool moveC = false, backC = false, turnC = false;
+
+  // Phase A: launch and run -Z (aim pi, input (0,-1) mirrors foot_ik).
+  play.setPlayerPosition(Vec3{0.0, 0.8, -3.0});
+  drive(3.141592653589793, -1.0, 60, moveA, backA, turnA);
+  // Phase B: reverse the stick 180 degrees. The motor flips the
+  // velocity at 24 m/s^2; the facing turns at 3 rad/s, so travel runs
+  // against facing for a measurable window => Backward.
+  drive(3.141592653589793, 1.0, 90, moveB, backB, turnB);
+  // Phase C: fresh flat run in the settled direction.
+  play.setPlayerPosition(Vec3{0.0, 0.8, -3.0});
+  drive(3.141592653589793, -1.0, 60, moveC, backC, turnC);
+
+  const Vec3 endA = play.squadPosition(kPrimaryCharacter);
+  std::printf("NOTE direction47 A move=%d | B move=%d back=%d turn=%d | C move=%d end z=%.2f\n",
+              moveA ? 1 : 0, moveB ? 1 : 0, backB ? 1 : 0, turnB ? 1 : 0, moveC ? 1 : 0, endA.z);
+  KIMIA_REQUIRE(moveA);
+  KIMIA_REQUIRE(backB);
+  KIMIA_REQUIRE(moveC);
+
+  // Multi-character: primary + two squad members pose simultaneously.
+  MeshData pose;
+  KIMIA_REQUIRE(play.posedCharacterMesh(kPrimaryCharacter, pose));
+  i32 posedOthers = 0;
+  for (const u32 id : play.squadIds()) {
+    if (id == kPrimaryCharacter) continue;
+    MeshData other;
+    if (play.posedCharacterMesh(id, other)) ++posedOthers;
+  }
+  std::printf("NOTE direction47 multi posedOthers=%d of %zu squad\n", posedOthers,
+              play.squadIds().size());
+  KIMIA_REQUIRE(posedOthers >= 2);
 }
 
 KIMIA_TEST(kchar_runtime_motion_warp) {
@@ -1459,6 +1669,136 @@ KIMIA_TEST(kchar_runtime_motion_warp) {
   KIMIA_REQUIRE(warped.size() >= 50U);
   KIMIA_REQUIRE(atWindowEnd.z > 0.30 && atWindowEnd.z < 1.10);
   KIMIA_REQUIRE(std::abs(atWindowEnd.x) < 0.25);
+  KIMIA_REQUIRE(std::sqrt(afterFade.x * afterFade.x + afterFade.z * afterFade.z) < 0.10);
+}
+
+KIMIA_TEST(kchar_runtime_motion_warp_moving) {
+  // Phase 47 motion-warp completion proof: a moving target (constant
+  // velocity prediction) must produce a larger window-end offset than the
+  // static snapshot (the target runs away from the body), and the yaw
+  // component must steer the root by the requested delta (clamped to
+  // +-0.6 rad) through AnimDebugState.warpYawOffset. Same deterministic
+  // A/B protocol as the phase-46 warp test: identical drives, one warped
+  // to a point 1.2 m ahead moving away at 3 m/s with a +0.5 rad yaw ask.
+  const std::string root = std::string(KIMIA_SOURCE_DIR) + "/assets/characters/";
+  std::string error;
+  const auto skinned = assets::loadCharacterSkinned(root + "footballer.kchar", error);
+  KIMIA_REQUIRE(skinned.has_value());
+  const Skeleton& skel = skinned->skinned.skeleton;
+  const i32 hipsBone = skel.findBone("Hips");
+  KIMIA_REQUIRE(hipsBone >= 0);
+  i32 hipVert = -1;
+  f64 hipBest = 1e300;
+  for (usize v = 0; v < skinned->skinned.skins.size(); ++v) {
+    const VertexSkin& skin = skinned->skinned.skins[v];
+    f64 best = 0.0;
+    i32 dominant = -1;
+    for (u32 k = 0; k < kMaxBoneInfluences; ++k) {
+      if (skin.weights[k] > best) {
+        best = skin.weights[k];
+        dominant = static_cast<i32>(skin.bones[k]);
+      }
+    }
+    if (dominant != hipsBone) continue;
+    const Vec3& p = skinned->skinned.bindMesh.positions[v];
+    const f64 d = (p - Vec3{0.0, 0.98, 0.0}).length();
+    if (d < hipBest) {
+      hipBest = d;
+      hipVert = static_cast<i32>(v);
+    }
+  }
+  KIMIA_REQUIRE(hipVert >= 0);
+
+  WorldEditor base;
+  KIMIA_REQUIRE(base.loadWorld("Worlds/street_iran.kimia", error));
+  std::string saved;
+  KIMIA_REQUIRE(WorldIO::save(base.world(), saved));
+  std::string text;
+  usize cursor = 0U;
+  while (cursor <= saved.size()) {
+    const usize end = saved.find('\n', cursor);
+    const std::string line =
+        saved.substr(cursor, end == std::string::npos ? std::string::npos : end - cursor);
+    if (line.rfind("e \"Player\"", 0U) == 0U) {
+      text += "e \"Player\" mesh cube pos 0.000000 0.500000 0.000000 scale 1.000000 1.000000 1.000000 meshfile \"" +
+              root +
+              "footballer.kchar\" color 0.250000 0.450000 0.950000 rough 0.600000"
+              " anim \"idle\" \"idle\" loop 1.000000 \"" +
+              root + "footballer/idle.kanim\" anim \"walk\" \"walk\" loop 1.000000 \"" + root +
+              "footballer/walk.kanim\" anim \"run\" \"run\" loop 1.000000 \"" + root +
+              "footballer/run.kanim\" anim \"sprint\" \"sprint\" loop 1.000000 \"" + root +
+              "footballer/sprint.kanim\"\n";
+    } else {
+      text += line;
+      text += "\n";
+    }
+    if (end == std::string::npos) break;
+    cursor = end + 1U;
+  }
+  const std::string worldPath = tmpPath("kchar_warp47.kimia");
+  KIMIA_REQUIRE(writeText43(worldPath, text));
+
+  constexpr i32 kTriggerFrame = 180;
+  const auto runWarp = [&](bool doWarp) {
+    std::map<i32, Vec3> hipWorldByFrame;
+    f64 yawAtWindow = 0.0;
+    WorldEditor play;
+    KIMIA_REQUIRE(play.loadWorld(worldPath, error));
+    KIMIA_REQUIRE(play.enterPlayMode());
+    for (const u32 id : play.squadIds()) {
+      if (id != kPrimaryCharacter) play.setSquadPosition(id, Vec3{-14.0, 0.6, -14.0});
+    }
+    play.setBallPosition(Vec3{-14.0, 0.6, -14.0});
+    play.setPlayerPosition(Vec3{0.0, 0.6, -4.0});
+    play.setAimYaw(0.0);
+    play.setPlayerPace(2.0);
+    play.setMoveInput(0.0, 1.0);
+    MeshData pose;
+    for (i32 f = 0; f <= kTriggerFrame + 60; ++f) {
+      if (doWarp && f == kTriggerFrame) {
+        const Vec3 body = play.squadPosition(kPrimaryCharacter);
+        const f64 yaw = play.squadFacing(kPrimaryCharacter);
+        const Vec3 ahead{std::sin(yaw), 0.0, std::cos(yaw)};
+        KIMIA_REQUIRE(play.warpCharacterEx(kPrimaryCharacter, body + ahead * 1.2, ahead * 3.0,
+                                           yaw + 0.5, true, 0.30, 0.30));
+      }
+      play.update(1.0 / 60.0);
+      if (f == kTriggerFrame + 18) {
+        WorldEditor::AnimDebugState dbg;
+        KIMIA_REQUIRE(play.animDebugState(kPrimaryCharacter, dbg));
+        yawAtWindow = dbg.warpYawOffset;
+      }
+      if (f < kTriggerFrame - 2) continue;
+      if (!play.posedCharacterMesh(kPrimaryCharacter, pose)) continue;
+      if (pose.positions.size() < static_cast<usize>(hipVert) + 1U) continue;
+      const Vec3 body = play.squadPosition(kPrimaryCharacter);
+      const f64 yaw = play.squadFacing(kPrimaryCharacter);
+      const f64 c = std::cos(yaw), s = std::sin(yaw);
+      const Vec3 local = pose.positions[static_cast<usize>(hipVert)];
+      hipWorldByFrame[f] = Vec3{body.x + local.x * c + local.z * s, 0.0,
+                                body.z - local.x * s + local.z * c};
+    }
+    return std::pair<std::map<i32, Vec3>, f64>(hipWorldByFrame, yawAtWindow);
+  };
+
+  const auto moving = runWarp(true);
+  const auto control = runWarp(false);
+  const auto offsetAt = [&](i32 frame) {
+    const auto w = moving.first.find(frame);
+    const auto c = control.first.find(frame);
+    if (w == moving.first.end() || c == control.first.end()) return Vec3{1e9, 0.0, 0.0};
+    return w->second - c->second;
+  };
+  const Vec3 atWindowEnd = offsetAt(kTriggerFrame + 18);
+  const Vec3 afterFade = offsetAt(kTriggerFrame + 50);
+  std::printf("NOTE motionwarp47 offset@window=%.3f/%.3f yaw=%.3f afterFade=%.3f/%.3f (z/x)\n",
+              atWindowEnd.z, atWindowEnd.x, moving.second, afterFade.z, afterFade.x);
+  KIMIA_REQUIRE(moving.first.size() >= 50U);
+  // Static phase-46 baseline was 0.562; a target receding at 3 m/s adds
+  // ~0.9 m of predicted delta (clamped at 1.5 m), so the offset must be
+  // clearly larger — prediction is doing real work, not a snapshot chase.
+  KIMIA_REQUIRE(atWindowEnd.z > 0.95 && atWindowEnd.z < 1.60);
+  KIMIA_REQUIRE(moving.second > 0.35 && moving.second < 0.65);
   KIMIA_REQUIRE(std::sqrt(afterFade.x * afterFade.x + afterFade.z * afterFade.z) < 0.10);
 }
 

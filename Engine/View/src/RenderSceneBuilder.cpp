@@ -403,6 +403,18 @@ void RenderSceneBuilder::addSquads(RenderScene& scene, WorldEditor& editor) {
             }
             if (dbg.ikEngaged[f]) {
               marker(dbg.ikTargetWorld[f] + Vec3{0.0, 0.02, 0.0}, 0.09, Vec3{0.2, 0.8, 1.0});
+              // Phase 47: knee position (orange) while the chain is engaged.
+              marker(dbg.kneeWorld[f], 0.035, Vec3{1.0, 0.55, 0.1});
+            }
+            // Phase 47: surface normal tip (yellow) and pole direction tip
+            // (violet) from each foot anchor — the IK inputs, made visible.
+            if (dbg.supportValid[f]) {
+              marker(dbg.footAnchorWorld[f] + dbg.groundNormalWorld[f] * 0.28, 0.025,
+                     Vec3{1.0, 1.0, 0.3});
+            }
+            if (dbg.poleDirWorld[f].length() > 1e-9) {
+              marker(dbg.footAnchorWorld[f] + dbg.poleDirWorld[f] * 0.28, 0.025,
+                     Vec3{0.7, 0.4, 1.0});
             }
           }
           if (dbg.warpActive) {

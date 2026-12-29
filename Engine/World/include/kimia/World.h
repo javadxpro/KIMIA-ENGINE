@@ -794,7 +794,11 @@ class WorldEditor {
   // picks its clip and its speed from here, and the blend factor ramps 0..1
   // over kGaitBlendTime after every change so a stop is a transition, not a
   // cut.
-  enum class Gait { Idle, Walk, Run, Sprint, Stopping };
+  // Phase 47 locomotion completion: Start (launch acceleration), Turn
+  // (pivot at low speed), Backward (travel against facing) join the
+  // phase-5 bands. Clip chains fall back to walk/run when no dedicated
+  // clip is authored (see gaitClipFor).
+  enum class Gait { Idle, Walk, Run, Sprint, Stopping, Start, Turn, Backward };
 
   // Phase 46: animation quality profile. Low disables the foot lock, foot
   // IK and inertialization (the phase-44 baseline behaviour) for weak
@@ -813,6 +817,11 @@ class WorldEditor {
   // the physics body is never moved. Returns false when warp is disabled,
   // the character is unknown, or the window is not positive.
   bool warpCharacter(u32 id, const Vec3& worldTarget, f64 windowSeconds, f64 holdFadeSeconds);
+  // Phase 47: warp toward a moving target (constant-velocity prediction)
+  // and optionally toward a desired facing yaw. hasYaw=false ignores the
+  // yaw argument. Returns false when motion warp is disabled or invalid.
+  bool warpCharacterEx(u32 id, const Vec3& worldTarget, const Vec3& targetVelocity,
+                       f64 desiredYaw, bool hasYaw, f64 windowSeconds, f64 holdFadeSeconds);
 
   // Phase 46 motion matching (gradual infrastructure): search the cached
   // per-character pose database for the frame whose features and future
@@ -841,6 +850,10 @@ class WorldEditor {
     f64 distance = 0.0;
   };
   GroundHit groundBelow(const Vec3& from, f64 maxDistance) const;
+  // Phase 47: author a tilted footing plane (physics raycast ground;
+  // characters still step on the y-axis model — slopes shape foot IK and
+  // pelvis adjustment, not body locomotion). Returns a nonzero plane id.
+  u32 addGroundSlope(const Vec3& normal, f64 offset);
 
   // Phase 46 animation debug state: everything the editor overlay (and
   // tests) need to visualise foot IK targets, lock plants, warp and
@@ -862,8 +875,23 @@ class WorldEditor {
     Vec3 warpTargetWorld{};
     bool warpActive = false;
     Vec3 warpOffsetWorld{};
+    f64 warpYawOffset = 0.0;  // phase 47 yaw warp component (rad)
     f64 strideScale = 1.0;
+    f64 strideLength[2] = {0.0, 0.0};  // phase 47 measured plant-to-plant (m)
     f64 rootDropY = 0.0;
+    // Phase 47 additions: surface normals at the anchors, knee positions,
+    // achieved flexion, penetration, pole directions, pelvis tilt/step.
+    Vec3 groundNormalWorld[2]{{0.0, 1.0, 0.0}, {0.0, 1.0, 0.0}};
+    Vec3 kneeWorld[2]{};
+    Vec3 poleDirWorld[2]{};
+    f64 flexionDeg[2] = {0.0, 0.0};
+    f64 penetration[2] = {0.0, 0.0};
+    bool supportValid[2] = {false, false};
+    f64 pelvisTiltRoll = 0.0;
+    f64 pelvisTiltPitch = 0.0;
+    f64 stepHeight = 0.0;
+    f64 stepAge = 1e9;
+    std::vector<Vec3> rootTrail;  // recent body positions, oldest first
   };
   bool animDebugState(u32 id, AnimDebugState& out) const;
   void setAnimDebugDraw(bool enabled) { animDebugDraw_ = enabled; }
@@ -1621,6 +1649,8 @@ class WorldEditor {
   std::map<u32, f64> gaitBlend_;
   std::map<u32, f64> gaitPrevSpeed_;
   std::map<u32, Vec3> gaitPrevPos_;  // achieved speed = displacement, not asked speed
+  std::map<u32, f64> gaitPrevYaw_;   // phase 47: facing history (turn rate)
+  std::map<u32, f64> gaitStateAge_;  // phase 47: seconds in current gait
   void updateGait(f64 seconds);
   void updateMatchFx(f64 hostSeconds);  // dust, net spring, crowd, shake
 
@@ -1660,6 +1690,17 @@ class WorldEditor {
     // the world-space sole target solved in posedCharacterMesh. The target
     // is refreshed by updateFootLock (ground raycast + contact state);
     // ikWeight smooths engagement so strikes never pop.
+    // Phase 47: sole normal in bind-world space per foot (foot orientation
+    // alignment target reference), smoothed world pole direction, and the
+    // ground support measured by the IK probe last frame.
+    Vec3 soleNormalBind[2]{};
+    Vec3 poleDirWorld[2]{};
+    Vec3 groundNormalWorld[2]{{0.0, 1.0, 0.0}, {0.0, 1.0, 0.0}};
+    f64 supportGroundY[2] = {0.0, 0.0};
+    bool supportValid[2] = {false, false};
+    Vec3 dbgKneeWorld[2]{};
+    f64 dbgFlexionDeg[2] = {0.0, 0.0};
+    f64 dbgPenetration[2] = {0.0, 0.0};
     i32 ikChainRoot[2] = {-1, -1};
     Vec3 ikEndRest[2]{};  // anchor bind position (skeleton space)
     Vec3 ikTargetWorld[2]{};
@@ -1675,6 +1716,21 @@ class WorldEditor {
     std::vector<Transform3D> motionPrevPose;  // motion-matching queries
     f64 rootDropY = 0.0;
     f64 rootDropTarget = 0.0;
+    // Phase 47 pelvis adjustment: smoothed roll/pitch toward the support
+    // height line of the two feet (clamped +-0.10 rad), plus animation-side
+    // step detection (support height jumps between frames).
+    f64 pelvisTiltRoll = 0.0;
+    f64 pelvisTiltPitch = 0.0;
+    f64 stepHeight = 0.0;  // signed support delta of the last detected step
+    f64 stepAge = 1e9;     // seconds since the last step detection
+    f64 strideLength[2] = {0.0, 0.0};  // phase 47 plant-to-plant (m)
+    Vec3 dbgStridePrevPlant[2]{};
+    bool dbgStridePrevValid[2] = {false, false};
+    Vec3 rootTrailBuf[48]{};
+    usize rootTrailHead = 0;
+    usize rootTrailCount = 0;
+    f64 prevSupportGroundY[2] = {0.0, 0.0};
+    bool prevSupportValid[2] = {false, false};
     // Phase 46 motion warp (actions): root offset in skeleton XZ, ramped
     // over the warp window and applied next to the lock offset.
     Vec3 warpOffsetModel{};
@@ -1682,6 +1738,13 @@ class WorldEditor {
     f64 warpAge = 1.0;      // seconds since the warp started
     f64 warpWindow = 0.0;   // ramp duration to full offset (0 = off)
     f64 warpHoldFade = 0.0; // seconds to fade out after the window
+    // Phase 47 motion warp completion: moving-target prediction (constant
+    // velocity) and a yaw component steering the root toward a desired
+    // facing, both ramped by the same smoothstep factor (no start/end jump).
+    Vec3 warpTargetVelWorld{};
+    bool warpMoving = false;
+    f64 warpYawDelta = 0.0;    // signed shortest-angle delta (clamped +-0.6)
+    f64 warpYawApplied = 0.0;  // warpYawDelta * current ramp factor
   };
   std::map<u32, CharacterAnimation> characterAnims_;
   AnimQuality animQuality_ = AnimQuality::Medium;

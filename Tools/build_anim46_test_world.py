@@ -32,6 +32,18 @@ def step(name: str, top: float, z0: float, z1: float) -> str:
     )
 
 
+def ikignore_slab(name: str, top: float, xc: float, width: float, z0: float, z1: float) -> str:
+    # Phase 47 material-filter fixture: a load-free decorative slab whose
+    # name carries IkIgnore — physics still collides (Block_ prefix), but
+    # the foot-IK ground probe must report no footing on it.
+    zc = 0.5 * (z0 + z1)
+    depth = z1 - z0
+    return (
+        f'e "Block_{name}" mesh cube pos {xc:.6f} {top / 2:.6f} {zc:.6f} '
+        f"scale {width:.6f} {top:.6f} {depth:.6f} color 0.900000 0.500000 0.200000 rough 0.400000"
+    )
+
+
 def main() -> None:
     src = (ROOT / "Worlds" / "street_iran.kimia").read_text().splitlines()
     out = []
@@ -47,6 +59,10 @@ def main() -> None:
     out.append(step("Anim46Deck", 0.30, 2.0, 5.0))
     out.append(step("Anim46StepB", 0.20, 0.0, 2.0))
     out.append(step("Anim46StepA", 0.10, -2.0, 0.0))
+    # Phase 47: off-lane IkIgnore slab (x 0.5..2.5, z -4..-2) for material
+    # filtering. x=1.5 lane stays inside the player motor's pitch clamp
+    # (+-1.9) and clear of the x=0 foot-IK descent lane.
+    out.append(ikignore_slab("IkIgnoreSlab", 0.30, 1.5, 2.0, -4.0, -2.0))
     dst = ROOT / "Worlds" / "anim46_test.kimia"
     dst.write_text("\n".join(out) + "\n")
     print(f"wrote {dst} ({len(out)} lines)")

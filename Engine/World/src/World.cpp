@@ -491,12 +491,40 @@ f64 WorldEditor::squadFacing(u32 id) const {
   return body->team == 1U ? 3.14159265358979323846 : 0.0;
 }
 
+u32 WorldEditor::addGroundSlope(const Vec3& normal, f64 offset) {
+  return physics_.addSlope(normal, offset);
+}
+
 WorldEditor::GroundHit WorldEditor::groundBelow(const Vec3& from, f64 maxDistance) const {
   GroundHit out;
   if (!(maxDistance > 0.0) || !std::isfinite(from.x + from.y + from.z)) return out;
   const PhysicsWorld::RayHit hit =
       physics_.raycast(from, Vec3{0.0, -1.0, 0.0}, maxDistance, 0U, physics_.characterIds());
   if (!hit.hit) return out;
+  // Phase 47 material filtering: not every struck surface is footing.
+  // (1) Slope filter: surfaces steeper than ~63 deg (normal.y < 0.45) are
+  // walls, not ground — foot IK/pelvis must not plant on them.
+  if (hit.normal.y < 0.45) return out;
+  // (2) Entity exclusion: authored volumes whose name contains "IkIgnore"
+  // (e.g. Block_IkIgnoreGlass) are decorative/non-load-bearing: the probe
+  // reports no footing there and IK disengages for that foot. Entities
+  // are axis-aligned boxes in this engine (centre +- scale/2), mirroring
+  // the physics boxes built from them.
+  {
+    bool ignored = false;
+    world_.scene.forEach([&](EntityHandle, const EntityData& entity) {
+      if (ignored || entity.name.find("IkIgnore") == std::string::npos) return;
+      const Vec3 half{entity.transform.scale.x * 0.5 + 1e-4,
+                      entity.transform.scale.y * 0.5 + 1e-4,
+                      entity.transform.scale.z * 0.5 + 1e-4};
+      const Vec3 d{hit.point.x - entity.transform.position.x,
+                   hit.point.y - entity.transform.position.y,
+                   hit.point.z - entity.transform.position.z};
+      if (std::abs(d.x) <= half.x && std::abs(d.y) <= half.y && std::abs(d.z) <= half.z)
+        ignored = true;
+    });
+    if (ignored) return out;
+  }
   out.hit = true;
   out.point = hit.point;
   out.normal = hit.normal;
@@ -526,6 +554,7 @@ bool WorldEditor::animDebugState(u32 id, AnimDebugState& out) const {
   }
   out.warpTargetWorld = anim.warpTargetWorld;
   out.warpActive = anim.warpWindow > 0.0;
+  out.warpYawOffset = anim.warpYawApplied;
   {  // warp offset back to world XZ for display
     Vec3 scale{1.0, 1.0, 1.0};
     if (const EntityData* role = characterRoleEntity(id)) scale = role->transform.scale;
@@ -535,7 +564,29 @@ bool WorldEditor::animDebugState(u32 id, AnimDebugState& out) const {
     out.warpOffsetWorld = Vec3{mx * c + mz * s, 0.0, -mx * s + mz * c};
   }
   out.strideScale = anim.strideScale;
+  out.strideLength[0] = anim.strideLength[0];
+  out.strideLength[1] = anim.strideLength[1];
   out.rootDropY = anim.rootDropY;
+  for (usize f = 0; f < 2U; ++f) {
+    out.groundNormalWorld[f] = anim.groundNormalWorld[f];
+    out.kneeWorld[f] = anim.dbgKneeWorld[f];
+    out.poleDirWorld[f] = anim.poleDirWorld[f];
+    out.flexionDeg[f] = anim.dbgFlexionDeg[f];
+    out.penetration[f] = anim.dbgPenetration[f];
+    out.supportValid[f] = anim.supportValid[f];
+  }
+  out.pelvisTiltRoll = anim.pelvisTiltRoll;
+  out.pelvisTiltPitch = anim.pelvisTiltPitch;
+  out.stepHeight = anim.stepHeight;
+  out.stepAge = anim.stepAge;
+  out.rootTrail.clear();
+  if (anim.rootTrailCount > 0U) {
+    out.rootTrail.reserve(anim.rootTrailCount);
+    const usize start = (anim.rootTrailHead + 48U - anim.rootTrailCount) % 48U;
+    for (usize i = 0; i < anim.rootTrailCount; ++i) {
+      out.rootTrail.push_back(anim.rootTrailBuf[(start + i) % 48U]);
+    }
+  }
   return true;
 }
 
@@ -645,6 +696,9 @@ const char* WorldEditor::gaitStateName(Gait gait) {
     case Gait::Run: return "run";
     case Gait::Sprint: return "sprint";
     case Gait::Stopping: return "stopping";
+    case Gait::Start: return "start";
+    case Gait::Turn: return "turn";
+    case Gait::Backward: return "backward";
   }
   return "idle";
 }
@@ -686,9 +740,52 @@ void WorldEditor::updateGait(f64 seconds) {
     gaitPrevPos_[id] = body->position;
     const f64 prev = gaitPrevSpeed_.count(id) > 0U ? gaitPrevSpeed_[id] : speed;
     const f64 decel = seconds > 0.0 ? (prev - speed) / seconds : 0.0;
+    // Phase 47: signed travel along facing (backward detection) and the
+    // yaw rate (turn-in-place at low speed). Facing convention is the
+    // engine's atan2(vx, vz) yaw.
+    f64 forwardSpeed = speed;
+    {
+      const f64 yawNow = squadFacing(id);
+      const f64 sy = std::sin(yawNow);
+      const f64 cy = std::cos(yawNow);
+      forwardSpeed = body->velocity.x * sy + body->velocity.z * cy;
+    }
+    f64 turnRate = 0.0;
+    {
+      const auto yit = gaitPrevYaw_.find(id);
+      if (yit != gaitPrevYaw_.end() && seconds > 0.0) {
+        f64 dy = squadFacing(id) - yit->second;
+        while (dy > kPi) dy -= 2.0 * kPi;
+        while (dy < -kPi) dy += 2.0 * kPi;
+        turnRate = dy / seconds;
+      }
+      gaitPrevYaw_[id] = squadFacing(id);
+    }
     Gait next = Gait::Idle;
+    const f64 accel = seconds > 0.0 ? (speed - prev) / seconds : 0.0;
+    const auto curIt = gait_.find(id);
+    const Gait current = curIt != gait_.end() ? curIt->second : Gait::Idle;
+    const f64 currentAge = gaitStateAge_.count(id) > 0U ? gaitStateAge_[id] : 0.0;
     if (decel > kGaitStopDecel && prev > run * kGaitWalkFraction) {
       next = Gait::Stopping;
+    } else if (current == Gait::Backward && forwardSpeed < -run * 0.05 &&
+               speed > run * 0.08) {
+      next = Gait::Backward;  // hysteresis: no Walk<->Backward blend churn
+    } else if (forwardSpeed < -run * 0.15 && speed > run * 0.10) {
+      next = Gait::Backward;
+    } else if (current == Gait::Turn && std::abs(turnRate) > 0.6 &&
+               speed < run * 0.25) {
+      next = Gait::Turn;
+    } else if (std::abs(turnRate) > 1.1 && speed < run * 0.20 &&
+               (current == Gait::Idle || current == Gait::Turn)) {
+      next = Gait::Turn;
+    } else if (current == Gait::Start && currentAge < 0.7 &&
+               speed < run * kGaitRunFraction) {
+      next = Gait::Start;  // sticky launch: accel noise must not flip it
+    } else if (accel > 1.5 && prev < run * kGaitWalkFraction &&
+               speed < run * kGaitRunFraction &&
+               (current == Gait::Idle || current == Gait::Stopping)) {
+      next = Gait::Start;  // launch is an exit from rest, not walk noise
     } else if (speed < run * 0.10) {
       next = Gait::Idle;
     } else if (speed < run * kGaitWalkFraction) {
@@ -702,8 +799,13 @@ void WorldEditor::updateGait(f64 seconds) {
     if (at == gait_.end() || at->second != next) {
       gait_[id] = next;
       gaitBlend_[id] = 0.0;  // a change starts a fresh blend, never a cut
-    } else if (gaitBlend_[id] < 1.0) {
-      gaitBlend_[id] = std::min(1.0, gaitBlend_[id] + seconds / kGaitBlendTime);
+      gaitStateAge_[id] = 0.0;
+    } else {
+      gaitStateAge_[id] = (gaitStateAge_.count(id) > 0U ? gaitStateAge_[id] : 0.0) +
+                          seconds;
+      if (gaitBlend_[id] < 1.0) {
+        gaitBlend_[id] = std::min(1.0, gaitBlend_[id] + seconds / kGaitBlendTime);
+      }
     }
     gaitPrevSpeed_[id] = speed;
   }
@@ -764,6 +866,9 @@ const AnimationComponent* WorldEditor::gaitClipFor(const EntityData& role, Gait 
     case Gait::Run: return chain("run", "walk", "idle", "idle");
     case Gait::Sprint: return chain("sprint", "run", "walk", "idle");
     case Gait::Stopping: return chain("stopping", "walk", "idle", "idle");
+    case Gait::Start: return chain("start", "walk", "idle", "idle");
+    case Gait::Turn: return chain("turn", "turn_in_place", "idle", "idle");
+    case Gait::Backward: return chain("backward", "walk", "run", "idle");
   }
   return bound("idle");
 }
@@ -891,6 +996,14 @@ void WorldEditor::setupFootLock(CharacterAnimation& anim, const EntityData& role
   anim.ikValid[0] = anim.ikValid[1] = false;
   anim.rootDropY = 0.0;
   anim.rootDropTarget = 0.0;
+  anim.pelvisTiltRoll = anim.pelvisTiltPitch = 0.0;
+  anim.stepHeight = 0.0;
+  anim.stepAge = 1e9;
+  anim.prevSupportValid[0] = anim.prevSupportValid[1] = false;
+  // NOTE: stride plant history deliberately survives rebinds — it is a
+  // world-space measurement, and same-foot plants are farther apart in
+  // time than gait rebinds on this content (resetting here would erase
+  // every measurement before the second plant).
   anim.lockWindows[0].clear();
   anim.lockWindows[1].clear();
   anim.lockFootBone[0] = anim.lockFootBone[1] = -1;
@@ -958,6 +1071,18 @@ void WorldEditor::setupFootLock(CharacterAnimation& anim, const EntityData& role
     // joint), end = the anchor's bind position. No parent -> no IK.
     anim.ikChainRoot[footCount] = skeleton.bones[static_cast<usize>(bone)].parent;
     anim.ikEndRest[footCount] = mesh.bindMesh.positions[static_cast<usize>(anchor)];
+    // Phase 47 sole normal in bind-world space: bind world rotation of the
+    // foot bone applied to the flat-bind sole normal (0,-1,0).
+    {
+      std::vector<Transform3D> restLocals;
+      restLocals.reserve(skeleton.bones.size());
+      for (const Bone& b : skeleton.bones) restLocals.push_back(b.restPose);
+      std::vector<Mat4> bindWorld;
+      computeWorldMatrices(skeleton, restLocals, bindWorld);
+      anim.soleNormalBind[footCount] =
+          Quat::fromMat4(bindWorld[static_cast<usize>(bone)]).rotate(Vec3{0.0, -1.0, 0.0});
+    }
+    anim.poleDirWorld[footCount] = Vec3{};
     ++footCount;
   }
   if (footCount == 0U) return;
@@ -1032,16 +1157,38 @@ void WorldEditor::setupFootLock(CharacterAnimation& anim, const EntityData& role
 
 bool WorldEditor::warpCharacter(u32 id, const Vec3& worldTarget, f64 windowSeconds,
                                 f64 holdFadeSeconds) {
+  return warpCharacterEx(id, worldTarget, Vec3{}, 0.0, false, windowSeconds, holdFadeSeconds);
+}
+
+bool WorldEditor::warpCharacterEx(u32 id, const Vec3& worldTarget, const Vec3& targetVelocity,
+                                  f64 desiredYaw, bool hasYaw, f64 windowSeconds,
+                                  f64 holdFadeSeconds) {
   if (!motionWarpEnabled_ || !(windowSeconds > 0.0) ||
       !std::isfinite(worldTarget.x + worldTarget.z))
     return false;
   const auto at = characterAnims_.find(id);
   if (at == characterAnims_.end()) return false;
-  at->second.warpTargetWorld = Vec3{worldTarget.x, 0.0, worldTarget.z};
-  at->second.warpAge = 0.0;
-  at->second.warpWindow = windowSeconds;
-  at->second.warpHoldFade = holdFadeSeconds > 0.0 ? holdFadeSeconds : 0.0;
-  at->second.warpOffsetModel = Vec3{};
+  CharacterAnimation& anim = at->second;
+  anim.warpTargetWorld = Vec3{worldTarget.x, 0.0, worldTarget.z};
+  anim.warpAge = 0.0;
+  anim.warpWindow = windowSeconds;
+  anim.warpHoldFade = holdFadeSeconds > 0.0 ? holdFadeSeconds : 0.0;
+  anim.warpOffsetModel = Vec3{};
+  // Phase 47 moving target: remember the query-time position + velocity;
+  // the per-frame update re-predicts the target instead of chasing the
+  // stale snapshot (ball-carrier chases, thrown objects, moving pads).
+  anim.warpTargetVelWorld = Vec3{targetVelocity.x, 0.0, targetVelocity.z};
+  anim.warpMoving = std::abs(targetVelocity.x) + std::abs(targetVelocity.z) > 1e-9;
+  if (hasYaw) {
+    f64 dy = desiredYaw - squadFacing(id);
+    while (dy > kPi) dy -= 2.0 * kPi;
+    while (dy < -kPi) dy += 2.0 * kPi;
+    anim.warpYawDelta = std::clamp(dy, -0.6, 0.6);  // clamp: warp steers, never spins
+    anim.warpYawApplied = 0.0;
+  } else {
+    anim.warpYawDelta = 0.0;
+    anim.warpYawApplied = 0.0;
+  }
   return true;
 }
 
@@ -1133,7 +1280,10 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
   // the target, scaled by a smoothstep ramp over the window, then faded
   // out; re-evaluating the delta per frame absorbs body motion inside the
   // window (classic root motion warping) instead of chasing a stale vector.
-  if (anim.warpWindow <= 0.0) anim.warpOffsetModel = Vec3{};
+  if (anim.warpWindow <= 0.0) {
+    anim.warpOffsetModel = Vec3{};
+    anim.warpYawApplied = 0.0;
+  }
   if (anim.warpWindow > 0.0) {
     anim.warpAge += seconds;
     const f64 t = anim.warpAge;
@@ -1150,9 +1300,19 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
       anim.warpWindow = 0.0;
       anim.warpOffsetModel = Vec3{};
     }
+    if (anim.warpWindow > 0.0) anim.warpYawApplied = anim.warpYawDelta * factor;
     if (anim.warpWindow > 0.0 && factor > 0.0) {
       const Vec3 bodyPos = squadPosition(id);
-      Vec3 deltaW{anim.warpTargetWorld.x - bodyPos.x, 0.0, anim.warpTargetWorld.z - bodyPos.z};
+      // Phase 47 moving target: constant-velocity prediction from the
+      // query-time snapshot, age clamped to the active span so the offset
+      // cannot run away past the fade.
+      Vec3 targetNow = anim.warpTargetWorld;
+      if (anim.warpMoving) {
+        const f64 span = anim.warpWindow + anim.warpHoldFade;
+        const f64 ageC = std::min(t, span);
+        targetNow = anim.warpTargetWorld + anim.warpTargetVelWorld * ageC;
+      }
+      Vec3 deltaW{targetNow.x - bodyPos.x, 0.0, targetNow.z - bodyPos.z};
       const f64 len = deltaW.length();
       constexpr f64 kWarpMaxOffset = 1.5;  // safety bound, metres
       if (len > kWarpMaxOffset) deltaW = deltaW * (kWarpMaxOffset / len);
@@ -1174,6 +1334,13 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
     // A stale offset from the previous clip fades over ~90 ms, never snaps.
     anim.lockOffsetModel = anim.lockRelease * releaseFade;
     anim.rootDropY = seconds > 0.0 ? std::max(0.0, anim.rootDropY - seconds / 0.25) : 0.0;
+    {  // phase 47: tilt decays with the lock release, never snaps
+      const f64 k = seconds > 0.0 ? std::clamp(seconds / 0.25, 0.0, 1.0) : 1.0;
+      anim.pelvisTiltRoll *= (1.0 - k);
+      anim.pelvisTiltPitch *= (1.0 - k);
+      if (anim.stepAge < 1e8) anim.stepAge += seconds;
+      anim.prevSupportValid[0] = anim.prevSupportValid[1] = false;
+    }
     return;
   }
   const Skeleton& skeleton = target.skinned.skeleton;
@@ -1200,6 +1367,11 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
     }
   }
   anim.lockLastBodyPos = bodyPos;
+  {  // Phase 47 root-motion trail (debug): fixed ring, no allocation.
+    anim.rootTrailBuf[anim.rootTrailHead] = bodyPos;
+    anim.rootTrailHead = (anim.rootTrailHead + 1U) % 48U;
+    if (anim.rootTrailCount < 48U) ++anim.rootTrailCount;
+  }
   anim.lockLastYaw = yaw;
   anim.lockLastValid = true;
 
@@ -1274,6 +1446,16 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
     anim.dbgAnchorValid[f] = true;
     const bool contact = inContact(f);
     if (contact && !anim.lockPlantedValid[f]) {
+      // Phase 47 stride length: distance from this foot's previous plant
+      // (same foot, previous stance) — a measured quantity, not a model.
+      if (anim.dbgStridePrevValid[f]) {
+        const Vec3 between{anchorWorld.x - anim.dbgStridePrevPlant[f].x, 0.0,
+                           anchorWorld.z - anim.dbgStridePrevPlant[f].z};
+        const f64 d = between.length();
+        if (d > 0.01 && d < 5.0) anim.strideLength[f] = d;
+      }
+      anim.dbgStridePrevPlant[f] = anchorWorld;
+      anim.dbgStridePrevValid[f] = true;
       anim.lockPlanted[f] = anchorWorld;
       anim.lockPlantedValid[f] = true;
     }
@@ -1304,10 +1486,44 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
     // anchor would dip under the surface (stair risers). The weight ramps
     // in/out here; the solve itself happens in posedCharacterMesh.
     anim.ikValid[f] = false;
+    anim.supportValid[f] = false;
     if (animQuality_ != AnimQuality::Low && anim.ikChainRoot[f] >= 0) {
       const Vec3 probeFrom{anchorWorld.x, anchorWorld.y + 0.6, anchorWorld.z};
       const GroundHit ground = groundBelow(probeFrom, 1.6);
       f64 want = 0.0;
+      // Phase 47: support record for this foot (pelvis tilt, step
+      // detection, debug viz) from the same single probe — no extra casts.
+      if (ground.hit) {
+        anim.supportValid[f] = true;
+        anim.supportGroundY[f] = ground.point.y;
+        anim.groundNormalWorld[f] = ground.normal;
+        anim.dbgPenetration[f] = ground.point.y - (anchorWorld.y - anim.rootDropY);
+      }
+      // Phase 47 pole direction: mostly the travel direction blended with
+      // facing (knees track movement through strafes/turns instead of
+      // always snapping to body forward), smoothed so the knee plane
+      // cannot flip frame-to-frame (joint stability).
+      {
+        const Vec3 facingDir{s, 0.0, c};
+        Vec3 poleWant = facingDir;
+        if (const CharacterBody* cbody = physics_.characterById(id)) {
+          const Vec3 vel{cbody->velocity.x, 0.0, cbody->velocity.z};
+          const f64 speed = vel.length();
+          if (speed > 0.3) {
+            poleWant = vel * (0.7 / speed) + facingDir * 0.3;
+            if (poleWant.length() > 1e-9) poleWant = poleWant.normalized();
+            else poleWant = facingDir;
+          }
+        }
+        Vec3& pole = anim.poleDirWorld[f];
+        if (pole.length() < 0.5) {
+          pole = poleWant;
+        } else {
+          const f64 rate = seconds > 0.0 ? std::clamp(seconds / 0.10, 0.0, 1.0) : 1.0;
+          pole = pole + (poleWant - pole) * rate;
+          pole = pole.length() > 1e-9 ? pole.normalized() : facingDir;
+        }
+      }
       if (ground.hit) {
         // Swing clearance only when the sole would actually penetrate
         // (step risers): engaging on a low swing near touchdown drags the
@@ -1365,6 +1581,58 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
     if (anim.rootDropY < 1e-4 && anim.rootDropTarget <= 0.0) anim.rootDropY = 0.0;
   }
 
+  // Phase 47 pelvis tilt + animation-side step detection, from the same
+  // per-foot support probes (no extra raycasts). Tilt targets follow the
+  // support height line through both feet (roll across, pitch along
+  // facing), clamped so the body can never writhe; smoothed with a slow
+  // release. Step detection is debounced (0.25 s) and purely diagnostic/
+  // shaping — the physics body is untouched (phase boundary).
+  {
+    if (anim.stepAge < 1e8) anim.stepAge += seconds;
+    f64 rollTarget = 0.0, pitchTarget = 0.0;
+    if (anim.supportValid[0] && anim.supportValid[1]) {
+      for (usize f = 0; f < 2U; ++f) {
+        if (anim.prevSupportValid[f] && anim.stepAge > 0.25) {
+          const f64 delta = anim.supportGroundY[f] - anim.prevSupportGroundY[f];
+          if (std::abs(delta) > 0.05) {
+            anim.stepHeight = delta;
+            anim.stepAge = 0.0;
+          }
+        }
+        anim.prevSupportGroundY[f] = anim.supportGroundY[f];
+        anim.prevSupportValid[f] = true;
+      }
+      const Vec3& a0 = anim.dbgAnchorWorld[0];
+      const Vec3& a1 = anim.dbgAnchorWorld[1];
+      if (anim.dbgAnchorValid[0] && anim.dbgAnchorValid[1]) {
+        const Vec3 rightVec{c, 0.0, -s};
+        const Vec3 fwdVec{s, 0.0, c};
+        const Vec3 between{a1.x - a0.x, 0.0, a1.z - a0.z};
+        const f64 sepLat = std::abs(between.x * rightVec.x + between.z * rightVec.z);
+        const f64 sepFwd = std::abs(between.x * fwdVec.x + between.z * fwdVec.z);
+        const f64 dh = anim.supportGroundY[0] - anim.supportGroundY[1];
+        if (sepLat > 0.08) {
+          // Foot 0 is the +X (left) foot in the shipped rigs: bias the
+          // pelvis toward the lower support (sign flips with dh).
+          rollTarget = std::clamp(std::atan2(dh, sepLat), -0.10, 0.10);
+        }
+        if (sepFwd > 0.08) {
+          const f64 frontDh = (between.x * fwdVec.x + between.z * fwdVec.z) > 0.0
+                                  ? anim.supportGroundY[1] - anim.supportGroundY[0]
+                                  : anim.supportGroundY[0] - anim.supportGroundY[1];
+          // RotX positive pitches the front down; want that when the front
+          // support is the lower one (frontDh < 0).
+          pitchTarget = std::clamp(std::atan2(-frontDh, sepFwd), -0.10, 0.10);
+        }
+      }
+    } else {
+      anim.prevSupportValid[0] = anim.prevSupportValid[1] = false;
+    }
+    const f64 tiltRate = seconds > 0.0 ? std::clamp(seconds / 0.12, 0.0, 1.0) : 1.0;
+    anim.pelvisTiltRoll += (rollTarget - anim.pelvisTiltRoll) * tiltRate;
+    anim.pelvisTiltPitch += (pitchTarget - anim.pelvisTiltPitch) * tiltRate;
+  }
+
   Vec3 offsetModel{};
   if (gainSum > 1e-6) {
     Vec3 deltaWorld = deltaSum * (1.0 / gainSum);
@@ -1389,10 +1657,22 @@ void WorldEditor::updateCharacterAnimation(f64 seconds) {
 
     CharacterAnimation& anim = characterAnims_[id];
     anim.animator.setTarget(&target->skinned.skeleton);
-    // Phase 46: inertialization rides the High quality profile (velocity-
-    // continuous gait/action transitions); Medium keeps the measured
-    // phase-45 cross-fade behaviour byte-identically.
-    anim.animator.setInertialization(animQuality_ == AnimQuality::High);
+    // Phase 47: inertialization runs in every quality profile, budgeted by
+    // bone count (group-weight ordered): Low keeps root/legs momentum
+    // only, Medium adds arms/torso-scale bones, High is unlimited. The
+    // capture cost is per-transition; the per-frame spring apply only
+    // touches selected bones (zero offsets elsewhere cost one skip).
+    switch (animQuality_) {
+      case AnimQuality::Low:
+        anim.animator.setInertialization(true, 0.18, 24);
+        break;
+      case AnimQuality::Medium:
+        anim.animator.setInertialization(true, 0.18, 48);
+        break;
+      case AnimQuality::High:
+        anim.animator.setInertialization(true, 0.18, 0);
+        break;
+    }
 
     // A finished one-shot hands the body back to locomotion: the animator
     // retires a non-looping clip at its exact end, so "not playing" while an
@@ -1416,7 +1696,9 @@ void WorldEditor::updateCharacterAnimation(f64 seconds) {
         // where it is instead of where the clip was authored. Pose-space
         // only; the physics body keeps its own trajectory.
         if (trigger == "shoot" || trigger == "pass" || trigger == "tackle") {
-          warpCharacter(id, ballPosition(), 0.30, 0.40);
+          // Phase 47: the ball moves — predict it instead of warping to
+          // the stale snapshot taken at strike time.
+          warpCharacterEx(id, ballPosition(), ballVelocity(), 0.0, false, 0.30, 0.40);
         }
         anim.action = trigger;
         anim.speed = 1.0;
@@ -1453,11 +1735,34 @@ void WorldEditor::updateCharacterAnimation(f64 seconds) {
     // amplitude instead (applied to leg-chain rotations in
     // posedCharacterMesh). Smoothed so band edges never pop the stride.
     {
+      // Phase 47 per-gait stride profiles: cadence (playback rate above)
+      // and stride amplitude are tuned per band — walking keeps cadence
+      // authoritative (narrow residual, slow settle), sprinting gets the
+      // widest amplitude authority (fast settle). Non-travel gaits decay
+      // the warp to 1 so a stopped character never keeps a stretched pose.
+      f64 profileLo = 1.0, profileHi = 1.0, profileSmooth = 0.25;
+      switch (state) {
+        case Gait::Walk:
+        case Gait::Start:
+        case Gait::Backward:
+          profileLo = 0.85; profileHi = 1.15; profileSmooth = 0.20;
+          break;
+        case Gait::Run:
+          profileLo = 0.80; profileHi = 1.25; profileSmooth = 0.15;
+          break;
+        case Gait::Sprint:
+          profileLo = 0.75; profileHi = 1.35; profileSmooth = 0.12;
+          break;
+        case Gait::Idle:
+        case Gait::Stopping:
+        case Gait::Turn:
+          break;  // decay to 1.0
+      }
       const f64 desired =
           anim.rootSpeed > 0.05 && achieved > 0.0 ? achieved / anim.rootSpeed : anim.speed;
       const f64 residual =
-          anim.speed > 0.01 ? std::clamp(desired / anim.speed, 0.8, 1.25) : 1.0;
-      const f64 rate = seconds > 0.0 ? std::clamp(seconds / 0.15, 0.0, 1.0) : 1.0;
+          anim.speed > 0.01 ? std::clamp(desired / anim.speed, profileLo, profileHi) : 1.0;
+      const f64 rate = seconds > 0.0 ? std::clamp(seconds / profileSmooth, 0.0, 1.0) : 1.0;
       anim.strideScale += (residual - anim.strideScale) * rate;
     }
     anim.animator.setPlaybackSpeed(anim.speed);

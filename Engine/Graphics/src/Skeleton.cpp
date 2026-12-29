@@ -324,6 +324,40 @@ bool solveTwoBoneIK(const Skeleton& skeleton, std::vector<Transform3D>& pose,
       *achievedEnd = world[static_cast<usize>(midBone)] * endLocal;
     }
   }
+
+  // Phase 47 end orientation: rotate the end bone about the achieved end
+  // point until its sole normal matches the desired surface normal. The
+  // pivot is the end point itself, so the position solve above is not
+  // disturbed (the mid joint swings on the arc around the planted end).
+  if (params.endNormal.length() > 1e-9 && params.endNormalWeight > 0.0) {
+    computeWorldMatrices(skeleton, pose, world);
+    const Quat endWorldQuat = Quat::fromMat4(world[static_cast<usize>(midBone)]);
+    Vec3 soleBind = params.soleNormalBind;
+    if (soleBind.length() < 1e-9) {
+      const Quat bindWorldRot =
+          Quat::fromMat4(skeleton.bones[static_cast<usize>(midBone)].inverseBindPose)
+              .normalized()
+              .conjugated();
+      soleBind = bindWorldRot.rotate(Vec3{0.0, -1.0, 0.0});
+    }
+    if (soleBind.length() > 1e-9) {
+      const Vec3 soleNow = endWorldQuat.rotate(soleBind.normalized());
+      const Vec3 wantSole = params.endNormal.normalized() * -1.0;
+      const Quat dqFull = shortestArcQuat(soleNow, wantSole);
+      const Quat dq = Quat::slerp(Quat{}, dqFull, std::clamp(params.endNormalWeight, 0.0, 1.0));
+      if (std::abs(dq.w) < 1.0 - 1e-10 || dq.x != 0.0 || dq.y != 0.0 || dq.z != 0.0) {
+        const Vec3 pivot = world[static_cast<usize>(midBone)] * endLocal;
+        const Vec3 originNow = matTranslation(world[static_cast<usize>(midBone)]);
+        const Vec3 originNew = pivot + dq.rotate(originNow - pivot);
+        setBoneWorldRotation(skeleton, pose, world, midBone, (dq * endWorldQuat).normalized());
+        const i32 parent = skeleton.bones[static_cast<usize>(midBone)].parent;
+        const Mat4 parentWorld =
+            parent >= 0 ? world[static_cast<usize>(parent)] : Mat4{};
+        pose[static_cast<usize>(midBone)].position = parentWorld.inverse() * originNew;
+        if (achievedEnd != nullptr) *achievedEnd = pivot;
+      }
+    }
+  }
   return true;
 }
 

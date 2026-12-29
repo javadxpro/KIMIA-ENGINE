@@ -183,6 +183,15 @@ struct TwoBoneIKParams {
   Vec3 poleDir{0.0, 0.0, 1.0};
   f64 minFlexionDeg = 0.0;
   f64 maxFlexionDeg = 150.0;
+  // Phase 47 foot orientation: desired *surface* normal (skeleton space,
+  // pointing away from the surface, e.g. ground normal). The end bone is
+  // rotated about the achieved end point so its sole normal aligns to
+  // -endNormal; position of the end point is preserved. Zero = disabled.
+  Vec3 endNormal{};
+  // Sole outward normal in bind-world space. Zero derives it from the end
+  // bone's bind world rotation applied to (0,-1,0) (flat-footed bind).
+  Vec3 soleNormalBind{};
+  f64 endNormalWeight = 1.0;  // 0..1 slerp fraction toward full alignment
 };
 
 bool solveTwoBoneIK(const Skeleton& skeleton, std::vector<Transform3D>& pose, const TwoBoneIKParams& params,

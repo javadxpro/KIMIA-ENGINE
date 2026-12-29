@@ -152,7 +152,23 @@ void Animator::captureInertial(const State& previous, const State& current) {
   const usize count = std::min({posePrev.size(), posePrevOld.size(), poseCurr.size(),
                                 poseCurrNext.size(), target_->bones.size()});
   inertial_.assign(count, InertialBone{});
-  for (usize i = 0; i < count; ++i) {
+  // Phase 47 budget: process bones in descending group-weight order and
+  // stop at the cap; unselected bones keep the zero offset (hard cut for
+  // them, which is exactly the Low/Medium trade). The order scratch is a
+  // reused member — captures happen per transition, never per frame.
+  inertialOrder_.resize(count);
+  for (usize i = 0; i < count; ++i) inertialOrder_[i] = i;
+  const usize budget = inertialMaxBones_ > 0U ? std::min(count, inertialMaxBones_) : count;
+  if (budget < count) {
+    std::nth_element(inertialOrder_.begin(),
+                     inertialOrder_.begin() + static_cast<std::ptrdiff_t>(budget),
+                     inertialOrder_.end(), [&](usize a, usize b) {
+                       return inertialGroupWeight(target_->bones[a]) >
+                              inertialGroupWeight(target_->bones[b]);
+                     });
+  }
+  for (usize slot = 0; slot < budget; ++slot) {
+    const usize i = inertialOrder_[slot];
     const f64 w = inertialGroupWeight(target_->bones[i]);
     InertialBone& bone = inertial_[i];
     bone.dPos = (posePrev[i].position - poseCurr[i].position) * w;

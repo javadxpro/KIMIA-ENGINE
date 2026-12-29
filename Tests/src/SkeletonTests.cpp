@@ -810,6 +810,88 @@ KIMIA_TEST(animator_inertialization_preserves_pose_and_velocity) {
   KIMIA_REQUIRE(maxY < beforeY + 0.06);                       // no spring overshoot worth naming
 }
 
+KIMIA_TEST(animator_inertialization_budget_selects_by_group_weight) {
+  // Phase 47 budget proof: with maxBones=1 on a 3-bone rig (root w=1.0,
+  // arm w=0.7, head w=0.4), only the root carries the momentum offset at
+  // a hard switch; arm/head pose exactly at the new clip (zero offset).
+  // Unlimited budget preserves all three. This is the Low/Medium cost
+  // knob: the least visible bones are dropped first.
+  Skeleton source;
+  Bone root;
+  root.name = "Hips";
+  root.restPose.position = Vec3{0.0, 0.0, 0.0};
+  source.bones.push_back(root);
+  Bone arm;
+  arm.name = "LeftArm";
+  arm.parent = 0;
+  arm.restPose.position = Vec3{0.2, 0.0, 0.0};
+  source.bones.push_back(arm);
+  Bone head;
+  head.name = "Head";
+  head.parent = 0;
+  head.restPose.position = Vec3{0.0, 0.3, 0.0};
+  source.bones.push_back(head);
+
+  const auto makeTrack = [](i32 bone, f64 y1) {
+    BoneTrack track;
+    track.bone = bone;
+    BoneKey k0;
+    k0.time = 0.0;
+    BoneKey k1;
+    k1.time = 2.0;
+    k1.pose.position = Vec3{0.0, y1, 0.0};
+    track.keys = {k0, k1};
+    return track;
+  };
+  AnimationClip rise;
+  rise.name = "Rise";
+  rise.duration = 2.0;
+  rise.loop = true;
+  rise.tracks = {makeTrack(0, 2.0), makeTrack(1, 2.0), makeTrack(2, 2.0)};
+  AnimationClip hold;
+  hold.name = "Hold";
+  hold.duration = 1.0;
+  hold.loop = true;
+  for (i32 b = 0; b < 3; ++b) {
+    BoneTrack track;
+    track.bone = b;
+    BoneKey hk;
+    hk.time = 0.0;
+    hold.tracks.push_back(track);
+  }
+
+  const auto atSwitch = [&](usize budget) {
+    kimia::Animator animator(&source);
+    animator.setInertialization(true, 0.18, budget);
+    KIMIA_REQUIRE(animator.bindAction("rise", kimia::AnimatorClip{&source, &rise, "rise.fbx"},
+                                      true, 1.0, 0.0));
+    KIMIA_REQUIRE(animator.bindAction("hold", kimia::AnimatorClip{&source, &hold, "hold.fbx"},
+                                      true, 1.0, 0.0));
+    KIMIA_REQUIRE(animator.playAction("rise"));
+    animator.update(0.5);  // every bone at y=0.5 in local offset terms... rest adds
+    KIMIA_REQUIRE(animator.playAction("hold"));
+    std::vector<Transform3D> pose;
+    KIMIA_REQUIRE(animator.samplePose(pose));
+    return pose;
+  };
+
+  const std::vector<Transform3D> unlimited = atSwitch(0);
+  const std::vector<Transform3D> budgeted = atSwitch(1);
+  std::printf("NOTE inertialbudget unlimited y=%.3f/%.3f/%.3f budgeted y=%.3f/%.3f/%.3f\n",
+              unlimited[0].position.y, unlimited[1].position.y, unlimited[2].position.y,
+              budgeted[0].position.y, budgeted[1].position.y, budgeted[2].position.y);
+  // Unlimited: every bone still carries its weighted share of the
+  // outgoing pose (+0.5 authored at the switch): root 0.5, arm 0.5*0.7,
+  // head rest 0.3 + (0.5-0.3)*0.4. Budget 1: only the root (highest
+  // group weight) is preserved; arm/head sit exactly on the hold pose.
+  KIMIA_REQUIRE(near(unlimited[0].position.y, 0.5, 1e-3));
+  KIMIA_REQUIRE(near(unlimited[1].position.y, 0.35, 0.02));
+  KIMIA_REQUIRE(near(unlimited[2].position.y, 0.38, 0.02));
+  KIMIA_REQUIRE(near(budgeted[0].position.y, 0.5, 1e-3));
+  KIMIA_REQUIRE(near(budgeted[1].position.y, 0.0, 1e-3));
+  KIMIA_REQUIRE(near(budgeted[2].position.y, head.restPose.position.y, 1e-3));
+}
+
 KIMIA_TEST(animator_retarget_preserves_target_rest_lengths_and_scale) {
   Skeleton source;
   Bone root;
@@ -1023,4 +1105,49 @@ KIMIA_TEST(two_bone_ik_frame_independent_arm_chain) {
   Vec3 achieved;
   KIMIA_REQUIRE(kimia::solveTwoBoneIK(skel, pose, params, &achieved));
   KIMIA_REQUIRE(near3(achieved, params.target, 1e-3));
+}
+
+KIMIA_TEST(two_bone_ik_aligns_end_to_surface_normal) {
+  // Phase 47 foot orientation: with a tilted desired surface normal, the
+  // end bone rotates about the achieved end point until its sole normal
+  // matches -surfaceNormal, WITHOUT giving up the target position.
+  const Skeleton skel = ikLegChain();
+  const auto soleNowOf = [&](const std::vector<Transform3D>& pose) {
+    std::vector<Mat4> world;
+    kimia::computeWorldMatrices(skel, pose, world);
+    return kimia::Quat::fromMat4(world[2]).rotate(Vec3{0.0, -1.0, 0.0});
+  };
+  const Vec3 surfaceNormal = Vec3{0.35, 1.0, 0.25}.normalized();
+  const Vec3 wantSole = surfaceNormal * -1.0;
+  const auto solveWith = [&](f64 weight, f64& achievedErr, std::vector<Transform3D>& outPose) {
+    outPose = restPoseOf(skel);
+    kimia::TwoBoneIKParams params;
+    params.rootBone = 1;
+    params.midBone = 2;
+    params.endRest = Vec3{0.11, 0.0, 0.12};
+    params.target = Vec3{0.11, 0.05, 0.30};
+    params.poleDir = Vec3{0.0, 0.0, 1.0};
+    if (weight > 0.0) {
+      params.endNormal = surfaceNormal;
+      params.endNormalWeight = weight;
+    }
+    Vec3 achieved;
+    KIMIA_REQUIRE(kimia::solveTwoBoneIK(skel, outPose, params, &achieved));
+    achievedErr = (achieved - params.target).length();
+  };
+  std::vector<Transform3D> poseRef, poseHalf, poseFull;
+  f64 errRef = 0.0, errHalf = 0.0, errFull = 0.0;
+  solveWith(0.0, errRef, poseRef);
+  solveWith(0.5, errHalf, poseHalf);
+  solveWith(1.0, errFull, poseFull);
+  const f64 dotRef = soleNowOf(poseRef).x * wantSole.x + soleNowOf(poseRef).y * wantSole.y +
+                     soleNowOf(poseRef).z * wantSole.z;
+  const Vec3 soleHalf = soleNowOf(poseHalf);
+  const f64 dotHalf = soleHalf.x * wantSole.x + soleHalf.y * wantSole.y + soleHalf.z * wantSole.z;
+  const Vec3 soleFull = soleNowOf(poseFull);
+  const f64 dotFull = soleFull.x * wantSole.x + soleFull.y * wantSole.y + soleFull.z * wantSole.z;
+  KIMIA_REQUIRE(errFull < 1e-3);       // end point preserved through the alignment
+  KIMIA_REQUIRE(dotFull > 0.998);      // sole aligned to the tilted normal (< ~3.6 deg)
+  KIMIA_REQUIRE(dotHalf > dotRef);     // half weight lands strictly between
+  KIMIA_REQUIRE(dotHalf < dotFull);
 }
