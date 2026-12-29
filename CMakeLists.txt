@@ -370,6 +370,7 @@ add_library(kimia_assets STATIC
     Engine/Graphics/src/Animator.cpp
     Engine/Assets/src/AssetPipeline.cpp
     Engine/Assets/src/CharacterFormats.cpp
+    Engine/Assets/src/CharacterValidation.cpp
     Engine/Assets/src/TextureCook.cpp
     Engine/Assets/src/Audio.cpp
     Engine/Assets/src/AssetManager.cpp
@@ -421,6 +422,7 @@ add_executable(kimia_tests
     Tests/src/FrameGenTests.cpp
     Tests/src/FrameInterpolationTests.cpp
     Tests/src/CharacterFormatTests.cpp
+    Tests/src/CharacterValidationTests.cpp
     Tests/src/DenoiseTests.cpp
     Tests/src/MeshDetailTests.cpp
     Tests/src/MeshProcessingTests.cpp

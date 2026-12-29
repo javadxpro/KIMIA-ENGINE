@@ -810,6 +810,36 @@ KIMIA_TEST(kchar_character_plays_kanim_through_world_triggers) {
   MeshData poseD;
   KIMIA_REQUIRE(editor.posedMesh("Hero", poseD));
 
+  // Retargeted playback through the World: the clip names a bone the
+  // character does not have ("Arm_L") and its retarget table maps it onto
+  // "mixamorig:Arm" — the runtime applies the map when binding.
+  {
+    KanimClip retargeted = makeWaveClip43("retargetwave", true, "Arm_L");
+    retargeted.retarget.push_back(assets::KanimRetargetEntry{"Arm_L", "mixamorig:Arm"});
+    const std::string retargetPath = tmpPath("retarget43.kanim");
+    std::string saveError;
+    KIMIA_REQUIRE(assets::saveAnimationFile(retargetPath, retargeted, saveError));
+    const std::string worldPath2 = tmpPath("kchar_retarget.kimia");
+    const std::string text2 =
+        "# KIMIA scene v1\n# name KcharRetarget\n"
+        "e \"Ground\" mesh plane pos 0.000000 0.000000 0.000000 scale 30.000000 1.000000 30.000000 "
+        "color 0.100000 0.350000 0.120000 rough 0.900000\n"
+        "e \"Hero\" mesh cube pos 0.000000 0.000000 0.000000 scale 1.000000 1.000000 1.000000 meshfile \"" +
+        files.character +
+        "\" color 0.900000 0.800000 0.700000 rough 0.600000"
+        " anim \"retargetwave\" \"retarget\" loop 1.000000 \"" +
+        retargetPath + "\"\n";
+    KIMIA_REQUIRE(writeText43(worldPath2, text2));
+    WorldEditor retargetEditor;
+    KIMIA_REQUIRE(retargetEditor.loadWorld(worldPath2, error));
+    KIMIA_REQUIRE(retargetEditor.enterPlayMode());
+    KIMIA_REQUIRE(retargetEditor.fireTrigger("retarget") >= 1U);
+    retargetEditor.update(0.3);
+    MeshData posedRetarget;
+    KIMIA_REQUIRE(retargetEditor.posedMesh("Hero", posedRetarget));
+    KIMIA_REQUIRE(retargetEditor.lastAnimationError().empty());
+  }
+
   // A clip for a skeleton that is not there fails loudly and poses nothing:
   // the diagnostic names the mismatch instead of freezing in a fake pose.
   KIMIA_REQUIRE(editor.fireTrigger("bad") >= 1U);
@@ -862,21 +892,64 @@ KIMIA_TEST(kchar_squad_drives_character_gait_from_kanim_clips) {
   KIMIA_REQUIRE(play.enterPlayMode());
 
   bool sawClip = false;
+  bool sawIdle = false;
+  bool sawWalk = false;
+  bool sawRun = false;
   f64 bestDelta = 0.0;
-  for (i32 f = 0; f < 900 && bestDelta <= 0.05; ++f) {
+  for (i32 f = 0; f < 1800 && (bestDelta <= 0.05 || !sawRun); ++f) {
     play.update(1.0 / 60.0);
     for (const u32 id : play.squadIds()) {
       if (id == kPrimaryCharacter) continue;
       if (play.characterClip(id) != "wave") continue;
       sawClip = true;
+      switch (play.gaitState(id)) {
+        case WorldEditor::Gait::Idle: sawIdle = true; break;
+        case WorldEditor::Gait::Walk: sawWalk = true; break;
+        case WorldEditor::Gait::Run:
+        case WorldEditor::Gait::Sprint: sawRun = true; break;
+        case WorldEditor::Gait::Stopping: break;
+      }
       MeshData pose;
       if (play.posedCharacterMesh(id, pose)) {
         bestDelta = std::max(bestDelta, maxVertexDelta43(pose, bind->skinned.bindMesh));
       }
     }
   }
+  if (!sawIdle) {
+    // A live match may never stand still long enough to read Idle; switch
+    // the AI off and let the bodies settle — Stopping hands back to Idle,
+    // which is the transition under test.
+    play.setAiSkill(0.0);
+    for (i32 f = 0; f < 600 && !sawIdle; ++f) {
+      play.update(1.0 / 60.0);
+      for (const u32 id : play.squadIds()) {
+        if (id == kPrimaryCharacter) continue;
+        if (play.characterClip(id) != "wave") continue;
+        if (play.gaitState(id) == WorldEditor::Gait::Idle) sawIdle = true;
+      }
+    }
+  }
+  if (!sawWalk) {
+    // AI pace is playerSpeed * 0.92 * skill (Ai.cpp), so skill 0.2 puts every
+    // moving body at ~18% of the run reference — squarely in the Walk band
+    // (10–30%), which a full-speed chase jumps straight over.
+    play.setAiSkill(0.2);
+    for (i32 f = 0; f < 900 && !sawWalk; ++f) {
+      play.update(1.0 / 60.0);
+      for (const u32 id : play.squadIds()) {
+        if (id == kPrimaryCharacter) continue;
+        if (play.characterClip(id) != "wave") continue;
+        if (play.gaitState(id) == WorldEditor::Gait::Walk) sawWalk = true;
+      }
+    }
+  }
   KIMIA_REQUIRE(sawClip);          // gait machinery bound the .kanim
   KIMIA_REQUIRE(bestDelta > 0.05); // ...and the mesh really posed from it
+  // One continuous session crossed Idle -> Walk -> Run on .kanim bindings:
+  // the gait hand-offs (and their Animator blends) ride the native format.
+  KIMIA_REQUIRE(sawIdle);
+  KIMIA_REQUIRE(sawWalk);
+  KIMIA_REQUIRE(sawRun);
 }
 
 }  // namespace

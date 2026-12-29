@@ -94,6 +94,7 @@ int main(int argc, char** argv) {
   i32 width = 640, height = 480, frames = 30, quality = 80;
   bool play = false, move = false;
   std::string dumpDir;
+  std::string triggerName;
   std::vector<std::string> positional;
   for (i32 i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
@@ -106,6 +107,8 @@ int main(int argc, char** argv) {
     else if (arg == "--move") move = true;
     else if (arg == "--dump" && i + 1 < argc && argv[i + 1][0] != '\0' &&
              std::string(argv[i + 1]).rfind("--", 0U) != 0U) dumpDir = argv[++i];
+    else if (arg == "--trigger" && i + 1 < argc && argv[i + 1][0] != '\0' &&
+             std::string(argv[i + 1]).rfind("--", 0U) != 0U) triggerName = argv[++i];
     else if (arg == "--assets" && i + 1 < argc && argv[i + 1][0] != '\0' &&
              std::string(argv[i + 1]).rfind("--", 0U) != 0U) assetRoot = argv[++i];
     else if (arg.rfind("--", 0U) == 0U) {
@@ -142,6 +145,13 @@ int main(int argc, char** argv) {
     return 1;
   }
   if (move) editor.setMoveInput(0.0, -1.0);
+  if (!triggerName.empty()) {
+    // Trigger clocks only advance in Play time (see WorldEditor::update), so
+    // a posed capture enters play mode first, editor-loaded or not.
+    if (!play) editor.enterPlayMode();
+    const u32 fired = editor.fireTrigger(triggerName);
+    std::printf("trigger '%s' fired on %u binding(s)\n", triggerName.c_str(), fired);
+  }
 
   RenderSceneBuilder sceneBuilder(editor.assetManager());
   CameraController camera;

@@ -524,38 +524,97 @@ void collectBoneNodes(const ufbx_scene* scene, std::vector<const ufbx_node*>& or
 bool splitSkinnedMaterialGroups(const MeshData& pose, const std::vector<SkinnedMaterialGroup>& groups,
                                 std::vector<MeshData>& out) {
   out.clear();
-  // Imported skinned geometry emits one unique vertex per triangle corner.
-  // Reject a mismatched or duplicate partition rather than dropping faces.
-  if (!pose.isValid() || groups.empty() || pose.indices.size() != pose.positions.size()) return false;
-  std::vector<bool> seen(pose.positions.size(), false);
-  usize total = 0U;
-  for (const auto& group : groups) {
-    if (group.vertices.size() % 3U != 0U) return false;
-    total += group.vertices.size();
-    for (const u32 index : group.vertices) {
-      if (static_cast<usize>(index) >= pose.positions.size() || pose.indices[index] != index || seen[index])
-        return false;
-      seen[index] = true;
+  // Two topologies share this split:
+  //   * imported FBX geometry emits one unique vertex per triangle corner
+  //     (indices are the identity), and each group lists its emitted
+  //     vertices in draw order;
+  //   * authored indexed geometry (.kchar) shares vertices between
+  //     triangles, and each group lists its bind vertices.
+  // Both must partition the vertex set exactly once — reject a mismatched
+  // or duplicate partition rather than dropping faces. In the indexed case
+  // a triangle must also sit wholly inside one group (our merged parts
+  // never share faces, so this holds by construction).
+  if (!pose.isValid() || groups.empty() || pose.indices.size() % 3U != 0U) return false;
+  std::vector<i64> groupOf(pose.positions.size(), -1);
+  for (usize g = 0; g < groups.size(); ++g) {
+    for (const u32 index : groups[g].vertices) {
+      if (static_cast<usize>(index) >= pose.positions.size() || groupOf[index] >= 0) return false;
+      groupOf[index] = static_cast<i64>(g);
     }
   }
-  if (total != pose.indices.size()) return false;
+  for (const i64 assigned : groupOf) {
+    if (assigned < 0) return false;  // a vertex no group claimed
+  }
+
+  bool identitySoup = pose.indices.size() == pose.positions.size();
+  if (identitySoup) {
+    for (usize i = 0; i < pose.indices.size(); ++i) {
+      if (pose.indices[i] != i) {
+        identitySoup = false;
+        break;
+      }
+    }
+  }
   out.reserve(groups.size());
-  for (const auto& group : groups) {
-    if (group.vertices.empty()) continue;
-    MeshData part;
-    part.name = pose.name;
-    part.materialName = group.materialName;
-    part.positions.reserve(group.vertices.size());
-    part.normals.reserve(group.vertices.size());
-    if (!pose.uvs.empty()) part.uvs.reserve(group.vertices.size());
-    part.indices.reserve(group.vertices.size());
-    for (const u32 index : group.vertices) {
+  if (identitySoup) {
+    // The original FBX emission order, byte-for-byte: group vertices in
+    // listed order with sequential indices.
+    for (const auto& group : groups) {
+      if (group.vertices.empty()) continue;
+      if (group.vertices.size() % 3U != 0U) {
+        out.clear();
+        return false;
+      }
+      MeshData part;
+      part.name = pose.name;
+      part.materialName = group.materialName;
+      part.positions.reserve(group.vertices.size());
+      part.normals.reserve(group.vertices.size());
+      if (!pose.uvs.empty()) part.uvs.reserve(group.vertices.size());
+      part.indices.reserve(group.vertices.size());
+      for (const u32 index : group.vertices) {
+        part.indices.push_back(static_cast<u32>(part.positions.size()));
+        part.positions.push_back(pose.positions[index]);
+        part.normals.push_back(pose.normals[index]);
+        if (!pose.uvs.empty()) part.uvs.push_back(pose.uvs[index]);
+      }
+      out.push_back(std::move(part));
+    }
+    return !out.empty();
+  }
+
+  // Indexed emission: walk triangles in pose order, copying each corner
+  // into its group's part (soup per part, like the FBX path produces).
+  std::vector<MeshData> parts(groups.size());
+  for (usize g = 0; g < groups.size(); ++g) {
+    parts[g].name = pose.name;
+    parts[g].materialName = groups[g].materialName;
+  }
+  for (usize t = 0; t < pose.indices.size(); t += 3U) {
+    const u32 a = pose.indices[t];
+    const u32 b = pose.indices[t + 1U];
+    const u32 c = pose.indices[t + 2U];
+    if (static_cast<usize>(a) >= pose.positions.size() ||
+        static_cast<usize>(b) >= pose.positions.size() ||
+        static_cast<usize>(c) >= pose.positions.size()) {
+      out.clear();
+      return false;
+    }
+    const i64 g = groupOf[a];
+    if (groupOf[b] != g || groupOf[c] != g) {
+      out.clear();
+      return false;  // a face straddles two materials: refuse, never tear it
+    }
+    MeshData& part = parts[static_cast<usize>(g)];
+    for (const u32 index : {a, b, c}) {
       part.indices.push_back(static_cast<u32>(part.positions.size()));
       part.positions.push_back(pose.positions[index]);
       part.normals.push_back(pose.normals[index]);
       if (!pose.uvs.empty()) part.uvs.push_back(pose.uvs[index]);
     }
-    out.push_back(std::move(part));
+  }
+  for (MeshData& part : parts) {
+    if (!part.positions.empty()) out.push_back(std::move(part));
   }
   return !out.empty();
 }

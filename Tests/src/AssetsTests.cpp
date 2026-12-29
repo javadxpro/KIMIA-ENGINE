@@ -937,6 +937,45 @@ KIMIA_TEST(pipeline_kanim_loads_and_binds_to_a_skeleton) {
   KIMIA_REQUIRE(error.find("no track matches") != std::string::npos);
 }
 
+KIMIA_TEST(pipeline_split_handles_indexed_geometry_and_rejects_straddling_faces) {
+  // Stage 44 fix: authored (.kchar) poses are indexed with shared vertices,
+  // unlike the FBX triangle soup splitSkinnedMaterialGroups was built for.
+  // The indexed path must split by group, stamp material names, and refuse
+  // a triangle that straddles two groups instead of tearing it.
+  kimia::MeshData pose;
+  pose.name = "indexed";
+  pose.positions = {Vec3{0.0, 0.0, 0.0}, Vec3{1.0, 0.0, 0.0}, Vec3{1.0, 1.0, 0.0},
+                    Vec3{0.0, 1.0, 0.0}, Vec3{2.0, 0.0, 0.0}, Vec3{2.0, 1.0, 0.0}};
+  pose.normals.assign(6U, Vec3{0.0, 0.0, 1.0});
+  pose.indices = {0U, 1U, 2U, 0U, 2U, 3U, 4U, 1U, 5U};  // third tri must fail: 1 is in group A, 4/5 in B
+
+  kimia::assets::SkinnedMaterialGroup groupA;
+  groupA.materialName = "red";
+  groupA.vertices = {0U, 1U, 2U, 3U};
+  kimia::assets::SkinnedMaterialGroup groupB;
+  groupB.materialName = "blue";
+  groupB.vertices = {4U, 5U};
+
+  std::vector<kimia::MeshData> parts;
+  KIMIA_REQUIRE(!kimia::assets::splitSkinnedMaterialGroups(pose, {groupA, groupB}, parts));
+  KIMIA_REQUIRE(parts.empty());
+
+  // Same groups, topology that respects them (B's triangle reuses vertex 4;
+  // degenerate area is the validator's business, not the splitter's).
+  pose.indices = {0U, 1U, 2U, 0U, 2U, 3U, 4U, 5U, 4U};
+  KIMIA_REQUIRE(kimia::assets::splitSkinnedMaterialGroups(pose, {groupA, groupB}, parts));
+  KIMIA_REQUIRE(parts.size() == 2U);
+  KIMIA_REQUIRE(parts[0].materialName == "red");
+  KIMIA_REQUIRE(parts[1].materialName == "blue");
+  KIMIA_REQUIRE(parts[0].positions.size() == 6U);  // two triangles, soup-emitted
+  KIMIA_REQUIRE(parts[1].positions.size() == 3U);
+  KIMIA_REQUIRE(parts[0].isValid());
+  KIMIA_REQUIRE(parts[1].isValid());
+  // Corner copies carry the source vertex data.
+  KIMIA_REQUIRE(near3(parts[0].positions[1], pose.positions[1]));
+  KIMIA_REQUIRE(near3(parts[1].positions[0], pose.positions[4]));
+}
+
 KIMIA_TEST(pipeline_kchar_conversion_rejects_out_of_range_skin_bone) {
   // The parser already refuses this in a file; the converter refuses it in
   // code-built assets too, instead of handing the skinner a wild index.
