@@ -1,6 +1,7 @@
 #pragma once
 
 #include <kimia/Audio.h>
+#include <kimia/CharacterFormats.h>
 #include <kimia/GraphicsTypes.h>
 #include <kimia/Image.h>
 #include <kimia/Mesh.h>
@@ -13,7 +14,7 @@
 namespace kimia {
 namespace assets {
 
-enum class AssetType { Mesh, Image, Audio };
+enum class AssetType { Mesh, Image, Audio, Character, Animation };
 
 // Case-insensitive extension detection. Returns nullopt for unknown types.
 // `.mtl` is auxiliary (read through its OBJ); `.blend` is documented as an
@@ -92,6 +93,49 @@ std::optional<SkinnedAsset> loadFBXSkinned(const std::string& path, std::string&
 // empty when groups/topology are incompatible; caller can draw the whole pose.
 bool splitSkinnedMaterialGroups(const MeshData& pose, const std::vector<SkinnedMaterialGroup>& groups,
                                 std::vector<MeshData>& out);
+
+// --- KIMIA character/animation formats (stage 43): .kchar / .kanim ---
+//
+// The native text formats join the pipeline as first-class citizens next to
+// FBX, never instead of it: a .kchar converts to the same SkinnedMesh /
+// MeshAsset the FBX importer produces, and a .kanim binds (by bone name,
+// through its retarget map) to the engine AnimationClip the Animator plays.
+// See Documentation/KcharRuntime.md for the runtime contract.
+
+// Parses a .kchar file. Material albedo_texture paths are resolved against
+// the character file's own directory, so a shipped pack keeps working when
+// the engine's working directory is elsewhere (the same rule the OBJ loader
+// applies to MTL textures). Texture pixels are NOT read here — that stays
+// the image loader's/cache's job, exactly as for FBX materials.
+std::optional<CharacterAsset> loadCharacterAsset(const std::string& path, std::string& error);
+
+// Parses a .kanim file into its named-track form. Binding to a concrete
+// skeleton happens later (bindKanimToSkeleton / loadBoundKanim), because one
+// clip file can target many rigs.
+std::optional<KanimClip> loadAnimationAsset(const std::string& path, std::string& error);
+
+// Merges a character's parts into one skinned mesh bound to its skeleton:
+// vertices are concatenated with index offsets, per-part skins are carried
+// over (a part without skin lines is rigid, like an unskinned FBX node), and
+// one material group is emitted per part with that part's first-vertex
+// range. Transactional: `out` is untouched on failure. A character with no
+// skeleton yields a valid SkinnedAsset whose skeleton is empty (callers
+// treat it as a rigid model, the same way an FBX without a deformer reads).
+bool characterToSkinnedAsset(const CharacterAsset& character, SkinnedAsset& out, std::string& error);
+
+// The same merge as a plain (unskinned) MeshAsset: merged mesh, the material
+// table, and one sub-mesh per part when the character declares materials.
+bool characterToMeshAsset(const CharacterAsset& character, MeshAsset& out, std::string& error);
+
+// .kchar -> SkinnedAsset in one call (parse + convert). This is the runtime
+// entry point AssetManager::skinned() dispatches to for .kchar paths.
+std::optional<SkinnedAsset> loadCharacterSkinned(const std::string& path, std::string& error);
+
+// Loads a .kanim file and binds it to `target` in one call, producing the
+// AnimationClip shape the Animator consumes. Unmatched tracks are dropped
+// and reported; the bind fails only when no track matches at all.
+bool loadBoundKanim(const std::string& path, const Skeleton& target, AnimationClip& out,
+                    KanimApplyReport& report, std::string& error);
 
 // --- Images: .png / .jpg / .jpeg ---
 std::optional<Image> loadImage(const std::string& path, std::string& error);

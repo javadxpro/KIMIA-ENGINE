@@ -1341,6 +1341,16 @@ class WorldEditor {
   // The skeleton + clips of a model file, parsed once and kept: parsing
   // an FBX per frame would stall the phone. Null when the file holds none.
   const assets::SkinnedAsset* skinnedFor(const std::string& meshFile);
+  // Case-insensitive ".kanim" test for clip source files (stage 43): a
+  // .kanim binding is bound by bone name to the target skeleton instead of
+  // being looked up inside a SkinnedAsset's clip list.
+  static bool isKanimPath(const std::string& file);
+  // Loads (through the manager cache) and binds one .kanim to `skeleton`,
+  // caching the bound AnimationClip under `cacheKey` so the Animator's
+  // pointer stays stable. Null + `error` when the file cannot load or no
+  // track matches the skeleton.
+  const AnimationClip* boundKanimFor(const std::string& file, const Skeleton& skeleton,
+                                     const std::string& cacheKey, std::string& error);
   const assets::SkinnedAsset* skinnedForEntity(const EntityData& target);
   void startClip(const std::string& entityName, const std::string& clipName, bool loop, f64 speed);
   void startClipFrom(const std::string& entityName, const std::string& sourceFile,
@@ -1458,6 +1468,12 @@ class WorldEditor {
   // are NOT cached here: those go through assets_ (one cache for the whole
   // editor, including its failures).
   std::map<std::string, std::optional<assets::SkinnedAsset>> authorRigCache_;
+  // .kanim clips bound to a concrete skeleton (stage 43), keyed by
+  // "<entity>\x1f<file>": the bind depends on the target's bone indices, so
+  // one file can legitimately produce different bound clips per character.
+  // std::map nodes never move, which is what the Animator's clip pointers
+  // rely on.
+  std::map<std::string, AnimationClip> kanimBoundCache_;
   AssetManager assets_;
   std::vector<std::string> triggeredSounds_;
 

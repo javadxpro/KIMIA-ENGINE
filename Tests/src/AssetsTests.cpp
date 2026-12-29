@@ -612,6 +612,10 @@ KIMIA_TEST(pipeline_detects_types_case_insensitive) {
   KIMIA_REQUIRE(!kimia::assets::detectType("no_extension").has_value());
   KIMIA_REQUIRE(!kimia::assets::detectType("x.mtl").has_value());    // auxiliary, read via OBJ
   KIMIA_REQUIRE(!kimia::assets::detectType("x.blend").has_value());  // export path, not a format
+  KIMIA_REQUIRE(kimia::assets::detectType("hero.kchar") == kimia::assets::AssetType::Character);
+  KIMIA_REQUIRE(kimia::assets::detectType("Hero.KCHAR") == kimia::assets::AssetType::Character);
+  KIMIA_REQUIRE(kimia::assets::detectType("wave.kanim") == kimia::assets::AssetType::Animation);
+  KIMIA_REQUIRE(kimia::assets::detectType("wave.Kanim") == kimia::assets::AssetType::Animation);
 }
 
 KIMIA_TEST(pipeline_blend_error_points_at_the_export_path) {
@@ -779,4 +783,182 @@ KIMIA_TEST(shipped_asset_pack_all_models_load_recursively) {
   // validated above by the generic skinned-load checks.
   KIMIA_REQUIRE(objCount == 16U);
   (void)fbxCount;
+}
+
+// --- Native character/animation formats in the pipeline (stage 43) ---
+//
+// A .kchar must arrive at the same runtime shapes an FBX does: one merged
+// skinned mesh with per-part material groups, and a plain MeshAsset with
+// the material table. These tests pin the merge, not just the parse.
+
+namespace {
+
+void writeTextFile43(const std::string& path, const std::string& text) {
+  std::error_code error;
+  std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);
+  std::ofstream out(path, std::ios::binary);
+  out << text;
+}
+
+const char* kMiniKchar43 = R"(kchar 1
+name mini
+units meters
+handedness right
+upaxis y
+skeleton
+bone root -1 0 0 0 0 0 0 1 1 1 1
+bone arm 0 1 0 0 0 0 0 1 1 1 1
+end
+mesh body 3 1
+material skin
+v 2 0 0
+v 2 1 0
+v 3 0 0
+n 0 0 1
+n 0 0 1
+n 0 0 1
+i 0 1 2
+end
+mesh plate 3 1
+material metal
+v 0 0 2
+v 0 1 2
+v 1 0 2
+n 0 0 1
+n 0 0 1
+n 0 0 1
+i 0 1 2
+end
+skin body
+0 0 0.25 1 0.75
+1 1 1.0
+2 0 1.0
+end
+material skin
+albedo 0.8 0.6 0.5
+albedo_texture tex/body.png
+end
+material metal
+albedo 0.4 0.4 0.45
+end
+)";
+
+const char* kWaveKanim43 = R"(kanim 1
+profile kimia
+name wave
+units meters
+handedness right
+upaxis y
+duration 1.0
+loop true
+track arm
+key 0 1 0 0 0 0 0 1 1 1 1
+key 1 1 0 0 0 0.7071068 0 0.7071068 1 1 1
+end
+)";
+
+}  // namespace
+
+KIMIA_TEST(pipeline_kchar_merges_into_skinned_and_mesh_assets) {
+  const std::string dir = std::string(KIMIA_TEST_TMP) + "/kchar43";
+  const std::string path = dir + "/mini.kchar";
+  writeTextFile43(path, kMiniKchar43);
+
+  std::string error;
+  const auto character = kimia::assets::loadCharacterAsset(path, error);
+  KIMIA_REQUIRE(character.has_value());
+  KIMIA_REQUIRE(character->parts.size() == 2U);
+  // The texture path resolves against the character's own directory.
+  KIMIA_REQUIRE(character->materials.size() == 2U);
+  KIMIA_REQUIRE(character->materials[0].texturePath == dir + "/tex/body.png");
+
+  const auto skinned = kimia::assets::loadCharacterSkinned(path, error);
+  KIMIA_REQUIRE(skinned.has_value());
+  KIMIA_REQUIRE(skinned->skinned.skeleton.bones.size() == 2U);
+  KIMIA_REQUIRE(skinned->skinned.isValid());
+  // Both parts merged in order, indices offset by the first part's count.
+  KIMIA_REQUIRE(skinned->skinned.bindMesh.positions.size() == 6U);
+  KIMIA_REQUIRE(skinned->skinned.bindMesh.indices.size() == 6U);
+  KIMIA_REQUIRE(skinned->skinned.bindMesh.indices[3] == 3U);
+  KIMIA_REQUIRE(skinned->skinned.bindMesh.indices[5] == 5U);
+  // Skin bindings ride along; the rigid plate keeps zero weights.
+  KIMIA_REQUIRE(skinned->skinned.skins.size() == 6U);
+  KIMIA_REQUIRE(std::abs(skinned->skinned.skins[0].totalWeight() - 1.0) < 1e-9);
+  KIMIA_REQUIRE(skinned->skinned.skins[3].totalWeight() == 0.0);
+  // One material group per part, covering exactly that part's vertices.
+  KIMIA_REQUIRE(skinned->materialGroups.size() == 2U);
+  KIMIA_REQUIRE(skinned->materialGroups[0].materialName == "skin");
+  KIMIA_REQUIRE(skinned->materialGroups[0].vertices.size() == 3U);
+  KIMIA_REQUIRE(skinned->materialGroups[0].vertices[0] == 0U);
+  KIMIA_REQUIRE(skinned->materialGroups[1].materialName == "metal");
+  KIMIA_REQUIRE(skinned->materialGroups[1].vertices[0] == 3U);
+  KIMIA_REQUIRE(!skinned->hasAnimation());  // clips arrive as .kanim, not inside
+
+  kimia::assets::MeshAsset meshAsset;
+  KIMIA_REQUIRE(kimia::assets::characterToMeshAsset(*character, meshAsset, error));
+  KIMIA_REQUIRE(meshAsset.mesh.positions.size() == 6U);
+  KIMIA_REQUIRE(meshAsset.materials.size() == 2U);
+  KIMIA_REQUIRE(meshAsset.subMeshes.size() == 2U);
+  KIMIA_REQUIRE(meshAsset.subMeshes[1].materialName == "metal");
+  KIMIA_REQUIRE(kimia::assets::splitsByMaterial(meshAsset));
+}
+
+KIMIA_TEST(pipeline_kanim_loads_and_binds_to_a_skeleton) {
+  const std::string dir = std::string(KIMIA_TEST_TMP) + "/kchar43";
+  const std::string kanimPath = dir + "/wave.kanim";
+  writeTextFile43(kanimPath, kWaveKanim43);
+
+  std::string error;
+  const auto named = kimia::assets::loadAnimationAsset(kanimPath, error);
+  KIMIA_REQUIRE(named.has_value());
+  KIMIA_REQUIRE(named->name == "wave");
+  KIMIA_REQUIRE(named->tracks.size() == 1U);
+  KIMIA_REQUIRE(named->tracks[0].bone == "arm");
+
+  const auto skinned = kimia::assets::loadCharacterSkinned(dir + "/mini.kchar", error);
+  KIMIA_REQUIRE(skinned.has_value());
+  kimia::AnimationClip bound;
+  kimia::assets::KanimApplyReport report;
+  KIMIA_REQUIRE(kimia::assets::loadBoundKanim(kanimPath, skinned->skinned.skeleton, bound, report, error));
+  KIMIA_REQUIRE(report.matchedTracks == 1U);
+  KIMIA_REQUIRE(report.unmatchedTracks.empty());
+  KIMIA_REQUIRE(bound.tracks.size() == 1U);
+  KIMIA_REQUIRE(bound.tracks[0].bone == 1);  // "arm" is bone index 1
+  KIMIA_REQUIRE(bound.name == "wave");
+  KIMIA_REQUIRE(std::abs(bound.duration - 1.0) < 1e-12);
+  KIMIA_REQUIRE(bound.loop);
+
+  // A clip whose bones match nothing refuses to bind, loudly.
+  writeTextFile43(dir + "/alien.kanim",
+                  "kanim 1\nprofile kimia\nname alien\nduration 0.5\nloop false\n"
+                  "track wing\nkey 0 0 0 0 0 0 0 1 1 1 1\nkey 0.5 0 0 0 0 0 0 1 1 1 1\nend\n");
+  KIMIA_REQUIRE(!kimia::assets::loadBoundKanim(dir + "/alien.kanim", skinned->skinned.skeleton, bound,
+                                               report, error));
+  KIMIA_REQUIRE(error.find("no track matches") != std::string::npos);
+}
+
+KIMIA_TEST(pipeline_kchar_conversion_rejects_out_of_range_skin_bone) {
+  // The parser already refuses this in a file; the converter refuses it in
+  // code-built assets too, instead of handing the skinner a wild index.
+  kimia::assets::CharacterAsset character;
+  character.header.name = "broken";
+  kimia::Bone bone;
+  bone.name = "root";
+  bone.restPose.scale = Vec3{1.0, 1.0, 1.0};
+  character.skeleton.bones.push_back(bone);
+  kimia::assets::CharacterPart part;
+  part.name = "body";
+  part.mesh.positions = {Vec3{0.0, 0.0, 0.0}, Vec3{1.0, 0.0, 0.0}, Vec3{0.0, 1.0, 0.0}};
+  part.mesh.normals = {Vec3{0.0, 0.0, 1.0}, Vec3{0.0, 0.0, 1.0}, Vec3{0.0, 0.0, 1.0}};
+  part.mesh.indices = {0U, 1U, 2U};
+  kimia::VertexSkin skin;
+  skin.bones[0] = 7U;  // the skeleton has one bone
+  skin.weights[0] = 1.0;
+  part.skins = {skin, skin, skin};
+  character.parts.push_back(part);
+
+  kimia::assets::SkinnedAsset out;
+  std::string error;
+  KIMIA_REQUIRE(!kimia::assets::characterToSkinnedAsset(character, out, error));
+  KIMIA_REQUIRE(error.find("bone 7") != std::string::npos);
 }

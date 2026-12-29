@@ -2,7 +2,10 @@
 
 #include <kimia/AssetPipeline.h>
 #include <kimia/CharacterFormats.h>
+#include <kimia/World.h>
+#include <kimia/WorldIO.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -666,6 +669,214 @@ KIMIA_TEST(character_samples_load_and_animate) {
       std::chrono::duration<f64, std::micro>(t2 - t1).count() / 2000.0;
   std::printf("NOTE kchar parse+write cycle: %.1f us/file\n", charUs);
   std::printf("NOTE kanim parse+write cycle: %.1f us/file\n", animUs);
+}
+
+// --- Stage 43: the formats in the WORLD, not just the parser ---
+//
+// Everything above proves the files parse. These two prove the point of the
+// stage: a .kchar named in meshfile and .kanim files named in anim lines
+// play through the real WorldEditor — triggers, the Animator, and the
+// character gait machinery — with geometry that actually moves.
+
+using test::tmpPath;
+
+struct RuntimeAssets43 {
+  std::string character;
+  std::string wave;      // looping swing on mixamorig:Arm
+  std::string waveonce;  // one-shot twin
+  std::string badwave;   // tracks a bone the sample skeleton does not have
+};
+
+KanimClip makeWaveClip43(const std::string& name, bool loop, const std::string& bone) {
+  KanimClip clip;
+  clip.header.units = assets::CharacterUnits::Meters;
+  clip.header.handedness = assets::CharacterHandedness::Right;
+  clip.header.upAxis = assets::CharacterUpAxis::Y;
+  clip.profile = KanimProfile::Kimia;
+  clip.name = name;
+  clip.duration = 1.0;
+  clip.loop = loop;
+  KanimNamedTrack track;
+  track.bone = bone;
+  BoneKey first;
+  first.time = 0.0;
+  first.pose.position = Vec3{1.0, 0.0, 0.0};
+  first.pose.rotation = Quat{0.0, 0.0, 0.0, 1.0};
+  first.pose.scale = Vec3{1.0, 1.0, 1.0};
+  BoneKey mid;
+  mid.time = 0.5;
+  mid.pose.position = Vec3{1.0, 0.0, 0.0};
+  mid.pose.rotation = Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, 1.5707963);
+  mid.pose.scale = Vec3{1.0, 1.0, 1.0};
+  BoneKey last;
+  last.time = 1.0;
+  last.pose.position = Vec3{1.0, 0.0, 0.0};
+  last.pose.rotation = Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, 3.1415926);
+  last.pose.scale = Vec3{1.0, 1.0, 1.0};
+  track.keys = {first, mid, last};
+  clip.tracks.push_back(track);
+  return clip;
+}
+
+RuntimeAssets43 writeRuntimeAssets43() {
+  RuntimeAssets43 out;
+  out.character = tmpPath("hero43.kchar");
+  out.wave = tmpPath("wave43.kanim");
+  out.waveonce = tmpPath("waveonce43.kanim");
+  out.badwave = tmpPath("badwave43.kanim");
+  std::string error;
+  KIMIA_REQUIRE(assets::saveCharacterFile(out.character, makeSampleCharacter(), error));
+  KIMIA_REQUIRE(assets::saveAnimationFile(out.wave, makeWaveClip43("wave", true, "mixamorig:Arm"), error));
+  KIMIA_REQUIRE(
+      assets::saveAnimationFile(out.waveonce, makeWaveClip43("waveonce", false, "mixamorig:Arm"), error));
+  KIMIA_REQUIRE(
+      assets::saveAnimationFile(out.badwave, makeWaveClip43("badwave", false, "no_such_bone"), error));
+  return out;
+}
+
+bool writeText43(const std::string& path, const std::string& text) {
+  std::FILE* out = std::fopen(path.c_str(), "wb");
+  if (out == nullptr) return false;
+  const bool ok = std::fwrite(text.data(), 1U, text.size(), out) == text.size();
+  std::fclose(out);
+  return ok;
+}
+
+f64 maxVertexDelta43(const MeshData& a, const MeshData& b) {
+  f64 best = 0.0;
+  const usize count = std::min(a.positions.size(), b.positions.size());
+  for (usize v = 0; v < count; ++v) {
+    const Vec3 d = a.positions[v] - b.positions[v];
+    best = std::max(best, d.length());
+  }
+  return best;
+}
+
+KIMIA_TEST(kchar_character_plays_kanim_through_world_triggers) {
+  const RuntimeAssets43 files = writeRuntimeAssets43();
+  const std::string worldPath = tmpPath("kchar_runtime.kimia");
+  const std::string text =
+      "# KIMIA scene v1\n"
+      "# name KcharRuntime\n"
+      "e \"Ground\" mesh plane pos 0.000000 0.000000 0.000000 scale 30.000000 1.000000 30.000000 "
+      "color 0.100000 0.350000 0.120000 rough 0.900000\n"
+      "e \"Hero\" mesh cube pos 0.000000 0.000000 0.000000 scale 1.000000 1.000000 1.000000 meshfile \"" +
+      files.character +
+      "\" color 0.900000 0.800000 0.700000 rough 0.600000"
+      " anim \"wave\" \"idle\" loop 1.000000 \"" +
+      files.wave + "\" anim \"waveonce\" \"kick\" once 1.000000 \"" + files.waveonce +
+      "\" anim \"badwave\" \"bad\" once 1.000000 \"" + files.badwave + "\"\n";
+  KIMIA_REQUIRE(writeText43(worldPath, text));
+
+  WorldEditor editor;
+  std::string error;
+  KIMIA_REQUIRE(editor.loadWorld(worldPath, error));
+  KIMIA_REQUIRE(editor.enterPlayMode());  // trigger clocks run in Play time
+  // The character file is a meshfile like any FBX: skeleton, clips list.
+  KIMIA_REQUIRE(editor.hasSkeleton("Hero"));
+  const std::vector<std::string> clips = editor.animationClips("Hero");
+  KIMIA_REQUIRE(std::find(clips.begin(), clips.end(), "wave") != clips.end());
+  KIMIA_REQUIRE(std::find(clips.begin(), clips.end(), "waveonce") != clips.end());
+
+  const auto bind = assets::loadCharacterSkinned(files.character, error);
+  KIMIA_REQUIRE(bind.has_value());
+
+  // Trigger-fired loop, posed by the Animator and skinned into geometry.
+  KIMIA_REQUIRE(editor.fireTrigger("idle") >= 1U);
+  editor.update(0.25);
+  MeshData poseA;
+  KIMIA_REQUIRE(editor.posedMesh("Hero", poseA));
+  KIMIA_REQUIRE(poseA.positions.size() == bind->skinned.bindMesh.positions.size());
+  editor.update(0.35);
+  MeshData poseB;
+  KIMIA_REQUIRE(editor.posedMesh("Hero", poseB));
+  KIMIA_REQUIRE(maxVertexDelta43(poseA, poseB) > 0.01);  // the swing advances
+  KIMIA_REQUIRE(maxVertexDelta43(poseB, bind->skinned.bindMesh) > 0.05);
+
+  // One-shot trigger clip, reported as playing under its source file.
+  KIMIA_REQUIRE(editor.fireTrigger("kick") >= 1U);
+  editor.update(0.1);
+  MeshData poseC;
+  KIMIA_REQUIRE(editor.posedMesh("Hero", poseC));
+  bool sawOnce = false;
+  for (const std::string& playing : editor.playingAnimations())
+    sawOnce = sawOnce || playing.find("waveonce") != std::string::npos;
+  KIMIA_REQUIRE(sawOnce);
+
+  // Direct playClip with only the .kanim path: the compatible character is
+  // found by bone-name binding, the same way a loose FBX clip finds one.
+  editor.playClip(files.wave, "wave", "");
+  editor.update(0.1);
+  MeshData poseD;
+  KIMIA_REQUIRE(editor.posedMesh("Hero", poseD));
+
+  // A clip for a skeleton that is not there fails loudly and poses nothing:
+  // the diagnostic names the mismatch instead of freezing in a fake pose.
+  KIMIA_REQUIRE(editor.fireTrigger("bad") >= 1U);
+  editor.update(0.05);
+  MeshData poseE;
+  KIMIA_REQUIRE(!editor.posedMesh("Hero", poseE));
+  KIMIA_REQUIRE(editor.lastAnimationError().find("cannot play") != std::string::npos);
+  KIMIA_REQUIRE(editor.lastAnimationError().find("no_such_bone") != std::string::npos);
+}
+
+KIMIA_TEST(kchar_squad_drives_character_gait_from_kanim_clips) {
+  // The match-character half: the role entity ("Squad") carries a .kchar as
+  // meshfile and .kanim bindings for the gait triggers, and AI bodies pose
+  // from them through bindAnimComponent — no FBX anywhere on the path.
+  const RuntimeAssets43 files = writeRuntimeAssets43();
+  WorldEditor editor;
+  std::string error;
+  KIMIA_REQUIRE(editor.loadWorld("Worlds/street_iran.kimia", error));
+  std::string saved;
+  KIMIA_REQUIRE(WorldIO::save(editor.world(), saved));
+  std::string text;
+  usize cursor = 0U;
+  while (cursor <= saved.size()) {
+    const usize end = saved.find('\n', cursor);
+    const std::string line =
+        saved.substr(cursor, end == std::string::npos ? std::string::npos : end - cursor);
+    if (line.rfind("e \"Squad\"", 0U) != 0U) {
+      text += line;
+      text += "\n";
+    }
+    if (end == std::string::npos) break;
+    cursor = end + 1U;
+  }
+  text +=
+      "e \"Squad\" mesh cube pos 0.000000 0.000000 0.000000 scale 1.000000 1.000000 1.000000 meshfile \"" +
+      files.character +
+      "\" color 0.250000 0.450000 0.950000 rough 0.600000"
+      " anim \"wave\" \"idle\" loop 1.000000 \"" +
+      files.wave + "\" anim \"wave\" \"walk\" loop 1.000000 \"" + files.wave +
+      "\" anim \"wave\" \"run\" loop 1.000000 \"" +
+      files.wave + "\"\n";
+  const std::string worldPath = tmpPath("kchar_gait.kimia");
+  KIMIA_REQUIRE(writeText43(worldPath, text));
+
+  WorldEditor play;
+  KIMIA_REQUIRE(play.loadWorld(worldPath, error));
+  const auto bind = assets::loadCharacterSkinned(files.character, error);
+  KIMIA_REQUIRE(bind.has_value());
+  play.setAiSkill(0.6);
+  KIMIA_REQUIRE(play.enterPlayMode());
+
+  bool sawClip = false;
+  f64 bestDelta = 0.0;
+  for (i32 f = 0; f < 900 && bestDelta <= 0.05; ++f) {
+    play.update(1.0 / 60.0);
+    for (const u32 id : play.squadIds()) {
+      if (id == kPrimaryCharacter) continue;
+      if (play.characterClip(id) != "wave") continue;
+      sawClip = true;
+      MeshData pose;
+      if (play.posedCharacterMesh(id, pose)) {
+        bestDelta = std::max(bestDelta, maxVertexDelta43(pose, bind->skinned.bindMesh));
+      }
+    }
+  }
+  KIMIA_REQUIRE(sawClip);          // gait machinery bound the .kanim
+  KIMIA_REQUIRE(bestDelta > 0.05); // ...and the mesh really posed from it
 }
 
 }  // namespace

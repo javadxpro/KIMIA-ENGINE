@@ -404,6 +404,8 @@ std::optional<AssetType> detectType(const std::string& path) {
   if (ext == ".obj" || ext == ".fbx") return AssetType::Mesh;
   if (ext == ".png" || ext == ".jpg" || ext == ".jpeg") return AssetType::Image;
   if (ext == ".wav" || ext == ".mp3" || ext == ".ogg" || ext == ".flac") return AssetType::Audio;
+  if (ext == ".kchar") return AssetType::Character;
+  if (ext == ".kanim") return AssetType::Animation;
   return std::nullopt;  // .mtl (auxiliary), .blend (export path), unknown
 }
 
@@ -865,6 +867,167 @@ std::optional<MeshAsset> loadOBJAsset(const std::string& path, std::string& erro
 
 std::optional<MeshAsset> loadFBXAsset(const std::string& path, std::string& error) {
   return loadFBXImpl(path, error);
+}
+
+// --- KIMIA character/animation formats (.kchar / .kanim) ---
+//
+// The merge below is the one place a CharacterAsset becomes engine geometry.
+// Parts are concatenated in file order with remapped indices; a part with no
+// skin lines contributes zero-weight vertices, which skinMesh leaves rigid
+// in the bind pose — the same treatment an unskinned FBX node gets.
+
+namespace {
+
+struct CharacterMerge {
+  MeshData mesh;
+  // One (firstVertex, vertexCount) range per part, in part order.
+  std::vector<std::pair<u32, u32>> partRanges;
+};
+
+bool mergeCharacterParts(const CharacterAsset& character, CharacterMerge& out, std::string& error) {
+  if (character.parts.empty()) {
+    error = "character '" + character.header.name + "' has no mesh parts";
+    return false;
+  }
+  // UVs are all-or-nothing in MeshData: if any part carries them, every part
+  // is padded to match so the merged mesh stays valid.
+  bool anyUvs = false;
+  for (const CharacterPart& part : character.parts) {
+    if (!part.mesh.isValid()) {
+      error = "character part '" + part.name + "' is not a valid mesh";
+      return false;
+    }
+    anyUvs = anyUvs || !part.mesh.uvs.empty();
+  }
+  CharacterMerge merged;
+  merged.mesh.name = character.header.name;
+  for (const CharacterPart& part : character.parts) {
+    const u32 base = static_cast<u32>(merged.mesh.positions.size());
+    const usize count = part.mesh.positions.size();
+    merged.mesh.positions.insert(merged.mesh.positions.end(), part.mesh.positions.begin(),
+                                 part.mesh.positions.end());
+    merged.mesh.normals.insert(merged.mesh.normals.end(), part.mesh.normals.begin(), part.mesh.normals.end());
+    if (anyUvs) {
+      if (part.mesh.uvs.size() == count) {
+        merged.mesh.uvs.insert(merged.mesh.uvs.end(), part.mesh.uvs.begin(), part.mesh.uvs.end());
+      } else {
+        merged.mesh.uvs.resize(merged.mesh.uvs.size() + count, Vec2{0.0, 0.0});
+      }
+    }
+    for (const u32 index : part.mesh.indices) merged.mesh.indices.push_back(base + index);
+    merged.partRanges.push_back({base, static_cast<u32>(count)});
+  }
+  out = std::move(merged);
+  error.clear();
+  return true;
+}
+
+}  // namespace
+
+std::optional<CharacterAsset> loadCharacterAsset(const std::string& path, std::string& error) {
+  CharacterAsset asset;
+  if (!loadCharacterFile(path, asset, error)) return std::nullopt;
+  // Resolve albedo textures against the character's own directory, mirroring
+  // the OBJ loader's MTL rule: a pack that ships textures next to its .kchar
+  // loads from any working directory.
+  const usize slash = path.find_last_of("/\\");
+  if (slash != std::string::npos && slash > 0U) {
+    const std::string directory = path.substr(0U, slash);
+    for (MaterialData& material : asset.materials) {
+      if (!material.texturePath.empty() && material.texturePath.front() != '/' &&
+          material.texturePath.find(':') == std::string::npos) {
+        material.texturePath = directory + "/" + material.texturePath;
+      }
+    }
+  }
+  return asset;
+}
+
+std::optional<KanimClip> loadAnimationAsset(const std::string& path, std::string& error) {
+  KanimClip clip;
+  if (!loadAnimationFile(path, clip, error)) return std::nullopt;
+  return clip;
+}
+
+bool characterToSkinnedAsset(const CharacterAsset& character, SkinnedAsset& out, std::string& error) {
+  CharacterMerge merged;
+  if (!mergeCharacterParts(character, merged, error)) return false;
+  const usize boneCount = character.skeleton.bones.size();
+
+  SkinnedAsset asset;
+  asset.skinned.bindMesh = merged.mesh;
+  asset.skinned.skeleton = character.skeleton;
+  // NB: SkinnedAsset carries no material table (MeshAsset does); the posed
+  // draw path reads materials through meshAsset(), groups through here.
+  asset.skinned.skins.assign(merged.mesh.positions.size(), VertexSkin{});
+  for (usize p = 0; p < character.parts.size(); ++p) {
+    const CharacterPart& part = character.parts[p];
+    const u32 base = merged.partRanges[p].first;
+    const usize count = part.mesh.positions.size();
+    SkinnedMaterialGroup group;
+    group.materialName = part.mesh.materialName;
+    group.vertices.reserve(count);
+    for (usize v = 0; v < count; ++v) {
+      group.vertices.push_back(base + static_cast<u32>(v));
+      if (part.skins.empty()) continue;
+      const VertexSkin& skin = part.skins[v];
+      for (u32 i = 0; i < kMaxBoneInfluences; ++i) {
+        if (skin.weights[i] <= 0.0) continue;
+        if (skin.bones[i] >= boneCount) {
+          error = "character part '" + part.name + "' vertex " + std::to_string(v) +
+                  " is bound to bone " + std::to_string(skin.bones[i]) + " but the skeleton has " +
+                  std::to_string(boneCount) + " bones";
+          return false;
+        }
+      }
+      asset.skinned.skins[base + v] = skin;
+    }
+    asset.materialGroups.push_back(std::move(group));
+  }
+  out = std::move(asset);
+  error.clear();
+  return true;
+}
+
+bool characterToMeshAsset(const CharacterAsset& character, MeshAsset& out, std::string& error) {
+  CharacterMerge merged;
+  if (!mergeCharacterParts(character, merged, error)) return false;
+  MeshAsset asset;
+  asset.mesh = merged.mesh;
+  asset.materials = character.materials;
+  if (!character.materials.empty()) {
+    for (usize p = 0; p < character.parts.size(); ++p) {
+      const CharacterPart& part = character.parts[p];
+      MeshData sub;
+      sub.name = part.name;
+      sub.materialName = part.mesh.materialName;
+      sub.positions = part.mesh.positions;
+      sub.normals = part.mesh.normals;
+      sub.uvs = part.mesh.uvs;
+      sub.indices = part.mesh.indices;
+      asset.subMeshes.push_back(std::move(sub));
+    }
+    asset.mesh.materialName =
+        asset.subMeshes.size() == 1U ? asset.subMeshes.front().materialName : std::string();
+  }
+  out = std::move(asset);
+  error.clear();
+  return true;
+}
+
+std::optional<SkinnedAsset> loadCharacterSkinned(const std::string& path, std::string& error) {
+  const std::optional<CharacterAsset> character = loadCharacterAsset(path, error);
+  if (!character.has_value()) return std::nullopt;
+  SkinnedAsset asset;
+  if (!characterToSkinnedAsset(*character, asset, error)) return std::nullopt;
+  return asset;
+}
+
+bool loadBoundKanim(const std::string& path, const Skeleton& target, AnimationClip& out,
+                    KanimApplyReport& report, std::string& error) {
+  const std::optional<KanimClip> clip = loadAnimationAsset(path, error);
+  if (!clip.has_value()) return false;
+  return bindKanimToSkeleton(*clip, target, out, report, error);
 }
 
 std::optional<Image> loadImage(const std::string& path, std::string& error) {

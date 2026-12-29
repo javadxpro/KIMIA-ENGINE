@@ -101,8 +101,17 @@ class AssetManager {
   // shapes of it are asked for.
   const MeshData* mesh(const std::string& file);
   // The merged mesh plus its material table and per-material sub-meshes.
+  // A .kchar path converts through characterToMeshAsset (same cache slot),
+  // so worlds can store either format in meshfile interchangeably.
   const assets::MeshAsset* meshAsset(const std::string& file);
+  // FBX skinned assets, and .kchar characters converted to the same shape
+  // (stage 43). The conversion shares character()'s single parse of the
+  // file; the resulting SkinnedAsset lives in the skinned cache.
   const assets::SkinnedAsset* skinned(const std::string& file);
+  // The parsed native-format assets themselves (stage 43): the character as
+  // authored, and the named-track animation clip before skeleton binding.
+  const assets::CharacterAsset* character(const std::string& file);
+  const assets::KanimClip* kanim(const std::string& file);
 
   // --- Textures ------------------------------------------------------------
   //
@@ -119,7 +128,7 @@ class AssetManager {
   // has no pixels.
   u64 textureRevision(const std::string& file) const;
 
-  // Forgets one path (all four caches) or everything. The next request reads
+  // Forgets one path (all caches) or everything. The next request reads
   // the file again — and bumps the texture revision, which is how the asset
   // browser tells the renderer "this image changed on disk".
   bool invalidate(const std::string& file);
@@ -168,7 +177,13 @@ class AssetManager {
   std::vector<std::string> roots_;
   std::map<std::string, Entry<std::optional<assets::MeshAsset>>> meshAssets_;
   std::map<std::string, Entry<std::optional<assets::SkinnedAsset>>> skinned_;
+  std::map<std::string, Entry<std::optional<assets::CharacterAsset>>> characters_;
+  std::map<std::string, Entry<std::optional<assets::KanimClip>>> kanims_;
   std::map<std::string, ImageEntry> images_;
+  // The shared .kchar parse behind character(), meshAsset() and skinned():
+  // ensures the cache entry was attempted (no stats here — the public
+  // wrappers count), and reports whether THIS call did the reading.
+  Entry<std::optional<assets::CharacterAsset>>& characterEntry(const std::string& file, bool& fresh);
   // Applies the texture quality policy to freshly loaded pixels (no-op when off).
   void applyTextureQuality(Image& image) const;
 

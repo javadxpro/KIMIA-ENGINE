@@ -891,6 +891,9 @@ bool bindKanimToSkeleton(const KanimClip& clip, const Skeleton& target,
     ++applied.matchedTracks;
   }
   if (applied.matchedTracks == 0U) {
+    // The report still describes what was tried: callers diagnosing a bad
+    // clip need the unmatched names precisely when the bind fails.
+    report = std::move(applied);
     error = "no track matches the target skeleton";
     return false;
   }

@@ -11,6 +11,18 @@ namespace {
 
 namespace fs = std::filesystem;
 
+// Case-insensitive ".kchar" / ".kanim" test (the extension argument is
+// lowercase). Worlds store either spelling; the dispatch in meshAsset() /
+// skinned() must not care which one an author typed.
+bool hasExtensionCI(const std::string& path, const std::string& extension) {
+  if (path.size() < extension.size()) return false;
+  std::string tail = path.substr(path.size() - extension.size());
+  for (char& c : tail) {
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  }
+  return tail == extension;
+}
+
 bool isRegularFile(const fs::path& path) {
   std::error_code error;
   const bool found = fs::is_regular_file(path, error);
@@ -128,9 +140,128 @@ const MeshData* AssetManager::mesh(const std::string& file) {
   return asset != nullptr ? &asset->mesh : nullptr;
 }
 
+AssetManager::Entry<std::optional<assets::CharacterAsset>>& AssetManager::characterEntry(
+    const std::string& file, bool& fresh) {
+  Entry<std::optional<assets::CharacterAsset>>& entry = characters_[file];
+  fresh = !entry.tried;
+  if (entry.tried) return entry;
+  entry.tried = true;
+  bool missing = false;
+  const std::string path = resolveFor(file, missing);
+  if (missing) {
+    entry.error = lastError_;
+    entry.missingFile = true;
+    return entry;
+  }
+  std::string error;
+  std::optional<assets::CharacterAsset> loaded = assets::loadCharacterAsset(path, error);
+  if (loaded.has_value()) {
+    entry.value = std::move(*loaded);
+  } else {
+    entry.error = "cannot read '" + file + "': " + (error.empty() ? std::string("unknown error") : error);
+  }
+  return entry;
+}
+
+const assets::CharacterAsset* AssetManager::character(const std::string& file) {
+  if (file.empty()) {
+    lastError_ = "empty asset path";
+    return nullptr;
+  }
+  ++stats_.requests;
+  bool fresh = false;
+  Entry<std::optional<assets::CharacterAsset>>& entry = characterEntry(file, fresh);
+  if (fresh) {
+    entry.error.empty() ? ++stats_.loads : ++stats_.failures;
+  } else {
+    ++stats_.hits;
+  }
+  if (!entry.error.empty()) {
+    lastError_ = entry.error;
+    return nullptr;
+  }
+  lastError_.clear();
+  return entry.value.has_value() ? &entry.value.value() : nullptr;
+}
+
+const assets::KanimClip* AssetManager::kanim(const std::string& file) {
+  if (file.empty()) {
+    lastError_ = "empty asset path";
+    return nullptr;
+  }
+  ++stats_.requests;
+  Entry<std::optional<assets::KanimClip>>& entry = kanims_[file];
+  if (entry.tried) {
+    ++stats_.hits;
+    if (!entry.error.empty()) {
+      lastError_ = entry.error;
+      return nullptr;
+    }
+    lastError_.clear();
+    return entry.value.has_value() ? &entry.value.value() : nullptr;
+  }
+  entry.tried = true;
+
+  bool missing = false;
+  const std::string path = resolveFor(file, missing);
+  if (!missing) {
+    std::string error;
+    std::optional<assets::KanimClip> loaded = assets::loadAnimationAsset(path, error);
+    if (loaded.has_value()) {
+      entry.value = std::move(*loaded);
+      ++stats_.loads;
+      lastError_.clear();
+      return &entry.value.value();
+    }
+    entry.error = "cannot read '" + file + "': " + (error.empty() ? std::string("unknown error") : error);
+  } else {
+    entry.error = lastError_;
+    entry.missingFile = true;
+  }
+  ++stats_.failures;
+  lastError_ = entry.error;
+  return nullptr;
+}
+
 const assets::MeshAsset* AssetManager::meshAsset(const std::string& file) {
   if (file.empty()) {
     lastError_ = "empty asset path";
+    return nullptr;
+  }
+  if (hasExtensionCI(file, ".kchar")) {
+    // Native character: convert the one shared parse into the mesh shape.
+    // Same cache slot and error conventions as the FBX/OBJ path below.
+    ++stats_.requests;
+    Entry<std::optional<assets::MeshAsset>>& entry = meshAssets_[file];
+    if (entry.tried) {
+      ++stats_.hits;
+      if (!entry.error.empty()) {
+        lastError_ = entry.error;
+        return nullptr;
+      }
+      lastError_.clear();
+      return entry.value.has_value() ? &entry.value.value() : nullptr;
+    }
+    entry.tried = true;
+    bool fresh = false;
+    Entry<std::optional<assets::CharacterAsset>>& source = characterEntry(file, fresh);
+    if (!source.error.empty()) {
+      entry.error = source.error;
+      entry.missingFile = source.missingFile;
+    } else {
+      std::string error;
+      assets::MeshAsset converted;
+      if (assets::characterToMeshAsset(*source.value, converted, error)) {
+        entry.value = std::move(converted);
+        ++stats_.loads;
+        lastError_.clear();
+        return &entry.value.value();
+      }
+      entry.error =
+          "cannot read '" + file + "': " + (error.empty() ? std::string("unknown error") : error);
+    }
+    ++stats_.failures;
+    lastError_ = entry.error;
     return nullptr;
   }
   ++stats_.requests;
@@ -170,6 +301,43 @@ const assets::MeshAsset* AssetManager::meshAsset(const std::string& file) {
 const assets::SkinnedAsset* AssetManager::skinned(const std::string& file) {
   if (file.empty()) {
     lastError_ = "empty asset path";
+    return nullptr;
+  }
+  if (hasExtensionCI(file, ".kchar")) {
+    // Native character: the same conversion the FBX importer feeds, from
+    // the shared character parse (one read of the file, however many of
+    // character()/meshAsset()/skinned() are asked).
+    ++stats_.requests;
+    Entry<std::optional<assets::SkinnedAsset>>& entry = skinned_[file];
+    if (entry.tried) {
+      ++stats_.hits;
+      if (!entry.error.empty()) {
+        lastError_ = entry.error;
+        return nullptr;
+      }
+      lastError_.clear();
+      return entry.value.has_value() ? &entry.value.value() : nullptr;
+    }
+    entry.tried = true;
+    bool fresh = false;
+    Entry<std::optional<assets::CharacterAsset>>& source = characterEntry(file, fresh);
+    if (!source.error.empty()) {
+      entry.error = source.error;
+      entry.missingFile = source.missingFile;
+    } else {
+      std::string error;
+      assets::SkinnedAsset converted;
+      if (assets::characterToSkinnedAsset(*source.value, converted, error)) {
+        entry.value = std::move(converted);
+        ++stats_.loads;
+        lastError_.clear();
+        return &entry.value.value();
+      }
+      entry.error =
+          "cannot read '" + file + "': " + (error.empty() ? std::string("unknown error") : error);
+    }
+    ++stats_.failures;
+    lastError_ = entry.error;
     return nullptr;
   }
   ++stats_.requests;
@@ -289,6 +457,8 @@ u64 AssetManager::textureRevision(const std::string& file) const {
 bool AssetManager::invalidate(const std::string& file) {
   bool removed = meshAssets_.erase(file) > 0U;
   removed = skinned_.erase(file) > 0U || removed;
+  removed = characters_.erase(file) > 0U || removed;
+  removed = kanims_.erase(file) > 0U || removed;
   removed = images_.erase(file) > 0U || removed;
   return removed;
 }
@@ -296,6 +466,8 @@ bool AssetManager::invalidate(const std::string& file) {
 void AssetManager::clear() {
   meshAssets_.clear();
   skinned_.clear();
+  characters_.clear();
+  kanims_.clear();
   images_.clear();
   lastError_.clear();
 }
@@ -310,6 +482,12 @@ std::vector<std::string> AssetManager::missingAssets() const {
     if (entry.second.missingFile) missing.push_back(entry.first);
   }
   for (const auto& entry : skinned_) {
+    if (entry.second.missingFile) missing.push_back(entry.first);
+  }
+  for (const auto& entry : characters_) {
+    if (entry.second.missingFile) missing.push_back(entry.first);
+  }
+  for (const auto& entry : kanims_) {
     if (entry.second.missingFile) missing.push_back(entry.first);
   }
   for (const auto& entry : images_) {

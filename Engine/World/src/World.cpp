@@ -741,6 +741,31 @@ const AnimationComponent* WorldEditor::actionClipFor(const EntityData& role,
 bool WorldEditor::bindAnimComponent(CharacterAnimation& anim, const EntityData& role,
                                     const AnimationComponent& binding, bool loop, f64 blend) {
   const std::string file = binding.clipFile.empty() ? role.meshFile : binding.clipFile;
+  if (isKanimPath(file)) {
+    // Native-format clip (stage 43): bound by bone name onto the character
+    // animator's target skeleton — the same gait/action machinery, fed by a
+    // .kanim instead of an FBX stack. The animator's target is set by
+    // updateCharacterAnimation before gait and pending actions are handled;
+    // the role entity's skeleton is the fallback when it has not run yet.
+    const Skeleton* targetSkeleton = anim.animator.target();
+    if (targetSkeleton == nullptr) {
+      const assets::SkinnedAsset* roleAsset = skinnedForEntity(role);
+      if (roleAsset != nullptr) targetSkeleton = &roleAsset->skinned.skeleton;
+    }
+    if (targetSkeleton == nullptr) return false;
+    std::string error;
+    const AnimationClip* bound = boundKanimFor(file, *targetSkeleton, role.name + '\x1f' + file, error);
+    if (bound == nullptr) return false;
+    const AnimatorClip reference{targetSkeleton, bound, file};
+    if (!anim.animator.bindAction(binding.clip, reference, loop, 1.0, blend) ||
+        !anim.animator.playAction(binding.clip)) {
+      return false;
+    }
+    anim.clip = binding.clip;
+    anim.file = file;
+    anim.valid = true;
+    return true;
+  }
   const assets::SkinnedAsset* source = skinnedFor(file);
   const AnimationClip* clip = nullptr;
   if (source != nullptr) {

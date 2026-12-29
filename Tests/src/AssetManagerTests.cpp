@@ -290,3 +290,121 @@ KIMIA_TEST(asset_manager_clear_drops_every_cache) {
   KIMIA_REQUIRE(assets.mesh("crate.obj") != nullptr);  // read again, not remembered
   KIMIA_REQUIRE(assets.stats().loads == 3U);
 }
+
+// --- Native character/animation formats (stage 43) ---------------------------
+//
+// The .kchar/.kanim dispatch must behave like every other cache in this
+// class: one parse per file, failures remembered (not retried per frame),
+// and invalidate() really re-reads.
+
+namespace {
+
+const char* kManagerKchar = R"(kchar 1
+name mini
+units meters
+handedness right
+upaxis y
+skeleton
+bone root -1 0 0 0 0 0 0 1 1 1 1
+bone arm 0 1 0 0 0 0 0 1 1 1 1
+end
+mesh body 3 1
+material skin
+v 2 0 0
+v 2 1 0
+v 3 0 0
+n 0 0 1
+n 0 0 1
+n 0 0 1
+i 0 1 2
+end
+skin body
+0 0 0.25 1 0.75
+1 1 1.0
+2 0 1.0
+end
+material skin
+albedo 0.8 0.6 0.5
+end
+)";
+
+const char* kManagerKanim = R"(kanim 1
+profile kimia
+name wave
+units meters
+handedness right
+upaxis y
+duration 1.0
+loop true
+track arm
+key 0 1 0 0 0 0 0 1 1 1 1
+key 1 1 0 0 0 0.7071068 0 0.7071068 1 1 1
+end
+)";
+
+}  // namespace
+
+KIMIA_TEST(asset_manager_dispatches_kchar_to_skinned_mesh_and_character) {
+  const std::string root = assetsTmpDir("kchar_dispatch");
+  writeFile(root + "/mini.kchar", kManagerKchar);
+  writeFile(root + "/wave.kanim", kManagerKanim);
+
+  kimia::AssetManager assets;
+  assets.setProjectRoot(root);
+
+  const auto* skinned = assets.skinned("mini.kchar");
+  KIMIA_REQUIRE(skinned != nullptr);
+  KIMIA_REQUIRE(skinned->skinned.skeleton.bones.size() == 2U);
+  KIMIA_REQUIRE(skinned->skinned.bindMesh.positions.size() == 3U);
+  KIMIA_REQUIRE(assets.stats().loads == 1U);
+
+  // Same parse, other questions: the raw character and the plain mesh come
+  // from the one cached read, and repeats are hits, not reloads.
+  const auto* character = assets.character("mini.kchar");
+  KIMIA_REQUIRE(character != nullptr);
+  KIMIA_REQUIRE(character->header.name == "mini");
+  const auto* meshAsset = assets.meshAsset("mini.kchar");
+  KIMIA_REQUIRE(meshAsset != nullptr);
+  KIMIA_REQUIRE(meshAsset->mesh.positions.size() == 3U);
+  const auto* kanim = assets.kanim("wave.kanim");
+  KIMIA_REQUIRE(kanim != nullptr);
+  KIMIA_REQUIRE(kanim->name == "wave");
+  KIMIA_REQUIRE(kanim->tracks.size() == 1U);
+  const kimia::u64 loadsAfterFirstReads = assets.stats().loads;
+  const kimia::u64 hitsBefore = assets.stats().hits;
+  KIMIA_REQUIRE(assets.skinned("mini.kchar") == skinned);
+  KIMIA_REQUIRE(assets.meshAsset("mini.kchar") == meshAsset);
+  KIMIA_REQUIRE(assets.kanim("wave.kanim") == kanim);
+  KIMIA_REQUIRE(assets.stats().loads == loadsAfterFirstReads);  // nothing re-read
+  KIMIA_REQUIRE(assets.stats().hits > hitsBefore);
+
+  // Editing the file changes nothing until invalidate(): the cache is the
+  // contract, and invalidate is what breaks it.
+  std::string renamed = kManagerKchar;
+  renamed.replace(renamed.find("name mini"), 9U, "name renamed");
+  writeFile(root + "/mini.kchar", renamed);
+  KIMIA_REQUIRE(assets.character("mini.kchar")->header.name == "mini");
+  KIMIA_REQUIRE(assets.invalidate("mini.kchar"));
+  const auto* reread = assets.character("mini.kchar");
+  KIMIA_REQUIRE(reread != nullptr);
+  KIMIA_REQUIRE(reread->header.name == "renamed");
+}
+
+KIMIA_TEST(asset_manager_remembers_missing_kchar_and_kanim) {
+  const std::string root = assetsTmpDir("kchar_missing");
+  kimia::AssetManager assets;
+  assets.setProjectRoot(root);
+
+  KIMIA_REQUIRE(assets.skinned("ghost.kchar") == nullptr);
+  KIMIA_REQUIRE(!assets.lastError().empty());
+  KIMIA_REQUIRE(assets.kanim("ghost.kanim") == nullptr);
+  const std::vector<std::string> missing = assets.missingAssets();
+  KIMIA_REQUIRE(missing.size() == 2U);
+
+  // A second ask is a remembered failure (a hit), not another disk probe.
+  const kimia::u64 failures = assets.stats().failures;
+  const kimia::u64 hits = assets.stats().hits;
+  KIMIA_REQUIRE(assets.skinned("ghost.kchar") == nullptr);
+  KIMIA_REQUIRE(assets.stats().failures == failures);
+  KIMIA_REQUIRE(assets.stats().hits > hits);
+}

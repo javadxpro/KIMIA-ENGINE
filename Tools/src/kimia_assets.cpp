@@ -275,6 +275,10 @@ std::vector<std::string> suffixesFor(AssetType type) {
     case AssetType::Mesh: return {".kimiamesh"};
     case AssetType::Image: return {".kimi.png", ".kimi.jpg", ".kimiimage"};
     case AssetType::Audio: return {".kimi.wav", ".kimiaaudio"};
+    // The native text formats load directly at runtime; there is no cooked
+    // form to convert them into, so they carry no output suffixes.
+    case AssetType::Character:
+    case AssetType::Animation: return {};
   }
   return {};
 }
@@ -303,6 +307,12 @@ bool preflight(const std::vector<std::string>& inputs, std::vector<ConversionPla
       }
     }
     const auto type = detectType(path);
+    if (type.has_value() && (*type == AssetType::Character || *type == AssetType::Animation)) {
+      std::fprintf(stderr,
+                   "ERROR %s: '%s' is a native KIMIA text asset and loads directly — no conversion needed.\n",
+                   path.c_str(), *type == AssetType::Character ? ".kchar" : ".kanim");
+      return false;
+    }
     if (!type.has_value()) {
       std::fprintf(stderr, "ERROR %s: unsupported format (use OBJ, FBX, PNG, JPG, WAV, MP3, OGG or FLAC)\n", path.c_str());
       if (extensionOf(path) == ".blend")
@@ -474,6 +484,9 @@ int main(int argc, char** argv) {
       case AssetType::Mesh: result = convertMesh(plan.input, quiet, staged); break;
       case AssetType::Image: result = convertImage(plan.input, quiet, staged); break;
       case AssetType::Audio: result = convertAudio(plan.input, quiet, staged); break;
+      // Unreachable: preflight rejects the native text formats above.
+      case AssetType::Character:
+      case AssetType::Animation: result = 1; break;
     }
     if (result != 0) return 1;
   }

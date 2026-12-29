@@ -110,6 +110,26 @@ void WorldEditor::playClip(const std::string& file, const std::string& clip, con
 
     // New animator wiring can use a separate one-clip FBX. In that case pick
     // the first compatible character instead of creating a dead request.
+    if (targets.empty() && isKanimPath(file)) {
+      // The native-format twin of the FBX branch below: a standalone .kanim
+      // binds by bone name, so the first character whose skeleton matches
+      // at least one track is the target.
+      const assets::KanimClip* kanim = assets_.kanim(file);
+      if (kanim != nullptr) {
+        world_.scene.forEach([this, kanim, &targets](EntityHandle, const EntityData& candidate) {
+          if (!targets.empty() || (candidate.meshFile.empty() && candidate.rig.empty())) return;
+          const assets::SkinnedAsset* targetAsset = skinnedForEntity(candidate);
+          if (targetAsset == nullptr) return;
+          AnimationClip probe;
+          assets::KanimApplyReport report;
+          std::string error;
+          if (assets::bindKanimToSkeleton(*kanim, targetAsset->skinned.skeleton, probe, report, error) &&
+              report.matchedTracks > 0U) {
+            targets.push_back(candidate.name);
+          }
+        });
+      }
+    }
     if (targets.empty() && !file.empty()) {
       const assets::SkinnedAsset* source = skinnedFor(file);
       if (source != nullptr) {
@@ -151,6 +171,46 @@ void WorldEditor::playClip(const std::string& file, const std::string& clip, con
   for (const std::string& each : targets) {
     startClipFrom(each, file, clip, false, 1.0, file.empty() ? each : file);
   }
+}
+
+bool WorldEditor::isKanimPath(const std::string& file) {
+  constexpr const char* kSuffix = ".kanim";
+  const usize suffixLength = 6U;
+  if (file.size() < suffixLength) return false;
+  std::string tail = file.substr(file.size() - suffixLength);
+  for (char& c : tail) {
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  }
+  return tail == kSuffix;
+}
+
+const AnimationClip* WorldEditor::boundKanimFor(const std::string& file, const Skeleton& skeleton,
+                                                const std::string& cacheKey, std::string& error) {
+  const auto cached = kanimBoundCache_.find(cacheKey);
+  if (cached != kanimBoundCache_.end()) {
+    error.clear();
+    return &cached->second;
+  }
+  const assets::KanimClip* clip = assets_.kanim(file);
+  if (clip == nullptr) {
+    error = "animation '" + file + "' could not be loaded: " + assets_.lastError();
+    return nullptr;
+  }
+  AnimationClip bound;
+  assets::KanimApplyReport report;
+  if (!assets::bindKanimToSkeleton(*clip, skeleton, bound, report, error)) {
+    std::string detail = "animation '" + clip->name + "' from '" + file + "' cannot play on this skeleton: " + error;
+    if (!report.unmatchedTracks.empty()) {
+      detail += " (unmatched bones:";
+      for (const std::string& bone : report.unmatchedTracks) detail += " " + bone;
+      detail += ")";
+    }
+    error = std::move(detail);
+    return nullptr;
+  }
+  const auto inserted = kanimBoundCache_.emplace(cacheKey, std::move(bound));
+  error.clear();
+  return &inserted.first->second;
 }
 
 const assets::SkinnedAsset* WorldEditor::skinnedFor(const std::string& meshFile) {
@@ -260,8 +320,22 @@ void WorldEditor::startClipFrom(const std::string& entityName, const std::string
     resolvedSourceFile = target->meshFile;
     sourceAsset = skinnedFor(resolvedSourceFile);
   }
-  const AnimationClip* sourceClip = nullptr;
-  if (sourceAsset != nullptr) {
+  // A .kanim source binds by bone name straight onto the target skeleton
+  // (stage 43): the bound clip already speaks the target's indices, so its
+  // "source skeleton" for the Animator is the target itself.
+  const bool kanimSource = isKanimPath(sourceFile);
+  const AnimationClip* boundKanim = nullptr;
+  std::string kanimError;
+  if (kanimSource && targetAsset != nullptr) {
+    boundKanim = boundKanimFor(sourceFile, targetAsset->skinned.skeleton,
+                               entityName + '\x1f' + sourceFile, kanimError);
+  }
+  const Skeleton* sourceSkeleton =
+      kanimSource ? (targetAsset != nullptr ? &targetAsset->skinned.skeleton : nullptr)
+                  : (sourceAsset != nullptr ? &sourceAsset->skinned.skeleton : nullptr);
+
+  const AnimationClip* sourceClip = boundKanim;
+  if (!kanimSource && sourceAsset != nullptr) {
     for (const AnimationClip& candidate : sourceAsset->clips) {
       if (candidate.name == clipName) {
         sourceClip = &candidate;
@@ -291,8 +365,8 @@ void WorldEditor::startClipFrom(const std::string& entityName, const std::string
   playing->duration =
       sourceClip != nullptr && sourceClip->duration > 0.0 ? sourceClip->duration : kTriggerClipSeconds;
 
-  if (targetAsset == nullptr || sourceAsset == nullptr || sourceClip == nullptr ||
-      !Animator::retargetable(sourceAsset->skinned.skeleton, targetAsset->skinned.skeleton)) {
+  if (targetAsset == nullptr || sourceSkeleton == nullptr || sourceClip == nullptr ||
+      !Animator::retargetable(*sourceSkeleton, targetAsset->skinned.skeleton)) {
     // Keep the diagnostic entry for an invalid/missing clip, matching the
     // editor's forgiving old behavior, but never pretend it can deform a
     // mesh. A bad replacement also stops the old pose rather than leaving a
@@ -301,7 +375,9 @@ void WorldEditor::startClipFrom(const std::string& entityName, const std::string
     playing->animator.stop();
     if (targetAsset == nullptr) {
       animationError_ = "target '" + entityName + "' has no usable skeleton";
-    } else if (sourceAsset == nullptr) {
+    } else if (kanimSource && boundKanim == nullptr) {
+      animationError_ = kanimError;
+    } else if (!kanimSource && sourceAsset == nullptr) {
       animationError_ = "clip source '" + sourceFile + "' could not be loaded";
     } else if (sourceClip == nullptr) {
       animationError_ = "clip '" + clipName + "' was not found in '" +
@@ -316,7 +392,7 @@ void WorldEditor::startClipFrom(const std::string& entityName, const std::string
   // Do not stop an existing state before playAction(): Animator retains it
   // as the previous state and blends into the replacement for 150 ms.
   playing->animator.setTarget(&targetAsset->skinned.skeleton);
-  const AnimatorClip reference{&sourceAsset->skinned.skeleton, sourceClip, resolvedSourceFile};
+  const AnimatorClip reference{sourceSkeleton, sourceClip, resolvedSourceFile};
   const std::string actionName = action.empty() ? clipName : action;
   if (!playing->animator.bindAction(actionName, reference, loop, playing->speed, kAnimationBlendSeconds) ||
       !playing->animator.playAction(actionName)) {
@@ -331,10 +407,20 @@ void WorldEditor::startClipFrom(const std::string& entityName, const std::string
 std::vector<std::string> WorldEditor::animationClips(const std::string& entityName) {
   std::vector<std::string> names;
   const EntityData* target = entity(entityName);
-  if (target == nullptr || target->meshFile.empty()) return names;
-  const assets::SkinnedAsset* asset = skinnedForEntity(*target);
-  if (asset == nullptr) return names;
-  for (const AnimationClip& clip : asset->clips) names.push_back(clip.name);
+  if (target == nullptr) return names;
+  if (!target->meshFile.empty()) {
+    if (const assets::SkinnedAsset* asset = skinnedForEntity(*target); asset != nullptr) {
+      for (const AnimationClip& clip : asset->clips) names.push_back(clip.name);
+    }
+  }
+  // .kanim bindings live outside the character file (stage 43), so their
+  // clip names come from the entity's own anim lines. This is what an
+  // authoring tool lists when it asks "what can this character play?".
+  for (const AnimationComponent& binding : target->animations) {
+    if (binding.clip.empty() || !isKanimPath(binding.clipFile)) continue;
+    if (std::find(names.begin(), names.end(), binding.clip) == names.end())
+      names.push_back(binding.clip);
+  }
   return names;
 }
 
