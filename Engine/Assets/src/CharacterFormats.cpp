@@ -1,6 +1,7 @@
 #include "kimia/CharacterFormats.h"
 
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -9,6 +10,7 @@
 #include <new>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 
 namespace kimia {
 namespace assets {
@@ -33,7 +35,7 @@ std::string formatNumber(f64 value) {
 
 std::string formatFlag(bool value) { return value ? "true" : "false"; }
 
-bool isNameToken(const std::string& token) {
+bool isNameToken(std::string_view token) {
   // Identifiers and FBX node names (which may carry ':' or '@'), but never
   // comment markers, path separators, whitespace or control characters.
   if (token.empty() || token.size() > 128U) return false;
@@ -47,7 +49,7 @@ bool isNameToken(const std::string& token) {
   return true;
 }
 
-bool isAssetPath(const std::string& token) {
+bool isAssetPath(std::string_view token) {
   if (token.empty() || token.size() > 512U) return false;
   if (token[0] == '/') return false;
   for (char c : token) {
@@ -59,44 +61,59 @@ bool isAssetPath(const std::string& token) {
   return true;
 }
 
-std::vector<std::string> tokenize(const std::string& line) {
-  std::vector<std::string> tokens;
-  std::string current;
-  for (char c : line) {
+// Span-based tokenizer (phase 45 perf): scans token bounds in place and
+// materializes only the token strings, reusing the caller's vector (and its
+// capacity) across lines. '#' starts a comment, even mid-token, exactly as
+// the original char-by-char version behaved.
+void tokenizeInto(std::string_view line, std::vector<std::string_view>& tokens) {
+  tokens.clear();
+  const usize count = line.size();
+  usize i = 0U;
+  while (i < count) {
+    const char c = line[i];
     if (c == '#') break;
     if (c == ' ' || c == '\t' || c == '\r') {
-      if (!current.empty()) {
-        tokens.push_back(current);
-        current.clear();
-      }
-    } else {
-      current.push_back(c);
+      ++i;
+      continue;
     }
+    const usize begin = i;
+    while (i < count) {
+      const char d = line[i];
+      if (d == ' ' || d == '\t' || d == '\r' || d == '#') break;
+      ++i;
+    }
+    tokens.emplace_back(line.substr(begin, i - begin));
   }
-  if (!current.empty()) tokens.push_back(current);
-  return tokens;
 }
 
-bool parseFinite(const std::string& token, f64& out) {
+bool parseFinite(std::string_view token, f64& out) {
   if (token.empty() || token.size() > 32U) return false;
-  char* end = nullptr;
-  const f64 value = std::strtod(token.c_str(), &end);
-  if (end != token.c_str() + token.size()) return false;
+  // std::from_chars: locale-independent and several times faster than
+  // strtod. It accepts the decimal/scientific spellings the writers emit
+  // (%.17g / generator output); hex-float literals strtod tolerated are
+  // not part of the format and are now rejected like any garbled token.
+  f64 value = 0.0;
+  const char* const first = token.data();
+  const char* const last = first + token.size();
+  const auto result = std::from_chars(first, last, value);
+  if (result.ec != std::errc() || result.ptr != last) return false;
   if (!std::isfinite(value)) return false;
   out = value;
   return true;
 }
 
-bool parseInteger(const std::string& token, i64& out) {
+bool parseInteger(std::string_view token, i64& out) {
   if (token.empty() || token.size() > 20U) return false;
-  char* end = nullptr;
-  const long long value = std::strtoll(token.c_str(), &end, 10);
-  if (end != token.c_str() + token.size()) return false;
-  out = static_cast<i64>(value);
+  i64 value = 0;
+  const char* const first = token.data();
+  const char* const last = first + token.size();
+  const auto result = std::from_chars(first, last, value);
+  if (result.ec != std::errc() || result.ptr != last) return false;
+  out = value;
   return true;
 }
 
-bool parseIndex(const std::string& token, usize& out, usize limit) {
+bool parseIndex(std::string_view token, usize& out, usize limit) {
   i64 value = 0;
   if (!parseInteger(token, value)) return false;
   if (value < 0 || static_cast<u64>(value) >= static_cast<u64>(limit)) return false;
@@ -104,7 +121,7 @@ bool parseIndex(const std::string& token, usize& out, usize limit) {
   return true;
 }
 
-bool parseCount(const std::string& token, usize& out, usize limit) {
+bool parseCount(std::string_view token, usize& out, usize limit) {
   i64 value = 0;
   if (!parseInteger(token, value)) return false;
   if (value < 0 || static_cast<u64>(value) > static_cast<u64>(limit)) return false;
@@ -112,11 +129,25 @@ bool parseCount(const std::string& token, usize& out, usize limit) {
   return true;
 }
 
+// Whole-file read with a single allocation (phase 45 perf; the old
+// ostringstream round-trip copied the file twice). False = cannot open/read.
+bool readWholeFile(const std::string& path, std::string& out) {
+  std::ifstream file(path, std::ios::binary | std::ios::ate);
+  if (!file) return false;
+  const std::streampos end = file.tellg();
+  if (end < 0) return false;
+  const usize size = static_cast<usize>(end);
+  out.assign(size, '\0');
+  file.seekg(0);
+  if (size > 0U && !file.read(out.data(), static_cast<std::streamsize>(size))) return false;
+  return true;
+}
+
 class LineReader {
  public:
   explicit LineReader(const std::string& text) : text_(text) {}
 
-  bool next(std::vector<std::string>& tokens, usize& lineNumber, std::string& error) {
+  bool next(std::vector<std::string_view>& tokens, usize& lineNumber, std::string& error) {
     while (offset_ <= text_.size()) {
       const usize end = text_.find('\n', offset_);
       const usize length =
@@ -125,7 +156,7 @@ class LineReader {
         error = "line exceeds 4096 characters";
         return false;
       }
-      const std::string line = text_.substr(offset_, length);
+      const std::string_view line(text_.data() + offset_, length);
       offset_ = (end == std::string::npos) ? text_.size() + 1U : end + 1U;
       ++lineNumber_;
       lineNumber = lineNumber_;
@@ -133,7 +164,7 @@ class LineReader {
         tokens.clear();
         return false;  // clean EOF
       }
-      tokens = tokenize(line);
+      tokenizeInto(line, tokens);
       if (!tokens.empty()) return true;
       if (offset_ > text_.size()) return false;
     }
@@ -152,15 +183,15 @@ bool failAt(std::string& error, usize line, const char* message) {
   return false;
 }
 
-bool parseHeaderField(const std::vector<std::string>& tokens, CharacterHeader& header,
+bool parseHeaderField(const std::vector<std::string_view>& tokens, CharacterHeader& header,
                       bool& seenUnits, bool& seenHandedness, bool& seenUpAxis,
                       usize line, std::string& error) {
-  const std::string& key = tokens[0];
+  const std::string_view key = std::string(tokens[0]);
   if (key == "name") {
     if (tokens.size() != 2U || !isNameToken(tokens[1])) {
       return failAt(error, line, "bad name");
     }
-    header.name = tokens[1];
+    header.name = std::string(tokens[1]);
     return true;
   }
   if (key == "units") {
@@ -190,7 +221,7 @@ bool parseHeaderField(const std::vector<std::string>& tokens, CharacterHeader& h
   return false;  // not a header field
 }
 
-bool parseTransformTokens(const std::vector<std::string>& tokens, usize start,
+bool parseTransformTokens(const std::vector<std::string_view>& tokens, usize start,
                           Transform3D& out, usize line, std::string& error) {
   if (tokens.size() != start + 10U) return failAt(error, line, "transform needs 10 numbers");
   f64 values[10];
@@ -222,15 +253,17 @@ std::string writeTransformTokens(const Transform3D& t) {
 }
 
 bool skipExtensionSection(LineReader& reader, usize& line, std::string& error) {
-  std::vector<std::string> tokens;
+  std::vector<std::string_view> tokens;
   while (reader.next(tokens, line, error)) {
     if (tokens.size() == 1U && tokens[0] == "end") return true;
   }
   return failAt(error, line, "x- section without end");
 }
 
-bool fileExistsUnder(const std::string& root, const std::string& relative) {
-  const std::string joined = root.empty() ? relative : root + "/" + relative;
+bool fileExistsUnder(const std::string& root, std::string_view relative) {
+  std::string joined = root;
+  if (!joined.empty()) joined += '/';
+  joined.append(relative);
   std::ifstream file(joined, std::ios::binary);
   return file.good();
 }
@@ -247,7 +280,7 @@ bool parseCharacterText(const std::string& text, CharacterAsset& out,
   }
   CharacterAsset asset;
   LineReader reader(text);
-  std::vector<std::string> tokens;
+  std::vector<std::string_view> tokens;
   usize line = 0;
   if (!reader.next(tokens, line, error)) {
     error = "empty file";
@@ -261,7 +294,7 @@ bool parseCharacterText(const std::string& text, CharacterAsset& out,
   bool seenSkeleton = false, seenHair = false;
   std::vector<std::string> meshOrder;
   while (reader.next(tokens, line, error)) {
-    const std::string& key = tokens[0];
+    const std::string_view key = std::string(tokens[0]);
     if (parseHeaderField(tokens, asset.header, seenUnits, seenHandedness,
                          seenUpAxis, line, error)) {
       continue;
@@ -295,7 +328,7 @@ bool parseCharacterText(const std::string& text, CharacterAsset& out,
           return failAt(error, line, "parent must be -1 or an earlier bone");
         }
         Bone bone;
-        bone.name = tokens[1];
+        bone.name = std::string(tokens[1]);
         bone.parent = static_cast<i32>(parent);
         if (!parseTransformTokens(tokens, 3U, bone.restPose, line, error)) return false;
         asset.skeleton.bones.push_back(bone);
@@ -314,7 +347,7 @@ bool parseCharacterText(const std::string& text, CharacterAsset& out,
         if (existing == tokens[1]) return failAt(error, line, "duplicate mesh name");
       }
       CharacterPart part;
-      part.name = tokens[1];
+      part.name = std::string(tokens[1]);
       part.mesh.positions.reserve(vertexCount);
       part.mesh.normals.reserve(vertexCount);
       part.mesh.indices.reserve(triangleCount * 3U);
@@ -324,13 +357,13 @@ bool parseCharacterText(const std::string& text, CharacterAsset& out,
         if (!reader.next(tokens, line, error)) return failAt(error, line, "mesh without end");
         if (tokens.size() == 1U && tokens[0] == "end") break;
         if (tokens.empty()) continue;
-        const std::string& sub = tokens[0];
+        const std::string_view sub = std::string(tokens[0]);
         f64 a = 0, b = 0, c = 0;
         if (sub == "material") {
           if (state != 0 || tokens.size() != 2U || !isNameToken(tokens[1])) {
             return failAt(error, line, "bad material line");
           }
-          part.mesh.materialName = tokens[1];
+          part.mesh.materialName = std::string(tokens[1]);
           continue;
         }
         if (sub == "v") {
@@ -461,7 +494,7 @@ bool parseCharacterText(const std::string& text, CharacterAsset& out,
         if (existing.name == tokens[1]) return failAt(error, line, "duplicate material");
       }
       MaterialData material;
-      material.name = tokens[1];
+      material.name = std::string(tokens[1]);
       for (;;) {
         if (!reader.next(tokens, line, error)) return failAt(error, line, "material without end");
         if (tokens.size() == 1U && tokens[0] == "end") break;
@@ -480,7 +513,7 @@ bool parseCharacterText(const std::string& text, CharacterAsset& out,
               !fileExistsUnder(options.assetRoot, tokens[1])) {
             return failAt(error, line, "albedo_texture file not found");
           }
-          material.texturePath = tokens[1];
+          material.texturePath = std::string(tokens[1]);
         } else {
           return failAt(error, line, "unknown material keyword");
         }
@@ -494,8 +527,8 @@ bool parseCharacterText(const std::string& text, CharacterAsset& out,
       if (tokens.size() != 3U || !isAssetPath(tokens[1]) || !isNameToken(tokens[2])) {
         return failAt(error, line, "hair needs path and bone name");
       }
-      asset.hairFile = tokens[1];
-      asset.hairBone = tokens[2];
+      asset.hairFile = std::string(tokens[1]);
+      asset.hairBone = std::string(tokens[2]);
       continue;
     }
     return failAt(error, line, "unknown keyword");
@@ -603,14 +636,12 @@ std::string writeCharacterText(const CharacterAsset& asset) {
 
 bool loadCharacterFile(const std::string& path, CharacterAsset& out,
                        std::string& error, const CharacterLoadOptions& options) {
-  std::ifstream file(path, std::ios::binary);
-  if (!file) {
+  std::string text;
+  if (!readWholeFile(path, text)) {
     error = "cannot open character file";
     return false;
   }
-  std::ostringstream buffer;
-  buffer << file.rdbuf();
-  return parseCharacterText(buffer.str(), out, error, options);
+  return parseCharacterText(text, out, error, options);
 }
 
 bool saveCharacterFile(const std::string& path, const CharacterAsset& asset,
@@ -638,7 +669,7 @@ bool parseAnimationText(const std::string& text, KanimClip& out, std::string& er
   }
   KanimClip clip;
   LineReader reader(text);
-  std::vector<std::string> tokens;
+  std::vector<std::string_view> tokens;
   usize line = 0;
   if (!reader.next(tokens, line, error)) {
     error = "empty file";
@@ -651,7 +682,7 @@ bool parseAnimationText(const std::string& text, KanimClip& out, std::string& er
   bool seenProfile = false, seenUnits = false, seenHandedness = false;
   bool seenUpAxis = false, seenDuration = false, seenLoop = false;
   while (reader.next(tokens, line, error)) {
-    const std::string& key = tokens[0];
+    const std::string_view key = std::string(tokens[0]);
     if (key == "profile") {
       if (seenProfile || tokens.size() != 2U) return failAt(error, line, "bad profile");
       if (tokens[1] == "kimia") clip.profile = KanimProfile::Kimia;
@@ -664,7 +695,7 @@ bool parseAnimationText(const std::string& text, KanimClip& out, std::string& er
       if (tokens.size() != 2U || !isNameToken(tokens[1])) {
         return failAt(error, line, "bad name");
       }
-      clip.name = tokens[1];
+      clip.name = std::string(tokens[1]);
       continue;
     }
     if (key == "duration") {
@@ -703,7 +734,7 @@ bool parseAnimationText(const std::string& text, KanimClip& out, std::string& er
         if (existing.bone == tokens[1]) return failAt(error, line, "duplicate track");
       }
       KanimNamedTrack track;
-      track.bone = tokens[1];
+      track.bone = std::string(tokens[1]);
       f64 previousTime = -1.0;
       for (;;) {
         if (!reader.next(tokens, line, error)) return failAt(error, line, "track without end");
@@ -733,12 +764,12 @@ bool parseAnimationText(const std::string& text, KanimClip& out, std::string& er
         return failAt(error, line, "event needs name and time");
       }
       KanimEvent event;
-      event.name = tokens[1];
+      event.name = std::string(tokens[1]);
       if (!parseFinite(tokens[2], event.time)) return failAt(error, line, "bad event time");
       if (tokens.size() == 4U && !isNameToken(tokens[3])) {
         return failAt(error, line, "bad event label");
       }
-      if (tokens.size() == 4U) event.label = tokens[3];
+      if (tokens.size() == 4U) event.label = std::string(tokens[3]);
       clip.events.push_back(event);
       continue;
     }
@@ -755,7 +786,7 @@ bool parseAnimationText(const std::string& text, KanimClip& out, std::string& er
         for (const KanimRetargetEntry& existing : clip.retarget) {
           if (existing.from == tokens[1]) return failAt(error, line, "duplicate map row");
         }
-        clip.retarget.push_back(KanimRetargetEntry{tokens[1], tokens[2]});
+        clip.retarget.push_back(KanimRetargetEntry{std::string(tokens[1]), std::string(tokens[2])});
       }
       continue;
     }
@@ -832,14 +863,12 @@ std::string writeAnimationText(const KanimClip& clip) {
 }
 
 bool loadAnimationFile(const std::string& path, KanimClip& out, std::string& error) {
-  std::ifstream file(path, std::ios::binary);
-  if (!file) {
+  std::string text;
+  if (!readWholeFile(path, text)) {
     error = "cannot open animation file";
     return false;
   }
-  std::ostringstream buffer;
-  buffer << file.rdbuf();
-  return parseAnimationText(buffer.str(), out, error);
+  return parseAnimationText(text, out, error);
 }
 
 bool saveAnimationFile(const std::string& path, const KanimClip& clip,

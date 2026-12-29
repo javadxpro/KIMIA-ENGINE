@@ -386,7 +386,7 @@ target_include_directories(kimia_assets SYSTEM PUBLIC
     ThirdParty/stb
     ThirdParty/dr
 )
-target_link_libraries(kimia_assets PUBLIC kimia_core kimia_math kimia_ufbx kimia_stb_vorbis
+target_link_libraries(kimia_assets PUBLIC kimia_core kimia_jobs kimia_math kimia_ufbx kimia_stb_vorbis
                                              kimia_stb_image kimia_stb_image_write kimia_dr)
 kimia_strict_warnings(kimia_assets)
 
@@ -532,6 +532,12 @@ if(KIMIA_BUILD_TOOLS)
   # renderer's private header. Measurement only: no engine target sees this.
   target_include_directories(kimia_bench_frame PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Renderer/src)
   kimia_strict_warnings(kimia_bench_frame)
+
+  # Phase 45: the animation-path benchmark (parse/bind/pose/skin timings plus
+  # delivered quality numbers) used for before/after comparisons.
+  add_executable(kimia_bench_anim Tools/src/kimia_bench_anim.cpp)
+  target_link_libraries(kimia_bench_anim PRIVATE kimia_world kimia_assets)
+  kimia_strict_warnings(kimia_bench_anim)
 
   add_executable(kimia_train_football Tools/src/kimia_train_football.cpp)
   target_link_libraries(kimia_train_football PRIVATE kimia_world)

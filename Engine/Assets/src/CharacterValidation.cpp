@@ -418,7 +418,38 @@ AnimationValidationReport validateAnimation(const KanimClip& clip, const Skeleto
       const BoneTrack engineTrack{kNoParentBone, track.keys};
       const Transform3D firstPose = sampleTrack(engineTrack, 0.0);
       const Transform3D endPose = sampleTrack(engineTrack, clip.duration);
-      const f64 posError = (firstPose.position - endPose.position).length();
+      f64 posError = (firstPose.position - endPose.position).length();
+      if (hasTarget) {
+        // Root track of a traveling loop (phase 45): a monotonic horizontal
+        // end-start difference is the stride displacement — reported via
+        // rootTravel / measureRootMotion, used by the runtime as a speed,
+        // not a seam error. The vertical (bob) must still close.
+        std::string resolved = track.bone;
+        for (const KanimRetargetEntry& entry : clip.retarget) {
+          if (entry.from == track.bone) resolved = entry.to;
+        }
+        const i32 boneIndex = target->findBone(resolved);
+        if (boneIndex >= 0 && target->bones[static_cast<usize>(boneIndex)].parent == kNoParentBone) {
+          const Vec3 delta = endPose.position - firstPose.position;
+          const f64 horiz = std::sqrt(delta.x * delta.x + delta.z * delta.z);
+          if (horiz > options.loopSeamPositionTolerance) {
+            const f64 dirX = delta.x / horiz;
+            const f64 dirZ = delta.z / horiz;
+            f64 prevProj = 0.0;
+            bool monotonic = true;
+            for (const auto& keyFrame : track.keys) {
+              const Vec3 rel = keyFrame.pose.position - firstPose.position;
+              const f64 proj = rel.x * dirX + rel.z * dirZ;
+              if (proj < prevProj - 1e-9) {
+                monotonic = false;
+                break;
+              }
+              prevProj = proj;
+            }
+            if (monotonic) posError = std::abs(delta.y);
+          }
+        }
+      }
       const f64 rotError = quatAngleDegrees(firstPose.rotation, endPose.rotation);
       report.loopSeamMaxPositionError = std::max(report.loopSeamMaxPositionError, posError);
       report.loopSeamMaxRotationErrorDegrees = std::max(report.loopSeamMaxRotationErrorDegrees, rotError);
@@ -518,6 +549,18 @@ AnimationValidationReport validateAnimation(const KanimClip& clip, const Skeleto
         if (index >= 0) footIndices.push_back(index);
       }
       if (!footIndices.empty()) {
+        // Root-relative sampling (phase 45): subtract the root bone's
+        // horizontal position so a traveling clip measures residual slide
+        // at matched body speed, wrap-safely (foot and root wrap together
+        // at the loop point). Static-root clips measure identically to
+        // the absolute method used before.
+        i32 rootIndex = -1;
+        for (usize i = 0; i < target->bones.size(); ++i) {
+          if (target->bones[i].parent == kNoParentBone) {
+            rootIndex = static_cast<i32>(i);
+            break;
+          }
+        }
         const i32 samples = options.footSlideSamples;
         std::vector<std::vector<Vec3>> footPath(footIndices.size());
         f64 minFootY = 1e300;
@@ -527,9 +570,14 @@ AnimationValidationReport validateAnimation(const KanimClip& clip, const Skeleto
           const f64 t = clip.duration * static_cast<f64>(s) / static_cast<f64>(samples - 1);
           samplePose(*target, bound, t, pose);
           computeWorldMatrices(*target, pose, world);
+          Vec3 rootPos{0.0, 0.0, 0.0};
+          if (rootIndex >= 0) {
+            const Mat4& rm = world[static_cast<usize>(rootIndex)];
+            rootPos = Vec3{rm.at(3, 0), rm.at(3, 1), rm.at(3, 2)};
+          }
           for (usize f = 0; f < footIndices.size(); ++f) {
             const Mat4& m = world[static_cast<usize>(footIndices[f])];
-            const Vec3 pos{m.at(3, 0), m.at(3, 1), m.at(3, 2)};
+            const Vec3 pos{m.at(3, 0) - rootPos.x, m.at(3, 1), m.at(3, 2) - rootPos.z};
             footPath[f].push_back(pos);
             minFootY = std::min(minFootY, pos.y);
           }
@@ -610,6 +658,57 @@ DeformationReport measureDeformation(const MeshData& bindPose, const MeshData& p
   report.meanStretch = stretchSum / static_cast<f64>(edges.size());
   report.maxCompression = minStretch;
   return report;
+}
+
+RootMotionInfo measureRootMotion(const AnimationClip& clip, const Skeleton& skeleton) {
+  RootMotionInfo info;
+  info.duration = clip.duration;
+  for (usize i = 0; i < skeleton.bones.size(); ++i) {
+    if (skeleton.bones[i].parent == kNoParentBone) {
+      info.rootBone = static_cast<i32>(i);
+      break;
+    }
+  }
+  if (info.rootBone < 0) return info;
+  const BoneTrack* track = nullptr;
+  for (const BoneTrack& candidate : clip.tracks) {
+    if (candidate.bone == info.rootBone) {
+      track = &candidate;
+      break;
+    }
+  }
+  if (track == nullptr || track->keys.empty()) return info;
+  info.hasRootTrack = true;
+
+  const Vec3 start = sampleTrack(*track, 0.0).position;
+  const Vec3 end = sampleTrack(*track, clip.duration).position;
+  info.displacement = end - start;
+  const f64 horiz = std::sqrt(info.displacement.x * info.displacement.x +
+                              info.displacement.z * info.displacement.z);
+  info.averageSpeedXZ = clip.duration > 0.0 ? horiz / clip.duration : 0.0;
+  info.loopingTravel = clip.loop && horiz > 1e-6;
+
+  // Peak instantaneous horizontal speed + vertical bob range over uniform
+  // samples of the track itself (no loop wrap: within [0, duration] the
+  // authored keys are the motion). 64 steps keep this O(1) for runtime use.
+  constexpr i32 kSamples = 64;
+  f64 minY = start.y, maxY = start.y;
+  Vec3 prev = start;
+  for (i32 s = 1; s <= kSamples; ++s) {
+    const f64 t = clip.duration * static_cast<f64>(s) / static_cast<f64>(kSamples);
+    const Vec3 pos = sampleTrack(*track, t).position;
+    minY = std::min(minY, pos.y);
+    maxY = std::max(maxY, pos.y);
+    if (clip.duration > 0.0) {
+      const f64 stepDt = clip.duration / static_cast<f64>(kSamples);
+      const f64 vx = (pos.x - prev.x) / stepDt;
+      const f64 vz = (pos.z - prev.z) / stepDt;
+      info.maxSpeedXZ = std::max(info.maxSpeedXZ, std::sqrt(vx * vx + vz * vz));
+    }
+    prev = pos;
+  }
+  info.verticalRange = maxY - minY;
+  return info;
 }
 
 }  // namespace assets

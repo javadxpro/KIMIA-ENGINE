@@ -1559,9 +1559,29 @@ class WorldEditor {
     std::string clip;  // clip name currently playing ("" = nothing bound)
     std::string file;  // where that clip came from, for diagnostics
     f64 speed = 1.0;   // playback rate actually applied
+    f64 rootSpeed = 0.0;  // extracted clip root speed (m/s); 0 = in-place/legacy
     Gait state = Gait::Idle;
     bool valid = false;
     std::string action;  // one-shot trigger playing over the gait ("" = none)
+    // Phase 45 foot lock (kanim locomotion only): during a foot's authored
+    // contact window its sole anchor is planted in world XZ and the root is
+    // translated by the (gain-smoothed) error, so the planted foot does not
+    // slide while the body moves over it. Offset is in skeleton space.
+    bool lockEnabled = false;
+    i32 lockRootBone = -1;
+    i32 lockFootBone[2] = {-1, -1};
+    i32 lockAnchorVert[2] = {-1, -1};
+    std::vector<std::pair<f64, f64>> lockWindows[2];  // clip-time contact spans
+    f64 lockClipDuration = 0.0;
+    Vec3 lockPlanted[2]{};  // world XZ captured at strike (y unused)
+    bool lockPlantedValid[2] = {false, false};
+    f64 lockGain[2] = {0.0, 0.0};
+    Vec3 lockOffsetModel{};  // root translation applied in posedCharacterMesh
+    Vec3 lockRelease{};      // stale offset faded out after a rebind
+    f64 lockReleaseAge = 1.0;
+    Vec3 lockLastBodyPos{};
+    f64 lockLastYaw = 0.0;
+    bool lockLastValid = false;
   };
   std::map<u32, CharacterAnimation> characterAnims_;
   std::map<u32, std::string> pendingActions_;
@@ -1571,11 +1591,17 @@ class WorldEditor {
   // Binds and starts one anim component on a character. Shared by the gait
   // path (loop) and the action path (one-shot).
   bool bindAnimComponent(CharacterAnimation& anim, const EntityData& role, const AnimationComponent& binding,
-                         bool loop, f64 blend);
+                         bool loop, f64 blend, bool locomotion = false);
   // The clip an author bound to this gait state, or the next one down the
   // chain when the state itself has no binding. Null when nothing applies.
   const AnimationComponent* gaitClipFor(const EntityData& role, Gait state) const;
-  f64 gaitClipSpeed(Gait state, f64 achieved) const;
+  f64 gaitClipSpeed(Gait state, f64 achieved, f64 rootSpeed) const;
+  // Phase 45: arm the foot lock for a freshly bound kanim locomotion clip
+  // (foot bones + sole anchors + contact windows from the clip itself), and
+  // advance it once per frame. allowContact=false (actions) only decays.
+  void setupFootLock(CharacterAnimation& anim, const EntityData& role, const AnimationClip& boundClip);
+  void updateFootLock(CharacterAnimation& anim, u32 id, const assets::SkinnedAsset& target, f64 seconds,
+                      bool allowContact);
   std::map<u32, Vec3> aiLastPos_;
   std::map<u32, f64> aiStuckFor_;
   std::map<u32, f64> aiUnstickFor_;

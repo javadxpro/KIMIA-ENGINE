@@ -465,6 +465,16 @@ bool WorldEditor::posedCharacterMesh(u32 id, MeshData& out) {
 
   std::vector<Transform3D> pose;
   if (!at->second.animator.samplePose(pose)) return false;
+  // Phase 45 foot lock: translate the (parentless) root by the planted-foot
+  // error computed in updateFootLock, so a foot inside its contact window
+  // stays planted in world XZ while the body travels over it. Zero when the
+  // lock is not armed (FBX path, no contact), so this is a no-op there.
+  const i32 lockRoot = at->second.lockRootBone;
+  if (lockRoot >= 0 && static_cast<usize>(lockRoot) < pose.size() &&
+      (at->second.lockOffsetModel.x != 0.0 || at->second.lockOffsetModel.z != 0.0)) {
+    pose[static_cast<usize>(lockRoot)].position.x += at->second.lockOffsetModel.x;
+    pose[static_cast<usize>(lockRoot)].position.z += at->second.lockOffsetModel.z;
+  }
   std::vector<Mat4> matrices;
   computeSkinMatrices(asset->skinned.skeleton, pose, matrices);
   return skinMesh(asset->skinned, matrices, out);

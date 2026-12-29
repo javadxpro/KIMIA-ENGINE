@@ -952,5 +952,217 @@ KIMIA_TEST(kchar_squad_drives_character_gait_from_kanim_clips) {
   KIMIA_REQUIRE(sawRun);
 }
 
+KIMIA_TEST(kchar_animator_root_strip_pins_travel) {
+  // Phase 45: StripHorizontal pins the root's local XZ to rest inside each
+  // state (before any cross-fade), keeping vertical bob and rotation;
+  // Apply keeps the authored travel. Locomotion bindings in World strip so
+  // the physics body owns displacement exactly once.
+  const std::string root = std::string(KIMIA_SOURCE_DIR) + "/assets/characters/";
+  std::string error;
+  const auto skinned = assets::loadCharacterSkinned(root + "footballer.kchar", error);
+  KIMIA_REQUIRE(skinned.has_value());
+  const auto kanim = assets::loadAnimationAsset(root + "footballer/walk.kanim", error);
+  KIMIA_REQUIRE(kanim.has_value());
+  AnimationClip bound;
+  KanimApplyReport report;
+  KIMIA_REQUIRE(bindKanimToSkeleton(*kanim, skinned->skinned.skeleton, bound, report, error));
+  const i32 hips = skinned->skinned.skeleton.findBone("Hips");
+  KIMIA_REQUIRE(hips >= 0);
+  const Vec3& hipsRest = skinned->skinned.skeleton.bones[static_cast<usize>(hips)].restPose.position;
+
+  const auto sampleRootAt = [&](RootMotionMode mode, f64 advanceTo) {
+    Animator animator;
+    animator.setTarget(&skinned->skinned.skeleton);
+    const AnimatorClip ref{&skinned->skinned.skeleton, &bound, "walk"};
+    KIMIA_REQUIRE(animator.bindAction("walk", ref, true, 1.0, 0.0, mode));
+    KIMIA_REQUIRE(animator.playAction("walk"));
+    animator.update(advanceTo);
+    std::vector<Transform3D> pose;
+    KIMIA_REQUIRE(animator.samplePose(pose));
+    return pose[static_cast<usize>(hips)].position;
+  };
+
+  // Stripped: XZ at rest at both phases; Y still bobs (0.980 @0.2s vs
+  // 0.927 @0.4s on the authored keys).
+  const Vec3 stripA = sampleRootAt(RootMotionMode::StripHorizontal, 0.2);
+  const Vec3 stripB = sampleRootAt(RootMotionMode::StripHorizontal, 0.4);
+  KIMIA_REQUIRE(std::abs(stripA.x - hipsRest.x) < 1e-6);
+  KIMIA_REQUIRE(std::abs(stripA.z - hipsRest.z) < 1e-6);
+  KIMIA_REQUIRE(std::abs(stripB.x - hipsRest.x) < 1e-6);
+  KIMIA_REQUIRE(std::abs(stripB.z - hipsRest.z) < 1e-6);
+  KIMIA_REQUIRE(std::abs(stripA.y - stripB.y) > 0.02);
+
+  // Applied: authored travel intact (z=0.303 @0.2s, z=0.606 @0.4s).
+  const Vec3 applyA = sampleRootAt(RootMotionMode::Apply, 0.2);
+  const Vec3 applyB = sampleRootAt(RootMotionMode::Apply, 0.4);
+  KIMIA_REQUIRE(std::abs(applyA.x - hipsRest.x) < 1e-6);
+  KIMIA_REQUIRE(std::abs(applyA.z - 0.303) < 0.02);
+  KIMIA_REQUIRE(std::abs(applyB.z - 0.606) < 0.02);
+}
+
+KIMIA_TEST(kchar_runtime_foot_lock_settled_walk) {
+  // Phase 45 runtime proof, protocol-identical to kimia_bench_anim's world
+  // phases (same fixture surgery, same warm-up run phase, same first-two
+  // sampled bodies): root travel stripped, playback rate-matched, sole
+  // anchor planted through authored contact. Bench settled-walk slide:
+  // 0.551 m/s with the lock ablated vs 0.199 m/s locked — the threshold
+  // sits between, so this fails if the lock (or rate matching, or the
+  // facing convention) regresses. Facing is asserted in the same run:
+  // squadFacing must track velocity (dot > 0.8), not its Z mirror.
+  const std::string root = std::string(KIMIA_SOURCE_DIR) + "/assets/characters/";
+  std::string error;
+  const auto skinned = assets::loadCharacterSkinned(root + "footballer.kchar", error);
+  KIMIA_REQUIRE(skinned.has_value());
+  const Skeleton& skel = skinned->skinned.skeleton;
+  const i32 footBones[2] = {skel.findBone("LeftFoot"), skel.findBone("RightFoot")};
+  KIMIA_REQUIRE(footBones[0] >= 0 && footBones[1] >= 0);
+  i32 anchorVert[2] = {-1, -1};
+  for (usize foot = 0; foot < 2U; ++foot) {
+    f64 bestY = 1e300, bestZ = 0.0;
+    for (usize v = 0; v < skinned->skinned.skins.size(); ++v) {
+      const VertexSkin& skin = skinned->skinned.skins[v];
+      f64 best = 0.0;
+      i32 dominant = -1;
+      for (u32 k = 0; k < kMaxBoneInfluences; ++k) {
+        if (skin.weights[k] > best) {
+          best = skin.weights[k];
+          dominant = static_cast<i32>(skin.bones[k]);
+        }
+      }
+      if (dominant != footBones[foot]) continue;
+      const Vec3& p = skinned->skinned.bindMesh.positions[v];
+      if (p.y < bestY - 1e-9 || (std::abs(p.y - bestY) <= 1e-9 && std::abs(p.z) < std::abs(bestZ))) {
+        bestY = p.y;
+        bestZ = p.z;
+        anchorVert[foot] = static_cast<i32>(v);
+      }
+    }
+    KIMIA_REQUIRE(anchorVert[foot] >= 0);
+  }
+
+  WorldEditor editor;
+  KIMIA_REQUIRE(editor.loadWorld("Worlds/street_iran.kimia", error));
+  std::string saved;
+  KIMIA_REQUIRE(WorldIO::save(editor.world(), saved));
+  std::string text;
+  usize cursor = 0U;
+  while (cursor <= saved.size()) {
+    const usize end = saved.find('\n', cursor);
+    const std::string line =
+        saved.substr(cursor, end == std::string::npos ? std::string::npos : end - cursor);
+    if (line.rfind("e \"Squad\"", 0U) != 0U) {
+      text += line;
+      text += "\n";
+    }
+    if (end == std::string::npos) break;
+    cursor = end + 1U;
+  }
+  text +=
+      "e \"Squad\" mesh cube pos 0.000000 0.000000 0.000000 scale 1.000000 1.000000 1.000000 meshfile \"" +
+      root +
+      "footballer.kchar\" color 0.250000 0.450000 0.950000 rough 0.600000"
+      " anim \"idle\" \"idle\" loop 1.000000 \"" +
+      root + "footballer/idle.kanim\" anim \"walk\" \"walk\" loop 1.000000 \"" + root +
+      "footballer/walk.kanim\" anim \"run\" \"run\" loop 1.000000 \"" + root +
+      "footballer/run.kanim\"\n";
+  const std::string worldPath = tmpPath("kchar_footlock.kimia");
+  KIMIA_REQUIRE(writeText43(worldPath, text));
+
+  WorldEditor play;
+  KIMIA_REQUIRE(play.loadWorld(worldPath, error));
+  KIMIA_REQUIRE(play.enterPlayMode());
+  std::vector<u32> sampled;
+  for (const u32 id : play.squadIds()) {
+    if (id == kPrimaryCharacter) continue;
+    sampled.push_back(id);
+    if (sampled.size() >= 2U) break;
+  }
+  KIMIA_REQUIRE(sampled.size() == 2U);
+
+  play.setAiSkill(0.6);
+  for (i32 f = 0; f < 720; ++f) play.update(1.0 / 60.0);  // bench warm-up phase
+
+  struct FootSample {
+    u32 id;
+    usize foot;
+    i32 frame;
+    Vec3 world;
+    Vec3 body;
+    f64 localY;
+    f64 yaw;
+    bool walk;
+    i32 clipAge;
+  };
+  std::vector<FootSample> samples;
+  std::map<u32, std::string> prevClip;
+  std::map<u32, i32> clipAgeOf;
+  std::map<u32, Vec3> lastBody;
+  long long facingPairs = 0;
+  long long facingAligned = 0;
+  MeshData pose;
+  play.setAiSkill(0.2);
+  for (i32 f = 0; f < 720; ++f) {
+    play.update(1.0 / 60.0);
+    for (const u32 id : sampled) {
+      const std::string clipNow = play.characterClip(id);
+      clipAgeOf[id] = clipNow == prevClip[id] ? clipAgeOf[id] + 1 : 0;
+      prevClip[id] = clipNow;
+      const Vec3 body = play.squadPosition(id);
+      const f64 yaw = play.squadFacing(id);
+      const auto last = lastBody.find(id);
+      if (last != lastBody.end()) {
+        const f64 dx = body.x - last->second.x;
+        const f64 dz = body.z - last->second.z;
+        const f64 len = std::sqrt(dx * dx + dz * dz);
+        if (len * 60.0 > 0.2) {
+          ++facingPairs;
+          const f64 dot = (dx / len) * std::sin(yaw) + (dz / len) * std::cos(yaw);
+          if (dot > 0.8) ++facingAligned;
+        }
+      }
+      lastBody[id] = body;
+      if (!play.posedCharacterMesh(id, pose)) continue;
+      if (pose.positions.size() < static_cast<usize>(std::max(anchorVert[0], anchorVert[1])) + 1U)
+        continue;
+      const f64 c = std::cos(yaw), s = std::sin(yaw);
+      const bool walk = play.gaitState(id) == WorldEditor::Gait::Walk;
+      for (usize foot = 0; foot < 2U; ++foot) {
+        const Vec3 local = pose.positions[static_cast<usize>(anchorVert[foot])];
+        const Vec3 world{body.x + local.x * c + local.z * s, body.y - 0.5 + local.y,
+                         body.z - local.x * s + local.z * c};
+        samples.push_back(FootSample{id, foot, f, world, body, local.y, yaw, walk, clipAgeOf[id]});
+      }
+    }
+  }
+
+  f64 minY = 1e300;
+  for (const FootSample& sample : samples) minY = std::min(minY, sample.localY);
+  std::map<u64, FootSample> lastByTrack;
+  f64 settledSum = 0.0;
+  long long settledCount = 0;
+  for (const FootSample& cur : samples) {
+    const u64 key = static_cast<u64>(cur.id) * 2U + static_cast<u64>(cur.foot);
+    const auto prev = lastByTrack.find(key);
+    if (prev != lastByTrack.end() && cur.frame == prev->second.frame + 1 && cur.walk &&
+        cur.clipAge >= 18 &&
+        (cur.localY <= minY + 0.04 || prev->second.localY <= minY + 0.04)) {
+      const f64 dx = cur.world.x - prev->second.world.x;
+      const f64 dz = cur.world.z - prev->second.world.z;
+      if (std::sqrt(dx * dx + dz * dz) <= 0.5) {
+        settledSum += std::sqrt(dx * dx + dz * dz) * 60.0;
+        ++settledCount;
+      }
+    }
+    lastByTrack[key] = cur;
+  }
+  const f64 settledMean = settledCount > 0 ? settledSum / static_cast<f64>(settledCount) : 0.0;
+  std::printf("NOTE footlock settled walk: mean=%.3f m/s samples=%lld facing=%lld/%lld aligned\n",
+              settledMean, settledCount, facingAligned, facingPairs);
+  KIMIA_REQUIRE(settledCount >= 150);
+  KIMIA_REQUIRE(settledMean < 0.35);
+  KIMIA_REQUIRE(facingPairs >= 100);
+  KIMIA_REQUIRE(static_cast<f64>(facingAligned) >= 0.9 * static_cast<f64>(facingPairs));
+}
+
 }  // namespace
 }  // namespace kimia

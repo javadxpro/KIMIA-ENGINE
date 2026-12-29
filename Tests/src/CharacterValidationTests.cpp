@@ -431,7 +431,54 @@ KIMIA_TEST(shipped_footballer_validates_and_deforms_within_budget) {
     KIMIA_REQUIRE(pairCount > 0U);
     KIMIA_REQUIRE(maxSeparation < 0.04);
   }
+}
 
+KIMIA_TEST(character_root_motion_extraction_measures_shipped_gaits) {
+  // Phase 45: the runtime extracts each clip's authored root travel to
+  // rate-match playback (achieved speed / root speed) and to strip it at
+  // sample time. The shipped gait clips carry real travel; idle does not;
+  // the kick is a short authored lunge.
+  const std::string root = std::string(KIMIA_SOURCE_DIR) + "/assets/characters/";
+  std::string error;
+  const auto character = assets::loadCharacterAsset(root + "footballer.kchar", error);
+  KIMIA_REQUIRE(character.has_value());
+
+  const auto measure = [&](const char* clipName) {
+    const auto kanim = assets::loadAnimationAsset(root + "footballer/" + clipName + ".kanim", error);
+    KIMIA_REQUIRE(kanim.has_value());
+    AnimationClip bound;
+    assets::KanimApplyReport report;
+    KIMIA_REQUIRE(assets::bindKanimToSkeleton(*kanim, character->skeleton, bound, report, error));
+    return assets::measureRootMotion(bound, character->skeleton);
+  };
+
+  const assets::RootMotionInfo walk = measure("walk");
+  const f64 walkTravel = std::sqrt(walk.displacement.x * walk.displacement.x +
+                                   walk.displacement.z * walk.displacement.z);
+  std::printf("NOTE root walk: speed=%.3f m/s travel=%.3f m loop=%d vrange=%.3f\n",
+              walk.averageSpeedXZ, walkTravel, walk.loopingTravel ? 1 : 0, walk.verticalRange);
+  KIMIA_REQUIRE(walk.hasRootTrack);
+  KIMIA_REQUIRE(walk.rootBone == character->skeleton.findBone("Hips"));
+  KIMIA_REQUIRE(std::abs(walk.duration - 0.8) < 0.01);
+  KIMIA_REQUIRE(walk.averageSpeedXZ > 1.35 && walk.averageSpeedXZ < 1.65);
+  KIMIA_REQUIRE(std::abs(walkTravel - 1.212) < 0.06);
+  KIMIA_REQUIRE(walk.loopingTravel);
+  KIMIA_REQUIRE(walk.verticalRange < 0.12);
+
+  const assets::RootMotionInfo run = measure("run");
+  KIMIA_REQUIRE(run.hasRootTrack);
+  KIMIA_REQUIRE(run.averageSpeedXZ > 4.3 && run.averageSpeedXZ < 5.1);
+  KIMIA_REQUIRE(run.loopingTravel);
+
+  const assets::RootMotionInfo idle = measure("idle");
+  KIMIA_REQUIRE(idle.averageSpeedXZ < 0.01);
+  KIMIA_REQUIRE(!idle.loopingTravel);
+
+  const assets::RootMotionInfo kick = measure("kick");
+  const f64 kickTravel = std::sqrt(kick.displacement.x * kick.displacement.x +
+                                   kick.displacement.z * kick.displacement.z);
+  std::printf("NOTE root kick: travel=%.3f m avg=%.3f m/s\n", kickTravel, kick.averageSpeedXZ);
+  KIMIA_REQUIRE(kickTravel > 0.04 && kickTravel < 0.25);  // net lunge of the authored rows
 }
 
 }  // namespace kimia

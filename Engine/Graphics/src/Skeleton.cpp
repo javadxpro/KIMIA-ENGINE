@@ -1,9 +1,11 @@
 #include <kimia/Skeleton.h>
 
+#include <kimia/JobSystem.h>
 #include <kimia/Mesh.h>
 
 #include <algorithm>
 #include <cmath>
+#include <future>
 
 namespace kimia {
 
@@ -204,23 +206,97 @@ void computeSkinMatrices(const Skeleton& skeleton, const std::vector<Transform3D
   }
 }
 
-bool skinMesh(const SkinnedMesh& mesh, const std::vector<Mat4>& skinMatrices, MeshData& out) {
+namespace {
+// Affine point/direction transforms reading the column-major storage
+// directly (12 mul-adds instead of the full 4x4-by-Vec4 path). Skin
+// matrices are affine by construction (world * inverseBind), and the
+// generic operator* path dropped the w row without dividing anyway, so
+// results are identical for every matrix skinning can produce.
+Vec3 affinePoint(const Mat4& m, const Vec3& v) {
+  return Vec3{m.m_[0] * v.x + m.m_[4] * v.y + m.m_[8] * v.z + m.m_[12],
+              m.m_[1] * v.x + m.m_[5] * v.y + m.m_[9] * v.z + m.m_[13],
+              m.m_[2] * v.x + m.m_[6] * v.y + m.m_[10] * v.z + m.m_[14]};
+}
+
+Vec3 affineDirection(const Mat4& m, const Vec3& v) {
+  return Vec3{m.m_[0] * v.x + m.m_[4] * v.y + m.m_[8] * v.z,
+              m.m_[1] * v.x + m.m_[5] * v.y + m.m_[9] * v.z,
+              m.m_[2] * v.x + m.m_[6] * v.y + m.m_[10] * v.z};
+}
+
+// True when the upper 3x3 is s*R (orthogonal columns of one shared length):
+// then inverse-transpose equals (upper 3x3)/s^2 exactly, no inversion
+// needed. Mirrored rotations (negative determinant) are included — columns
+// stay orthogonal and equal-length and the identity holds regardless.
+bool uniformRotationScaleSquared(const Mat4& m, f64& scaleSquared) {
+  const f64 c00 = m.m_[0], c10 = m.m_[1], c20 = m.m_[2];
+  const f64 c01 = m.m_[4], c11 = m.m_[5], c21 = m.m_[6];
+  const f64 c02 = m.m_[8], c12 = m.m_[9], c22 = m.m_[10];
+  const f64 l0 = c00 * c00 + c10 * c10 + c20 * c20;
+  const f64 l1 = c01 * c01 + c11 * c11 + c21 * c21;
+  const f64 l2 = c02 * c02 + c12 * c12 + c22 * c22;
+  if (l0 <= kEpsilon || !std::isfinite(l0 + l1 + l2)) return false;
+  const f64 tol = l0 * 1e-9;
+  if (std::abs(l1 - l0) > tol || std::abs(l2 - l0) > tol) return false;
+  if (std::abs(c00 * c01 + c10 * c11 + c20 * c21) > tol) return false;
+  if (std::abs(c00 * c02 + c10 * c12 + c20 * c22) > tol) return false;
+  if (std::abs(c01 * c02 + c11 * c12 + c21 * c22) > tol) return false;
+  scaleSquared = l0;
+  return true;
+}
+
+Mat4 scaledUpper3x3(const Mat4& m, f64 factor) {
+  Mat4 result = m;  // translation/w row are unused for directions
+  result.m_[0] *= factor;
+  result.m_[1] *= factor;
+  result.m_[2] *= factor;
+  result.m_[4] *= factor;
+  result.m_[5] *= factor;
+  result.m_[6] *= factor;
+  result.m_[8] *= factor;
+  result.m_[9] *= factor;
+  result.m_[10] *= factor;
+  return result;
+}
+}  // namespace
+
+bool skinMesh(const SkinnedMesh& mesh, const std::vector<Mat4>& skinMatrices, MeshData& out, JobSystem* jobs) {
   if (!mesh.isValid()) return false;
   if (skinMatrices.size() != mesh.skeleton.bones.size()) return false;
   // Strict input policy: nothing is silently repaired or dropped. Invalid
-  // bindings fail the whole call and leave `out` untouched.
-  for (const VertexSkin& skin : mesh.skins) {
+  // bindings fail the whole call and leave `out` untouched. One fused pass
+  // validates and precomputes the per-vertex totals/active counts, so the
+  // skins array is streamed twice (here + skinning) instead of three times.
+  std::vector<f64> invTotals(mesh.skins.size(), 0.0);
+  std::vector<u32> activeCounts(mesh.skins.size(), 0U);
+  for (usize v = 0; v < mesh.skins.size(); ++v) {
+    const VertexSkin& skin = mesh.skins[v];
+    f64 total = 0.0;
+    u32 active = 0U;
     for (u32 i = 0; i < kMaxBoneInfluences; ++i) {
       const f64 weight = skin.weights[i];
       if (!std::isfinite(weight) || weight < 0.0) return false;
-      if (weight > 0.0 && static_cast<usize>(skin.bones[i]) >= skinMatrices.size()) return false;
+      if (weight > 0.0) {
+        if (static_cast<usize>(skin.bones[i]) >= skinMatrices.size()) return false;
+        total += weight;
+        ++active;
+      }
     }
+    invTotals[v] = total > kEpsilon ? 1.0 / total : 0.0;
+    activeCounts[v] = active;
   }
   // Per-bone normal matrices: inverse transpose (correct under non-uniform
-  // scale). A singular or non-finite determinant falls back to the direct
-  // matrix for that influence (documented approximation).
+  // scale). Rotation+uniform-scale bones (the overwhelmingly common case)
+  // take the exact algebraic shortcut upper3x3 / s^2 instead of inverting;
+  // anything else keeps the general inverse, and a singular or non-finite
+  // determinant falls back to the direct matrix (documented approximation).
   std::vector<Mat4> normalMatrices(skinMatrices.size());
   for (usize i = 0; i < skinMatrices.size(); ++i) {
+    f64 scaleSquared = 0.0;
+    if (uniformRotationScaleSquared(skinMatrices[i], scaleSquared)) {
+      normalMatrices[i] = scaledUpper3x3(skinMatrices[i], 1.0 / scaleSquared);
+      continue;
+    }
     const f64 det = skinMatrices[i].determinant();
     normalMatrices[i] = (det != 0.0 && std::isfinite(det))
                             ? skinMatrices[i].inverse().transposed()
@@ -229,41 +305,106 @@ bool skinMesh(const SkinnedMesh& mesh, const std::vector<Mat4>& skinMatrices, Me
 
   out = mesh.bindMesh;  // topology, uvs and names carry over untouched
   const bool hasNormals = mesh.bindMesh.normals.size() == mesh.bindMesh.positions.size();
-  for (usize v = 0; v < mesh.bindMesh.positions.size(); ++v) {
-    const VertexSkin& skin = mesh.skins[v];
-    const f64 total = skin.totalWeight();
-    if (total <= kEpsilon) continue;  // unweighted vertex: stays rigid
+  const usize vertexCount = mesh.bindMesh.positions.size();
+  // Per-vertex work is independent, so a contiguous range is a safe chunk
+  // for parallel execution: identical results bit-for-bit, any thread count.
+  const auto skinRange = [&](usize begin, usize end) {
+    for (usize v = begin; v < end; ++v) {
+      const VertexSkin& skin = mesh.skins[v];
+      const f64 invTotal = invTotals[v];
+      if (invTotal == 0.0) continue;  // unweighted vertex: stays rigid
 
-    const Vec3& bindPosition = mesh.bindMesh.positions[v];
-    Vec3 position{0.0, 0.0, 0.0};
-    Vec3 normal{0.0, 0.0, 0.0};
-    for (u32 i = 0; i < kMaxBoneInfluences; ++i) {
-      const f64 weight = skin.weights[i];
-      if (weight == 0.0) continue;
-      const usize bone = static_cast<usize>(skin.bones[i]);
-      if (bone >= skinMatrices.size()) continue;
-      // Weights are normalized on the fly, so an asset whose weights do not
-      // quite sum to one still skins correctly instead of shrinking.
-      const f64 share = weight / total;
-      position += (skinMatrices[bone] * bindPosition) * share;
-      if (hasNormals) normal += normalMatrices[bone].transformDirection(mesh.bindMesh.normals[v]) * share;
+      const Vec3& bindPosition = mesh.bindMesh.positions[v];
+      if (activeCounts[v] == 1U) {
+        // Rigid vertex: the single share is exactly 1 (weight/total with one
+        // nonzero term), so no accumulation or division is needed.
+        usize onlyBone = 0U;
+        for (u32 i = 0; i < kMaxBoneInfluences; ++i) {
+          if (skin.weights[i] > 0.0) onlyBone = static_cast<usize>(skin.bones[i]);
+        }
+        out.positions[v] = affinePoint(skinMatrices[onlyBone], bindPosition);
+        if (hasNormals) {
+          const Vec3 n = affineDirection(normalMatrices[onlyBone], mesh.bindMesh.normals[v]);
+          const f64 length = n.length();
+          out.normals[v] = length > kEpsilon ? n * (1.0 / length) : mesh.bindMesh.normals[v];
+        }
+        continue;
+      }
+      // Scalar accumulation (phase 45 perf): avoids Vec3 temporaries in the
+      // hot loop; per-component addition order is unchanged, so results are
+      // bit-identical to the Vec3 version.
+      f64 px = 0.0, py = 0.0, pz = 0.0, nx = 0.0, ny = 0.0, nz = 0.0;
+      if (hasNormals) {
+        const Vec3& bindNormal = mesh.bindMesh.normals[v];
+        for (u32 i = 0; i < kMaxBoneInfluences; ++i) {
+          const f64 weight = skin.weights[i];
+          if (weight == 0.0) continue;
+          const usize bone = static_cast<usize>(skin.bones[i]);  // validated above
+          const f64 share = weight * invTotal;
+          const Mat4& m = skinMatrices[bone];
+          px += (m.m_[0] * bindPosition.x + m.m_[4] * bindPosition.y + m.m_[8] * bindPosition.z + m.m_[12]) * share;
+          py += (m.m_[1] * bindPosition.x + m.m_[5] * bindPosition.y + m.m_[9] * bindPosition.z + m.m_[13]) * share;
+          pz += (m.m_[2] * bindPosition.x + m.m_[6] * bindPosition.y + m.m_[10] * bindPosition.z + m.m_[14]) * share;
+          const Mat4& nm = normalMatrices[bone];
+          nx += (nm.m_[0] * bindNormal.x + nm.m_[4] * bindNormal.y + nm.m_[8] * bindNormal.z) * share;
+          ny += (nm.m_[1] * bindNormal.x + nm.m_[5] * bindNormal.y + nm.m_[9] * bindNormal.z) * share;
+          nz += (nm.m_[2] * bindNormal.x + nm.m_[6] * bindNormal.y + nm.m_[10] * bindNormal.z) * share;
+        }
+        out.positions[v] = Vec3{px, py, pz};
+        const f64 length = std::sqrt(nx * nx + ny * ny + nz * nz);
+        out.normals[v] = length > kEpsilon ? Vec3{nx * (1.0 / length), ny * (1.0 / length), nz * (1.0 / length)}
+                                           : mesh.bindMesh.normals[v];
+      } else {
+        for (u32 i = 0; i < kMaxBoneInfluences; ++i) {
+          const f64 weight = skin.weights[i];
+          if (weight == 0.0) continue;
+          const usize bone = static_cast<usize>(skin.bones[i]);  // validated above
+          const f64 share = weight * invTotal;
+          const Mat4& m = skinMatrices[bone];
+          px += (m.m_[0] * bindPosition.x + m.m_[4] * bindPosition.y + m.m_[8] * bindPosition.z + m.m_[12]) * share;
+          py += (m.m_[1] * bindPosition.x + m.m_[5] * bindPosition.y + m.m_[9] * bindPosition.z + m.m_[13]) * share;
+          pz += (m.m_[2] * bindPosition.x + m.m_[6] * bindPosition.y + m.m_[10] * bindPosition.z + m.m_[14]) * share;
+        }
+        out.positions[v] = Vec3{px, py, pz};
+      }
     }
-    out.positions[v] = position;
-    if (hasNormals) {
-      const f64 length = normal.length();
-      out.normals[v] = length > kEpsilon ? normal * (1.0 / length) : mesh.bindMesh.normals[v];
+  };
+
+  constexpr usize kParallelMinVertices = 16384U;  // measured phase 45: below this, dispatch overhead wins
+  if (jobs != nullptr && vertexCount >= kParallelMinVertices && jobs->workerCount() > 1U) {
+    const usize chunks = jobs->workerCount();
+    const usize chunkSize = (vertexCount + chunks - 1U) / chunks;
+    std::vector<std::future<void>> pending;
+    pending.reserve(chunks - 1U);
+    for (usize c = 1U; c < chunks; ++c) {
+      const usize begin = c * chunkSize;
+      if (begin >= vertexCount) break;
+      const usize end = std::min(vertexCount, begin + chunkSize);
+      std::future<void> future;
+      if (!jobs->trySubmit([&, begin, end] { skinRange(begin, end); }, future)) break;
+      pending.push_back(std::move(future));
     }
+    const usize submitted = pending.size();
+    skinRange(0U, std::min(vertexCount, (submitted + 1U) * chunkSize));
+    for (auto& future : pending) future.get();
+    if (submitted + 1U < chunks) {
+      // Some chunks were rejected (pool saturated): the tail still needs
+      // skinning, on this thread, before returning.
+      skinRange((submitted + 1U) * chunkSize, vertexCount);
+    }
+  } else {
+    skinRange(0U, vertexCount);
   }
   return true;
 }
 
-bool poseMesh(const SkinnedMesh& mesh, const AnimationClip& clip, f64 time, MeshData& out) {
+bool poseMesh(const SkinnedMesh& mesh, const AnimationClip& clip, f64 time, MeshData& out, JobSystem* jobs) {
   if (!mesh.isValid()) return false;
   std::vector<Transform3D> pose;
   samplePose(mesh.skeleton, clip, time, pose);
   std::vector<Mat4> matrices;
   computeSkinMatrices(mesh.skeleton, pose, matrices);
-  return skinMesh(mesh, matrices, out);
+  return skinMesh(mesh, matrices, out, jobs);
 }
 
 MeshData skeletonStickMesh(const Skeleton& skeleton, const std::vector<Vec3>& joints, f64 thickness) {

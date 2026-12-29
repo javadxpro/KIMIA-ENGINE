@@ -1,4 +1,5 @@
 #include <kimia/AssetPipeline.h>
+#include <kimia/CharacterValidation.h>
 #include <kimia/MathUtils.h>
 #include <kimia/SceneIO.h>
 #include <kimia/Skeleton.h>
@@ -477,7 +478,13 @@ f64 WorldEditor::squadFacing(u32 id) const {
     // person does.
     return playerFacing_;
   }
-  if (speed > 0.15) return std::atan2(body->velocity.x, -body->velocity.z);
+  // Yaw convention (renderer RotY, right-handed): model front +Z maps to
+  // world (sin(yaw), cos(yaw)) in XZ, so facing the velocity takes
+  // atan2(vx, vz). The previous atan2(vx, -vz) faced the Z mirror of the
+  // velocity — characters moonwalked whenever they moved mainly along Z
+  // (measured phase 45: velocity·facing = -0.93 for a +Z walker), which
+  // also pointed every gait cycle's sweep against the body's travel.
+  if (speed > 0.15) return std::atan2(body->velocity.x, body->velocity.z);
   if (id == kPrimaryCharacter) return aimYaw_;
   // On the curb, everyone faces the street (team 1 sits on the -x side).
   if (seatOf_.count(id) > 0U) return body->position.x < 0.0 ? 1.5707963267948966 : -1.5707963267948966;
@@ -717,8 +724,15 @@ const AnimationComponent* WorldEditor::gaitClipFor(const EntityData& role, Gait 
 // reached. Idle and stopping keep the authored rate; the moving bands scale
 // with real speed against the profile's run speed, clamped so a band change
 // never makes the cycle crawl or race (see kGaitClipSpeedMin/Max).
-f64 WorldEditor::gaitClipSpeed(Gait state, f64 achieved) const {
+f64 WorldEditor::gaitClipSpeed(Gait state, f64 achieved, f64 rootSpeed) const {
   if (state == Gait::Idle || state == Gait::Stopping) return 1.0;
+  // Phase 45: a clip with extracted root travel rate-matches to the body's
+  // actual speed (achieved / clip root speed), so stride length and ground
+  // speed agree. In-place clips (rootSpeed ~ 0, incl. the FBX path) keep
+  // the legacy run-fraction heuristic unchanged.
+  if (rootSpeed > 0.05) {
+    return std::clamp(achieved / rootSpeed, kGaitClipSpeedMin, kGaitClipSpeedMax);
+  }
   const f64 run = world_.player.speed > 0.01 ? world_.player.speed : 1.0;
   return std::clamp(achieved / run, kGaitClipSpeedMin, kGaitClipSpeedMax);
 }
@@ -739,7 +753,8 @@ const AnimationComponent* WorldEditor::actionClipFor(const EntityData& role,
 }
 
 bool WorldEditor::bindAnimComponent(CharacterAnimation& anim, const EntityData& role,
-                                    const AnimationComponent& binding, bool loop, f64 blend) {
+                                    const AnimationComponent& binding, bool loop, f64 blend,
+                                    bool locomotion) {
   const std::string file = binding.clipFile.empty() ? role.meshFile : binding.clipFile;
   if (isKanimPath(file)) {
     // Native-format clip (stage 43): bound by bone name onto the character
@@ -757,9 +772,20 @@ bool WorldEditor::bindAnimComponent(CharacterAnimation& anim, const EntityData& 
     const AnimationClip* bound = boundKanimFor(file, *targetSkeleton, role.name + '\x1f' + file, error);
     if (bound == nullptr) return false;
     const AnimatorClip reference{targetSkeleton, bound, file};
-    if (!anim.animator.bindAction(binding.clip, reference, loop, 1.0, blend) ||
+    // Phase 45: a locomotion (gait) binding strips the clip's authored
+    // horizontal root travel — the physics body already provides that
+    // displacement, and the extracted speed drives the playback rate
+    // instead (no double-apply). Action bindings keep authored travel.
+    const RootMotionMode rootMode = locomotion ? RootMotionMode::StripHorizontal : RootMotionMode::Apply;
+    if (!anim.animator.bindAction(binding.clip, reference, loop, 1.0, blend, rootMode) ||
         !anim.animator.playAction(binding.clip)) {
       return false;
+    }
+    // Only the gait path owns rootSpeed: an action that ends without a
+    // gait rebind must not leave its own (near-zero) speed behind.
+    if (locomotion) {
+      anim.rootSpeed = assets::measureRootMotion(*bound, *targetSkeleton).averageSpeedXZ;
+      setupFootLock(anim, role, *bound);
     }
     anim.clip = binding.clip;
     anim.file = file;
@@ -786,10 +812,300 @@ bool WorldEditor::bindAnimComponent(CharacterAnimation& anim, const EntityData& 
       !anim.animator.playAction(binding.clip)) {
     return false;
   }
+  if (locomotion) {
+    anim.rootSpeed = 0.0;  // FBX path: legacy rate heuristic (unchanged)
+    anim.lockEnabled = false;  // foot lock is kanim-locomotion only (phase 45)
+    anim.lockOffsetModel = Vec3{};
+    anim.lockRelease = Vec3{};
+    anim.lockReleaseAge = 1.0;
+  }
   anim.clip = binding.clip;
   anim.file = file;
   anim.valid = true;
   return true;
+}
+
+void WorldEditor::setupFootLock(CharacterAnimation& anim, const EntityData& role,
+                                const AnimationClip& boundClip) {
+  // Any live offset from the previous clip becomes a short release fade so a
+  // gait rebind never snaps the root; planted anchors belonged to the old
+  // clip and are dropped.
+  anim.lockRelease = anim.lockOffsetModel;
+  anim.lockReleaseAge = 0.0;
+  anim.lockEnabled = false;
+  anim.lockOffsetModel = Vec3{};
+  anim.lockPlantedValid[0] = anim.lockPlantedValid[1] = false;
+  anim.lockGain[0] = anim.lockGain[1] = 0.0;
+  anim.lockLastValid = false;
+  anim.lockWindows[0].clear();
+  anim.lockWindows[1].clear();
+  anim.lockFootBone[0] = anim.lockFootBone[1] = -1;
+  anim.lockAnchorVert[0] = anim.lockAnchorVert[1] = -1;
+  anim.lockClipDuration = boundClip.duration;
+
+  const assets::SkinnedAsset* target = skinnedForEntity(role);
+  if (target == nullptr || boundClip.duration <= 0.0) return;
+  const Skeleton& skeleton = target->skinned.skeleton;
+  const SkinnedMesh& mesh = target->skinned;
+  if (!skeleton.isValid() || mesh.skins.size() != mesh.bindMesh.positions.size()) return;
+
+  anim.lockRootBone = -1;
+  for (usize i = 0; i < skeleton.bones.size(); ++i) {
+    if (skeleton.bones[i].parent == kNoParentBone) {
+      anim.lockRootBone = static_cast<i32>(i);
+      break;
+    }
+  }
+  if (anim.lockRootBone < 0) return;
+
+  // Foot bones by name (case-insensitive "foot"); at most the first two.
+  const auto hasFootToken = [](const std::string& name) {
+    const auto low = [](char ch) {
+      return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
+    };
+    for (usize i = 0; i + 3 < name.size(); ++i) {
+      if (low(name[i]) == 'f' && low(name[i + 1U]) == 'o' && low(name[i + 2U]) == 'o' &&
+          low(name[i + 3U]) == 't')
+        return true;
+    }
+    return false;
+  };
+  usize footCount = 0;
+  for (usize i = 0; i < skeleton.bones.size() && footCount < 2U; ++i) {
+    if (!hasFootToken(skeleton.bones[i].name)) continue;
+    const i32 bone = static_cast<i32>(i);
+    // Sole anchor: the dominant-weight vertex of this bone with the lowest
+    // bind height (ties toward the mid-sole) — the same fixed material point
+    // the foot-slide bench measurement tracks.
+    i32 anchor = -1;
+    f64 bestY = 1e300, bestZ = 0.0;
+    for (usize v = 0; v < mesh.skins.size(); ++v) {
+      const VertexSkin& skin = mesh.skins[v];
+      f64 best = 0.0;
+      i32 dominant = -1;
+      for (u32 k = 0; k < kMaxBoneInfluences; ++k) {
+        if (skin.weights[k] > best) {
+          best = skin.weights[k];
+          dominant = static_cast<i32>(skin.bones[k]);
+        }
+      }
+      if (dominant != bone) continue;
+      const Vec3& p = mesh.bindMesh.positions[v];
+      if (p.y < bestY - 1e-9 || (std::abs(p.y - bestY) <= 1e-9 && std::abs(p.z) < std::abs(bestZ))) {
+        bestY = p.y;
+        bestZ = p.z;
+        anchor = static_cast<i32>(v);
+      }
+    }
+    if (anchor < 0) continue;
+    anim.lockFootBone[footCount] = bone;
+    anim.lockAnchorVert[footCount] = anchor;
+    ++footCount;
+  }
+  if (footCount == 0U) return;
+
+  // Contact windows: sample the bound clip on the target skeleton and track
+  // each sole anchor's skinned height; a foot is in contact while its anchor
+  // sits within 40 mm of its lowest sampled height over the cycle (the same
+  // band rule the validator and the bench use, on the same material point).
+  // The foot BONE origin cannot be used for this: on this rig it sits
+  // mid-shin and its height barely changes over a stride (measured: the
+  // whole cycle fell inside a 45 mm band, which would "plant" the swinging
+  // foot too and drag the root metres behind the body).
+  constexpr i32 kSamples = 96;
+  std::vector<f64> footY[2];
+  for (usize f = 0; f < footCount; ++f) footY[f].assign(static_cast<usize>(kSamples), 0.0);
+  {
+    std::vector<Transform3D> pose;
+    std::vector<Mat4> skinMats;
+    for (i32 s = 0; s < kSamples; ++s) {
+      const f64 t = boundClip.duration * static_cast<f64>(s) / static_cast<f64>(kSamples);
+      samplePose(skeleton, boundClip, t, pose);
+      computeSkinMatrices(skeleton, pose, skinMats);
+      for (usize f = 0; f < footCount; ++f) {
+        const usize av = static_cast<usize>(anim.lockAnchorVert[f]);
+        const Vec3& bindPos = mesh.bindMesh.positions[av];
+        const VertexSkin& skin = mesh.skins[av];
+        Vec3 anchorModel{};
+        f64 wSum = 0.0;
+        for (u32 k = 0; k < kMaxBoneInfluences; ++k) {
+          const f64 w = skin.weights[k];
+          if (w <= 0.0) continue;
+          const i32 b = static_cast<i32>(skin.bones[k]);
+          if (b < 0 || static_cast<usize>(b) >= skinMats.size()) continue;
+          anchorModel = anchorModel + skinMats[static_cast<usize>(b)] * bindPos * w;
+          wSum += w;
+        }
+        footY[f][static_cast<usize>(s)] = wSum > 1e-12 ? (anchorModel * (1.0 / wSum)).y : 1e300;
+      }
+    }
+  }
+  const f64 dt = boundClip.duration / static_cast<f64>(kSamples);
+  for (usize f = 0; f < footCount; ++f) {
+    f64 minY = 1e300;
+    for (const f64 y : footY[f]) minY = std::min(minY, y);
+    bool inRun = false;
+    f64 runStart = 0.0;
+    for (i32 s = 0; s < kSamples; ++s) {
+      const bool contact = footY[f][static_cast<usize>(s)] <= minY + 0.04;
+      const f64 t = static_cast<f64>(s) * dt;
+      if (contact && !inRun) {
+        inRun = true;
+        runStart = t;
+      }
+      if (!contact && inRun) {
+        inRun = false;
+        anim.lockWindows[f].push_back({runStart, t});
+      }
+    }
+    if (inRun) anim.lockWindows[f].push_back({runStart, boundClip.duration});
+    if (boundClip.loop && anim.lockWindows[f].size() >= 2U) {
+      auto& w = anim.lockWindows[f];
+      if (w.front().first <= 0.0 && w.back().second >= boundClip.duration) {
+        // One stance straddling the loop seam: store it wrapped (end > dur).
+        const std::pair<f64, f64> merged{w.back().first, w.front().second + boundClip.duration};
+        w.erase(w.begin());
+        w.back() = merged;
+      }
+    }
+  }
+  anim.lockEnabled = !anim.lockWindows[0].empty() || !anim.lockWindows[1].empty();
+}
+
+void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets::SkinnedAsset& target,
+                                 f64 seconds, bool allowContact) {
+  anim.lockReleaseAge += seconds;
+  const f64 releaseFade = anim.lockReleaseAge < 0.09 ? 1.0 - anim.lockReleaseAge / 0.09 : 0.0;
+  if (!anim.lockEnabled) {
+    // A stale offset from the previous clip fades over ~90 ms, never snaps.
+    anim.lockOffsetModel = anim.lockRelease * releaseFade;
+    return;
+  }
+  const Skeleton& skeleton = target.skinned.skeleton;
+  const SkinnedMesh& mesh = target.skinned;
+  const Vec3 bodyPos = squadPosition(id);
+  const f64 yaw = squadFacing(id);
+  const f64 c = std::cos(yaw), s = std::sin(yaw);
+  Vec3 scale{1.0, 1.0, 1.0};
+  if (const EntityData* role = characterRoleEntity(id)) scale = role->transform.scale;
+  if (std::abs(scale.x) < 1e-6) scale.x = 1.0;
+  if (std::abs(scale.z) < 1e-6) scale.z = 1.0;
+
+  // Teleports (formation resets, knockdowns) invalidate planted anchors: the
+  // foot is somewhere else now and locking to the old spot would drag.
+  if (anim.lockLastValid) {
+    const f64 dx = bodyPos.x - anim.lockLastBodyPos.x;
+    const f64 dz = bodyPos.z - anim.lockLastBodyPos.z;
+    f64 dyaw = std::fmod(yaw - anim.lockLastYaw + 3.141592653589793, 6.283185307179586);
+    if (dyaw < 0.0) dyaw += 6.283185307179586;
+    dyaw -= 3.141592653589793;
+    if (dx * dx + dz * dz > 0.25 || std::abs(dyaw) > 0.6) {
+      anim.lockPlantedValid[0] = anim.lockPlantedValid[1] = false;
+      anim.lockGain[0] = anim.lockGain[1] = 0.0;
+    }
+  }
+  anim.lockLastBodyPos = bodyPos;
+  anim.lockLastYaw = yaw;
+  anim.lockLastValid = true;
+
+  std::vector<Transform3D> pose;
+  std::vector<Mat4> matrices;
+  const bool havePose = anim.animator.samplePose(pose);
+  if (havePose) computeSkinMatrices(skeleton, pose, matrices);
+
+  // Clip-phase contact test against the windows captured at bind time. The
+  // animator's own clock is the phase source, so rate changes apply at once.
+  f64 phase = 0.0;
+  if (anim.lockClipDuration > 0.0) {
+    phase = std::fmod(anim.animator.currentTime(), anim.lockClipDuration);
+    if (phase < 0.0) phase += anim.lockClipDuration;
+  }
+  // During a cross-fade the sampled pose is a blend of two clips: win-
+  // dow timing belongs to the incoming clip alone, so a plant captured
+  // mid-blend would anchor to a foot still travelling between poses.
+  // The lock releases (gains decay) while blending and re-engages once
+  // the incoming clip owns the pose outright.
+  const bool settled = anim.animator.blendAmount() >= 0.999;
+  const auto inContact = [&](usize f) {
+    if (!allowContact || !settled) return false;
+    for (const auto& w : anim.lockWindows[f]) {
+      if (w.second <= anim.lockClipDuration + 1e-9) {
+        if (phase >= w.first && phase < w.second) return true;
+      } else if (phase >= w.first || phase < w.second - anim.lockClipDuration) {
+        return true;  // wrapped interval across the loop seam
+      }
+    }
+    return false;
+  };
+
+  Vec3 deltaSum{};
+  f64 gainSum = 0.0;
+  for (usize f = 0; f < 2U; ++f) {
+    const i32 bone = anim.lockFootBone[f];
+    const i32 anchor = anim.lockAnchorVert[f];
+    if (bone < 0 || anchor < 0 || !havePose || mesh.skins.size() != mesh.bindMesh.positions.size() ||
+        static_cast<usize>(anchor) >= mesh.bindMesh.positions.size()) {
+      anim.lockGain[f] = 0.0;
+      anim.lockPlantedValid[f] = false;
+      continue;
+    }
+    const Vec3& bindPos = mesh.bindMesh.positions[static_cast<usize>(anchor)];
+    const VertexSkin& skin = mesh.skins[static_cast<usize>(anchor)];
+    Vec3 anchorModel{};
+    f64 wSum = 0.0;
+    for (u32 k = 0; k < kMaxBoneInfluences; ++k) {
+      const f64 w = skin.weights[k];
+      if (w <= 0.0) continue;
+      const i32 b = static_cast<i32>(skin.bones[k]);
+      if (b < 0 || static_cast<usize>(b) >= matrices.size()) continue;
+      anchorModel = anchorModel + matrices[static_cast<usize>(b)] * bindPos * w;
+      wSum += w;
+    }
+    if (wSum <= 1e-12) {
+      anim.lockGain[f] = 0.0;
+      anim.lockPlantedValid[f] = false;
+      continue;
+    }
+    anchorModel = anchorModel * (1.0 / wSum);
+    // Model -> world XZ with the renderer's own transform (T(root)*RotY*S).
+    const Vec3 anchorWorld{bodyPos.x + (anchorModel.x * scale.x) * c + (anchorModel.z * scale.z) * s, 0.0,
+                           bodyPos.z - (anchorModel.x * scale.x) * s + (anchorModel.z * scale.z) * c};
+    const bool contact = inContact(f);
+    if (contact && !anim.lockPlantedValid[f]) {
+      anim.lockPlanted[f] = anchorWorld;
+      anim.lockPlantedValid[f] = true;
+    }
+    if (contact) {
+      // Attack ~35 ms: fast enough for a sprint stance (~250 ms), slow
+      // enough that the strike never snaps (the error at capture is ~0 by
+      // construction, so the ramp mostly eats the first mismatch).
+      anim.lockGain[f] = std::min(1.0, anim.lockGain[f] + (seconds > 0.0 ? seconds / 0.035 : 1.0));
+    } else {
+      anim.lockGain[f] = std::max(0.0, anim.lockGain[f] - (seconds > 0.0 ? seconds / 0.06 : 1.0));
+      if (anim.lockGain[f] <= 0.0) anim.lockPlantedValid[f] = false;
+    }
+    if (anim.lockPlantedValid[f] && anim.lockGain[f] > 0.0) {
+      Vec3 delta{anim.lockPlanted[f].x - anchorWorld.x, 0.0, anim.lockPlanted[f].z - anchorWorld.z};
+      // Clamp (never reject: rejecting would snap the offset to zero in one
+      // frame). Beyond the cap the error is a direction/transition mismatch,
+      // not a plant error — partial correction there, full lock below it.
+      const f64 dLen = std::sqrt(delta.x * delta.x + delta.z * delta.z);
+      if (dLen > kFootLockMaxError) delta = delta * (kFootLockMaxError / dLen);
+      deltaSum = deltaSum + delta * anim.lockGain[f];
+      gainSum += anim.lockGain[f];
+    }
+  }
+
+  Vec3 offsetModel{};
+  if (gainSum > 1e-6) {
+    Vec3 deltaWorld = deltaSum * (1.0 / gainSum);
+    const f64 deltaLen = std::sqrt(deltaWorld.x * deltaWorld.x + deltaWorld.z * deltaWorld.z);
+    if (deltaLen > kFootLockMaxOffset) deltaWorld = deltaWorld * (kFootLockMaxOffset / deltaLen);
+    // World -> model: S^-1 * R^T * delta (R is the renderer's RotY(yaw)).
+    offsetModel.x = (deltaWorld.x * c - deltaWorld.z * s) / scale.x;
+    offsetModel.z = (deltaWorld.x * s + deltaWorld.z * c) / scale.z;
+  }
+  anim.lockOffsetModel = offsetModel + anim.lockRelease * releaseFade;
 }
 
 void WorldEditor::updateCharacterAnimation(f64 seconds) {
@@ -826,6 +1142,7 @@ void WorldEditor::updateCharacterAnimation(f64 seconds) {
         anim.speed = 1.0;
         anim.state = gaitState(id);
         anim.animator.update(seconds);
+        updateFootLock(anim, id, *target, seconds, false);  // actions: decay only
         continue;
       }
     }
@@ -833,13 +1150,14 @@ void WorldEditor::updateCharacterAnimation(f64 seconds) {
       // An action is still playing: locomotion waits, the clip runs at its
       // authored rate.
       anim.animator.update(seconds);
+      updateFootLock(anim, id, *target, seconds, false);  // actions: decay only
       continue;
     }
 
     const Gait state = gaitState(id);
     if (!anim.valid || anim.state != state) {
       const AnimationComponent* binding = gaitClipFor(*role, state);
-      if (binding != nullptr) bindAnimComponent(anim, *role, *binding, true, kGaitBlendTime);
+      if (binding != nullptr) bindAnimComponent(anim, *role, *binding, true, kGaitBlendTime, true);
       // The state is recorded even when nothing could be bound: an unbound
       // state must reuse whatever is playing, not retry (and so restart) the
       // same lookup on every frame of a walk.
@@ -849,9 +1167,10 @@ void WorldEditor::updateCharacterAnimation(f64 seconds) {
 
     const auto speedAt = gaitPrevSpeed_.find(id);
     const f64 achieved = speedAt == gaitPrevSpeed_.end() ? 0.0 : speedAt->second;
-    anim.speed = gaitClipSpeed(state, achieved);
+    anim.speed = gaitClipSpeed(state, achieved, anim.rootSpeed);
     anim.animator.setPlaybackSpeed(anim.speed);
     anim.animator.update(seconds);
+    updateFootLock(anim, id, *target, seconds, true);
   }
 }
 
@@ -1507,7 +1826,7 @@ void WorldEditor::update(f64 hostSeconds) {
     // one it snaps, which is what every existing world shows.
     const Vec3 groundVelocity = physics_.character()->velocity;
     if (std::sqrt(groundVelocity.x * groundVelocity.x + groundVelocity.z * groundVelocity.z) > 0.15) {
-      const f64 heading = std::atan2(groundVelocity.x, -groundVelocity.z);
+      const f64 heading = std::atan2(groundVelocity.x, groundVelocity.z);  // see squadFacing
       if (motor != nullptr && motor->turnRate > 0.0) {
         playerFacing_ = turnToward(playerFacing_, heading, motor->turnRate * hostSeconds);
       } else {

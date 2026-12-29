@@ -261,6 +261,13 @@ inline constexpr f64 kGaitBlendTime = 0.25;
 inline constexpr f64 kGaitClipSpeedMin = 0.35;
 inline constexpr f64 kGaitClipSpeedMax = 1.60;
 
+// Phase 45 foot lock (kanim locomotion): a planted foot whose world error
+// exceeds this is not a plant error, it is a direction/transition mismatch —
+// lock rejects it instead of dragging the root after it. The applied root
+// offset is clamped to the same bound for the same reason.
+inline constexpr f64 kFootLockMaxError = 0.40;
+inline constexpr f64 kFootLockMaxOffset = 0.40;
+
 // --- Camera director (stage 28) ---
 // How fast the camera swings to follow the aim, 1/s.
 inline constexpr f64 kCameraFollowRate = 6.0;

@@ -72,16 +72,19 @@ def normalize_pairs(pairs):
 
 def weight_field(part_kind, side, x, y):
     """Skin weights for one vertex. `side` is 'Left'/'Right'/'' (center)."""
+    # Phase-45 bands: wider than stage 44, especially the hip (the kick
+    # strike's worst edge lived there). The smoothing pass in build_kchar
+    # relaxes whatever gradient remains across mesh edges.
     if part_kind == "pelvis":
-        pairs = blend("Hips", "Chest", 1.02, 1.18, y)
+        pairs = blend("Hips", "Chest", 0.98, 1.22, y)
         if abs(x) > 0.03:
             leg = "LeftLeg" if x > 0 else "RightLeg"
-            w_leg = (1.0 - smooth01(0.78, 1.06, y)) * (1.0 - smooth01(1.02, 1.18, y))
+            w_leg = (1.0 - smooth01(0.70, 1.12, y)) * (1.0 - smooth01(0.98, 1.22, y))
             pairs = [(b, w * (1.0 - w_leg)) for b, w in pairs] + [(leg, w_leg)]
         return normalize_pairs(pairs)
     if part_kind == "torso":
-        if y < 1.18:
-            return normalize_pairs(blend("Hips", "Chest", 1.02, 1.18, y))
+        if y < 1.22:
+            return normalize_pairs(blend("Hips", "Chest", 0.98, 1.22, y))
         if y > 1.50:
             return normalize_pairs(blend("Chest", "Head", 1.50, 1.70, y))
         return [("Chest", 1.0)]
@@ -91,29 +94,29 @@ def weight_field(part_kind, side, x, y):
         return [("Head", 1.0)]
     if part_kind in ("upperarm", "sleeve"):
         arm, hand = f"{side}Arm", f"{side}Hand"
-        if y > 1.28:
+        if y > 1.22:
             # Above the shoulder joint the arm box reaches into the torso:
             # weights hand over from the arm (at the joint) to the chest.
-            return normalize_pairs(blend(arm, "Chest", 1.28, 1.48, y))
-        if y < 1.18:
-            return normalize_pairs(blend(hand, arm, 0.98, 1.18, y))
+            return normalize_pairs(blend(arm, "Chest", 1.22, 1.54, y))
+        if y < 1.24:
+            return normalize_pairs(blend(hand, arm, 0.92, 1.24, y))
         return [(arm, 1.0)]
     if part_kind == "forearm":
         arm, hand = f"{side}Arm", f"{side}Hand"
-        if y > 0.98:
-            return normalize_pairs(blend(hand, arm, 0.98, 1.18, y))
+        if y > 0.92:
+            return normalize_pairs(blend(hand, arm, 0.92, 1.24, y))
         return [(hand, 1.0)]
     if part_kind in ("thigh", "shortleg"):
         leg, foot = f"{side}Leg", f"{side}Foot"
-        if y > 0.78:
-            return normalize_pairs(blend(leg, "Hips", 0.78, 1.06, y))
-        if y < 0.58:
-            return normalize_pairs(blend(foot, leg, 0.38, 0.58, y))
+        if y > 0.70:
+            return normalize_pairs(blend(leg, "Hips", 0.70, 1.12, y))
+        if y < 0.64:
+            return normalize_pairs(blend(foot, leg, 0.32, 0.64, y))
         return [(leg, 1.0)]
     if part_kind == "shin":
         leg, foot = f"{side}Leg", f"{side}Foot"
-        if y > 0.38:
-            return normalize_pairs(blend(foot, leg, 0.38, 0.58, y))
+        if y > 0.32:
+            return normalize_pairs(blend(foot, leg, 0.32, 0.64, y))
         return [(foot, 1.0)]
     if part_kind == "shoe":
         return [(f"{side}Foot", 1.0)]
@@ -142,10 +145,18 @@ def ring_ys(y0, y1, extra, fine_zones=()):
         top = min(hi, y1)
         while y < top:
             ys.add(snap(y))
-            y += 0.02
+            y += 0.015
         if y0 < top < y1:
             ys.add(snap(top))
-    return sorted(ys)
+    # Merge rings closer than 8mm: the base 50mm grid, the fine band grid,
+    # and extra heights can collide into 5mm sliver edges, and a short edge
+    # turns the same weight gradient into a higher stretch ratio.
+    merged = []
+    for y in sorted(ys):
+        if merged and y - merged[-1] < 0.008 and y != snap(y1):
+            continue
+        merged.append(y)
+    return merged
 
 
 def segment_box(x0, x1, y0, y1, z0, z1, extra_ys, fine_zones=()):
@@ -194,17 +205,17 @@ def segment_box(x0, x1, y0, y1, z0, z1, extra_ys, fine_zones=()):
 def side_parts(side, sx):
     return [
         (f"{side}Arm", "skin", "upperarm", side,
-         (sx * 0.175, sx * 0.305, 1.08, 1.48, -0.055, 0.055), [0.98, 1.18, 1.28, 1.48], [(0.98, 1.18), (1.28, 1.48)]),
+         (sx * 0.175, sx * 0.305, 1.08, 1.48, -0.055, 0.055), [0.92, 1.22, 1.24, 1.54], [(0.92, 1.24), (1.22, 1.54)]),
         (f"{side}Sleeve", "shirt", "sleeve", side,
-         (sx * 0.165, sx * 0.315, 1.28, 1.48, -0.065, 0.065), [1.28, 1.48], [(1.28, 1.48)]),
+         (sx * 0.165, sx * 0.315, 1.28, 1.48, -0.065, 0.065), [1.22, 1.54], [(1.22, 1.54)]),
         (f"{side}Hand", "skin", "forearm", side,
-         (sx * 0.20, sx * 0.32, 0.94, 1.08, -0.05, 0.05), [0.98, 1.18], [(0.98, 1.18)]),
+         (sx * 0.20, sx * 0.32, 0.94, 1.08, -0.05, 0.05), [0.92, 1.24], [(0.92, 1.24)]),
         (f"{side}Thigh", "skin", "thigh", side,
-         (sx * 0.045, sx * 0.175, 0.48, 1.04, -0.065, 0.065), [0.38, 0.58, 0.78, 1.06], [(0.38, 0.58), (0.78, 1.06)]),
+         (sx * 0.045, sx * 0.175, 0.48, 1.04, -0.065, 0.065), [0.32, 0.64, 0.70, 1.12], [(0.32, 0.64), (0.70, 1.12)]),
         (f"{side}ShortLeg", "shorts", "shortleg", side,
-         (sx * 0.03, sx * 0.19, 0.78, 0.98, -0.085, 0.085), [0.78, 1.06], [(0.78, 1.06)]),
+         (sx * 0.03, sx * 0.19, 0.78, 0.98, -0.085, 0.085), [0.70, 1.12], [(0.70, 1.12)]),
         (f"{side}Shin", "skin", "shin", side,
-         (sx * 0.055, sx * 0.165, 0.10, 0.48, -0.055, 0.055), [0.38, 0.58], [(0.38, 0.58)]),
+         (sx * 0.055, sx * 0.165, 0.10, 0.48, -0.055, 0.055), [0.32, 0.64], [(0.32, 0.64)]),
         (f"{side}Shoe", "shoe", "shoe", side,
          (sx * 0.05, sx * 0.17, 0.02, 0.10, -0.06, 0.20), [], []),
     ]
@@ -212,11 +223,11 @@ def side_parts(side, sx):
 
 PARTS = [
     ("pelvis", "shorts", "pelvis", "", (-0.17, 0.17, 0.82, 1.06, -0.10, 0.10),
-     [0.78, 1.02, 1.06, 1.18], [(0.78, 1.06), (1.02, 1.18)]),
+     [0.98, 1.12, 1.22], [(0.70, 1.12), (0.98, 1.22)]),
     ("torso", "shirt", "torso", "", (-0.18, 0.18, 1.06, 1.58, -0.10, 0.10),
-     [1.02, 1.18, 1.50, 1.70], [(1.02, 1.18), (1.50, 1.58)]),
+     [0.98, 1.22, 1.50, 1.70], [(0.98, 1.22), (1.50, 1.70)]),
     ("head", "skin", "head", "", (-0.11, 0.11, 1.58, 1.84, -0.11, 0.11),
-     [1.50, 1.70], [(1.58, 1.70)]),
+     [1.50, 1.70], [(1.50, 1.70)]),
 ] + side_parts("Left", 1) + side_parts("Right", -1)
 
 MATERIALS = [
@@ -260,8 +271,49 @@ def build_kchar():
             lines.append(f"i {indices[i]} {indices[i + 1]} {indices[i + 2]}")
         lines.append("end")
         lines.append(f"skin {part_name}")
+        # Phase-45 weight smoothing: relax the field weights across the
+        # part's own edge graph (topology edges + coincident duplicates,
+        # which share one weight vector so crisp-normal corners cannot
+        # crack). A vertex's weights move 25% toward its neighbours'
+        # average per iteration, 3 iterations — this spreads the residual
+        # gradient at band edges that the field alone leaves behind.
+        groups = {}
+        group_of = []
+        for v in positions:
+            gkey = (round(v[0], 4), round(v[1], 4), round(v[2], 4))
+            group_of.append(groups.setdefault(gkey, len(groups)))
+        group_weights = [None] * len(groups)
         for vi, v in enumerate(positions):
-            pairs = weight_field(kind, side, v[0], vert_y[vi])
+            g = group_of[vi]
+            if group_weights[g] is None:
+                group_weights[g] = dict(weight_field(kind, side, v[0], vert_y[vi]))
+        adjacency = [set() for _ in group_weights]
+        for ti in range(0, len(indices), 3):
+            ga, gb, gc = group_of[indices[ti]], group_of[indices[ti + 1]], group_of[indices[ti + 2]]
+            for gu, gv in ((ga, gb), (gb, gc), (gc, ga)):
+                if gu != gv:
+                    adjacency[gu].add(gv)
+                    adjacency[gv].add(gu)
+        for _ in range(3):
+            nxt = []
+            for g in range(len(group_weights)):
+                acc = {name: wt * 0.75 for name, wt in group_weights[g].items()}
+                nbrs = adjacency[g]
+                if nbrs:
+                    share = 0.25 / len(nbrs)
+                    for nb in nbrs:
+                        for name, wt in group_weights[nb].items():
+                            acc[name] = acc.get(name, 0.0) + wt * share
+                total = sum(acc.values())
+                nxt.append({name: wt / total for name, wt in acc.items()} if total > 0 else group_weights[g])
+            group_weights = nxt
+        for vi, v in enumerate(positions):
+            pairs = list(group_weights[group_of[vi]].items())
+            if len(pairs) > 4:
+                pairs.sort(key=lambda p: -p[1])
+                pairs = pairs[:4]
+                keep = sum(w for _, w in pairs)
+                pairs = [(b, w / keep) for b, w in pairs]
             assert 1 <= len(pairs) <= 4, (part_name, pairs)
             # Round to 6dp but keep the sum EXACTLY 1: the parser's 1e-6
             # tolerance is tighter than naive per-weight rounding drift on
@@ -340,27 +392,110 @@ def idle_clip():
     return build_kanim("idle", 2.0, True, keys)
 
 
-def gait_clip(name, duration, leg_swing, arm_swing, bob_amp):
-    keys = []
-    steps = 8
+def _ss(u):
+    return u * u * (3.0 - 2.0 * u)
+
+
+def _qmul(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return (
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    )
+
+
+def gait_clip(name, duration, amp_deg, stance_frac, bob_comp, shin_bend_deg, lean_deg):
+    """Walk/run with authored root travel (phase 45).
+
+    Stance is a LINEAR thigh sweep front->back at constant speed, which is
+    what lets a constant root speed cancel the foot's world motion during
+    contact; swing is a smoothstep return with shin (knee) bend. The hips
+    translate forward at exactly the stride speed the stance sweep implies
+    (sole travel / stance duration, measured with the same FK the keys
+    use) and rise/fall so the stance sole stays planted (partially, by
+    bob_comp). The runtime extracts this travel (measureRootMotion),
+    strips the horizontal part for physics-driven bodies, and
+    rate-matches playback to body speed, so treadmill-space foot slide
+    measures ~0 at matched speed even before foot locking absorbs the
+    residual.
+    """
+    hip_rest = local_rest("Hips")
+    hip_drop = hip_rest[1] - JOINT["LeftLeg"][1]        # hips bone -> hip joint
+    thigh_len = JOINT["LeftLeg"][1] - JOINT["LeftFoot"][1]
+    shin_len = JOINT["LeftFoot"][1] - 0.02              # foot origin -> sole
+    sole_y = 0.02
+
+    def thigh_shin(phase):
+        if phase < stance_frac:
+            u = phase / stance_frac
+            return -amp_deg + 2.0 * amp_deg * u, 0.0, True
+        u = (phase - stance_frac) / (1.0 - stance_frac)
+        return amp_deg - 2.0 * amp_deg * _ss(u), shin_bend_deg * math.sin(math.pi * u), False
+
+    def sole_z(th_t, th_s):
+        t = math.radians(th_t)
+        s = math.radians(th_t + th_s)
+        return -thigh_len * math.sin(t) - shin_len * math.sin(s)
+
+    root_speed = (sole_z(-amp_deg, 0.0) - sole_z(amp_deg, 0.0)) / (stance_frac * duration)
+
+    steps = 32
+    rows = []
     for i in range(steps + 1):
         t = duration * i / steps
-        ph = 2 * math.pi * t / duration
-        s = math.sin(ph)
-        hips = local_rest("Hips")
-        keys.append(key(t, "Hips", quat_axis(Y, 4.0 * s),
-                        (hips[0], hips[1] + bob_amp * abs(math.cos(ph)), hips[2])))
-        keys.append(key(t, "Chest", quat_axis(Y, -5.0 * s)))
-        keys.append(key(t, "LeftLeg", quat_axis(X, -leg_swing * s)))
-        keys.append(key(t, "RightLeg", quat_axis(X, leg_swing * s)))
-        keys.append(key(t, "LeftFoot", quat_axis(X, -18.0 * math.sin(ph - 1.2))))
-        keys.append(key(t, "RightFoot", quat_axis(X, -18.0 * math.sin(ph + math.pi - 1.2))))
-        keys.append(key(t, "LeftArm", quat_axis(X, arm_swing * s - 25.0)))
-        keys.append(key(t, "RightArm", quat_axis(X, -arm_swing * s - 25.0)))
+        p = (i / steps) % 1.0
+        thL, shL, stL = thigh_shin(p)
+        thR, shR, stR = thigh_shin((p + 0.5) % 1.0)
+        req = None
+        for th, sh, st in ((thL, shL, stL), (thR, shR, stR)):
+            if st:
+                need = sole_y + hip_drop \
+                    + thigh_len * math.cos(math.radians(th)) \
+                    + shin_len * math.cos(math.radians(th + sh))
+                req = need if req is None else min(req, need)
+        rows.append([t, p, thL, shL, thR, shR, req])
+    # Fill flight-phase gaps (no stance leg) by cosine interpolation
+    # between the surrounding planted heights, cyclically.
+    known = [i for i, r in enumerate(rows) if r[6] is not None]
+    for i, r in enumerate(rows):
+        if r[6] is not None:
+            continue
+        prev_i = max((k for k in known if k < i), default=None)
+        next_i = min((k for k in known if k > i), default=None)
+        if prev_i is None:
+            prev_at, v0 = known[-1] - steps, rows[known[-1]][6]
+        else:
+            prev_at, v0 = prev_i, rows[prev_i][6]
+        if next_i is None:
+            next_at, v1 = known[0] + steps, rows[known[0]][6]
+        else:
+            next_at, v1 = next_i, rows[next_i][6]
+        span = next_at - prev_at
+        u = (i - prev_at) / span if span else 0.0
+        r[6] = v0 + (v1 - v0) * (0.5 - 0.5 * math.cos(math.pi * u))
+
+    keys = []
+    for t, p, thL, shL, thR, shR, req in rows:
+        hip_y = hip_rest[1] + bob_comp * (req - hip_rest[1])
+        yaw = 3.0 * math.sin(2 * math.pi * p)
+        keys.append(key(t, "Hips", _qmul(quat_axis(Y, yaw), quat_axis(X, lean_deg)),
+                        (hip_rest[0], hip_y, hip_rest[2] + root_speed * t)))
+        chest_yaw = -4.5 * math.sin(2 * math.pi * p)
+        keys.append(key(t, "Chest", _qmul(quat_axis(Y, chest_yaw), quat_axis(X, lean_deg * 0.5))))
+        keys.append(key(t, "Head", quat_axis(Y, -yaw * 0.6 + chest_yaw * 0.3)))
+        keys.append(key(t, "LeftLeg", quat_axis(X, thL)))
+        keys.append(key(t, "RightLeg", quat_axis(X, thR)))
+        keys.append(key(t, "LeftFoot", quat_axis(X, shL)))
+        keys.append(key(t, "RightFoot", quat_axis(X, shR)))
+        keys.append(key(t, "LeftArm", quat_axis(X, -20.0 - 0.5 * thL)))
+        keys.append(key(t, "RightArm", quat_axis(X, -20.0 - 0.5 * thR)))
         keys.append(key(t, "LeftHand", quat_axis(X, -20.0)))
         keys.append(key(t, "RightHand", quat_axis(X, -20.0)))
-        keys.append(key(t, "Head", quat_axis(Y, 3.0 * s)))
-    events = [("footstep", duration * 0.25), ("footstep", duration * 0.75)] if name == "walk" else []
+    print(f"{name}: root_speed={root_speed:.3f} m/s displacement={root_speed * duration:.3f} m")
+    events = [("footstep", 0.02 * duration), ("footstep", 0.52 * duration)] if name == "walk" else []
     return build_kanim(name, duration, True, keys, events)
 
 
@@ -372,8 +507,15 @@ def kick_clip():
         (0.55, -30.0, -20.0, -6.0, -5.0, -25.0),
         (0.72, 0.0, 0.0, 0.0, -15.0, -15.0),
     ]
+    # Hips ride a small step into the kick (phase 45 root motion): z
+    # advances through the strike so the action keeps its authored travel
+    # when played in place, and the extraction measures it like any clip.
+    hips_rows = [(0.0, 0.0), (0.05, 0.0), (0.13, -0.02), (0.15, -0.01), (0.07, 0.0)]
+    hip_rest = local_rest("Hips")
     keys = []
-    for t, leg, foot, yaw, la, ra in rows:
+    for (t, leg, foot, yaw, la, ra), (hz, hy) in zip(rows, hips_rows):
+        keys.append(key(t, "Hips", IDENT,
+                        (hip_rest[0], hip_rest[1] + hy, hip_rest[2] + hz)))
         keys.append(key(t, "RightLeg", quat_axis(X, leg)))
         keys.append(key(t, "RightFoot", quat_axis(X, foot)))
         keys.append(key(t, "Chest", quat_axis(Y, yaw)))
@@ -390,14 +532,14 @@ def main():
         f.write(text)
     clips = {
         "idle.kanim": idle_clip(),
-        "walk.kanim": gait_clip("walk", 0.8, 32.0, 26.0, 0.03),
-        "run.kanim": gait_clip("run", 0.55, 55.0, 38.0, 0.05),
+        "walk.kanim": gait_clip("walk", 0.8, 21.0, 0.55, 0.85, 28.0, 2.0),
+        "run.kanim": gait_clip("run", 0.58, 38.0, 0.42, 0.55, 60.0, 7.0),
         "kick.kanim": kick_clip(),
     }
     for name, clip_text in clips.items():
         with open(os.path.join(ANIM_DIR, name), "w") as f:
             f.write(clip_text)
-    print(f"footballer.kchar (stage44 blended skin) + {len(clips)} kanim clips written "
+    print(f"footballer.kchar (stage45 smoothed skin + root-motion gaits) + {len(clips)} kanim clips written "
           f"({len(PARTS)} parts, {verts} verts, {len(BONES)} bones)")
 
 

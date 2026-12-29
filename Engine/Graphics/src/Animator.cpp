@@ -20,7 +20,7 @@ std::string lower(std::string value) {
 }  // namespace
 
 bool Animator::bindAction(const std::string& action, const AnimatorClip& clip, bool loop, f64 speed,
-                          f64 blendSeconds) {
+                          f64 blendSeconds, RootMotionMode rootMode) {
   if (action.empty() || !clip.valid() || target_ == nullptr || !retargetable(*clip.skeleton, *target_))
     return false;
   AnimatorBinding binding;
@@ -29,6 +29,7 @@ bool Animator::bindAction(const std::string& action, const AnimatorClip& clip, b
   binding.loop = loop;
   binding.speed = speed > 0.01 ? speed : 0.01;
   binding.blendSeconds = blendSeconds > 0.0 ? blendSeconds : 0.0;
+  binding.rootMode = rootMode;
   bindings_[action] = std::move(binding);
   return true;
 }
@@ -57,6 +58,7 @@ bool Animator::playAction(const std::string& action) {
     current_.loop = binding.loop;
     current_.speed = binding.speed;
     current_.blendSeconds = binding.blendSeconds;
+    current_.rootMode = binding.rootMode;
     previous_ = State{};
     blendTime_ = 0.0;
     return true;
@@ -75,12 +77,14 @@ bool Animator::playAction(const std::string& action) {
   current_.speed = binding.speed;
   current_.time = 0.0;
   current_.blendSeconds = binding.blendSeconds;
+  current_.rootMode = binding.rootMode;
   currentAction_ = action;
   return true;
 }
 
-bool Animator::playClip(const AnimatorClip& clip, bool loop, f64 speed, f64 blendSeconds) {
-  if (!bindAction("__direct__", clip, loop, speed, blendSeconds)) return false;
+bool Animator::playClip(const AnimatorClip& clip, bool loop, f64 speed, f64 blendSeconds,
+                        RootMotionMode rootMode) {
+  if (!bindAction("__direct__", clip, loop, speed, blendSeconds, rootMode)) return false;
   return playAction("__direct__");
 }
 
@@ -181,6 +185,7 @@ bool Animator::retargetable(const Skeleton& source, const Skeleton& target) {
 
 bool Animator::sampleState(const State& state, std::vector<Transform3D>& out) const {
   if (!state.valid() || target_ == nullptr) return false;
+  prepareState(state);
   std::vector<Transform3D> sourcePose;
   kimia::samplePose(*state.clip.skeleton, *state.clip.clip, state.time, sourcePose);
   out.resize(target_->bones.size());
@@ -188,16 +193,7 @@ bool Animator::sampleState(const State& state, std::vector<Transform3D>& out) co
 
   bool matched = false;
   for (usize sourceIndex = 0; sourceIndex < state.clip.skeleton->bones.size(); ++sourceIndex) {
-    const std::string sourceName = normalizedBoneName(state.clip.skeleton->bones[sourceIndex].name);
-    i32 targetIndex = target_->findBone(state.clip.skeleton->bones[sourceIndex].name);
-    if (targetIndex < 0) {
-      for (usize candidate = 0; candidate < target_->bones.size(); ++candidate) {
-        if (sourceName == normalizedBoneName(target_->bones[candidate].name)) {
-          targetIndex = static_cast<i32>(candidate);
-          break;
-        }
-      }
-    }
+    const i32 targetIndex = state.boneMap[sourceIndex];
     if (targetIndex < 0 || static_cast<usize>(targetIndex) >= out.size() || sourceIndex >= sourcePose.size())
       continue;
     const usize targetAt = static_cast<usize>(targetIndex);
@@ -206,14 +202,12 @@ bool Animator::sampleState(const State& state, std::vector<Transform3D>& out) co
     const Transform3D& sampled = sourcePose[sourceIndex];
     // Transfer motion relative to the source rest, not the source bone lengths
     // and joint orientation. Copying absolute locals deforms a different rig.
+    // (The name matching and rest-relative constants are the prepared cache;
+    // see prepareState.)
     Transform3D result = toRest;
-    const f64 sourceLength = fromRest.position.length();
-    const f64 targetLength = toRest.position.length();
-    const f64 translationScale =
-        sourceLength > kEpsilon && targetLength > kEpsilon ? targetLength / sourceLength : 1.0;
-    result.position = toRest.position + (sampled.position - fromRest.position) * translationScale;
-    result.rotation =
-        (toRest.rotation * fromRest.rotation.normalized().conjugated() * sampled.rotation).normalized();
+    result.position =
+        toRest.position + (sampled.position - fromRest.position) * state.translationScales[sourceIndex];
+    result.rotation = (state.rotationDeltas[sourceIndex] * sampled.rotation).normalized();
     result.scale.x = std::abs(fromRest.scale.x) > kEpsilon
                          ? toRest.scale.x * sampled.scale.x / fromRest.scale.x
                          : toRest.scale.x;
@@ -226,7 +220,57 @@ bool Animator::sampleState(const State& state, std::vector<Transform3D>& out) co
     out[targetAt] = result;
     matched = true;
   }
+  if (matched && state.rootMode == RootMotionMode::StripHorizontal && state.targetRoot >= 0) {
+    // Pin the root's horizontal local position to rest (vertical bob and
+    // rotation untouched). Applied per-state, before any cross-fade blend,
+    // so blends between two stripped states stay stripped and a
+    // strip<->apply transition slides smoothly instead of popping.
+    const usize rootAt = static_cast<usize>(state.targetRoot);
+    const Vec3& restPos = target_->bones[rootAt].restPose.position;
+    out[rootAt].position.x = restPos.x;
+    out[rootAt].position.z = restPos.z;
+  }
   return matched;
+}
+
+void Animator::prepareState(const State& state) const {
+  if (state.prepared || target_ == nullptr || !state.clip.valid()) return;
+  const Skeleton& source = *state.clip.skeleton;
+  state.boneMap.assign(source.bones.size(), -1);
+  state.rotationDeltas.assign(source.bones.size(), Quat{});
+  state.translationScales.assign(source.bones.size(), 1.0);
+  for (usize sourceIndex = 0; sourceIndex < source.bones.size(); ++sourceIndex) {
+    // Same matching order as the original per-sample code: exact name first,
+    // then the first normalized-name match.
+    i32 targetIndex = target_->findBone(source.bones[sourceIndex].name);
+    if (targetIndex < 0) {
+      const std::string sourceName = normalizedBoneName(source.bones[sourceIndex].name);
+      for (usize candidate = 0; candidate < target_->bones.size(); ++candidate) {
+        if (sourceName == normalizedBoneName(target_->bones[candidate].name)) {
+          targetIndex = static_cast<i32>(candidate);
+          break;
+        }
+      }
+    }
+    if (targetIndex < 0) continue;
+    state.boneMap[sourceIndex] = targetIndex;
+    const Transform3D& fromRest = source.bones[sourceIndex].restPose;
+    const Transform3D& toRest = target_->bones[static_cast<usize>(targetIndex)].restPose;
+    state.rotationDeltas[sourceIndex] =
+        toRest.rotation * fromRest.rotation.normalized().conjugated();
+    const f64 sourceLength = fromRest.position.length();
+    const f64 targetLength = toRest.position.length();
+    state.translationScales[sourceIndex] =
+        sourceLength > kEpsilon && targetLength > kEpsilon ? targetLength / sourceLength : 1.0;
+  }
+  state.targetRoot = -1;
+  for (usize i = 0; i < target_->bones.size(); ++i) {
+    if (target_->bones[i].parent == kNoParentBone) {
+      state.targetRoot = static_cast<i32>(i);
+      break;
+    }
+  }
+  state.prepared = true;
 }
 
 bool Animator::samplePose(std::vector<Transform3D>& out) const {

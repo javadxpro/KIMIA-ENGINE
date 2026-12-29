@@ -10,6 +10,8 @@
 
 namespace kimia {
 
+class JobSystem;
+
 // --- Skeletons and skinning (stage 25) ---
 //
 // A skeleton is a flat array of bones. Every bone names its parent by index
@@ -179,12 +181,19 @@ void computeSkinMatrices(const Skeleton& skeleton, const std::vector<Transform3D
 //   non-finite determinant falls back to the direct matrix transform for
 //   that influence — a documented approximation, not the mathematically
 //   defined value.
-bool skinMesh(const SkinnedMesh& mesh, const std::vector<Mat4>& skinMatrices, MeshData& out);
+// * `jobs` (optional, phase 45): when given and the mesh is large enough,
+//   vertex ranges skin on the pool in parallel. Per-vertex work is
+//   independent, so results are bit-identical at any thread count; a
+//   saturated pool simply finishes the remaining ranges on the caller.
+//   nullptr (the default) is the original serial path.
+bool skinMesh(const SkinnedMesh& mesh, const std::vector<Mat4>& skinMatrices, MeshData& out,
+              JobSystem* jobs = nullptr);
 
 // The whole chain in one call: sample the clip at `time` and write the
 // deformed mesh. Convenient for a renderer that just wants "this model, at
-// this moment".
-bool poseMesh(const SkinnedMesh& mesh, const AnimationClip& clip, f64 time, MeshData& out);
+// this moment". `jobs` forwards to skinMesh (see above).
+bool poseMesh(const SkinnedMesh& mesh, const AnimationClip& clip, f64 time, MeshData& out,
+              JobSystem* jobs = nullptr);
 
 // --- Stick figures for animation-only files ---
 //

@@ -19,12 +19,23 @@ struct AnimatorClip {
   bool valid() const { return skeleton != nullptr && clip != nullptr && !clip->isEmpty(); }
 };
 
+// How a binding's authored root translation is treated at sample time
+// (phase 45). Apply = the root bone's local position plays exactly as
+// authored (entity/action playback, the original behaviour). StripHorizontal
+// = the root's horizontal local position is pinned to its rest position
+// every sample (vertical bob/lean preserved): for physics-driven
+// locomotion bodies, whose placement already comes from the body, so the
+// clip's travel is used as a rate reference (via measureRootMotion) and
+// never applied a second time as displacement.
+enum class RootMotionMode { Apply, StripHorizontal };
+
 struct AnimatorBinding {
   std::string action;
   AnimatorClip clip;
   bool loop = true;
   f64 speed = 1.0;
   f64 blendSeconds = 0.15;
+  RootMotionMode rootMode = RootMotionMode::Apply;
 };
 
 // Small data-driven animation state machine. It owns no skeleton or FBX
@@ -36,11 +47,16 @@ class Animator final {
  public:
   explicit Animator(const Skeleton* target = nullptr) : target_(target) {}
 
-  void setTarget(const Skeleton* target) { target_ = target; }
+  void setTarget(const Skeleton* target) {
+    if (target_ == target) return;
+    target_ = target;
+    current_.prepared = false;   // the retarget cache is keyed to the target
+    previous_.prepared = false;
+  }
   const Skeleton* target() const { return target_; }
 
   bool bindAction(const std::string& action, const AnimatorClip& clip, bool loop = true, f64 speed = 1.0,
-                  f64 blendSeconds = 0.15);
+                  f64 blendSeconds = 0.15, RootMotionMode rootMode = RootMotionMode::Apply);
   bool unbindAction(const std::string& action);
   bool hasAction(const std::string& action) const { return bindings_.find(action) != bindings_.end(); }
 
@@ -50,7 +66,8 @@ class Animator final {
   bool playAction(const std::string& action);
   // Convenience for a one-off clip. It still goes through the same binding
   // and transition path as a named action.
-  bool playClip(const AnimatorClip& clip, bool loop = false, f64 speed = 1.0, f64 blendSeconds = 0.15);
+  bool playClip(const AnimatorClip& clip, bool loop = false, f64 speed = 1.0, f64 blendSeconds = 0.15,
+                RootMotionMode rootMode = RootMotionMode::Apply);
 
   void update(f64 seconds);
   void stop();
@@ -89,12 +106,25 @@ class Animator final {
     f64 speed = 1.0;
     f64 time = 0.0;
     f64 blendSeconds = 0.15;
+    RootMotionMode rootMode = RootMotionMode::Apply;
 
     bool valid() const { return clip.valid(); }
+
+    // Phase-45 retarget cache: bone-name matching and rest-relative
+    // constants are target-dependent but time-invariant, so they are built
+    // once per (state, target) instead of re-normalizing every bone name on
+    // every sample. `mutable` because sampleState is const; filling the
+    // cache changes no observable behaviour. Invalidated by setTarget.
+    mutable bool prepared = false;
+    mutable std::vector<i32> boneMap;          // source index -> target index (-1: unmatched)
+    mutable std::vector<Quat> rotationDeltas;  // toRest.rot * fromRest.rot^-1 per source bone
+    mutable std::vector<f64> translationScales;
+    mutable i32 targetRoot = -1;  // first parentless target bone (root-motion strip)
   };
 
   static bool sameClip(const AnimatorClip& a, const AnimatorClip& b);
   static std::string normalizedBoneName(const std::string& name);
+  void prepareState(const State& state) const;
   bool sampleState(const State& state, std::vector<Transform3D>& out) const;
 
   const Skeleton* target_ = nullptr;

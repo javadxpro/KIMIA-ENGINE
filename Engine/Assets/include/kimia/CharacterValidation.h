@@ -105,11 +105,13 @@ struct AnimationValidationReport {
   f64 loopSeamMaxPositionError = 0.0;        // metres
   f64 loopSeamMaxRotationErrorDegrees = 0.0;
   bool footSlideMeasured = false;
-  // Treadmill-space slide speed: the clip's own space has a static root, so
-  // a contacting foot's horizontal speed IS its slide speed under the
-  // assumption that the body root translates at the matching stride speed.
-  // Read it as "how fast the foot moves while it should be planted", not as
-  // a world-space measurement.
+  // Treadmill-space slide speed, measured RELATIVE to the clip's own root
+  // motion (phase 45): foot positions are sampled minus the root bone's
+  // horizontal position, so the number is the residual slide when the body
+  // translates at exactly the extracted root speed — the condition the
+  // runtime's rate matching produces. For in-place clips (static root) it
+  // is identical to the absolute measurement. Read it as "how fast the foot
+  // moves while it should be planted", not as a world-space measurement.
   f64 maxFootSlideSpeed = 0.0;               // m/s during contact
   f64 meanFootSlideSpeed = 0.0;              // m/s during contact
   bool rootTrackPresent = false;
@@ -147,6 +149,29 @@ struct DeformationReport {
 };
 
 DeformationReport measureDeformation(const MeshData& bindPose, const MeshData& posed);
+
+// --- Root-motion extraction (phase 45) ----------------------------------------
+
+// What a bound clip's root bone does horizontally/vertically over its
+// duration, measured in the TARGET skeleton's space (the clip is expected
+// to be already bound — see bindKanimToSkeleton — so track bone indices
+// address `skeleton` directly). This is the runtime's source for gait
+// rate matching: a locomotion body moves by physics, so the clip's
+// horizontal travel is extracted as a SPEED and never re-applied as
+// displacement (no double-apply); an in-place clip extracts ~0 and keeps
+// the legacy behaviour untouched.
+struct RootMotionInfo {
+  bool hasRootTrack = false;   // a track drives the parentless root bone
+  i32 rootBone = -1;           // index of the first parentless bone, -1: none
+  f64 duration = 0.0;          // seconds (clip duration)
+  Vec3 displacement{};         // root local position at end minus at start
+  f64 averageSpeedXZ = 0.0;    // |displacement.xz| / duration (0 if duration 0)
+  f64 maxSpeedXZ = 0.0;        // peak instantaneous horizontal root speed
+  f64 verticalRange = 0.0;     // max-min root local Y (bob amplitude)
+  bool loopingTravel = false;  // looping clip whose root ends displaced (stride)
+};
+
+RootMotionInfo measureRootMotion(const AnimationClip& clip, const Skeleton& skeleton);
 
 }  // namespace assets
 }  // namespace kimia
