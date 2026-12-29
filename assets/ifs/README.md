@@ -1,15 +1,18 @@
-# Selected KIMIA street-game textures
+# assets/ifs
 
-These three textures are used by `Worlds/kooche_abuzar.kimia`:
+> **خلاصه:** پک دارایی IFS بازی خیابانی: بافت‌های زمین و توپ،
+> کاراکترها، انیمیشن‌ها، موسیقی و جلوه‌های صوتی و UI. نسخهٔ موبایل
+> بافت‌ها در `mobile/` جدا نگه داشته می‌شود.
 
-- `abuzar_asphalt_albedo.png` — court surface
-- `abuzar_sidewalk_albedo.png` — four surrounding sidewalks
-- `football_ball_albedo_equirectangular.png` — match ball
+IFS asset pack for the street-iran game content:
 
-Source: [`javadxpro/IFS`](https://github.com/javadxpro/IFS), commit
-`752ed523a65e26a4277ed2be5ac78795765463cb`, from
-`assets/models/maps/textures/`. The IFS repository did not include a general
-license for these image assets when they were obtained. They are included here
-at the repository maintainer's direction; downstream redistribution rights
-have not been independently established. The full IFS archive is not included
-in this repository.
+| Path | Contents |
+|---|---|
+| `*.png` (root) | Ground/ball albedo textures (asphalt, sidewalk, ball equirect) |
+| `mobile/` | Mobile-sized variants of the root textures |
+| `characters/`, `animations/` | Character and animation content |
+| `musics/`, `SoundEffects/` | Music and sound effects |
+| `UI/` | UI assets, including the vendored Vazirmatn font (`UI/font/vazirmatn/` — third-party, its own README/changelog kept as-is) |
+
+Consumed by the web/mobile builds; see `Documentation/Platforms.md`
+for the (unverified-by-native-gate) status of those paths.

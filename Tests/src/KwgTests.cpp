@@ -2,7 +2,7 @@
 // page. These tests never launch a browser, and they do not claim to: what they
 // lock is that the page is well-formed, that its payload survived, and that the
 // glue calls only the ABI. Whether a phone renders the frame is a different
-// question, answered by Tools/kwg_wasm.sh + a device, and Documentation/KWG.md
+// question, answered by Tools/kwg_wasm.sh + a device, and Documentation/Assets.md
 // keeps those two facts apart on purpose.
 #include <kimia/KGL.h>
 #include <kimia/KwgBundle.h>

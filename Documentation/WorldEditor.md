@@ -1,101 +1,97 @@
-# ویرایشگر (KIMIA World)
+# WorldEditor and Play Mode
 
-ویرایشگر گزینه‌محور، رابط کاربری (KIMIA Editor) و ویوپورت لمسی.
+> **خلاصه:** ‏`WorldEditor` مغز runtime است: جهان را لود می‌کند،
+> فیزیک و انیمیشن کاراکترها و AI را در هر فریم به‌روز می‌کند و سطح
+> API واحدی برای بازی، ویرایشگر و تست‌ها می‌دهد. جهت حرکت (facing)
+> طبق قرارداد `atan2(vx, vz)` است و موتور کاراکتر روی entity با
+> `setEntityMotor` فعال می‌شود.
 
----
+`WorldEditor` (`Engine/World`, header `World.h`) is the integration
+surface every game, the editor app, and the test suite drive. It loads a
+`.kimia` scene (see [Scene.md](Scene.md)), builds the physics world from
+entity names/components, spawns squad characters, and runs play mode.
 
-## ویرایشگر گزینه‌محور
+## Session lifecycle
 
-همه‌چیز با دکمه و پرسش فارسی انجام می‌شود: دنیای جدید → **کدام بازی؟** («زمین آزاد»، چهار بازی داخلی، پروفایل‌های خودت) → افزودن جسم (بازیکن، توپ، بلوک، دیوار، دروازه، جعبه، مدل از فایل، سوراخ) → مدیریت اجسام → محیط → **PLAY**.
-
-- PLAY واقعی: بازیکن شوت می‌زند، توپ با فیزیک می‌غلتد، گل/کاپ شمرده می‌شود، جعبه‌ها هل داده می‌شوند.
-- دوربین مداری: چرخش حول مرکز صحنه (یا جسم انتخاب‌شده)، زوم و بازنشانی.
-- فهرست سلسله‌مراتبی + بازرس با ویرایش دقیق (گام ۰٫۱) و رنگ/حذف/جابه‌جایی آزاد.
-- ذخیره/بارگذاری کامل در فرمت SceneIO-v1؛ فایل‌های قدیمی `.kimia` هم بار می‌شوند.
-
-## نمونهٔ اولیهٔ استودیوی معماری آزاد
-
-صفحهٔ `/architecture` یک ویرایشگر در حال توسعه است که تصویر زنده را از رندر خود KIMIA می‌گیرد و ساخت را روی `WorldEditor` و صحنهٔ واقعی انجام می‌دهد؛ مرورگر موتور سه‌بعدی مستقل ندارد. برای اجرای محلی از ریشهٔ مخزن:
-
-```bash
-cmake -S . -B build -DKIMIA_ENABLE_SDL2=OFF -DKIMIA_BUILD_TESTS=ON
-cmake --build build --target kimia_world_app kimia_tests -j4
-# برای نخستین پروژه، یک کپی جدا بسازید؛ فایل خودتان را بازنویسی نکنید.
-cp Worlds/architecture_sandbox.kimia /path/to/new-project.kimia
-./build/bin/kimia_world --port 8080 --world /path/to/new-project.kimia
-# http://127.0.0.1:8080/architecture
+```cpp
+WorldEditor play;
+play.loadWorld("Worlds/street_iran.kimia", error);
+play.enterPlayMode();
+// per frame:
+play.setMoveInput(x, y);        // world-frame stick direction
+play.update(1.0 / 60.0);
+MeshData pose;
+play.posedCharacterMesh(kPrimaryCharacter, pose);
 ```
 
-یا برای محیط پیش‌نمایش، `KIMIA_BINARY=build/bin/kimia_world KIMIA_PROJECT=/path/to/project.kimia node WorkshopTrials/architecture-sandbox/preview.cjs` را اجرا کنید. پروژه باید از قبل وجود داشته باشد. این launcher دوربین نمای کلی را فقط برای آن نشست تنظیم می‌کند. `PORT` و `KIMIA_ENGINE_PORT` اختیاری‌اند. در این مخزن `WorkshopTrials/architecture-sandbox/projects/my-design.kimia` کپی نمونهٔ پیش‌فرض است. از پروژه‌های مهم در جایی خارج از مخزن نسخهٔ پشتیبان نگه دارید؛ فایل نمونه برای پروژه‌های شخصی جایگزین پشتیبان نیست.
+`update(seconds)` order per frame: player motor →
+physics (`moveCharacter`, `advance`) → AI/rules → gait classification
+→ animator → foot lock/IK/warp updates. Deterministic for a fixed
+input sequence (tests rely on identical-drive A/B protocols).
 
-**امنیت:** launcher برای سرور داخلی توکن تصادفی می‌گذارد، اما خود proxy روی `0.0.0.0` گوش می‌دهد و برای دسترسی‌کننده احراز هویت ندارد: هر کس به آن دسترسی داشته باشد می‌تواند پروژه را تغییر دهد و ذخیره کند. آن را فقط در محیط موقت و مورد اعتماد با کنترل دسترسی شبکه اجرا کنید، نه اینترنت عمومی. برای استفادهٔ محلی بدون proxy از دستور مستقیم loopback بالا استفاده کنید.
+## Player and squad surface
 
-- ابزارهای فعلی: انتخاب از فهرست یا تصویر، جست‌وجوی اجزا، تغییر نام، جابه‌جایی با کشیدن، دیوار مستقیم با دو نقطه (از جمله مورب)، کف مستطیلی، حجم جعبه‌ای، تراز و اسنپ، تغییر دقیق مکان/چرخش/ابعاد/رنگ و ضرایب PBR زبری و فلزی‌بودن، تکثیر و حذف. برای چرخش دوربین دکمهٔ راست ماوس را بکشید و با چرخ ماوس زوم کنید. تراز صفحهٔ رسم را می‌توان تغییر داد؛ دکمه‌های تغییر تراز به اندازهٔ ارتفاع تنظیم‌شده حرکت می‌کنند و کف به زیر تراز ساخته می‌شود. نمونهٔ خانه صرفاً نقطهٔ شروع قابل ویرایش است.
-- **بازشو:** دو سر دیوار جدید را انتخاب کنید؛ قطعات واقعی دور بازشوی مرکزی ساخته می‌شوند. آستانهٔ صفر برای در و مقدار مثبت برای پنجره مناسب است. در بازرس می‌توان در یک حجم موجود نیز بازشو ساخت: فقط مکعب ایستادهٔ ساده، بدون برچسبی جز تراز معتبر، بافت یا مؤلفهٔ بازی و با طول در محور محلی X پذیرفته می‌شود؛ چرخش حول Y مجاز است. جسم اصلی حذف و با قطعات گروهی جایگزین می‌شود و ارجاع‌های نام قبلی خودکار به‌روز نمی‌شوند؛ پیش از تأیید از پروژه نسخه بگیرید. ابزار Boolean عمومی یا در/پنجرهٔ متحرک نیست.
-- **منحنی و پله:** منحنی یک بزیهٔ درجهٔ دو است: ابتدا، انتها، سپس نقطهٔ کنترل؛ با قطعات مستقیم تقریب زده می‌شود. پله از دو سر مسیر و اختلاف ارتفاع، پهنا و تعداد پله ساخته می‌شود. هر درخواست برای جلوگیری از ساخت تصادفی عظیم حداکثر ۱۲۸ قطعه دارد؛ این سقف تعداد کل اجزای پروژه نیست. قطعات به‌طور خودکار گروه می‌شوند؛ انتخاب یک قطعه امکان جابه‌جایی نسبی، حذف یا جداکردن گروه را می‌دهد. تکثیر یک قطعه عضویت در همان گروه را حفظ می‌کند.
-- **طبقات:** حداکثر ۲۵۶ تراز نام‌دار با شناسهٔ پایدار و ارتفاع متناهی بین منفی و مثبت یک میلیون متر در پروژه ذخیره می‌شود؛ فایل قدیمی بدون تراز نیز باز می‌شود. انتخاب تراز صفحهٔ رسم را روی ارتفاع آن می‌گذارد و ساخته‌های جدید به آن منتسب می‌شوند. تیک‌های فهرست یا انتخاب جاری امکان انتساب یا حذف انتساب ۱ تا ۱۲۸ جزء را دارند و این عملیات واگردپذیر است. فیلتر صرفاً فهرست را محدود می‌کند و صحنه را پنهان نمی‌کند. برش دیوار ساده تراز را به قطعات منتقل می‌کند. تغییر ارتفاع تراز اجسام موجود را جابه‌جا نمی‌کند؛ حذف تراز فقط ابرداده و انتساب را حذف می‌کند. ساخت، ویرایش و حذف تراز تاریخچهٔ صحنه را پاک می‌کند و رابط پیش از آن تأیید می‌گیرد. تغییر دستی تراز پایه یا دکمه‌های جابه‌جایی صفحه، تراز فعال را عوض نمی‌کنند.
-- **چندانتخاب:** در فهرست صحنه با تیک زدن دو تا ۱۲۸ جزء می‌توان اجزای موجود را گروه کرد. اجزای محافظت‌شده، نام‌های مبهم و اعضای گروه دیگر پذیرفته نمی‌شوند؛ گروه تودرتو و چندانتخاب با کادر در ویوپورت هنوز ساخته نشده است.
-- **اندازه‌گیری:** دو نقطهٔ اسنپ‌شده روی تراز جاری، فاصلهٔ افقی و تغییر X/Z را نمایش می‌دهند؛ جسم یا بُعد ماندگار ایجاد نمی‌شود. هنگام انتخاب نقطه خط راهنما دیده می‌شود؛ Escape یا تغییر دوربین رسم ناتمام را لغو می‌کند.
-- «ذخیره پروژه» فایل `--world` سرور را پس از تأیید بازنویسی می‌کند؛ «بازکردن ذخیره» تغییرات ذخیره‌نشده را دور می‌ریزد. «دانلود .kimia» نسخهٔ فعلی را به مرورگر می‌دهد. «بازکردن فایل» یک `.kimia` حداکثر ۳۲ مگابایتی را پس از تأیید در حافظه جایگزین صحنه می‌کند؛ فایل ورودی خودکار روی دیسک ذخیره نمی‌شود و ذخیرهٔ بعدی همچنان فایل `--world` را بازنویسی می‌کند. بارگذار سازگار موتور نسبت به بخشی از داده‌های ناشناخته مداراست؛ به پروژه‌های ناآشنا اعتماد نکنید. منابع بیرونی مدل و بافت در فایل پروژه بسته‌بندی نمی‌شوند. قبل از جایگزینی، نسخهٔ پشتیبان دانلود کنید.
-- تاریخچهٔ صحنه در موتور برای ساخت، برش، حذف، تکثیر، تغییر نام، تبدیل، جابه‌جایی و عملیات گروهی فعال است. تا ۳۲ مرحله با بودجهٔ تقریبی ۳۲ مگابایت برای تاریخچه نگه داشته می‌شود؛ در صورت عبور از بودجه بخشی از تاریخچه حذف یا ثبت نمی‌شود و رابط هشدار می‌دهد. این بودجه حد اندازهٔ پروژه نیست. بارگذاری، تغییر مرحله و شروع بازی تاریخچه را پاک می‌کنند. تغییر خارج از عملیات ثبت‌شده می‌تواند تاریخچه را نامعتبر کند تا واگرد کار دیگری را بازنویسی نکند. تاریخچه فقط صحنه است و برای همکاری هم‌زمان یا همهٔ عملیات Workbench طراحی نشده است.
-- این هنوز ادیتور حرفه‌ای کامل نیست: برش دلخواه همهٔ اجسام، سقف اختصاصی، ساخت خودکار طبقات و زیرزمین، انتخاب کادری، کتابخانه و بافت متریال پیشرفته، نورپردازی پیشرفته و دوربین اول‌شخص/پرواز پیاده‌سازی نشده‌اند. جعبه‌ها را می‌توان به شکل ستون یا تیر تغییر اندازه داد، اما این جایگزین ابزار تخصصی نیست. colliderها چرخش ظاهری را دنبال نمی‌کنند. نقطه‌گذاری روی صفحهٔ افقی است و برد picking فعلی ۲۰۰ متر است؛ عملکرد و ظرفیت به موتور و سخت‌افزار محدود است.
-- آزمون‌های `StudioTests.cpp` هندسه، گروه‌بندی، متریال، اعتبارسنجی، خروجی و ذخیره/بارگذاری را بررسی می‌کنند. `Tests/test_architecture_http.py` روی سرور و فایل پروژهٔ **دورریختنی** تغییر ایجاد و فایل را ذخیره می‌کند؛ URL آن را با `ARCHITECTURE_TEST_URL` تنظیم کنید و هرگز به پروژهٔ مهم اشاره ندهید. `Tests/ArchitectureUiTests.cjs` نیز با همان متغیر و نصب جداگانهٔ `jsdom` جریان رابط را در DOM شبیه‌سازی‌شده به API واقعی می‌زند. رندر نرم‌افزاری و API با یک پروژهٔ آزمایشی جدا بررسی شده‌اند؛ نبود درایور EGL در محیط آزمون به معنی تأیید نشدن مسیر GPU است. این تست DOM جای آزمون تعامل کامل در مرورگر واقعی را نمی‌گیرد.
+- Locomotion asks: `setMoveInput`, `setAimYaw`, `setPlayerPace`,
+  `setPlayerPosition` (teleport — zeroes velocity and re-syncs the
+  physics body; a spawn, not a walk).
+- Queries: `squadIds`, `squadPosition`, `squadSpeed`, `squadFacing`,
+  `gaitState`, `characterClip`, `characterClipSpeed`, `teamScore`.
+- Ball: `ballPosition`, `ballVelocity`, `setBallPosition/Velocity`.
+- Animation actions: `queueCharacterAction(id, trigger)` for
+  event clips (shoot/pass/tackle/save/…); strikes auto-warp toward the
+  predicted ball (see [Animation.md](Animation.md) §Warping).
+- Warping/matching: `warpCharacter`, `warpCharacterEx` (moving target +
+  yaw), `motionMatchSuggest`, `applyMotionMatch`.
+- Animation configuration: `setAnimQuality`,
+  `setMotionWarpEnabled`, `setAnimDebugDraw`, `animDebugState`.
+- Editor mutators: `setEntityMotor`/`clearEntityMotor`, entity tags,
+  entity animations/sounds/dialogue, `addGroundSlope` (tilted footing
+  planes for animation — physics note in [Physics.md](Physics.md)).
 
-## KIMIA Editor (Workbench)
+## Facing
 
-نشانی: `http://127.0.0.1:8080/bench`. چیدمان و اصطلاح‌ها از Unity آمده‌اند، ولی کدش از صفر برای این موتور نوشته شده.
+`squadFacing(id)` is the single facing source for rendering and gait:
 
-| پنل | نقش |
-| --- | --- |
-| **Hierarchy** | فهرست همهٔ موجودیت‌ها (چپ) |
-| **Inspector** | توصیف و ویرایش جسم انتخاب‌شده (وسط) |
-| **Game** | نمای زندهٔ بازی (راست) |
-| **Toolbar** | ابزارها، Play/Pause/Step، اسنپ، ساخت جسم (بالا) |
-| **Project** | فایل‌ها، پریفب‌ها، صحنه‌ها (پایین) |
-| **Console** | کارهایی که ویرایشگر همین‌الان کرد (پایین) |
+- Convention: `atan2(vx, vz)` (model front +Z; see
+  [Architecture.md](Architecture.md)).
+- Primary character with a motor: the motor heading state
+  (`playerFacing_`, turns toward velocity at `turnRate`).
+- Other characters: face velocity when moving (> 0.15 m/s); standing
+  still they keep aim/team direction (team 1 faces π, team 2 faces 0;
+  seated figures face the street).
 
-ابزارها: Select / Move (درگ روی زمین) / Rotate / Scale؛ کلیدهای Q/W/E/R همان‌اند. Play مستقیم وارد بازی می‌شود، Pause فقط شبیه‌سازی را فریز می‌کند، Step یک فریم جلو می‌رود. Hierarchy از Duplicate/Delete پشتیبانی می‌کند؛ Project از List/Scan، Rename، Delete و Upload.
+## Character motor
 
-معماری: صفحه هیچ‌چیز از موتور نمی‌داند — سرور درخواست را به لایهٔ `studio` می‌دهد، آن از `WorldEditor` سؤال واقعی می‌پرسد و JSON برمی‌گرداند؛ پس هر تصمیم در موتور (تست‌پذیر) می‌ماند.
+`CharacterMotorComponent` (entity-level, `setEntityMotor`):
 
-## ویوپورت لمسی (Picking)
+| Field | Default | Meaning |
+|---|---|---|
+| `maxSpeed` | 4.0 m/s | Ground top speed |
+| `acceleration` | 24 m/s² | Approach rate toward desired velocity |
+| `airControl` | 0.25 | Fraction of acceleration airborne |
+| `jumpSpeed` | 4.9 m/s | Take-off speed (0 = no jump) |
+| `turnRate` | 12 rad/s | Facing turn toward heading (0 = snap) |
 
-روی تصویر بزن و بکش؛ عدد تایپ نکن.
+Without a motor the player velocity is set directly and facing snaps to
+the velocity heading — which also makes the Backward gait transient-only
+(see [Animation.md](Animation.md) §Limits). The motor is what makes
+velocity reversals measurable against facing.
 
-- **انتخاب با لمس**: نزدیک‌ترین جسم به دوربین برنده است؛ زمین انتخاب نمی‌شود؛ جسم‌های نازک جعبهٔ حداقلی می‌گیرند.
-- **کشیدن**: جسم روی صفحهٔ افقی هم‌ارتفاع خودش می‌لغزد؛ شروع نیاز به جابه‌جایی کوچک دارد؛ چسبیدن به شبکه فقط X/Z را می‌گیرد؛ کشیدن به سمت افق رد می‌شود.
-- **معماری**: `Engine/World/Picking` هندسهٔ خالص است (دوربین + جعبه‌ها → ضربه)؛ برنامه دوربین را هر فریم می‌دهد، تصمیم در موتور گرفته می‌شود.
+## AI and match rules (surface)
 
----
+Squad AI (goalkeeper selection, team/slot assignment, steering) and
+match rules (score, kickoff resets) live in World. Practical testing
+note: a ball parked out of bounds is "dead" and the match **resets
+positions on kickoff timers** — tests that park the ball must hold it in
+play (re-place it per frame) or keep drives short.
 
-## API برنامه‌نویسی (روی `WorldEditor`)
+The player is clamped inside the pitch rectangle
+(`halfWidth`/`halfLength` minus margin) by both the motor path and the
+play update; drives that run into the boards pin at the bound.
 
-- ساخت: `createObject(kind, at)` — `cube/sphere/plane/block/wall/goal/crate/hole/player/ball`.
-- `duplicateEntity`، `renameEntity` (نام‌های `Player/Ball/Ground` محفوظ‌اند)، `rotateEntity`، `scaleEntity`، `setEntityRotation`.
-- کنترل پخش: `enterPlayMode()`، `setPaused()`، `stepOnce()`.
-- انیمیشن: `animationClips(name)`، `playClip`، `posedMesh(name, out)` — کلیپ‌ها از اسکلت خودِ FBX.
-- فیزیک چرخش را نمی‌بیند: برخورددهنده‌ها محور-همراستا می‌مانند (چرخشِ نمایشی، فیزیکِ جعبه‌ای — محدودیت مستند).
-- دو کلیدِ وضعِ دنیا از همین API قابل خواندن/گذاشتن‌اند و هر دو **بی‌ری‌استارت** اعمال می‌شوند: `/api/surface` (مادۀ زمین) و `/api/contact` (تماس فیزیکی نفر‌به‌نفر؛ با `?on=0|1` عوض می‌شود و گزارش می‌دهد چند بازیکن درگیر و چند نفر تلوتلو می‌کنند). مقدارِ نامعتبر ⇒ `{"ok":false,"error":"on must be 0 or 1"}`.
-- «کشیدن با ماوس» برای بازیکن **ساخته نشده و ساخته نمی‌شود** (تصمیم مالک): جای آن، تماس فیزیکی است — جهت و سرعت از فیزیک می‌آیند و شکل از انیمیشن. `dragEntity` همان تلپورتِ همیشگی است و برای جسم‌های بی‌حرکت به‌کار می‌آید.
-- عددها باید عدد باشند: هر setter عددی (`setEntityTransform`، `setEntityColor`، `dragEntity`، `rotateEntity`، `scaleEntity`، `setEntityRotation`، `setEntityEulerDegrees`) با `NaN` یا بی‌نهایت `false` برمی‌گرداند و چیزی را عوض نمی‌کند؛ در مسیرهای `/api/*` چنین پارامتری «ناقص» شمرده می‌شود و به مقدار پیش‌فرض برمی‌گردد. شاخص‌ها و شمارنده‌ها (`index`، `count`، `scale`) پیش از تبدیل به عدد صحیح در بازهٔ مجاز بریده می‌شوند.
+## Editing in play
 
-## چه کسی می‌تواند با سرور حرف بزند (0.31.1)
-
-سرور وب (`Engine/App/src/WebViewer.cpp`) علاوه بر توکن، سه چیز دیگر را هم می‌سنجد:
-
-| پاسخ | کِی |
-| --- | --- |
-| `401` | توکن تنظیم شده و درخواست آن را ندارد (هدر Bearer، کوکی `kimia_token`، یا بوت‌استرپ یک‌بارهٔ `?token=`). مقایسهٔ توکن زمان‌ثابت است. |
-| `403 host not allowed` | بدون توکن (اعتماد loopback) و هدر `Host` نامِ loopback نیست (`127.x.y.z`، `localhost`، `[::1]`، با یا بی پورت) — امضای DNS rebinding. |
-| `403 cross-site request refused` | مسیرهای تغییردهندهٔ وضعیت (`/api/*`، آپلود، `POST /input`) را صفحه‌ای غیر از خودِ سرور خواسته: `Sec-Fetch-Site` برابر `cross-site`/`same-site`، یا `Origin` ناهمخوان با `Host`. صفحهٔ پد و Workbench same-origin هستند و چیزی حس نمی‌کنند. |
-| `503 too many connections` | بیش از ۶۴ درخواست هم‌زمان در حال سرویس است؛ اتصال تازه روی همان نخِ accept رد می‌شود، بی‌آنکه نخی ساخته شود. |
-
-خطاهای JSON هر دو لایه یک شکل دارند (0.31.2): `/api/*` استودیو و خطاهای خودِ سرور (`403` میان‌سایتی، `404 no api`، `405`/`413`/`400` آپلود) همگی `{"ok":false,"error":"…"}` برمی‌گردانند، پس صفحه فقط `ok` را می‌خواند. پاسخ‌های `401`/`403 host`/`503` متن ساده‌اند، چون پیش از هر مسیری رد می‌شوند.
-
-پیامد عملی: اگر سرور را پشت یک نام دامنه یا reverse proxy می‌گذاری، `--auth` بده (وگرنه `Host` غیرمحلی رد می‌شود) و بگذار proxy هدر `Host` اصلی را عبور دهد (در nginx: `proxy_set_header Host $host;`) تا `Origin` صفحه با آن بخواند.
-
-## تست
-
-`Tests/src/World*Tests.cpp` (سازنده، بازیکن، گلف، مسابقه، نمایش، هوش مصنوعی، آرنا، موجودیت‌ها، مدل‌ها — ابزار مشترک در `Tests/include/world_test_helpers.h`) و `Tests/src/StudioTests.cpp`: ساخت دنیا، اندازه‌های بلوک/دروازه، تک‌موجودیتی بازیکن/توپ، رفت‌وبرگشت ذخیره/بارگذاری، تشخیص گل، گلف روی ادیتور، HUD/رویداد/دوربین، باد و رکورد.
-
----
+Entity mutators (tags, components, transforms) apply to the live world
+and persist through `WorldIO::save`. Prefer the typed mutators over
+rewriting scene text; fixture worlds are regenerated by their Tools
+scripts (see [StreetIran.md](StreetIran.md)).

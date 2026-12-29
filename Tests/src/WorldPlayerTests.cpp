@@ -36,7 +36,7 @@ using kimia::kWorldFantasyRadius;
 }  // namespace
 
 // --- The character motor (phase 3) -------------------------------------------
-// How an entity walks is data on the entity (Documentation/CharacterMotor.md).
+// How an entity walks is data on the entity (Documentation/WorldEditor.md).
 // These tests pin the three things that makes true: the pace it owns, the ramp
 // it adds, and the behaviour of a world that has no motor at all.
 

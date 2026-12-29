@@ -1,102 +1,83 @@
-# معماری
+# Architecture
 
-لایه‌های موتور KIMIA و جریان داده میان آن‌ها.
+> **خلاصه:** موتور از ۱۹ ماژول C++17 تشکیل شده که در لایه‌های مشخصی
+> روی هم سوار می‌شوند: هسته و ریاضیات در پایین، صحنه/فیزیک/گرافیک در
+> میانه، و WorldEditor و اپلیکیشن‌ها در بالا. داده بین لایه‌ها از طریق
+> ساختارهای دادهٔ ساده (Scene/EntityData) و APIهای صریح ماژول‌ها رد
+> و بدل می‌شود؛ هیچ ماژول بازی مستقیمی به رندرر وابسته نیست.
 
----
+KIMIA-ENGINE is a C++17 engine built as CMake module libraries under
+`Engine/<Module>/`, each exposing headers in `include/kimia/`. There are
+19 modules; games and tools sit on top of the engine modules, never the
+other way around.
 
-## لایه‌ها (از پایین به بالا)
+## Module map
 
-| لایه | مسئولیت |
-| --- | --- |
-| `Engine/Core` | انواع عددی، گزارش، پروفایلر، گام ثابت، `TextFormat.h` (قاعده‌های مشترک متن: عدد، trim، JSON escape) |
-| `Engine/Runtime` | `RuntimeLoop` — ساعت گام‌ثابت که حلقهٔ بازی PC و ویرایشگر مشترک دارند (جدا از `WorldEditor` تا حالت موتور از بازی‌های مرجع جدا بماند) |
-| `Engine/Math` | بردار، ماتریس، کواترنیون، دوربین، `Pbr.h` (ریاضی سایه‌زنی مشترک رستر/ردیاب) — header-only، بدون وابستگی |
-| `Engine/Graphics` | `MeshData` و پریمیتیوها، بیت‌مپ‌فونت، اسکلت/انیمیشن، `Image` |
-| `Engine/Assets` | خط لولهٔ دارایی: OBJ/FBX، تصویر PNG/JPG، صدا WAV/MP3/OGG/FLAC |
-| `Engine/Scene` | موجودیت‌ها (هندل ۱‌مبنا) و `SceneIO` (خوانندهٔ v1–v4؛ نویسندهٔ قدیمی‌ترین نسخهٔ لازم) |
-| `Engine/Physics` | فیزیک گام‌ثابت + کنترل‌گر کاراکتر + تماس نفر‌به‌نفر (جرم از ابعاد، `knock`/`stagger`) — [Physics.md](Physics.md) |
-| `Engine/Renderer` | GL/GLES3/WebGL2/D3D11 + رسترایزر نرم‌افزاری |
-| `Engine/Platform` | ورودی (LEVEL/EDGE) + پنجرهٔ `Window` روی SDL2؛ برای بیلد توسعه «اختیاری» است (بی‌آن فقط WebViewer)، ولی برای بستۀ سیستمی لینوکس **الزامی** است: `KIMIA_INSTALL_FHS` بی‌SDL2 اجازهٔ configure نمی‌دهد |
-| `Engine/App` | بوت‌استرپ `Engine`، WebViewer، دارایی‌های جاسازی‌شده |
-| `Engine/View` | نیمهٔ موتوریِ حلقهٔ فریم: `RenderSceneBuilder`، `CameraController`، `InputRouter`، `GameplayEvents` ([View.md](View.md)) |
-| `Engine/Golf` | بازی مرجع گلف (`GolfGame` + سازندهٔ زمین) |
-| `Engine/World` | `WorldEditor` — شبیه‌سازی بازی و پرسش/پاسخ سازنده (چند فایل، بخش پایین) |
-| `Engine/Profile` | `GameProfile` + فرمت `*.kimiaprofile` |
-| `Engine/Net` | شبکه، بدون نخ و بدون وابستگی: کدک MQTT 3.1.1، `MqttClient`، `MqttBroker` درون‌پردازه‌ای، `TcpStream`/`TcpListener`، لابی اتاق (`LobbyHost`/`LobbyClient`) — [StreetIran.md §۳](StreetIran.md) |
-| `Engine/Raytracer` | ردیاب پرتو آفلاین (PBR + GI + BVH) |
+| Module | Responsibility (key headers) |
+|---|---|
+| `Core` | Foundations: `Types`, `Log`, `Time`, `Profiler`, `JobSystem`, `TextFormat`, `Version` |
+| `Math` | `Vec`, `Mat4`, `Quat`, cameras, `Pbr` helpers |
+| `Scene` | Data model and IO: `Entity`, `Scene`, `SceneIO` (the `.kimia` world format) |
+| `Assets` | `AssetManager`, `AssetPipeline`, `Audio`, `CharacterFormats` (KCHAR/KANIM), `CharacterValidation`, `TextureCook` |
+| `Graphics` | Skeleton/Animator/skinning, motion matching, texture codecs (BC1/BC7/ASTC/ETC2), font/denoise/edge-smooth image stages |
+| `Physics` | `PhysicsWorld`: rigid bodies, character controller, raycast queries |
+| `World` | `WorldEditor` (play mode, squads, gait/IK runtime), AI, rules, HUD, agent walker |
+| `View` | Frame assembly: `RenderSceneBuilder`, `CameraController`, `InputRouter`, `GameplayEvents` |
+| `Renderer` | Backends and post: D3D11, EGL/GL, `GpuMesh`, `CinePost`, `ColorPipeline`, adaptive software quality, frame interpolation |
+| `Platform` | Windowing/input abstraction: `Window`, `SDLWindow`, `InputState`, `Key` |
+| `Runtime` | `RuntimeLoop` — the shared frame loop for apps |
+| `App` | Application shells: `Engine`, `WorldServer`, `WebViewer`, embedded assets |
+| `Profile` | `GameProfile` — per-game quality/feature configuration |
+| `Net` | `Lobby`, `NetSession`, `Mqtt`, `Tcp` |
+| `Assistant` | In-engine assistant surface (`Assistant`) |
+| `Golf` | The golf game module (`Golf`) |
+| `KGL` | Project-manifest language frontend: `.kgame` parsing (`KGL`, `KGLLex`), test suites (`KGLTest`), KWG bundles |
+| `KNG` | KNG container format: format, pipeline, recipe, runtime |
+| `Raytracer` | Software raytracer (`Raytracer`) |
 
-## وابستگی‌ها
+## Layering rules
 
-فقط رو به بالا است؛ لایه‌های پایین چیزی از بالایی نمی‌دانند:
+1. **Data flows down, queries flow up.** `Scene` entities are plain data
+   (`EntityData`); `Physics`, `World`, and `View` read them and build
+   their own runtime structures (physics bodies, character animations,
+   render objects). Nothing writes back into another module's internals.
+2. **World is the integrator.** `WorldEditor` owns the physics world,
+   character animation state, AI, and rules, and exposes one snapshot
+   surface (`squadPosition`, `posedCharacterMesh`, `AnimDebugState`, …)
+   that `View`/`Renderer` consume. Render code never reaches into
+   physics or animation internals.
+3. **Assets are content, not code paths.** Worlds reference assets by
+   path (`meshfile`, `anim` clips); loaders in `Assets`/`Graphics`
+   resolve them. Authoring scripts under `Tools/` generate content;
+   the engine only loads it.
+4. **No per-frame allocation in hot paths.** Job-system workers and
+   animation/physics updates reuse buffers; the performance contract is
+   documented in [Performance.md](Performance.md).
 
-```
-Core → Math → Graphics/Assets/Scene → Physics/Renderer → World/Profile → App
-Core → Net (→ World: فهرست اتاق، همان‌که لابی کوچه می‌کشد)
-```
+## Coordinate and facing conventions (load-bearing)
 
-دو نقطهٔ عمدیِ جداسازی:
+These are relied on by animation, physics, and rendering simultaneously;
+changing any of them is a breaking change:
 
-- **رندر** پشت `Renderer`/`renderSoftware` پنهان است؛ `World`/`App` فقط یک `RenderScene` می‌سازند و نمی‌دانند با GL، GLES3، D3D11 یا CPU رسم می‌شود.
-- **منطق بازی** در `LogicRuntime` می‌گوید *چه* باید بشود؛ دنیا آن را انجام می‌دهد. منطق بدون رندر، پنجره یا فیزیک تست می‌شود.
+- Renderer yaw is right-handed `RotY`: model front **+Z** maps to world
+  `(sin(yaw), cos(yaw))` in XZ, so facing a velocity vector is
+  `atan2(vx, vz)`.
+- A character's render root sits at `bodyPos.y - 0.5` (see
+  `RenderSceneBuilder`); the world↔model anchor conversion
+  `anchorWorld.y = bodyPos.y - 0.5 + anchorModel.y * scale.y` is used by
+  foot lock, IK, and debug markers alike.
+- Static physics colliders are created only for entities whose name
+  starts with `Block_`, `Wall_`, or `Goal` (plus explicit body
+  components); see [Physics.md](Physics.md).
 
-## داخل `Engine/World`
+## Where things live
 
-‏`WorldEditor` یک کلاس است، ولی دیگر یک فایل نیست. هر فایل یک **حوزهٔ
-مسئولیت** است و نامش می‌گوید کدام:
-
-| فایل | مسئولیت |
-| --- | --- |
-| `World.cpp` | چرخهٔ عمر دنیا، ساخت/بارگذاری/ذخیره، `update` و حلقهٔ بازی، شوت/پاس/ترفند، توپ و جعبه‌ها |
-| `WorldBuilder.cpp` | صفحه‌ها و منوهای سازنده (`choose`, `press`, `beginPlace`, …) |
-| `WorldIO.cpp` | فایل `.kimia` (سرصفحهٔ دنیا + `SceneIO`) |
-| `Rules.cpp` | قاعده‌های بازی: توقف‌ها، آفساید، استقامت، سرعت بازیکن، `updateRules` |
-| `Ai.cpp` | بازیکنان کامپیوتری: توپ‌گیر/دروازه‌بان/نقش/فاصلهٔ شخصی/`updateAi` |
-| `Animation.cpp` | کلیپ‌ها و поз: `playClip`، اسکلت FBX و ریگ دست‌ساز |
-| `Camera.cpp` | سوژهٔ دوربین و فاصله‌اش (ریگ در `Engine/View`) |
-| `Dialogue.cpp` | خط‌های گفتاری: کامپوننت، تریگر، کپشن |
-| `Arena.cpp` | حالت آخرین‌بازمانده: جان، مهمات، راند |
-| `Logic.cpp` | اجرای کتاب منطق (`LogicRuntime`) |
-| `Picking.cpp` | انتخاب با پرتو/صفحه |
-| `Hud.cpp` | چیدمان HUD و ویجت‌ها |
-| `Particles.cpp` | افکت‌های ذره‌ای |
-| `AssetScan.cpp` | پویش پوشهٔ دارایی‌ها (`assetscan`: چه مدل/بافت/صدایی آنجاست) — نام متمایز از ماژول `Engine/Assets` |
-| `Input.cpp` | نگاشت ورودی به صفحه‌ها |
-| `Studio.cpp` | پاسخ‌های `/api/*` ویرایشگر وب (JSON) |
-| `web/editor.html` | خودِ صفحهٔ ویرایشگر (`/bench`): یک فایل HTML واقعی که `cmake/EmbedFile.cmake` هنگام ساخت به آرایهٔ بایت تبدیل می‌کند؛ باینری چیزی از دیسک نمی‌خواند |
-| `WorldInternal.h` | ابزار خصوصی ماژول (constant و helper مشترک). **API نیست** |
-| `include/kimia/WorldTuning.h` | همهٔ ثابت‌های تنظیم شبیه‌سازی (`kWorld*`, `kAi*`, `kArena*`, …) در یک جا؛ `World.h` آن را include می‌کند |
-| `include/kimia/Sky.h` | **یک** مدل روز/شب و آب‌وهوا: ارتفاع خورشید، مرز شب، کف نورافکن، کاهش نور باران، جهت نور و متن ساعت. `World.cpp` و `Engine/Raytracer` هر دو از همین توابع می‌خوانند تا HUD با رندر آفلاین ناسازگار نشود |
-
-قاعده‌ها:
-
-* `WorldInternal.h` خصوصی است: نه install می‌شود، نه از بیرون `Engine/World/src`
-  include می‌شود. هرچه در `World.h` است API است؛ هرچه در `worldinternal` است
-  جزئیات پیاده‌سازی.
-* شکستن‌ها **بدون تغییر رفتار** انجام شد: متن جابه‌جا شده بایت‌به‌بایت همان
-  است. سنجشش یک مقایسهٔ خط‌به‌خط با کامیت قبلی است (صفر خط گم‌شده/تغییریافته)،
-  به‌علاوهٔ همان ۵۲۹ تست.
-
-## جریان یک فریم (Play)
-
-```
-poll ورودی (پنجره/وب/لمس) → editor.update(گام ثابت) → buildScene → render → HUD → present
-```
-
-حلقهٔ مرجع در `Examples/WorldEditorApp.cpp` است؛ نسخهٔ اندروید همان گام‌ها را در `Android/app/src/main/cpp/jni_glue.cpp` اجرا می‌کند (لمس به `WorldEditor` + `OrbitCamera` نگاشت می‌شود).
-
-## قراردادها
-
-- C++17، بدون استثنا در مسیر داغ، `-Werror` (کلنگ/GCC) و `/W4 /WX` (MSVC).
-- شماره‌گذاری معنایی نسخه در `Version.h`؛ دفترچهٔ `CHANGELOG.md` با نسخهٔ فعلی هم‌خوان است (تست دارد).
-- قابلیتی که دو مصرف‌کننده دارد (مثل ساعت/آب‌وهوا که HUD و ردیاب پرتو هر دو می‌خوانند) یک پیاده‌سازی مشترک دارد، نه دو کپی با اعداد نزدیک؛ آزمون `raytrace_sky_and_the_world_editor_are_one_model` این هم‌خوانی را روی تمام شبانه‌روز می‌سنجد.
-- هر زیرسیستم پیش از رفتن به مرحلهٔ بعد، تست مستقل دارد.
-
----
-
-## جرم حجمی (0.43.0)
-
-دادهٔ اختیاری چگالی از `GameProfile` یا `BodyComponent` وارد `World` می‌شود؛
-`World` آن را بدون فرمول دوم به بدنهٔ فیزیکی می‌دهد. فرمول‌های حجم و `massKg()`
-فقط در `Engine/Physics` هستند. `SceneIO v4` و `WorldIO` قرارداد ذخیره و ردشدن
-فایل در موتورهای قدیمی را نگه می‌دارند؛ جزئیات در [Physics](Physics.md) و
-[Scene](Scene.md) است. پیش‌فرض‌های قدیمی برای حفظ رفتار بازی‌ها عوض نشده‌اند.
+- Engine modules: `Engine/<Module>/` (`include/kimia/` + `src/`)
+- Games and manifests: `Games/` (`street_iran.kgame`, `street_iran_full/`)
+- Worlds: `Worlds/*.kimia`
+- Characters/clips: `assets/characters/`
+- Tools (C++): `Tools/src/` (bench, CLI, KGL/KTests frontends);
+  authoring scripts: `Tools/*.py`
+- Tests: `Tests/src/` (one file per subsystem) — see [Testing.md](Testing.md)
+- Third-party code: `ThirdParty/` (stb, dr_libs, ufbx) — vendored, not
+  project documentation territory.

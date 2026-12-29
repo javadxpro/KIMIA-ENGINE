@@ -1,12 +1,10 @@
-# IFS mobile texture variants
+# assets/ifs/mobile
 
-These PNGs are downscaled copies of the originals one directory above. The largest dimension is capped at 1024px and PNG compression is set to level 9. Original source files are retained unchanged.
+> **خلاصه:** نسخه‌های سبک موبایل بافت‌های اصلی IFS (آسفالت، پیاده‌رو
+> و توپ) برای مسیر WebGL/موبایل.
 
-Recreate from the repository root with the project optimizer (requires ImageMagick):
-
-```sh
-python3 Tools/optimize_assets.py assets/ifs --output assets/ifs/mobile \
-  --max-dimension 1024 --force
-```
-
-Current three variants total about 5.46 MiB versus 10.66 MiB for the originals (48.7% smaller on disk). Their decoded RGBA footprint is 10 MiB versus 18 MiB (44.4% smaller). These are estimates for the image data only; GPU allocation, render quality and browser/device behavior have not been measured. The Kooche Abuzar WebGL target maps these variants to the world’s original texture paths at preload time; the Street Iran light package does not use the IFS textures. A real Emscripten build and browser/device verification remain outstanding.
+Mobile-sized variants of the IFS root textures
+(`abuzar_asphalt_albedo.png`, `abuzar_sidewalk_albedo.png`,
+`football_ball_albedo_equirectangular.png`). The full-size originals
+live one level up in `assets/ifs/`; keep the two in sync when textures
+change.

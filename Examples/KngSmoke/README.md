@@ -1,21 +1,20 @@
-# دو مثالِ KNG
+# KngSmoke example
 
-- `kng-smoke.kngproj` — یک `main.cpp` و یک دارایی: کوچک‌ترین ورودی‌ای که همهٔ
-  مراحل را رد می‌کند (frontend، کامپایل، لینک، بسته‌بندی، checksum، اجرا).
-  این را سوئیت می‌زند و روی هر باکسی با یک کامپایلر C++ سبز است.
-- `kng-kgl.kngproj` — همان خط تولید روی یک **بازی واقعی**: `Games/street_iran.kgame`
-  با پارسر خودِ KGL راستی‌آزمایی می‌شود، مانیفست و world به‌صورت `program` و
-  دارایی‌های `assets/{animations,characters,street}` به‌صورت `asset` در بسته
-  می‌نشینند، و `host_kgl.cpp` (که `libkimia_kgl.a` و دوستانش را با `link =`
-  لینک می‌کند) از **داخل بسته** دوباره validate می‌کند.
+> **خلاصه:** مثال smoke برای مسیر KNG+KGL: دو پروژهٔ KNG یکی به‌صورت
+> مستقیم و یکی از طریق هاست KGL اجرا می‌شود تا کل زنجیرهٔ فرمت و
+> رانر یک‌جا تست شود.
 
-```sh
-cmake --build build --target kimia_cli -j 8
-./build/bin/kimia build --format kng --project Examples/KngSmoke/kng-smoke.kngproj --out build/kng-smoke.kng --run
-./build/bin/kimia build --format kng --project Examples/KngSmoke/kng-kgl.kngproj  --out build/kng-street-host.kng --run
-```
+Smoke example for the KNG container + KGL host path:
 
-دومی آرشیوهای بیلد درخت را می‌خواهد، پس `cmake --build build` باید قبلاً اجرا شده
-باشد؛ `kng-kgl.kngproj` `root = ../..` دارد چون مسیرهایش را از ریشهٔ مخزن برمی‌دارد.
-نکتهٔ ABI: `link =` که باشد، probe اول کامپایلر میزبان را امتحان می‌کند — آرشیوها با
-کتابخانهٔ استاندارد همان ساخته شده‌اند و libc++ خودِ zig با آنها لینک نمی‌شود.
+| File | Role |
+|---|---|
+| `main.cpp` | Direct KNG runtime entry point |
+| `host_kgl.cpp` | KGL-hosted variant of the same smoke |
+| `kng-smoke.kngproj` | KNG project (direct runtime) |
+| `kng-kgl.kngproj` | KNG project (KGL host) |
+| `assets/` | Smoke-test content |
+
+The engine-side pieces live in `Engine/KNG/` (format/pipeline/recipe/
+runtime) and `Engine/KGL/`; this folder is example content and hosts,
+not engine code. See `Documentation/Assets.md` and
+`Documentation/Rendering.md` (§KGL).

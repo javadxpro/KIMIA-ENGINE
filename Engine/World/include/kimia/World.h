@@ -197,7 +197,7 @@ class WorldEditor {
   }
   const std::string& importDirectory() const { return importDir_; }
   // The one place this world's meshes, material tables, skeletons and images
-  // are read (Documentation/AssetManager.md). The frame loop asks the same
+  // are read (Documentation/Assets.md). The frame loop asks the same
   // manager, so a file is parsed once for the whole session.
   AssetManager& assetManager() { return assets_; }
   const AssetManager& assetManager() const { return assets_; }

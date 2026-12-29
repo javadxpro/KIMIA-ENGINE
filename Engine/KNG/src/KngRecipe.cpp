@@ -59,7 +59,7 @@ bool flagAllowed(const std::string& flag, std::string& reason) {
   // compiler can pick a linker that is not installed, an -march that only this
   // one CPU understands, or an -ffast-math that quietly breaks the promise this
   // engine is built on — the same frame must come out bit-identical on every
-  // target (see Documentation/KWG.md and the parity tests). Anything that
+  // target (see Documentation/Assets.md and the parity tests). Anything that
   // changes floating-point semantics, the instruction set, the ABI or the
   // linker is refused here and the message says why.
   static const char* const allowed[] = {

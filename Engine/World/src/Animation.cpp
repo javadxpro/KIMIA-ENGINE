@@ -11,7 +11,7 @@
 //     posedMesh, animationClips).
 //
 // Assets are read through the editor's one AssetManager
-// (Documentation/AssetManager.md), so a model imported in the editor and a
+// (Documentation/Assets.md), so a model imported in the editor and a
 // model drawn in a frame are the same parse.
 #include "WorldInternal.h"
 

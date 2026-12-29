@@ -1,180 +1,186 @@
-# اسکلت و انیمیشن
+# Animation Runtime: Gait, Foot Lock/IK, Warping
 
-## کلیپ‌های گیت: کاراکتر از حرکتی که دارد (0.31)
+> **خلاصه:** انیمیشن کاراکتر روی کلیپ‌های KANIM سوار است: ماشین حالت
+> gait بر اساس سرعت واقعی انتخاب می‌کند، نرخ پخش با سرعت ریشهٔ کلیپ
+> مچ می‌شود، تماس پا قفل می‌شود (Foot Lock)، سپس IK دو استخوانی و
+> اصلاح لگن روی زمین واقعی می‌نشیند. Motion/Stride Warping،
+> Inertialization و Motion Matching روی همین مسیر سوارند و با
+> پروفایل کیفیت کنترل می‌شوند. مسیر FBX دست‌نخورده باقی مانده است.
 
-حالت گیت (بخش بالا) می‌گفت بدن *چه می‌کند*؛ از 0.31 همان حالت، کلیپ اسکلتی را
-هم انتخاب می‌کند. کاراکترهای مسابقه بدن فیزیکی‌اند و موجودیت صحنه نیستند، پس
-انیمیشن را روی همان موجودیتی می‌نویسید که رندرر از قبل برای ریگ می‌خواند:
+Sections below describe the runtime as of stage 47 (foot orientation,
+pelvis tilt, locomotion completion, per-gait stride profiles, moving
+motion warp, budgeted inertialization). Earlier stages (43–46) built
+the loaders, gait, foot lock, IK, warping, inertialization, and motion
+matching this text consolidates.
 
-| نقش | موجودیت |
-| --- | --- |
-| انسان | `Player` |
-| دروازه‌بان (اگر دنیا نامش را داشته باشد) | `Keeper` |
-| بقیهٔ یارها | `Squad` |
+## Clips, skeleton, animator (Graphics)
 
-روی آن موجودیت دو چیز لازم است: مدلِ پوست‌دار (همان `meshfile` موجودیت) و
-کامپوننت‌های Animation با **trigger** برابر نام حالت گیت — `idle`, `walk`,
-`run`, `sprint`, `stopping`. در Workbench، همین کار با پنل
-**Wiring — Motion** (فایل کلیپ و trigger) یا با خط `anim` در فایل `.kimia`
-انجام می‌شود:
+- `Skeleton`/`Bone` + `samplePose` evaluate clip tracks; optional
+  retargeting maps FBX skeletons onto the target rig
+  (`Animator::bindAction`, `retargetable` checks) — the FBX path is
+  unchanged by stages 45–47.
+- `Animator` owns cross-fades (smoothstep-juctioned; velocity-continuous
+  at both ends) and, when enabled, inertialization (below). Action clips
+  (shoot/pass/tackle/save/…) retire at their exact end and hand the body
+  back to locomotion.
+- Skinning: `computeSkinMatrices` folds a posed skeleton into per-bone
+  matrices; `posedCharacterMesh` (World) produces the final skinned
+  vertices, optionally through the job pool on large meshes.
 
-```
-e "Squad" mesh cube pos 0 0 0 scale 1 1 1 meshfile "characters/kid.fbx" color 0.25 0.45 0.95 rough 0.6 anim "Idle" "idle" loop 1.000000 anim "Run" "run" loop 1.000000
-```
+## Gait state machine (World)
 
-**زنجیرهٔ جانشین.** حالتی که کلیپ ندارد، از حالت پایین‌تر قرض می‌گیرد:
-`sprint → run → walk → idle` و `stopping → walk → idle`. دلیلش ساده است: نبودِ
-فایل نباید بازیکنِ در حال دویدن را در ژست استراحت میخکوب کند.
+`updateGait` classifies each character from **achieved** displacement
+speed (not requested velocity — a body pinned against a wall at full
+input must not report "Run"):
 
-**سرعت پخش** از سرعتِ تحقق‌یافته می‌آید (همان عددی که گیت از جابه‌جایی هر فریم
-حساب می‌کند)، تقسیم بر سرعت پروفایل و محدود به `kGaitClipSpeedMin` = ۰٫۳۵ و
-`kGaitClipSpeedMax` = ۱٫۶۰. Idle و Stopping نرخ مؤلف را نگه می‌دارند: نفس‌کشیدن
-و قدمِ ترمز، گام نیستند. تغییر حالت با همان `kGaitBlendTime` = ۰٫۲۵ ثانیه
-کراس‌فید می‌شود؛ تغییر *فقط* سرعت، کلیپ را ری‌استارت نمی‌کند
-(`Animator::setPlaybackSpeed` سرعتِ حالتِ در حال پخش را عوض می‌کند).
+| State | Entry signal |
+|---|---|
+| Idle | speed < 10 % of pace |
+| Walk / Run / Sprint | speed bands (fractions of player pace) |
+| Stopping | deceleration > `kGaitStopDecel` from above walk band |
+| Start (47) | launch acceleration from Idle/Stopping; sticky 0.7 s |
+| Turn (47) | yaw rate > 1.1 rad/s at low speed, from Idle; sticky band |
+| Backward (47) | signed travel along facing < −15 % of pace; sticky band |
 
-**دیدنش:** `GET /api/ai` برای هر بازیکن `clip` و `clipSpeed` را کنار `gait` و
-`gaitBlend` می‌دهد؛ فریم هم پوز واقعی را می‌کشد و در
-`SceneBuildReport::posedCharacters` می‌شمارد.
+Hysteresis is load-bearing: raw per-frame acceleration noise otherwise
+flip-flops states, resets blends every frame, and measurably degrades
+foot-lock quality (settled slide 0.223 → 0.055 m/s during development;
+hysteresis restored 0.214 m/s).
 
-**موجودیت‌های نقشی در حین بازی (0.31.1).** `Squad` و `Keeper` *الگو* هستند:
-هر یار مدل و کلیپ‌هایش را از آن‌ها می‌خواند و در جای واقعی خودش پوزشده کشیده
-می‌شود. خودِ الگو تا 0.31.0 هم کشیده می‌شد — یک فیگور بی‌حرکت در ژست T وسط
-زمینِ هر مسابقه‌ای که یار پوست‌دار داشت. حالا سازندهٔ صحنه تا وقتی مسابقه در
-جریان است (`playing()` و بیش از یک یار) آن دو موجودیت را رد می‌کند؛ در حالت
-ویرایش همچنان دیده و انتخاب می‌شوند، چون همان‌جا مدل و کلیپ می‌گیرند.
-`Player` الگو نیست — خودِ فیگور انسان است و سر جایش کشیده می‌شود.
+Clip resolution walks a fallback chain per state
+(`start→walk`, `turn→turn_in_place→idle`, `backward→walk→run`,
+`sprinting→run→walk`), so content without dedicated clips degrades
+instead of freezing. Playback rate matches the clip's measured root
+speed to achieved speed (`gaitClipSpeed`, clamped), so stride length
+and ground speed agree; in-place clips keep the legacy pace-fraction
+heuristic.
 
-**پوز روی GPU (0.31.1).** رندررهای GL/GLES3 و D3D11 آپلودِ هر مش را با
-*نشانیِ* `MeshData` کش می‌کنند. مش پوزشده هر فریم از نو ساخته می‌شود ولی در
-همان نشانی (گرهٔ `std::map` آزادشده دوباره همان‌جا می‌نشیند)، پس کش پوزِ
-اولین فریم را تا ابد می‌کشید و فقط رستر نرم‌افزاری — که مستقیم از رئوس
-می‌خواند — انیمیت می‌شد. سازندهٔ صحنه حالا هر آبجکتِ پوزشده را
-`RenderObject::dynamic = true` علامت می‌زند و رندررها آن را هر فریم در یک
-اسلات بازمصرف‌شونده دوباره آپلود می‌کنند؛ هندسهٔ ایستا همان مسیر کش‌شدهٔ
-بی‌هزینه را دارد.
+## Foot lock (XZ ownership)
 
-**انیمیشن روی بدنۀ فیزیکی (0.42.0).** حالت `Physics` که برای تماس نفر‌به‌نفر
-اضافه شد، انیمیشن را خاموش نمی‌کند — این عمداً این‌طور طراحی شد: «چقدر جابه‌جا
-می‌شوی» از فیزیک می‌آید و «چه شکلی» از کلیپ. تنها چیزی که حالت فیزیکی روی
-انیمیشن می‌گذارد، تایمر تلوتلو است که خواستۀ حرکت را برای چند دهم ثانیه به
-`0.15` برابر تنزل می‌دهد، پس دو پا همان قدم‌ها را ادامه می‌دهند و هیچ فریمی با ژست T رد
-نمی‌شود. شهادتش کد است، نه تست: `updateGait()` گیت را از **جابه‌جایی واقعیِ** بدن می‌خواند
-و از `input` هیچ نمی‌پرسد، پس اصلاً نمی‌تواند فرق بگذارد که آن جابه‌جایی از برنامۀ
-حرکتی آمده یا از solver؛ `updateTriggers()` هم animator را بی‌هیچ شرطِ مدتی جلو می‌برد.
-> **پوششِ باز (۲۰۲۶-۱۱-۱۵):** هیچ تستی «کلیپ روی بدنۀ فیزیکی هم پخش می‌ماند» را قفل نکرده
-> است. تست `physics_animated_players_are_still_walls` که این‌جا به آن استناد می‌شد چیز
-> دیگری را می‌سنجد — اینکه بدنۀ `Animated` همچنان دیوار است و `knock`/تلوتلو نمی‌گیرد —
-> و `world_characters_play_the_clip_of_the_gait_they_are_actually_in` هم قاعدۀ «کلیپ از
-> گیت» را در یک مسابقۀ **بی‌تماس** می‌آزماید. پس اگر کسی روزی «در حالت فیزیکی انیمیشن را
-> بخوابان» را ساده‌تر دید، تا یک تستِ متمرکز نوشته شود چیزی جلویش را نمی‌گیرد؛ آن تست
-> گمشدۀ این بخش است، نه یک باگِ اثبات‌شده.
+During authored contact windows (from the clip itself), each sole
+anchor's world XZ is planted: the root is translated by the lock offset
+so the foot stays fixed while the body travels over it. Attack/release
+gains (~35 ms / ~60 ms) avoid strike snaps. **Foot lock owns horizontal
+placement in every later stage** — IK below is deliberately restricted
+so it can never fight the plant.
 
-**آنچه هنوز نیست (صادقانه):** foot IK و قفل‌شدن پا روی زمین، contact
-زمان‌بندی‌شدهٔ پا و توپ، hit reaction، و آمیختن چند کلیپ (پایین‌تنه/بالاتنهٔ
-جدا). سرعت پخش از سرعت واقعی می‌آید ولی *گام* با زمین قفل نشده؛ پس روی توقف
-ناگهانی سر خوردنِ جزئی پا ممکن است. تست‌ها:
-`world_characters_play_the_clip_of_the_gait_they_are_actually_in`،
-`world_a_world_with_no_character_assets_keeps_the_plain_figures`،
-`world_gait_clip_wiring_survives_the_file_and_refuses_a_missing_clip`،
-`view_squad_characters_are_drawn_from_their_gait_pose`.
+## Two-bone IK and foot IK (height + orientation)
 
-## گیت: حالت حرکت از سرعت واقعی (0.30)
+`Graphics::solveTwoBoneIK` is an analytic law-of-cosines solver with
+reach clamping, a flexion cap (`maxFlexionDeg`, 150° in the World
+wiring), pole-vector bending plane, and (stage 47) **foot orientation**:
+after the mid-bone solve, the end bone rotates about the solved end
+point so the sole blends toward the desired surface normal
+(`endNormal`, `soleNormalBind`, `endNormalWeight`) — position preserved
+exactly. Verified at solver level: full weight aligns the sole to
+`dot > 0.998` with end-position error < 1e-3 m; half weight lands
+between identity and full alignment. The pole direction is smoothed per
+foot from travel direction (70 %) + facing (30 %), ~100 ms settle, so
+knees track strafes/turns without plane flips.
 
-اولین حلقهٔ زنجیرهٔ فاز  بدون دور زدن بسته شد: **حالت حرکت از بدن خوانده
-می‌شود، نه از ورودی.** `WorldEditor::updateGait` هر گام برای هر کاراکتر
-(انسان شامل) سرعتِ *تحقق‌یافته* را از جابه‌جایی همان فریم می‌گیرد — نه از
-`velocity` درخواستی — چون بازیکنِ فشرده به دیوار با ورودی کامل سرعت درخواستی
-دارد و جابه‌جایی صفر، و «Run» برای یک مجسمه دروغ است.
+`updateFootLock` probes the ground once per foot per frame
+(`groundBelow`, anchor + 0.6 m, 1.6 m range) and records the support
+(`supportGroundY`, `groundNormalWorld`, penetration) from that same
+probe — no extra raycasts. Foot IK engages in contact only for a
+*material* height error (penetration > 12 mm or float > 45 mm — inside
+the generator's 40 mm contact band the lock already owns placement and
+bending would only add reach-clamp ripple), and during swing only as
+riser clearance. The target keeps the lock's XZ; only height and
+orientation are IK's. A fixed-point pass (≤3 iterations) re-anchors the
+blend so the skinned sole lands on the target.
 
-| حالت | شرط |
-| --- | --- |
-| `Idle` | سرعت < ۰٫۱۰ سرعت پروفایل |
-| `Walk` | < `kGaitWalkFraction` = ۰٫۳۰ |
-| `Run` | < `kGaitRunFraction` = ۰٫۷۵ |
-| `Sprint` | بیشتر از آن |
-| `Stopping` | شتاب منفی > `kGaitStopDecel` = ۶ m/s² وقتی فریم قبل هنوز در باند Walk به بالا بوده |
+**Material filtering (47):** `groundBelow` rejects surfaces with
+`normal.y < 0.45` (≈63° — walls, not footing) and any hit inside an
+entity whose name contains `IkIgnore` (collidable, but no footing data;
+nearest-hit only, no fall-through re-cast).
 
-روی هر گذار، `gaitBlend` از صفر شروع می‌کند و در `kGaitBlendTime` = ۰٫۲۵ ثانیه
-به ۱ می‌رسد: توقف یک *گذار* است، نه یک کات. خواندن‌ها: `gaitState(id)`،
-`gaitBlend(id)`، `gaitStateName(...)` و میدان‌های `gait`/`gaitBlend` در
-`GET /api/ai`.
+## Pelvis and step handling
 
-هنوز نیامده (به ترتیب): وصل کردن clip اسکلتی به این حالت‌ها با ضریب سرعت از
-سرعت واقعی، foot IK، contact زمان‌بندی‌شدهٔ پا و توپ، hit reaction. تست‌ها:
-`world_gait_follows_real_velocity_not_input` و
-`world_a_sudden_stop_passes_through_stopping_and_blends` — دومی همان تستی است
-که باگ clamp مرزی انسانِ مسابقه را هم رو کرد و حالا پین می‌کند.
+- **Pelvis drop (46):** authored penetration past 12 mm is usually
+  beyond leg reach; the root lowers by the excess (cap 0.15 m; attack
+  50 ms, release 250 ms) so the surface re-enters reach.
+- **Pelvis tilt (47):** roll (across feet) and pitch (along facing)
+  toward the support-height line of the two feet, clamped ±0.10 rad,
+  ~120 ms smoothing, applied as a premultiplied root rotation.
+- **Step detection (47, animation-side):** a debounced (0.25 s)
+  support-height jump > 5 cm records `stepHeight`/`stepAge`. Purely
+  diagnostic/shaping — the physics body is never moved (the physics
+  riser-pinning limit is documented in [Physics.md](Physics.md)).
 
-ژست دادن مدل‌های پوست‌دار؛ بدون وابستگی به رندر — ورودی یک مش و یک کلیپ است، خروجی یک مش تغییرشکل‌یافته.
+## Warping
 
----
+- **Stride warp:** when the rate clamp cannot express body speed in
+  cadence, the residual is carried in leg-chain rotation amplitude
+  (scaled about rest; contact timing untouched). Stage-47 profiles:
+  Walk/Start/Backward `[0.85,1.15]`/0.20 s, Run `[0.80,1.25]`/0.15 s,
+  Sprint `[0.75,1.35]`/0.12 s; non-travel gaits decay to 1. Measured:
+  pace-12 amplitude +18.7 % over pace 4 (was +12.3 %).
+- **Motion warp:** root XZ (+ yaw since 47) offset toward a target,
+  smoothstep-ramped in/out over window + hold-fade, offset clamped to
+  1.5 m, yaw delta clamped ±0.6 rad. `warpCharacterEx` accepts a moving
+  target (constant-velocity prediction from the query-time snapshot;
+  age clamped to the active span). Strike actions auto-warp to the
+  *predicted* ball position. Measured moving-target proof: window-end
+  offset 1.456 m vs 0.562 m static baseline; yaw 0.496 rad for a 0.5 ask;
+  0.000 after fade. The physics body is never moved by warping.
 
-## اسکلت
+## Inertialization
 
-`Skeleton` آرایهٔ تخت از `Bone` است با یک قانون کلیدی: **پدر همیشه قبل از فرزند** می‌آید؛ پس یک پیمایش رو به جلو ماتریس‌های جهانی را می‌سازد (بدون بازگشت). هر استخوان دو چیز دارد:
+On a clip switch the outgoing pose **and velocity** are captured per
+bone (position + rotation springs, weight by bone group: root/legs 1.0,
+other 0.85, arms 0.7, head 0.4) and decay critically-damped onto the new
+clip (~0.18 s settle) instead of cross-fading — both pose and velocity
+stay continuous. Stage 47 budgets it by quality profile: **Low 24,
+Medium 48, High unlimited** bones, selected by group weight via
+`nth_element` over a reused scratch (capture is per-transition, never
+per-frame). Budget proof: at maxBones=1 only the root carries the
+offset; arm/head sit exactly on the new clip.
 
-- `restPose` — جای استخوان نسبت به پدرش در حالت استراحت.
-- `inverseBindPose` — معکوس ماتریس جهانی استخوان هنگام bind (برای پوست‌اندازی).
+## Motion matching
 
-## وزن‌ها و انیمیشن
+`MotionMatching` (Graphics) builds a 30 Hz database (clip/time entries
+with facing-frame features + 0.3 s/0.6 s trajectory) and searches under
+an evaluation/time budget (`maxEvaluations`, `budgetMs`, `searchK`).
+World wiring (`motionMatchSuggest`/`applyMotionMatch`) queries from the
+posed pose history and seeks the animator inside the same clip;
+measured scan of 3600 entries ≈ 0.10 ms.
 
-- هر رأس تا **۴** استخوان (`kMaxBoneInfluences`) با وزن‌های نرمال‌شده.
-- `AnimationClip` = مجموعهٔ `BoneTrack` از `BoneKey`؛ درون‌یابی خطی برای مکان/مقیاس و **slerp** برای چرخش (از راه کوتاه).
-- `clipTime()` کلیپ حلقه‌ای را می‌پیچاند؛ کلیپ یک‌بارمصرف ته کلیپ می‌ماند.
-- استخوان بدون تِرَک در حالت استراحت می‌ماند.
+## Quality profiles
 
-زنجیرهٔ پوست‌اندازی:
+`WorldEditor::AnimQuality` (default Medium):
 
-```text
-samplePose → computeWorldMatrices → computeSkinMatrices → skinMesh
-```
+| | Foot lock | Foot IK + pelvis | Inertialization budget |
+|---|---|---|---|
+| Low | off | off | 24 bones |
+| Medium | on | on | 48 bones |
+| High | on | on | unlimited |
 
-اگر اسکلت دقیقاً در حالت bind ژست بگیرد، ماتریس‌ها همانی‌اند و مش بیت‌به‌بیت برمی‌گردد.
+Stride/motion warp run in all profiles. Measured on the steps protocol:
+Medium penetration mean/p95 0.0068/0.0233 m vs Low 0.0296/0.1061 m
+(≈4.4×), pelvis tilt 0.074 rad on Medium, absent on Low.
 
-## وارد کردن از FBX
+## Debug surface
 
-`assets::loadFBXSkinned(path, error)` اولین مش پوست‌دار را با اسکلت و استک‌ها می‌خواند:
+`WorldEditor::animDebugState` exposes per-foot: anchors, lock plants and
+gains, IK targets/engagement, support validity, ground normals, knee
+positions, pole directions, achieved flexion, penetration, measured
+stride lengths; plus pelvis tilt, last step height/age, root drop,
+stride scale, warp target/offset/yaw, and a 48-sample root-motion trail.
+The editor overlay (`setAnimDebugDraw`, default off) draws plant (green),
+IK target (cyan), warp destination (magenta), knee (orange), normal tip
+(yellow), and pole tip (violet) markers.
 
-- منحنی‌های FBX روی شبکهٔ ثابت ۳۰ fps نمونه‌برداری می‌شوند (پخش یکسان همه‌جا).
-- وزن‌ها مال نقطهٔ کنترل‌اند (چند رأس می‌توانند یکی را شریک شوند)؛ ufbx سنگین‌ترین‌اول مرتب می‌کند.
-- ریشهٔ صحنهٔ FBX (استخوان نیست) حذف می‌شود؛ استکِ بی‌حرکت تِرَک نمی‌سازد.
-- فایل بدون مش پوست‌دار (فقط اسکلت + کلیپ، مثل پک `assets/animations`) رد نمی‌شود؛ کلیپ بی‌نام، نام فایل را می‌گیرد و `posedStickMesh` آدمک زنده می‌سازد.
+## Limits (explicit)
 
-## ریگ آدمک
-
-`makeFigureRig(height)` اسکلت ۱۱ استخوانه می‌سازد (لگن، سینه، سر، بازوها، پاها) تا بازیکن قبل از آوردن مدل خودش شکل آدم داشته باشد. `poseFigure(rig, motion, out)` از روی حرکت ژست می‌سازد: راه رفتن (پا و دست مخالف)، توی هوا (پاها جمع)، افتاده (آرنا)، ایستاده (بی‌حرکت). `figureLimbs(...)` ژست را به قطعه‌های قابل‌کشیدن در فضای جهانی تبدیل می‌کند.
-
-## تست
-
-`Tests/src/SkeletonTests.cpp` + دارایی `Tests/assets/skinned_bar.fbx` (بازتولیدپذیر با `Tools/make_skinned_fbx.py`).
-
----
-
-
-## اصلاح واحد و قطعات FBX — 0.44.0
-
-loadFBXSkinned اکنون تبدیل واحد/محور ufbx را در geometry و locals اعمال می‌کند
-(`UFBX_SPACE_CONVERSION_MODIFY_GEOMETRY`)، چون ریشهٔ ضمنی صحنه وارد Skeleton
-نمی‌شود. rest و کلیدها و هندسه همگی مترند؛ اسکلت animation-only دیگر سانتی‌متر
-خام نیست. Animator اختلاف نسبت به rest را منتقل می‌کند، نه طول و زاویهٔ rest
-شخصیت منبع را. همهٔ قطعات skinned یک FBX با یک جدول مشترک استخوان وارد می‌شوند؛
-قبلاً فقط اولین قطعه (گاهی کفش/سر) دیده می‌شد. bindMesh در world space است و
-inverse bind نیز همان فضا را مصرف می‌کند. در فایل Street قدیمی، scale مدل‌ها
-از 0.01 به 1 اصلاح شد؛ ابزارهای auto-fit همچنان بر bounds واقعی تکیه می‌کنند.
-تست synthetic نسبت rest/scale و تست‌های موجود FBX/retarget سبزند؛ همهٔ کلیپ‌های
-تمام شخصیت‌های IFS هنوز تک‌تک از نظر دیداری تأیید نشده‌اند.
-
-## متریال مدل‌های متحرک
-
-واردکنندهٔ FBX برای هر مثلث skinned متریال سطح را نگه می‌دارد. زمان ساخت
-صحنه، pose نهایی به قطعات متریالی با همان UV و نرمال تقسیم می‌شود؛
-متریال بدون نام و تصویر انتخابی کاربر نیز حفظ می‌شوند. اگر دادهٔ گروه‌ها با
-توپولوژی سازگار نباشد، کل pose به‌عنوان fallback رسم می‌شود. قطعات جداگانه
-`dynamic` هستند و در هر فریم دوباره به renderer داده می‌شوند. مدل تک‌متریالی
-با اعتبارسنجی توپولوژی همان pose را استفاده می‌کند و کپی دوم نمی‌سازد. این کار draw
-و کپی CPU اضافه دارد؛ جایگزین GPU skinning نیست و عملکرد دستگاه هدف باید
-جداگانه سنجیده شود. متریال‌های همنام متمایز در یک فایل هنوز با نام شناسایی
-می‌شوند. فایل آزمایشی با `python3 Tools/make_skinned_fbx.py
-Tests/assets/skinned_materials.fbx --materials --clips Idle:1.0:10,Stride:0.5:60`
-بازتولید می‌شود.
+- Settled sprint foot slide (bench: 1.284 m/s mean) is **not** eliminated:
+  the shipped sprint clip's authored stride vs body-speed mismatch at the
+  clamp; stride warp mitigates amplitude only. Slide elimination is never
+  claimed for authored-in-place content.
+- Slopes orient feet, but bodies do not locomote on tilted planes
+  (physics scope — see [Physics.md](Physics.md)).
+- Backward is reachable in practice only when facing can lag velocity
+  (a motor with finite `turnRate`); with snap-facing the state is
+  transient-only.
+- Only leg chains are wired to IK in World (arms have no authored contact
+  targets in shipped content); the solver itself is chain-generic.
+  Limb-vs-body self-collision is analytic only (pole + flexion limits).

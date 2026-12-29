@@ -47,7 +47,7 @@ struct Condition {
   // reader: this field used to promise one, but conditionsHold() only asks
   // book.find(), so "Ball.x" would have been a brand-new variable that starts
   // at 0 and never follows the ball. Reading entity state from a rule is a
-  // language feature (documented in Documentation/LanguageAudit.md), not a
+  // language feature (documented in Documentation/Platforms.md), not a
   // detail of this struct.
   std::string variable;
   Compare compare = Compare::Equal;

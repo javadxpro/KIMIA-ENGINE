@@ -100,7 +100,7 @@ bool splitSkinnedMaterialGroups(const MeshData& pose, const std::vector<SkinnedM
 // FBX, never instead of it: a .kchar converts to the same SkinnedMesh /
 // MeshAsset the FBX importer produces, and a .kanim binds (by bone name,
 // through its retarget map) to the engine AnimationClip the Animator plays.
-// See Documentation/KcharRuntime.md for the runtime contract.
+// See Documentation/Animation.md for the runtime contract.
 
 // Parses a .kchar file. Material albedo_texture paths are resolved against
 // the character file's own directory, so a shipped pack keeps working when

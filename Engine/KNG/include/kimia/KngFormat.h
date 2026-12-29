@@ -15,7 +15,7 @@ namespace kimia::kng {
 // device needs no compiler, no project and no loose files next to the binary.
 //
 // KNG is a container and a pipeline contract. It is not a language (that is
-// KGL: Documentation/KGL/Spec.md) and it is not the engine core (Engine/
+// KGL: Documentation/Rendering.md) and it is not the engine core (Engine/
 // stays the only place game logic lives). Nothing here parses game code: the
 // language frontends in KngPipeline.h hand work to real compilers and this
 // layer only checks, records and packages what came out.

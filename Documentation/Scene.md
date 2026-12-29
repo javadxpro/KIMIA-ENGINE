@@ -1,178 +1,73 @@
-# Scene و هویت موجودیت‌ها (فاز ۳)
+# Scene and the .kimia World Format
 
-این سند دو چیز را قطعی می‌کند که تا امروز ضمنی و پراکنده بودند: **هویت یک
-موجودیت** (چه چیزی یک شیء را در طول زمان و در فایل مشخص می‌کند) و **قرارداد
-فایل صحنه** (چه نسخه‌ای نوشته می‌شود و فایل قدیمی چطور خوانده می‌شود).
+> **خلاصه:** کل صحنه یک فایل متنی ساده است (پسوند `.kimia`): خط اول
+> نسخه، بعد کامپوننت‌های سراسری و entityها با tokenهای پشت سر هم.
+> entها دادهٔ خالص‌اند؛ فیزیک و انیمیشن در زمان اجرا از روی نام و
+> کامپوننت‌ها روی آن‌ها سوار می‌شوند. نام‌گذاری entity (پیشوندهایی مثل
+> `Block_`) نوع فیزیکی آن را تعیین می‌کند.
 
-## ۱. دسته (handle)
+A world is a single text file. `Scene`/`SceneIO` (`Engine/Scene`) own
+the in-memory model (`EntityData`, handles, lookup by name) and the
+(de)serialization; everything else consumes it read-only.
+
+## File shape
 
 ```
-using EntityHandle = u32;
-inline constexpr EntityHandle kNullEntity = 0U;
+<version line>
+<global components: player/world settings, score, ...>
+e "<name>" mesh <kind> pos <x y z> scale <x y z> [meshfile "<path>"]
+    [color <r g b>] [rough <v>] [anim "<clip>" "<trigger>" <loop|once>
+    <speed> "<clipfile>"] [motor ...] [body ...] [ai-power ...]
 ```
 
-* دسته‌ها **از ۱ شروع می‌شوند**؛ صفر یعنی «هیچ».
-* یک دسته **هرگز دوباره صادر نمی‌شود**. `Scene::create` فقط `nextHandle_` را
-  بالا می‌برد، و `destroy` آن را برنمی‌گرداند. پس اگر یک شیء حذف شود و بعد
-  صد شیء دیگر ساخته شود، دستهٔ قدیمی هنوز به هیچ‌چیز اشاره نمی‌کند.
-* نتیجهٔ مهم: **نسل (generation) لازم نیست**. الگوی کلاسیک «id + generation»
-  برای این است که دستهٔ کهنه به شیء جدید اشاره نکند؛ این‌جا چون id هرگز تکرار
-  نمی‌شود، دستهٔ کهنه از خودِ id قابل تشخیص است — `get()` تهی برمی‌گرداند و
-  `alive()` غلط است. این تصمیم عمدی است، نه سهل‌انگاری: یک عدد ۶۴ بیتی با
-  بسته‌بندی/نسل، هم فایل را بزرگ‌تر می‌کند و هم هر مصرف‌کننده را مجبور می‌کند
-  دو فیلد را درست حمل کند.
-* تکرار در پیمایش، **به ترتیب دسته** است (پایهٔ خروجی پایدار در
-  `SceneIO`). دسته‌ها داخل `std::map` نگه داشته می‌شوند؛ `find` روی نمایهٔ نام
-  کار می‌کند، نه پیمایش.
+- Entity kinds are cube / plane / sphere primitives, or a `meshfile`
+  model (OBJ/FBX) resolved at load time; the primitive remains the
+  fallback.
+- Materials are scalars (`color`, `rough`) plus an optional painted
+  texture. There is no PBR material graph in world files.
+- Animations bind a clip name to a trigger (`idle`, `walk`, `run`,
+  `sprint`, `shoot`, …) with loop/speed and the clip file path.
+  Character clips for the shipped footballer are KANIM files; FBX
+  animation files take the same binding path through the retargeter
+  (see [Animation.md](Animation.md)).
 
-## ۲. نام و تکراری‌ها
+## Name-driven physics (important)
 
-نام‌ها **کلید کاری ویرایشگر و بازی‌ها** هستند (`scene.find("Ball")`)، پس
-قواعدشان صریح می‌شود:
+`WorldEditor` derives collision from entity names and components:
 
-* **نام تکراری مجاز است.** حذف نمی‌شود و خطا هم نیست؛ فایل‌های قدیمی و
-  ابزارهایی که با نام کار می‌کنند نباید بشکنند.
-* `find(name)` همیشه **کم‌ترین دستهٔ زنده** با آن نام را برمی‌گرداند. این
-  قاعده در `Scene::create` (اولی برندهٔ نمایه است)، در `reindex()` و در
-  `rename()` یکسان رعایت می‌شود. نتیجه: پاسخ `find` با ترتیب فایل و با
-  ترتیب ساخت یکی است و بین اجراها تغییر نمی‌کند.
-* نام خالی نمایه نمی‌شود: «بی‌نام» یعنی با نام پیدا نمی‌شود.
-* `Scene::uniqueName(wanted)` نام آزادِ سبک ویرایشگر را می‌سازد
-  («Block»، «Block_2»، «Block_3»، …). این تابع حالا در خود `Scene` است و
-  `Library::stamp` و ساخت بلوک‌ها از آن استفاده می‌کنند تا دو پیاده‌سازی
-  متفاوت از یک قاعده نداشته باشیم.
+| Entity name | Physics meaning |
+|---|---|
+| `Block_*`, `Wall_*`, `Goal*` | Static box collider (centre = position, half-extents = scale × 0.5) |
+| `Crate_*` | Dynamic box |
+| `Player`, `Ball` | The player character / ball |
+| `Squad`, `Team<N>Slot<M>`, `Keeper` | Character role anchors for animation binding |
+| anything else | Decoration (no collider) |
 
-### نمایهٔ نام
+An explicit `BodyComponent` overrides the name rule. Fixture worlds
+must respect these prefixes or their solids silently become ghosts.
 
-`find` قبلاً **پیمایش کل صحنه** بود، و در درخت ۲۴۱ محل صدا زدن دارد؛ چند
-تای‌شان داخل حلقه‌اند (`nextNumber`, بازسازی فیزیک، جست‌وجوی صدا). حالا یک
-`std::unordered_map<std::string, EntityHandle>` کنار `entities_` نگه داشته
-می‌شود:
+## Transforms
 
-* `create` و `restore` و `rename` و `destroy` آن را به‌روز می‌کنند؛
-* `find` اول نمایه را می‌پرسد، و اگر پاسخ نبود **یا نامِ ثبت‌شده دیگر با
-  موجودیت نخواند**، یک بار `reindex()` می‌کند و دوباره می‌پرسد.
+`Transform` = position + scale (+ rotation where the format carries it).
+Axis-aligned boxes are the norm: physics boxes are AABB
+(`center`, `halfExtents`), so scene rotation does not create rotated
+colliders. Tilted footing for animation comes from physics *planes*
+(`WorldEditor::addGroundSlope`), not from rotated entities — see
+[Physics.md](Physics.md) §Slopes and [Animation.md](Animation.md) §Foot IK.
 
-آن «نخواند» عمدی است: نام یک فیلد عمومی در `EntityData` است و کد زیادی
-(`Studio`, `WorldBuilder`, ابزارها) با نوشتن مستقیم `entity->name` تغییرش
-می‌دهد. نمایه‌ای که با چنین تغییری از واقعیت جدا شود، بدترین حالت است
-(جست‌وجو دروغ می‌گوید). با تأییدِ نام در هر پاسخ، جدایی **قابل تشخیص** است و
-خودش را تعمیر می‌کند؛ هزینه‌اش فقط یک بازسازی پس از یک تغییر مستقیم است،
-نه در هر فریم. تعداد بازسازی‌ها در `nameIndexRebuilds()` شمرده می‌شود تا
-«نمایه کار می‌کند» یک اندازه‌گیری باشد، نه ادعا.
+## Character worlds
 
-## ۳. قرارداد فایل (`SceneIO`)
+A character world (e.g. `Worlds/kchar_demo.kimia`,
+`Worlds/anim46_test.kimia`) is an ordinary scene whose `Player` (and
+optionally `Squad`) entity carries a `meshfile` skinned character plus
+`anim` bindings for each gait. The steps stage used by the animation
+tests — three treads (tops 0.30/0.20/0.10 m) plus a material-filter
+slab — is generated by `Tools/build_anim46_test_world.py` from
+`Worlds/street_iran.kimia`; regenerate rather than hand-editing.
 
-فرمت متنِ v1 دست‌نخورده می‌ماند. کارهای این فاز:
+## Versioning
 
-**نسخه.** `SceneIO::kVersion = 5`. هر ویژگی فرمت نسخهٔ خودش را دارد
-(`SceneIO::kIdVersion = 2`، `SceneIO::kMotorVersion = 3`) و نویسنده
-**قدیمی‌ترین نسخه‌ای** را می‌نویسد که صحنه را بیان می‌کند:
-
-| صحنه | سرصفحه | id ها |
-| --- | --- | --- |
-| دسته‌ها ۱..N پشت‌سرهم، بدون موتور (هر صحنهٔ موجود) | `# KIMIA scene v1` | نوشته نمی‌شوند |
-| دسته‌های غیرپشت‌سرهم، بدون موتور | `# KIMIA scene v2` | `id <n>` در هر خط |
-| هر صحنه‌ای با موتور کاراکتر (v3 = `motor`) | `# KIMIA scene v3` | فقط اگر دسته‌ها ۱..N نباشند |
-| بدنه با `density` مثبت (v4) | `# KIMIA scene v4` | فقط اگر دسته‌ها ۱..N نباشند |
-
-«قدیمی‌ترین نسخه‌ای که صحنه را بیان می‌کند» یعنی نسخه از **ویژگی‌های
-استفاده‌شده** می‌آید، نه از نسخهٔ بیلد: یک صحنهٔ v3 با دسته‌های ۱..N هیچ `id`
-نمی‌نویسد. (این را یک تست گرفت: مشتق‌کردن `withIds` از شمارهٔ نسخه، هر فایل
-v3 را بی‌دلیل صاحب `id` می‌کرد.)
-
-جدول نسخه‌ها:
-`v1` خطوط موجودیت · `v2` = `id <n>` · `v3` = `motor <speed> <accel> <air>
-<jump> <turn>` (سند `Documentation/CharacterMotor.md`).
-
-پس هر جهان امروزی **بایت‌به‌بایت** مثل قبل ذخیره می‌شود (تست‌های موجود
-`sceneio_roundtrip_byte_identical` این را نگه می‌دارند) و فقط صحنه‌ای که
-واقعاً به شناسه نیاز دارد v2 می‌شود.
-
-**خواننده.** v1، v2، v3، v4، v5 و فایل بی‌سرصفحه (همان v1) خوانده می‌شود؛ `id` های
-v2 با `Scene::restore` بازیابی می‌شوند و شمارندهٔ دسته بالاتر از بزرگ‌ترین id
-دیده‌شده می‌رود. فایل با نسخهٔ **جدیدتر از این موتور** خطا می‌دهد
-(`scene file version 6 is newer than this engine understands (5)`) و شمارهٔ
-نسخهٔ همین بیلد را در پیام می‌آورد، چون در آن حالت «تحمل» یعنی سکوت دربارهٔ
-داده‌ای که نمی‌فهمیم.
-
-**گزارش.** `SceneIO::LoadReport` می‌گوید بارگذاری چه چیزی دید:
-`version` (نسخهٔ فایل)، `restoredIds`/`assignedIds`، `ignoredKeywords`
-(کلیدواژه‌های ناشناخته، مرتب و یکتا) و `warnings` با **شمارهٔ خط**. دو مورد
-آخری برای فاز ۱۰ (اعتبارسنجی فایل خراب) همان چیزی است که باید نمایش داده شود.
-
-**`migrated` یعنی «مجبور شدیم چیزی بسازیم»**، نه «فایل از kVersion قدیمی‌تر
-بود». فایل v1 که id ندارد اینجا شماره می‌گیرد و فایل با id تکراری یک id
-تعمیری می‌گیرد؛ در هر دو حالت `migrated` روشن است. فایل v2 در موتور v3 هیچ
-مهاجرتی نیست: هر ویژگی‌ای که به کار می‌برد سر جای خودش خوانده می‌شود و
-بازنویسی‌اش فقط یک فایل دقیق را بی‌دلیل دست‌کاری می‌کند. با فرمتی که هر
-ویژگی نسخهٔ خودش را دارد، «قدیمی‌تر از نسخهٔ فعلی» دیگر سؤال مفیدی نیست.
-
-**مهاجرت.** تبدیل v1 به مدل فعلی **بی‌اتلاف و بی‌مرحله** است: همهٔ فیلدهای
-v1 همان‌جا هستند و id ها به ترتیب خطوط ساخته می‌شوند، یعنی دقیقاً همان
-دسته‌هایی که v1 هم داشت. پس «مهاجرت» در این فاز یک بازنویسی نیست؛ گزارش
-می‌گوید فایل از چه نسخه‌ای آمده و نتیجه در حافظه نسخهٔ فعلی است.
-
-**اعتبارسنجی عدد.** `parseF64` حالا `nan`/`inf` را رد می‌کند. `std::stod`
-آن‌ها را می‌پذیرد و یک موقعیت NaN می‌تواند کل فیزیک را آلوده کند؛ خطی که
-عدد نامعتبر دارد مثل قبل کامل رد می‌شود، ولی این بار **با هشدار**.
-
-## ۴. وضعیت کامپوننت‌ها (فاز ۳)
-
-| کامپوننت | وضعیت |
-| --- | --- |
-| `Transform`، `MeshKind`/`meshFile`، رنگ/نما | از قبل |
-| `BodyComponent` (فیزیک)، `AnimationComponent`، `SoundComponent`، `tags` | از قبل |
-| `DialogueComponent` (`say`) | سری اول همین فاز: ذخیره + API ویرایشگر |
-| `CameraTargetComponent` (`camtarget`) | سری اول همین فاز |
-| `CharacterMotorComponent` (`motor`, v3) | همین سری: ذخیره + سیم‌کشی واقعی به حرکت بازیکن |
-| `AbilityComponent`، `ReplayMarkerComponent` | هنوز نیست — فاز ۶/۷. نشانهٔ ریپلی و رول توانایی بدون خودِ ریپلی/رول، هدرِ بی‌مصرف است |
-
-## ۵. چه چیزی هنوز نیست
-* `World.h`/`World.cpp` هنوز شکسته نشده‌اند؛ شکستنشان با تغییر کامپوننت‌ها
-  هم‌زمان می‌آید تا دو بار دست نزنیم.
-
-## جرم حجمی — SceneIO v4 (۲۰۲۶-۱۱-۱۵)
-
-پس از فیلد کامل `body` می‌توان `density <kg/m³>` نوشت:
-
-```text
-# KIMIA scene v4
-e "Crate" mesh cube pos 2 0.5 0 scale 1 1 1 body dynamic 0 0.4 0.3 0 density 600
-```
-
-جرم دستی مثبت مقدم است. تنها ترکیب `mass = 0` و `density > 0` محاسبه از حجم را
-فعال می‌کند. چگالیِ حذف‌شده صفر است؛ بنابراین بدنه‌های قدیمی حتی با جرم صفر
-رفتار سابق را حفظ می‌کنند. چگالیِ فایل باید محدود، مثبت و حداکثر ۱٬۰۰۰٬۰۰۰ باشد؛
-خط ناقص، مقدار نامعتبر یا `density` پیش از `body` با هشدار کنار گذاشته می‌شود.
-نسخهٔ v4 مانع می‌شود موتور قدیمی این رفتار را بی‌صدا نادیده بگیرد. صحنهٔ بدون
-چگالی همچنان قدیمی‌ترین نسخهٔ لازم را می‌نویسد؛ فایل‌های موجود بازنویسی نشده‌اند.
-دنیای دارای `# profile density` مثبت نیز سرصفحهٔ v4 دارد، حتی اگر اجزای صحنه
-چگالی نداشته باشند. چگالی پروفایل صفر یعنی همان جرم‌های قبلی بازی.
-
-## دادهٔ قدرت AI — SceneIO v5 (گام ۲، پذیرش بومی 0.44.0)
-
-کامپوننت `CharacterAiComponent` روی موجودیتِ نقش شخصیت ذخیره می‌شود:
-
-```text
-# KIMIA scene v5
-e "Squad" mesh cube ai-power 0.375
-```
-
-عدد باید محدود و در بازهٔ [0,1] باشد؛ خط خراب با هشدار کنار گذاشته می‌شود.
-`Player`، `Keeper` و `Squad` همان الگوی موجودِ انتخاب موجودیتِ نقش را دارند؛
-این داده **پایهٔ نقش** است، نه ذخیرهٔ override تک‌تک اعضای Squad. override
-runtime اختصاصی بازیکن مقدم است؛ با پاک‌کردن override، پایهٔ نقش برمی‌گردد.
-
-پروفایل کلید اختیاری `ai-seed <u32>` دارد. صفر نیز seed معتبر است. seed در
-فایل دنیا با `# profile ai-seed ...` ذخیره و هنگام ورود به PLAY، **پس از ساخت
-اعضای تیم** اعمال می‌شود. نقش دارای قدرتِ صریح دوباره قرعه‌کشی نمی‌شود.
-دنیای seedدار، حتی بدون کامپوننت AI، v5 می‌نویسد؛ چگالی پروفایل نسخهٔ v5
-را به v4 پایین نمی‌آورد. فایلِ بدون دادهٔ تازه همچنان قدیمی‌ترین نسخهٔ لازم
-را می‌نویسد. seed فقط قدرت‌ها را بازتولید می‌کند؛ ذخیرهٔ وضعیت زندهٔ مسابقه یا
-Replay نیست. overrideهای دستی در WorldIO با `# ai-power <identity> <power>`
-ذخیره می‌شوند؛ identity برابر `team*65536+formationSlot` است و پس از گل یا
-بازسازی IDهای solver ثابت می‌ماند. دادهٔ خرابِ این سطر با خطا رد می‌شود.
-ترتیب تقدم: override فردی، قدرت صریح نقش، مقدار seed، و پیش‌فرض ۱. وجود این
-overrideها نیز world را v5 می‌کند. role با نام `Team1Slot0` یا `Team2Slot0` و
-همین الگوی جایگاه، بر Squad/Keeper مشترک مقدم است؛ Player هنوز موجودیت انسان است.
+`SceneIO` versions the format (motor components raised the minimum
+version); older files still load. Writers must round-trip: the test
+suite covers save→load identity for representative worlds
+(`SceneFileTests`, `World*Tests`).
