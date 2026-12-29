@@ -26,7 +26,14 @@ matches the codebase's comment convention.
 | [Platforms.md](Platforms.md) | Windows, Android, Termux, WebGL, PS4 status; CI policy |
 | [Performance.md](Performance.md) | Budgets, job system, benchmark tools, quality profiles |
 | [Testing.md](Testing.md) | Test suite layout, how to run, fixtures |
-| [Roadmap.md](Roadmap.md) | Current status, explicit limitations, next steps |
+
+## Standup folder — time-bound reports
+
+[`stand up/`](stand%20up/README.md) holds dated, now-bound material:
+status snapshots and reports — currently the
+[Roadmap](stand%20up/Roadmap.md) and dated status reports. These are
+expected to age. The permanent, always-current reference set is the
+table above; when code changes, update those documents in place.
 
 Root documents: [`../README.md`](../README.md) (project overview),
 [`../CHANGELOG.md`](../CHANGELOG.md).

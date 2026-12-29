@@ -44,3 +44,6 @@ pre-reset history (2,453 lines) remains in git history
   Vazirmatn font pack) and historical archives (`WorkshopTrials/`,
   `Backups/`) were left untouched. All removed material remains
   recoverable from git history.
+- Organized `Documentation/` into permanent reference documents (kept
+  current in place) and `Documentation/stand up/` for time-bound
+  reports/snapshots; the Roadmap moved there.

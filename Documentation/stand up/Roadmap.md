@@ -9,7 +9,7 @@
 ## Status snapshot (stage 47)
 
 - Full suite: **1412/1412 pass** (native gate; see
-  [Testing.md](Testing.md)).
+  [Testing.md](../Testing.md)).
 - Animation stack complete on the existing architecture: KCHAR/KANIM
   runtime, gait with Start/Turn/Backward, foot lock, two-bone foot IK
   with surface orientation, pelvis drop+tilt, per-gait stride warp,
@@ -22,14 +22,14 @@
 
 | Area | Limitation | Doc |
 |---|---|---|
-| Physics | Ascending risers can pin the character controller (pre-existing); descending works | [Physics.md](Physics.md) |
-| Physics | Tilted planes ignored by characters; no rotated colliders — slopes are animation footing only | [Physics.md](Physics.md) |
-| Animation | Settled sprint foot slide 1.284 m/s remains (authored clip vs clamp mismatch); elimination not claimed | [Animation.md](Animation.md) |
-| Animation | Backward reachable only with a finite-`turnRate` motor | [Animation.md](Animation.md) |
-| Animation | Arm/elbow IK chains not wired in World; no limb self-collision | [Animation.md](Animation.md) |
-| Probes | `IkIgnore` surfaces report no footing (no fall-through re-cast) | [Animation.md](Animation.md) |
-| Rendering | Clear-colour sky, ≤8 named point lights + 1 sun, scalar materials — no SSR/probes/IBL/GI | [Rendering.md](Rendering.md) |
-| Platforms | WebGL/device paths unverified by the native gate; GitHub Actions disabled by owner decision | [Platforms.md](Platforms.md) |
+| Physics | Ascending risers can pin the character controller (pre-existing); descending works | [Physics.md](../Physics.md) |
+| Physics | Tilted planes ignored by characters; no rotated colliders — slopes are animation footing only | [Physics.md](../Physics.md) |
+| Animation | Settled sprint foot slide 1.284 m/s remains (authored clip vs clamp mismatch); elimination not claimed | [Animation.md](../Animation.md) |
+| Animation | Backward reachable only with a finite-`turnRate` motor | [Animation.md](../Animation.md) |
+| Animation | Arm/elbow IK chains not wired in World; no limb self-collision | [Animation.md](../Animation.md) |
+| Probes | `IkIgnore` surfaces report no footing (no fall-through re-cast) | [Animation.md](../Animation.md) |
+| Rendering | Clear-colour sky, ≤8 named point lights + 1 sun, scalar materials — no SSR/probes/IBL/GI | [Rendering.md](../Rendering.md) |
+| Platforms | WebGL/device paths unverified by the native gate; GitHub Actions disabled by owner decision | [Platforms.md](../Platforms.md) |
 
 ## Next-step candidates (not commitments)
 

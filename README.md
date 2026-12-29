@@ -31,7 +31,7 @@ then [GettingStarted](Documentation/GettingStarted.md) →
 - [Physics](Documentation/Physics.md) — including the explicit
   controller limits (risers, slopes).
 - [StreetIran](Documentation/StreetIran.md) — shipped worlds/games.
-- [Roadmap](Documentation/Roadmap.md) — status and honest limitations.
+- [Roadmap](Documentation/stand%20up/Roadmap.md) — status and honest limitations (time-bound; lives in `Documentation/stand up/`).
 
 Every document opens with a short Persian summary (خلاصه); bodies are in
 English, matching the codebase.
