@@ -383,6 +383,33 @@ void RenderSceneBuilder::addSquads(RenderScene& scene, WorldEditor& editor) {
       if (materials == 0) scene.objects.push_back(object);
       else if (materials == 1) posedMeshes_.erase(key);
       ++report_.posedCharacters;
+      // Phase 46 animation debug markers (editor toggle, off by default):
+      // green = foot-lock plant, cyan = foot-IK target, magenta = motion
+      // warp destination. Flat discs on the surface under each point.
+      if (editor.animDebugDraw()) {
+        WorldEditor::AnimDebugState dbg;
+        if (editor.animDebugState(id, dbg)) {
+          const auto marker = [&](const Vec3& center, f64 radius, const Vec3& tint) {
+            scene.objects.push_back({&sphereMesh_,
+                                     Mat4::translation(center) *
+                                         Mat4::scaling(Vec3{radius, 0.02, radius}),
+                                     tint, 1.0});
+          };
+          for (usize f = 0; f < 2U; ++f) {
+            if (dbg.lockPlantValid[f] && dbg.lockGain[f] > 0.05) {
+              marker(Vec3{dbg.lockPlantWorld[f].x, dbg.lockPlantWorld[f].y + 0.02,
+                          dbg.lockPlantWorld[f].z},
+                     0.07, Vec3{0.2, 0.9, 0.3});
+            }
+            if (dbg.ikEngaged[f]) {
+              marker(dbg.ikTargetWorld[f] + Vec3{0.0, 0.02, 0.0}, 0.09, Vec3{0.2, 0.8, 1.0});
+            }
+          }
+          if (dbg.warpActive) {
+            marker(dbg.warpTargetWorld + Vec3{0.0, 0.02, 0.0}, 0.30, Vec3{1.0, 0.3, 0.9});
+          }
+        }
+      }
       continue;
     }
     // A character with bones of its own uses them (stage 35). The engine's

@@ -491,6 +491,54 @@ f64 WorldEditor::squadFacing(u32 id) const {
   return body->team == 1U ? 3.14159265358979323846 : 0.0;
 }
 
+WorldEditor::GroundHit WorldEditor::groundBelow(const Vec3& from, f64 maxDistance) const {
+  GroundHit out;
+  if (!(maxDistance > 0.0) || !std::isfinite(from.x + from.y + from.z)) return out;
+  const PhysicsWorld::RayHit hit =
+      physics_.raycast(from, Vec3{0.0, -1.0, 0.0}, maxDistance, 0U, physics_.characterIds());
+  if (!hit.hit) return out;
+  out.hit = true;
+  out.point = hit.point;
+  out.normal = hit.normal;
+  out.distance = hit.distance;
+  return out;
+}
+
+bool WorldEditor::animDebugState(u32 id, AnimDebugState& out) const {
+  out = AnimDebugState{};
+  const auto at = characterAnims_.find(id);
+  if (at == characterAnims_.end() || !at->second.valid) return false;
+  const CharacterAnimation& anim = at->second;
+  out.valid = true;
+  out.gait = gaitState(id);
+  out.clip = characterClip(id);
+  out.bodyPosition = squadPosition(id);
+  out.facingYaw = squadFacing(id);
+  for (usize f = 0; f < 2U; ++f) {
+    out.footAnchorWorld[f] = anim.dbgAnchorWorld[f];
+    out.footAnchorValid[f] = anim.dbgAnchorValid[f];
+    out.ikTargetWorld[f] = anim.ikTargetWorld[f];
+    out.ikEngaged[f] = anim.ikValid[f];
+    out.ikWeight[f] = anim.ikWeight[f];
+    out.lockPlantWorld[f] = anim.lockPlanted[f];
+    out.lockPlantValid[f] = anim.lockPlantedValid[f];
+    out.lockGain[f] = anim.lockGain[f];
+  }
+  out.warpTargetWorld = anim.warpTargetWorld;
+  out.warpActive = anim.warpWindow > 0.0;
+  {  // warp offset back to world XZ for display
+    Vec3 scale{1.0, 1.0, 1.0};
+    if (const EntityData* role = characterRoleEntity(id)) scale = role->transform.scale;
+    const f64 c = std::cos(out.facingYaw), s = std::sin(out.facingYaw);
+    const f64 mx = anim.warpOffsetModel.x * scale.x;
+    const f64 mz = anim.warpOffsetModel.z * scale.z;
+    out.warpOffsetWorld = Vec3{mx * c + mz * s, 0.0, -mx * s + mz * c};
+  }
+  out.strideScale = anim.strideScale;
+  out.rootDropY = anim.rootDropY;
+  return true;
+}
+
 bool WorldEditor::squadAirborne(u32 id) const {
   const CharacterBody* body = physics_.characterById(id);
   return body != nullptr && !body->onGround;
@@ -815,6 +863,8 @@ bool WorldEditor::bindAnimComponent(CharacterAnimation& anim, const EntityData& 
   if (locomotion) {
     anim.rootSpeed = 0.0;  // FBX path: legacy rate heuristic (unchanged)
     anim.lockEnabled = false;  // foot lock is kanim-locomotion only (phase 45)
+    anim.ikValid[0] = anim.ikValid[1] = false;
+    anim.ikWeight[0] = anim.ikWeight[1] = 0.0;
     anim.lockOffsetModel = Vec3{};
     anim.lockRelease = Vec3{};
     anim.lockReleaseAge = 1.0;
@@ -837,6 +887,10 @@ void WorldEditor::setupFootLock(CharacterAnimation& anim, const EntityData& role
   anim.lockPlantedValid[0] = anim.lockPlantedValid[1] = false;
   anim.lockGain[0] = anim.lockGain[1] = 0.0;
   anim.lockLastValid = false;
+  anim.ikWeight[0] = anim.ikWeight[1] = 0.0;
+  anim.ikValid[0] = anim.ikValid[1] = false;
+  anim.rootDropY = 0.0;
+  anim.rootDropTarget = 0.0;
   anim.lockWindows[0].clear();
   anim.lockWindows[1].clear();
   anim.lockFootBone[0] = anim.lockFootBone[1] = -1;
@@ -900,6 +954,10 @@ void WorldEditor::setupFootLock(CharacterAnimation& anim, const EntityData& role
     if (anchor < 0) continue;
     anim.lockFootBone[footCount] = bone;
     anim.lockAnchorVert[footCount] = anchor;
+    // Phase 46 foot IK chain: root = the foot bone's parent (hip/shoulder
+    // joint), end = the anchor's bind position. No parent -> no IK.
+    anim.ikChainRoot[footCount] = skeleton.bones[static_cast<usize>(bone)].parent;
+    anim.ikEndRest[footCount] = mesh.bindMesh.positions[static_cast<usize>(anchor)];
     ++footCount;
   }
   if (footCount == 0U) return;
@@ -972,13 +1030,150 @@ void WorldEditor::setupFootLock(CharacterAnimation& anim, const EntityData& role
   anim.lockEnabled = !anim.lockWindows[0].empty() || !anim.lockWindows[1].empty();
 }
 
+bool WorldEditor::warpCharacter(u32 id, const Vec3& worldTarget, f64 windowSeconds,
+                                f64 holdFadeSeconds) {
+  if (!motionWarpEnabled_ || !(windowSeconds > 0.0) ||
+      !std::isfinite(worldTarget.x + worldTarget.z))
+    return false;
+  const auto at = characterAnims_.find(id);
+  if (at == characterAnims_.end()) return false;
+  at->second.warpTargetWorld = Vec3{worldTarget.x, 0.0, worldTarget.z};
+  at->second.warpAge = 0.0;
+  at->second.warpWindow = windowSeconds;
+  at->second.warpHoldFade = holdFadeSeconds > 0.0 ? holdFadeSeconds : 0.0;
+  at->second.warpOffsetModel = Vec3{};
+  return true;
+}
+
+WorldEditor::MotionMatchSuggestion WorldEditor::motionMatchSuggest(u32 id,
+                                                                      const Vec3& desiredVelocityLocal,
+                                                                      f64 poseDeltaSeconds,
+                                                                      usize maxEvaluations,
+                                                                      f64 budgetMs) {
+  MotionMatchSuggestion suggestion;
+  const auto at = characterAnims_.find(id);
+  if (at == characterAnims_.end() || !at->second.valid) return suggestion;
+  CharacterAnimation& anim = at->second;
+  if (anim.motionCurrPose.empty() || anim.motionPrevPose.empty()) return suggestion;
+  const EntityData* role = characterRoleEntity(id);
+  if (role == nullptr) return suggestion;
+  const assets::SkinnedAsset* asset = skinnedForEntity(*role);
+  const Skeleton* skeleton = anim.animator.target();
+  if (skeleton == nullptr && asset != nullptr) skeleton = &asset->skinned.skeleton;
+  if (skeleton == nullptr) return suggestion;
+
+  auto cached = motionDbCache_.find(role->name);
+  if (cached == motionDbCache_.end()) {
+    MotionDatabase db;
+    std::vector<const AnimationClip*> clips;
+    for (const AnimationComponent& binding : role->animations) {
+      if (!binding.loop) continue;  // locomotion database only (phase 46 scope)
+      if (isKanimPath(binding.clipFile)) {
+        std::string error;
+        if (const AnimationClip* clip = boundKanimFor(
+                binding.clipFile, *skeleton, role->name + '\x1f' + binding.clipFile, error)) {
+          clips.push_back(clip);
+        }
+      } else if (asset != nullptr) {
+        for (const AnimationClip& clip : asset->clips) {
+          if (clip.name == binding.clip) {
+            clips.push_back(&clip);
+            break;
+          }
+        }
+      }
+    }
+    if (!clips.empty()) db.build(*skeleton, clips);
+    cached = motionDbCache_.emplace(role->name, std::move(db)).first;
+  }
+  if (cached->second.empty()) return suggestion;
+
+  MotionMatchQuery query;
+  query.current = MotionDatabase::extractFeatures(*skeleton, anim.motionCurrPose,
+                                                  anim.motionPrevPose, poseDeltaSeconds);
+  query.desiredVelocity = desiredVelocityLocal;
+  query.maxEvaluations = maxEvaluations;
+  query.budgetMs = budgetMs;
+  const MotionMatchResult result = cached->second.search(query);
+  suggestion.found = result.found;
+  suggestion.clip = result.clip;
+  suggestion.time = result.time;
+  suggestion.cost = result.cost;
+  suggestion.evaluated = result.evaluated;
+  return suggestion;
+}
+
+bool WorldEditor::applyMotionMatch(u32 id, const MotionMatchSuggestion& suggestion,
+                                   f64 blendSeconds) {
+  if (!suggestion.found || suggestion.clip.empty()) return false;
+  const auto at = characterAnims_.find(id);
+  if (at == characterAnims_.end() || !at->second.valid || !at->second.action.empty())
+    return false;
+  CharacterAnimation& anim = at->second;
+  if (anim.animator.currentClip() == suggestion.clip) {
+    anim.animator.seekBlend(suggestion.time, blendSeconds);
+    return true;
+  }
+  const EntityData* role = characterRoleEntity(id);
+  if (role == nullptr) return false;
+  for (const AnimationComponent& binding : role->animations) {
+    if (binding.clip != suggestion.clip) continue;
+    if (!bindAnimComponent(anim, *role, binding, binding.loop, blendSeconds, true)) return false;
+    anim.animator.seek(suggestion.time);
+    anim.state = gaitState(id);  // keep the gait loop from rebinding (restart)
+    return true;
+  }
+  return false;
+}
+
 void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets::SkinnedAsset& target,
                                  f64 seconds, bool allowContact) {
+  // Phase 46 motion warp, updated first so it runs for actions too (this
+  // function is their decay path). The offset is the remaining XZ delta to
+  // the target, scaled by a smoothstep ramp over the window, then faded
+  // out; re-evaluating the delta per frame absorbs body motion inside the
+  // window (classic root motion warping) instead of chasing a stale vector.
+  if (anim.warpWindow <= 0.0) anim.warpOffsetModel = Vec3{};
+  if (anim.warpWindow > 0.0) {
+    anim.warpAge += seconds;
+    const f64 t = anim.warpAge;
+    const auto smooth01 = [](f64 x) {
+      x = std::clamp(x, 0.0, 1.0);
+      return x * x * (3.0 - 2.0 * x);
+    };
+    f64 factor = 0.0;
+    if (t < anim.warpWindow) {
+      factor = smooth01(t / anim.warpWindow);
+    } else if (anim.warpHoldFade > 0.0 && t < anim.warpWindow + anim.warpHoldFade) {
+      factor = 1.0 - smooth01((t - anim.warpWindow) / anim.warpHoldFade);
+    } else {
+      anim.warpWindow = 0.0;
+      anim.warpOffsetModel = Vec3{};
+    }
+    if (anim.warpWindow > 0.0 && factor > 0.0) {
+      const Vec3 bodyPos = squadPosition(id);
+      Vec3 deltaW{anim.warpTargetWorld.x - bodyPos.x, 0.0, anim.warpTargetWorld.z - bodyPos.z};
+      const f64 len = deltaW.length();
+      constexpr f64 kWarpMaxOffset = 1.5;  // safety bound, metres
+      if (len > kWarpMaxOffset) deltaW = deltaW * (kWarpMaxOffset / len);
+      const Vec3 offsetW = deltaW * factor;
+      const f64 yaw = squadFacing(id);
+      const f64 c = std::cos(yaw), s = std::sin(yaw);
+      Vec3 scale{1.0, 1.0, 1.0};
+      if (const EntityData* role = characterRoleEntity(id)) scale = role->transform.scale;
+      if (std::abs(scale.x) < 1e-6) scale.x = 1.0;
+      if (std::abs(scale.z) < 1e-6) scale.z = 1.0;
+      // World -> model with the same RotY/scale the lock path uses.
+      anim.warpOffsetModel = Vec3{(offsetW.x * c - offsetW.z * s) / scale.x, 0.0,
+                                  (offsetW.x * s + offsetW.z * c) / scale.z};
+    }
+  }
   anim.lockReleaseAge += seconds;
   const f64 releaseFade = anim.lockReleaseAge < 0.09 ? 1.0 - anim.lockReleaseAge / 0.09 : 0.0;
   if (!anim.lockEnabled) {
     // A stale offset from the previous clip fades over ~90 ms, never snaps.
     anim.lockOffsetModel = anim.lockRelease * releaseFade;
+    anim.rootDropY = seconds > 0.0 ? std::max(0.0, anim.rootDropY - seconds / 0.25) : 0.0;
     return;
   }
   const Skeleton& skeleton = target.skinned.skeleton;
@@ -1026,8 +1221,9 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
   // The lock releases (gains decay) while blending and re-engages once
   // the incoming clip owns the pose outright.
   const bool settled = anim.animator.blendAmount() >= 0.999;
+  const bool lockOn = animQuality_ != AnimQuality::Low;  // phase 46 quality profile
   const auto inContact = [&](usize f) {
-    if (!allowContact || !settled) return false;
+    if (!allowContact || !lockOn || !settled) return false;
     for (const auto& w : anim.lockWindows[f]) {
       if (w.second <= anim.lockClipDuration + 1e-9) {
         if (phase >= w.first && phase < w.second) return true;
@@ -1040,6 +1236,7 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
 
   Vec3 deltaSum{};
   f64 gainSum = 0.0;
+  anim.rootDropTarget = 0.0;  // rebuilt per foot below
   for (usize f = 0; f < 2U; ++f) {
     const i32 bone = anim.lockFootBone[f];
     const i32 anchor = anim.lockAnchorVert[f];
@@ -1047,6 +1244,7 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
         static_cast<usize>(anchor) >= mesh.bindMesh.positions.size()) {
       anim.lockGain[f] = 0.0;
       anim.lockPlantedValid[f] = false;
+      anim.dbgAnchorValid[f] = false;
       continue;
     }
     const Vec3& bindPos = mesh.bindMesh.positions[static_cast<usize>(anchor)];
@@ -1067,9 +1265,13 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
       continue;
     }
     anchorModel = anchorModel * (1.0 / wSum);
-    // Model -> world XZ with the renderer's own transform (T(root)*RotY*S).
-    const Vec3 anchorWorld{bodyPos.x + (anchorModel.x * scale.x) * c + (anchorModel.z * scale.z) * s, 0.0,
+    // Model -> world with the renderer's own transform (T(root)*RotY*S);
+    // the render root sits at bodyPos.y - 0.5 (see RenderSceneBuilder).
+    const Vec3 anchorWorld{bodyPos.x + (anchorModel.x * scale.x) * c + (anchorModel.z * scale.z) * s,
+                           bodyPos.y - 0.5 + anchorModel.y * scale.y,
                            bodyPos.z - (anchorModel.x * scale.x) * s + (anchorModel.z * scale.z) * c};
+    anim.dbgAnchorWorld[f] = anchorWorld;
+    anim.dbgAnchorValid[f] = true;
     const bool contact = inContact(f);
     if (contact && !anim.lockPlantedValid[f]) {
       anim.lockPlanted[f] = anchorWorld;
@@ -1094,6 +1296,73 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
       deltaSum = deltaSum + delta * anim.lockGain[f];
       gainSum += anim.lockGain[f];
     }
+
+    // Phase 46 foot IK target: ground under the anchor. XZ stays with the
+    // lock plant when one is live (the lock owns horizontal placement; IK
+    // owns height/alignment), else with the anchor itself. Engaged during
+    // authored contact, and during swing only as clearance lift when the
+    // anchor would dip under the surface (stair risers). The weight ramps
+    // in/out here; the solve itself happens in posedCharacterMesh.
+    anim.ikValid[f] = false;
+    if (animQuality_ != AnimQuality::Low && anim.ikChainRoot[f] >= 0) {
+      const Vec3 probeFrom{anchorWorld.x, anchorWorld.y + 0.6, anchorWorld.z};
+      const GroundHit ground = groundBelow(probeFrom, 1.6);
+      f64 want = 0.0;
+      if (ground.hit) {
+        // Swing clearance only when the sole would actually penetrate
+        // (step risers): engaging on a low swing near touchdown drags the
+        // moving foot along the ground and reads as slide.
+        const bool clearance = !contact && anchorWorld.y < ground.point.y - 0.002;
+        // In contact, engage only for a material height error: on flat
+        // authored ground the stance sole stays inside the generator's
+        // 40 mm contact band and the lock already owns placement — bending
+        // the leg inside that band only adds reach-clamp ripple to the
+        // plant. Penetration past 12 mm or float past 45 mm (never reached
+        // by authored roll) is the slope/step signal.
+        const f64 heightErr = anchorWorld.y - ground.point.y;
+        const bool materialError = heightErr < -0.012 || heightErr > 0.045;
+        // Pelvis drop: authored penetration past 12 mm is usually beyond
+        // leg reach (hip still at the upper level); lowering the root by
+        // the excess (capped) brings the surface back inside reach. The
+        // rendered anchor is measured pre-drop above, so the target is a
+        // direct function of the authored error — no feedback loop.
+        if (contact && heightErr < -0.012) {
+          anim.rootDropTarget =
+              std::max(anim.rootDropTarget, std::clamp(-heightErr - 0.008, 0.0, 0.15));
+        }
+        if ((contact && materialError) || clearance) {
+          Vec3 footTarget = ground.point + ground.normal * 0.004;
+          if (anim.lockPlantedValid[f]) {
+            footTarget.x = anim.lockPlanted[f].x;
+            footTarget.z = anim.lockPlanted[f].z;
+          } else {
+            footTarget.x = anchorWorld.x;
+            footTarget.z = anchorWorld.z;
+          }
+          anim.ikTargetWorld[f] = footTarget;
+          want = 1.0;
+        }
+      }
+      if (seconds > 0.0) {
+        const f64 rate = want > anim.ikWeight[f] ? seconds / 0.035 : seconds / 0.09;
+        anim.ikWeight[f] =
+            std::clamp(anim.ikWeight[f] + (want > anim.ikWeight[f] ? rate : -rate), 0.0, 1.0);
+      } else {
+        anim.ikWeight[f] = want;
+      }
+      anim.ikValid[f] = anim.ikWeight[f] > 0.001;
+    } else if (seconds > 0.0) {
+      anim.ikWeight[f] = std::max(0.0, anim.ikWeight[f] - seconds / 0.09);
+      anim.ikValid[f] = anim.ikWeight[f] > 0.001;
+    }
+  }
+
+  {  // pelvis-drop smoothing: fast attack (tread strike), gentle release
+    const f64 rate = anim.rootDropTarget > anim.rootDropY
+                         ? (seconds > 0.0 ? seconds / 0.05 : 1.0)
+                         : (seconds > 0.0 ? seconds / 0.25 : 1.0);
+    anim.rootDropY += (anim.rootDropTarget - anim.rootDropY) * std::clamp(rate, 0.0, 1.0);
+    if (anim.rootDropY < 1e-4 && anim.rootDropTarget <= 0.0) anim.rootDropY = 0.0;
   }
 
   Vec3 offsetModel{};
@@ -1120,6 +1389,10 @@ void WorldEditor::updateCharacterAnimation(f64 seconds) {
 
     CharacterAnimation& anim = characterAnims_[id];
     anim.animator.setTarget(&target->skinned.skeleton);
+    // Phase 46: inertialization rides the High quality profile (velocity-
+    // continuous gait/action transitions); Medium keeps the measured
+    // phase-45 cross-fade behaviour byte-identically.
+    anim.animator.setInertialization(animQuality_ == AnimQuality::High);
 
     // A finished one-shot hands the body back to locomotion: the animator
     // retires a non-looping clip at its exact end, so "not playing" while an
@@ -1138,6 +1411,13 @@ void WorldEditor::updateCharacterAnimation(f64 seconds) {
       pendingActions_.erase(pending);
       const AnimationComponent* binding = actionClipFor(*role, trigger);
       if (binding != nullptr && bindAnimComponent(anim, *role, *binding, false, 0.12)) {
+        // Phase 46 motion warp: strikes (shoot/pass/tackle) steer the posed
+        // root onto the ball over the wind-up, so the foot meets the ball
+        // where it is instead of where the clip was authored. Pose-space
+        // only; the physics body keeps its own trajectory.
+        if (trigger == "shoot" || trigger == "pass" || trigger == "tackle") {
+          warpCharacter(id, ballPosition(), 0.30, 0.40);
+        }
         anim.action = trigger;
         anim.speed = 1.0;
         anim.state = gaitState(id);
@@ -1168,6 +1448,18 @@ void WorldEditor::updateCharacterAnimation(f64 seconds) {
     const auto speedAt = gaitPrevSpeed_.find(id);
     const f64 achieved = speedAt == gaitPrevSpeed_.end() ? 0.0 : speedAt->second;
     anim.speed = gaitClipSpeed(state, achieved, anim.rootSpeed);
+    // Phase 46 stride warping: when the rate clamp (gaitClipSpeed) cannot
+    // express the body's speed in cadence, carry the residual in stride
+    // amplitude instead (applied to leg-chain rotations in
+    // posedCharacterMesh). Smoothed so band edges never pop the stride.
+    {
+      const f64 desired =
+          anim.rootSpeed > 0.05 && achieved > 0.0 ? achieved / anim.rootSpeed : anim.speed;
+      const f64 residual =
+          anim.speed > 0.01 ? std::clamp(desired / anim.speed, 0.8, 1.25) : 1.0;
+      const f64 rate = seconds > 0.0 ? std::clamp(seconds / 0.15, 0.0, 1.0) : 1.0;
+      anim.strideScale += (residual - anim.strideScale) * rate;
+    }
     anim.animator.setPlaybackSpeed(anim.speed);
     anim.animator.update(seconds);
     updateFootLock(anim, id, *target, seconds, true);

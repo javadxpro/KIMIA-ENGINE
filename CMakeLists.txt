@@ -368,6 +368,7 @@ add_library(kimia_assets STATIC
     Engine/Graphics/src/BitmapFont.cpp
     Engine/Graphics/src/Skeleton.cpp
     Engine/Graphics/src/Animator.cpp
+    Engine/Graphics/src/MotionMatching.cpp
     Engine/Assets/src/AssetPipeline.cpp
     Engine/Assets/src/CharacterFormats.cpp
     Engine/Assets/src/CharacterValidation.cpp
@@ -450,6 +451,7 @@ add_executable(kimia_tests
     Tests/src/WorldModelTests.cpp
     Tests/src/RaytracerTests.cpp
     Tests/src/SkeletonTests.cpp
+    Tests/src/MotionMatchingTests.cpp
     Tests/src/StudioTests.cpp
     Tests/src/AssetManagerTests.cpp
     Tests/src/ViewTests.cpp

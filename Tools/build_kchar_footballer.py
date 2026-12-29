@@ -534,6 +534,7 @@ def main():
         "idle.kanim": idle_clip(),
         "walk.kanim": gait_clip("walk", 0.8, 21.0, 0.55, 0.85, 28.0, 2.0),
         "run.kanim": gait_clip("run", 0.58, 38.0, 0.42, 0.55, 60.0, 7.0),
+        "sprint.kanim": gait_clip("sprint", 0.5, 45.0, 0.40, 0.45, 70.0, 10.0),
         "kick.kanim": kick_clip(),
     }
     for name, clip_text in clips.items():

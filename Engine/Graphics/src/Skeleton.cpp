@@ -207,6 +207,127 @@ void computeSkinMatrices(const Skeleton& skeleton, const std::vector<Transform3D
 }
 
 namespace {
+
+// Shortest-arc rotation taking unit vector a to unit vector b.
+Quat shortestArcQuat(const Vec3& a, const Vec3& b) {
+  const f64 d = std::clamp(a.x * b.x + a.y * b.y + a.z * b.z, -1.0, 1.0);
+  if (d > 1.0 - 1e-8) return Quat{};
+  if (d < -1.0 + 1e-8) {
+    const Vec3 ref = std::abs(a.x) < 0.9 ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0};
+    const Vec3 axis = cross(a, ref).normalized();
+    return Quat::fromAxisAngle(axis, 3.14159265358979323846);
+  }
+  const Vec3 axis = cross(a, b);
+  const f64 s = axis.length();
+  return Quat::fromAxisAngle(axis * (1.0 / s), std::atan2(s, d)).normalized();
+}
+
+Vec3 matTranslation(const Mat4& m) {
+  return Vec3{m.m_[12], m.m_[13], m.m_[14]};
+}
+
+// Writes the local rotation that gives `bone` the world rotation
+// `worldQuat` under the current pose (`world` = current world matrices).
+void setBoneWorldRotation(const Skeleton& skeleton, std::vector<Transform3D>& pose,
+                          const std::vector<Mat4>& world, i32 bone, const Quat& worldQuat) {
+  const i32 parent = skeleton.bones[static_cast<usize>(bone)].parent;
+  const Quat parentWorld =
+      parent >= 0 ? Quat::fromMat4(world[static_cast<usize>(parent)]) : Quat{};
+  pose[static_cast<usize>(bone)].rotation =
+      (parentWorld.normalized().conjugated() * worldQuat).normalized();
+}
+
+}  // namespace
+
+bool solveTwoBoneIK(const Skeleton& skeleton, std::vector<Transform3D>& pose,
+                    const TwoBoneIKParams& params, Vec3* achievedEnd) {
+  const i32 rootBone = params.rootBone;
+  const i32 midBone = params.midBone;
+  const usize boneCount = skeleton.bones.size();
+  if (rootBone < 0 || midBone < 0 || static_cast<usize>(rootBone) >= boneCount ||
+      static_cast<usize>(midBone) >= boneCount || pose.size() != boneCount)
+    return false;
+  if (skeleton.bones[static_cast<usize>(midBone)].parent != rootBone) return false;
+
+  // Bind lengths from the rest pose.
+  std::vector<Transform3D> restLocals;
+  restLocals.reserve(boneCount);
+  for (const Bone& bone : skeleton.bones) restLocals.push_back(bone.restPose);
+  std::vector<Mat4> bindWorld;
+  computeWorldMatrices(skeleton, restLocals, bindWorld);
+  const Vec3 j0Bind = matTranslation(bindWorld[static_cast<usize>(rootBone)]);
+  const Vec3 j1Bind = matTranslation(bindWorld[static_cast<usize>(midBone)]);
+  const f64 len1 = (j1Bind - j0Bind).length();
+  const f64 len2 = (params.endRest - j1Bind).length();
+  if (!(len1 > 1e-9) || !(len2 > 1e-9) || !std::isfinite(len1 + len2)) return false;
+
+  std::vector<Mat4> world;
+  computeWorldMatrices(skeleton, pose, world);
+  const Vec3 j0 = matTranslation(world[static_cast<usize>(rootBone)]);
+  const Vec3 j1 = matTranslation(world[static_cast<usize>(midBone)]);
+
+  // Reach window from the flexion limits: interior angle theta at the mid
+  // joint obeys dist^2 = L1^2 + L2^2 - 2 L1 L2 cos(theta); flexion = 180-theta.
+  const auto distForFlexion = [&](f64 flexionDeg) {
+    const f64 theta = (180.0 - std::clamp(flexionDeg, 0.0, 179.0)) * 3.14159265358979323846 / 180.0;
+    const f64 d2 = len1 * len1 + len2 * len2 - 2.0 * len1 * len2 * std::cos(theta);
+    return std::sqrt(std::max(0.0, d2));
+  };
+  const f64 distMin = distForFlexion(params.maxFlexionDeg);
+  const f64 distMax = std::min(len1 + len2 - 1e-5, distForFlexion(params.minFlexionDeg));
+  if (!(distMax > distMin)) return false;
+
+  Vec3 toTarget = params.target - j0;
+  f64 dist = toTarget.length();
+  if (!(dist > 1e-9) || !std::isfinite(dist)) {
+    toTarget = j1 - j0;
+    dist = toTarget.length();
+    if (!(dist > 1e-9)) return false;
+  }
+  const Vec3 dir = toTarget * (1.0 / dist);
+  dist = std::clamp(dist, distMin, distMax);
+  const Vec3 clampedTarget = j0 + dir * dist;
+
+  // Desired mid-joint position via the law of cosines, bent toward the pole.
+  Vec3 pole = params.poleDir - dir * (params.poleDir.x * dir.x + params.poleDir.y * dir.y +
+                                      params.poleDir.z * dir.z);
+  if (pole.length() < 1e-6) {
+    const Vec3 ref = std::abs(dir.x) < 0.9 ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0};
+    pole = cross(dir, ref);
+  }
+  pole = pole.normalized();
+  const f64 cosA = std::clamp((len1 * len1 + dist * dist - len2 * len2) / (2.0 * len1 * dist), -1.0, 1.0);
+  const f64 sinA = std::sqrt(std::max(0.0, 1.0 - cosA * cosA));
+  const Vec3 j1Wanted = j0 + (dir * cosA + pole * sinA) * len1;
+
+  // Rotate the root bone so the mid joint lands on j1Wanted.
+  const Vec3 curDir0 = (j1 - j0).normalized();
+  const Vec3 wantDir0 = (j1Wanted - j0).normalized();
+  const Quat q0 = shortestArcQuat(curDir0, wantDir0);
+  const Quat rootWorldQuat = Quat::fromMat4(world[static_cast<usize>(rootBone)]);
+  setBoneWorldRotation(skeleton, pose, world, rootBone, (q0 * rootWorldQuat).normalized());
+
+  // Rotate the mid bone so the end effector lands on the clamped target.
+  computeWorldMatrices(skeleton, pose, world);
+  const Vec3 j1Now = matTranslation(world[static_cast<usize>(midBone)]);
+  const Vec3 endLocal = skeleton.bones[static_cast<usize>(midBone)].inverseBindPose * params.endRest;
+  const Vec3 endNow = world[static_cast<usize>(midBone)] * endLocal;
+  if (achievedEnd != nullptr) *achievedEnd = endNow;
+  const Vec3 curDir1 = (endNow - j1Now);
+  const Vec3 wantDir1 = (clampedTarget - j1Now);
+  if (curDir1.length() > 1e-9 && wantDir1.length() > 1e-9) {
+    const Quat q1 = shortestArcQuat(curDir1.normalized(), wantDir1.normalized());
+    const Quat midWorldQuat = Quat::fromMat4(world[static_cast<usize>(midBone)]);
+    setBoneWorldRotation(skeleton, pose, world, midBone, (q1 * midWorldQuat).normalized());
+    if (achievedEnd != nullptr) {
+      computeWorldMatrices(skeleton, pose, world);
+      *achievedEnd = world[static_cast<usize>(midBone)] * endLocal;
+    }
+  }
+  return true;
+}
+
+namespace {
 // Affine point/direction transforms reading the column-major storage
 // directly (12 mul-adds instead of the full 4x4-by-Vec4 path). Skin
 // matrices are affine by construction (world * inverseBind), and the

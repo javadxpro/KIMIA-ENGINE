@@ -3,6 +3,7 @@
 #include <kimia/AgentWalker.h>
 #include <kimia/Loot.h>
 #include <kimia/Animator.h>
+#include <kimia/MotionMatching.h>
 #include <kimia/Architecture.h>
 #include <kimia/AssetManager.h>
 #include <kimia/AssetPipeline.h>
@@ -794,6 +795,79 @@ class WorldEditor {
   // over kGaitBlendTime after every change so a stop is a transition, not a
   // cut.
   enum class Gait { Idle, Walk, Run, Sprint, Stopping };
+
+  // Phase 46: animation quality profile. Low disables the foot lock, foot
+  // IK and inertialization (the phase-44 baseline behaviour) for weak
+  // hardware; Medium adds lock + foot IK; High also inertializes gait
+  // transitions. Default Medium preserves the measured phase-45 XZ
+  // behaviour while adding height adaptation on slopes/stairs.
+  enum class AnimQuality { Low, Medium, High };
+  void setAnimQuality(AnimQuality quality) { animQuality_ = quality; }
+  AnimQuality animQuality() const { return animQuality_; }
+  void setMotionWarpEnabled(bool enabled) { motionWarpEnabled_ = enabled; }
+  bool motionWarpEnabled() const { return motionWarpEnabled_; }
+  // Phase 46 motion warp: steer the character's posed root to a world-space
+  // XZ target over `windowSeconds` (smoothstep ramp on the *remaining*
+  // delta, re-evaluated per frame so body motion during the window is
+  // absorbed), hold, then fade out over `holdFadeSeconds`. Pose-space only:
+  // the physics body is never moved. Returns false when warp is disabled,
+  // the character is unknown, or the window is not positive.
+  bool warpCharacter(u32 id, const Vec3& worldTarget, f64 windowSeconds, f64 holdFadeSeconds);
+
+  // Phase 46 motion matching (gradual infrastructure): search the cached
+  // per-character pose database for the frame whose features and future
+  // trajectory best match the current pose + desired facing-frame
+  // velocity. Suggestion only — call applyMotionMatch to blend-seek the
+  // animator to it. Search budgets bound the cost on weak hardware.
+  struct MotionMatchSuggestion {
+    bool found = false;
+    std::string clip;
+    f64 time = 0.0;
+    f64 cost = 0.0;
+    usize evaluated = 0;
+  };
+  MotionMatchSuggestion motionMatchSuggest(u32 id, const Vec3& desiredVelocityLocal,
+                                           f64 poseDeltaSeconds = 1.0 / 60.0,
+                                           usize maxEvaluations = 0, f64 budgetMs = 0.0);
+  bool applyMotionMatch(u32 id, const MotionMatchSuggestion& suggestion, f64 blendSeconds = 0.12);
+
+  // Downward ground probe for animation (foot IK): nearest static surface
+  // under `from` within maxDistance. Characters are always ignored (a foot
+  // must not ground on another player); boxes and the ground plane hit.
+  struct GroundHit {
+    bool hit = false;
+    Vec3 point{};
+    Vec3 normal{};
+    f64 distance = 0.0;
+  };
+  GroundHit groundBelow(const Vec3& from, f64 maxDistance) const;
+
+  // Phase 46 animation debug state: everything the editor overlay (and
+  // tests) need to visualise foot IK targets, lock plants, warp and
+  // stride without reaching into CharacterAnimation internals.
+  struct AnimDebugState {
+    bool valid = false;
+    Gait gait = Gait::Idle;
+    std::string clip;
+    Vec3 bodyPosition{};
+    f64 facingYaw = 0.0;
+    Vec3 footAnchorWorld[2]{};  // authored (pre-IK) sole anchors, last update
+    bool footAnchorValid[2] = {false, false};
+    Vec3 ikTargetWorld[2]{};
+    bool ikEngaged[2] = {false, false};
+    f64 ikWeight[2] = {0.0, 0.0};
+    Vec3 lockPlantWorld[2]{};
+    bool lockPlantValid[2] = {false, false};
+    f64 lockGain[2] = {0.0, 0.0};
+    Vec3 warpTargetWorld{};
+    bool warpActive = false;
+    Vec3 warpOffsetWorld{};
+    f64 strideScale = 1.0;
+    f64 rootDropY = 0.0;
+  };
+  bool animDebugState(u32 id, AnimDebugState& out) const;
+  void setAnimDebugDraw(bool enabled) { animDebugDraw_ = enabled; }
+  bool animDebugDraw() const { return animDebugDraw_; }
   static const char* gaitStateName(Gait gait);
   Gait gaitState(u32 id) const;
   f64 gaitBlend(u32 id) const;  // 0 right after a change, 1 once settled
@@ -1582,8 +1656,38 @@ class WorldEditor {
     Vec3 lockLastBodyPos{};
     f64 lockLastYaw = 0.0;
     bool lockLastValid = false;
+    // Phase 46 foot IK: per-foot chain (root = parent of the foot bone) and
+    // the world-space sole target solved in posedCharacterMesh. The target
+    // is refreshed by updateFootLock (ground raycast + contact state);
+    // ikWeight smooths engagement so strikes never pop.
+    i32 ikChainRoot[2] = {-1, -1};
+    Vec3 ikEndRest[2]{};  // anchor bind position (skeleton space)
+    Vec3 ikTargetWorld[2]{};
+    f64 ikWeight[2] = {0.0, 0.0};
+    bool ikValid[2] = {false, false};
+    // Phase 46 pelvis drop: when a planting foot penetrates beyond the
+    // leg's reach (tread edges), the root lowers so IK can honour the
+    // surface. Smoothed here, applied with the lock offset.
+    f64 strideScale = 1.0;  // phase 46 stride warp: residual rate mismatch
+    Vec3 dbgAnchorWorld[2]{};
+    bool dbgAnchorValid[2] = {false, false};
+    std::vector<Transform3D> motionCurrPose;  // phase 46 pose history for
+    std::vector<Transform3D> motionPrevPose;  // motion-matching queries
+    f64 rootDropY = 0.0;
+    f64 rootDropTarget = 0.0;
+    // Phase 46 motion warp (actions): root offset in skeleton XZ, ramped
+    // over the warp window and applied next to the lock offset.
+    Vec3 warpOffsetModel{};
+    Vec3 warpTargetWorld{};
+    f64 warpAge = 1.0;      // seconds since the warp started
+    f64 warpWindow = 0.0;   // ramp duration to full offset (0 = off)
+    f64 warpHoldFade = 0.0; // seconds to fade out after the window
   };
   std::map<u32, CharacterAnimation> characterAnims_;
+  AnimQuality animQuality_ = AnimQuality::Medium;
+  std::map<std::string, MotionDatabase> motionDbCache_;  // phase 46, per role entity
+  bool motionWarpEnabled_ = true;
+  bool animDebugDraw_ = false;
   std::map<u32, std::string> pendingActions_;
   void updateCharacterAnimation(f64 seconds);
   // The anim component authored for an action trigger, or null.

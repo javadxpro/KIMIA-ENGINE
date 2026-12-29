@@ -10,6 +10,41 @@ namespace {
 
 constexpr f64 kEpsilon = 1e-12;
 
+// Phase 46 inertialization helpers: quaternion <-> axis-angle vector.
+Vec3 quatToRotVec(const Quat& qIn) {
+  Quat q = qIn.normalized();
+  if (q.w < 0.0) q = Quat{-q.x, -q.y, -q.z, -q.w};  // shortest arc
+  const f64 w = q.w < -1.0 ? -1.0 : (q.w > 1.0 ? 1.0 : q.w);
+  const f64 angle = 2.0 * std::acos(w);
+  const f64 s = std::sqrt(std::max(0.0, 1.0 - w * w));
+  if (s < 1e-6) return Vec3{2.0 * q.x, 2.0 * q.y, 2.0 * q.z};
+  const f64 scale = angle / s;
+  return Vec3{q.x * scale, q.y * scale, q.z * scale};
+}
+
+Quat rotVecToQuat(const Vec3& v) {
+  const f64 angle = v.length();
+  if (angle < 1e-12) return Quat{};
+  return Quat::fromAxisAngle(v * (1.0 / angle), angle);
+}
+
+// Critically damped spring response: o(0)=d0, o'(0)=v0, settles as e^-wt.
+Vec3 springVec(const Vec3& d0, const Vec3& v0, f64 t, f64 omega) {
+  return (d0 + (v0 + d0 * omega) * t) * std::exp(-omega * t);
+}
+
+f64 inertialGroupWeight(const Bone& bone) {
+  if (bone.parent == kNoParentBone) return 1.0;
+  std::string name = bone.name;
+  for (char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+  const auto has = [&](const char* needle) { return name.find(needle) != std::string::npos; };
+  if (has("leg") || has("foot") || has("hip") || has("thigh") || has("shin") || has("knee"))
+    return 1.0;
+  if (has("arm") || has("hand") || has("shoulder") || has("elbow")) return 0.7;
+  if (has("head") || has("neck")) return 0.4;
+  return 0.85;
+}
+
 std::string lower(std::string value) {
   for (char& character : value) {
     character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
@@ -61,6 +96,8 @@ bool Animator::playAction(const std::string& action) {
     current_.rootMode = binding.rootMode;
     previous_ = State{};
     blendTime_ = 0.0;
+    inertial_.clear();
+    inertialAge_ = 1e9;
     return true;
   }
 
@@ -79,6 +116,12 @@ bool Animator::playAction(const std::string& action) {
   current_.blendSeconds = binding.blendSeconds;
   current_.rootMode = binding.rootMode;
   currentAction_ = action;
+  if (inertialOn_ && previous_.valid()) {
+    captureInertial(previous_, current_);
+  } else {
+    inertial_.clear();
+    inertialAge_ = 1e9;
+  }
   return true;
 }
 
@@ -88,8 +131,46 @@ bool Animator::playClip(const AnimatorClip& clip, bool loop, f64 speed, f64 blen
   return playAction("__direct__");
 }
 
+void Animator::captureInertial(const State& previous, const State& current) {
+  inertial_.clear();
+  inertialAge_ = 0.0;
+  if (target_ == nullptr) return;
+  constexpr f64 kEps = 1.0 / 60.0;  // real seconds for velocity differences
+  State prevNow = previous;
+  State prevThen = previous;
+  prevThen.time = std::max(0.0, previous.time - kEps * previous.speed);
+  State currNow = current;
+  currNow.time = 0.0;
+  State currThen = current;
+  currThen.time = std::max(0.0, kEps * current.speed);
+  std::vector<Transform3D> posePrev, posePrevOld, poseCurr, poseCurrNext;
+  if (!sampleState(prevNow, posePrev) || !sampleState(prevThen, posePrevOld) ||
+      !sampleState(currNow, poseCurr) || !sampleState(currThen, poseCurrNext)) {
+    inertialAge_ = 1e9;
+    return;
+  }
+  const usize count = std::min({posePrev.size(), posePrevOld.size(), poseCurr.size(),
+                                poseCurrNext.size(), target_->bones.size()});
+  inertial_.assign(count, InertialBone{});
+  for (usize i = 0; i < count; ++i) {
+    const f64 w = inertialGroupWeight(target_->bones[i]);
+    InertialBone& bone = inertial_[i];
+    bone.dPos = (posePrev[i].position - poseCurr[i].position) * w;
+    bone.vPos = ((posePrev[i].position - posePrevOld[i].position) -
+                 (poseCurrNext[i].position - poseCurr[i].position)) *
+                (w / kEps);
+    bone.dRot = quatToRotVec(posePrev[i].rotation * poseCurr[i].rotation.conjugated()) * w;
+    const Vec3 velPrev =
+        quatToRotVec(posePrev[i].rotation * posePrevOld[i].rotation.conjugated()) * (1.0 / kEps);
+    const Vec3 velCurr =
+        quatToRotVec(poseCurrNext[i].rotation * poseCurr[i].rotation.conjugated()) * (1.0 / kEps);
+    bone.vRot = (velPrev - velCurr) * w;
+  }
+}
+
 void Animator::update(f64 seconds) {
   if (!(seconds > 0.0) || !std::isfinite(seconds)) return;
+  if (!inertial_.empty()) inertialAge_ += seconds;
 
   if (previous_.valid()) {
     previous_.time += seconds * previous_.speed;
@@ -120,6 +201,32 @@ void Animator::update(f64 seconds) {
   }
 }
 
+void Animator::seek(f64 time) {
+  if (!current_.valid() || !std::isfinite(time)) return;
+  const f64 duration = current_.clip.clip->duration;
+  current_.time = current_.loop ? clipTime(*current_.clip.clip, time)
+                                : std::clamp(time, 0.0, std::max(0.0, duration));
+}
+
+void Animator::seekBlend(f64 time, f64 blendSeconds) {
+  if (!current_.valid() || !std::isfinite(time)) return;
+  if (blendSeconds > 0.0) {
+    previous_ = current_;
+    current_.blendSeconds = blendSeconds;
+    blendTime_ = 0.0;
+  } else {
+    previous_ = State{};
+    blendTime_ = 0.0;
+  }
+  seek(time);
+  if (inertialOn_ && previous_.valid()) {
+    captureInertial(previous_, current_);
+  } else {
+    inertial_.clear();
+    inertialAge_ = 1e9;
+  }
+}
+
 void Animator::setPlaybackSpeed(f64 speed) {
   if (!(speed > 0.0) || !std::isfinite(speed)) return;
   if (!current_.valid()) return;
@@ -131,6 +238,8 @@ void Animator::stop() {
   previous_ = State{};
   currentAction_.clear();
   blendTime_ = 0.0;
+  inertial_.clear();
+  inertialAge_ = 1e9;
 }
 
 const std::string& Animator::currentClip() const {
@@ -144,8 +253,17 @@ const std::string& Animator::currentSourceAsset() const {
 }
 
 f64 Animator::blendAmount() const {
-  if (!previous_.valid() || current_.blendSeconds <= 0.0) return 1.0;
-  return std::min(1.0, std::max(0.0, blendTime_ / current_.blendSeconds));
+  f64 amount = 1.0;
+  if (previous_.valid() && current_.blendSeconds > 0.0) {
+    amount = std::min(1.0, std::max(0.0, blendTime_ / current_.blendSeconds));
+  }
+  if (inertialOn_ && !inertial_.empty() && inertialOmega_ > 0.0) {
+    // Ownership tracks the spring: at age 0 the previous pose owns the
+    // output fully; settled when the offset has decayed (5/omega).
+    const f64 inertialAmt = std::min(1.0, std::max(0.0, inertialAge_ * inertialOmega_ / 5.0));
+    amount = std::min(amount, inertialAmt);
+  }
+  return amount;
 }
 
 std::string Animator::normalizedBoneName(const std::string& name) {
@@ -277,11 +395,27 @@ bool Animator::samplePose(std::vector<Transform3D>& out) const {
   if (!current_.valid() || target_ == nullptr) return false;
   std::vector<Transform3D> targetPose;
   if (!sampleState(current_, targetPose)) return false;
-  if (previous_.valid() && blendAmount() < 1.0) {
+  if (inertialOn_ && !inertial_.empty() && inertialOmega_ > 0.0 &&
+      inertialAge_ < 5.0 / inertialOmega_) {
+    // Inertialization replaces the cross-fade while the spring settles:
+    // the incoming pose plus the decaying momentum offset.
+    const f64 t = inertialAge_;
+    const usize count = std::min(targetPose.size(), inertial_.size());
+    for (usize i = 0; i < count; ++i) {
+      const InertialBone& bone = inertial_[i];
+      targetPose[i].position = targetPose[i].position + springVec(bone.dPos, bone.vPos, t, inertialOmega_);
+      const Vec3 rotOffset = springVec(bone.dRot, bone.vRot, t, inertialOmega_);
+      targetPose[i].rotation = (rotVecToQuat(rotOffset) * targetPose[i].rotation).normalized();
+    }
+  } else if (previous_.valid() && blendAmount() < 1.0) {
     std::vector<Transform3D> previousPose;
     if (sampleState(previous_, previousPose)) {
       const usize count = std::min(targetPose.size(), previousPose.size());
-      const f64 amount = blendAmount();
+      const f64 raw = blendAmount();
+      // Smoothstep profile: derivative zero at both junctions, so pose
+      // velocity is continuous entering and leaving the blend (measured
+      // against the linear profile's junction pops; phase 46).
+      const f64 amount = raw * raw * (3.0 - 2.0 * raw);
       for (usize i = 0; i < count; ++i) {
         targetPose[i] = blendTransforms(previousPose[i], targetPose[i], amount);
       }

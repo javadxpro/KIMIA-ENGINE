@@ -52,6 +52,8 @@ class Animator final {
     target_ = target;
     current_.prepared = false;   // the retarget cache is keyed to the target
     previous_.prepared = false;
+    inertial_.clear();           // offsets are target-space (phase 46)
+    inertialAge_ = 1e9;
   }
   const Skeleton* target() const { return target_; }
 
@@ -78,8 +80,28 @@ class Animator final {
   // every speed change is exactly the foot-stutter the gait wiring exists to
   // remove. A non-finite or non-positive rate is ignored (the last good rate
   // stays), and a stopped animator has nothing to retune.
+  // Phase 46 pose/motion matching support: jump the running clip to a
+  // time (loop-wrapped or clamped) without restarting it. seekBlend first
+  // snapshots the current state as the outgoing blend state (with
+  // inertialization capture when enabled), so the jump cross-fades instead
+  // of popping. No-op when nothing is playing.
+  void seek(f64 time);
+  void seekBlend(f64 time, f64 blendSeconds);
   void setPlaybackSpeed(f64 speed);
   f64 playbackSpeed() const { return current_.speed; }
+
+  // Phase 46 inertialization: at a clip switch, capture the outgoing
+  // pose's per-bone offset AND velocity relative to the incoming clip and
+  // let a critically-damped spring carry the difference into the new clip,
+  // so position and velocity are continuous across the switch (no blend
+  // pop, momentum preserved). Replaces the cross-fade while active;
+  // `settleSeconds` is the time for the offset to decay to ~4%. Bone
+  // groups settle at different rates (legs/root full, arms 0.7, head 0.4).
+  void setInertialization(bool enabled, f64 settleSeconds = 0.18) {
+    inertialOn_ = enabled;
+    inertialOmega_ = settleSeconds > 0.0 ? 5.0 / settleSeconds : 27.8;
+  }
+  bool inertializationEnabled() const { return inertialOn_; }
 
   bool playing() const { return current_.valid(); }
   const std::string& currentAction() const { return currentAction_; }
@@ -122,10 +144,19 @@ class Animator final {
     mutable i32 targetRoot = -1;  // first parentless target bone (root-motion strip)
   };
 
+  struct InertialBone {
+    Vec3 dPos{};  // outgoing - incoming position at the switch
+    Vec3 vPos{};  // outgoing - incoming position velocity (per second)
+    Vec3 dRot{};  // ditto, as axis-angle vectors
+    Vec3 vRot{};
+  };
+
   static bool sameClip(const AnimatorClip& a, const AnimatorClip& b);
   static std::string normalizedBoneName(const std::string& name);
   void prepareState(const State& state) const;
   bool sampleState(const State& state, std::vector<Transform3D>& out) const;
+
+  void captureInertial(const State& previous, const State& current);
 
   const Skeleton* target_ = nullptr;
   std::map<std::string, AnimatorBinding> bindings_;
@@ -133,6 +164,10 @@ class Animator final {
   State previous_;
   std::string currentAction_;
   f64 blendTime_ = 0.0;
+  std::vector<InertialBone> inertial_;
+  f64 inertialAge_ = 1e9;
+  bool inertialOn_ = false;
+  f64 inertialOmega_ = 27.8;  // 5 / 0.18 s settle
 };
 
 }  // namespace kimia

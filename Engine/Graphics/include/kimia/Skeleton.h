@@ -163,6 +163,31 @@ std::vector<BoneMarker> boneMarkers(const Skeleton& skeleton, const std::vector<
 void computeSkinMatrices(const Skeleton& skeleton, const std::vector<Transform3D>& localPoses,
                          std::vector<Mat4>& out);
 
+// Analytic two-bone IK (stage 46): rotates the root+mid bones of a
+// parent->child chain in `pose` (skeleton space, same space samplePose
+// produces) so the end effector — a point rigidly attached to the mid
+// bone, given at its bind position `endRest` — lands on `target`.
+// `poleDir` (skeleton space) is the direction the mid joint bends toward.
+// Reach is clamped to the chain length and the mid joint's flexion to
+// [minFlexionDeg, maxFlexionDeg] (0 = straight, 180 = folded flat), so an
+// unreachable target yields the closest legal pose instead of garbage.
+// Returns false without touching the pose when the chain is degenerate
+// (bad indices, mid not parented to root, zero-length bones).
+// Assumes unit-scale bone transforms (true for engine character poses);
+// `achievedEnd`, when given, receives the end point after the solve.
+struct TwoBoneIKParams {
+  i32 rootBone = -1;
+  i32 midBone = -1;
+  Vec3 endRest{};
+  Vec3 target{};
+  Vec3 poleDir{0.0, 0.0, 1.0};
+  f64 minFlexionDeg = 0.0;
+  f64 maxFlexionDeg = 150.0;
+};
+
+bool solveTwoBoneIK(const Skeleton& skeleton, std::vector<Transform3D>& pose, const TwoBoneIKParams& params,
+                    Vec3* achievedEnd = nullptr);
+
 // Deforms `mesh.bindMesh` by `skinMatrices` into `out`. Topology (indices,
 // uvs, names) is copied unchanged; only positions and normals move.
 //

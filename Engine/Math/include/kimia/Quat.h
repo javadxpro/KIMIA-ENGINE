@@ -64,6 +64,31 @@ struct Quat {
 
   Quat conjugated() const { return Quat{-x, -y, -z, w}; }
 
+  // Shortest-arc spherical interpolation (phase 46: stride warping and
+  // inertialization scale rotations about their rest pose through this).
+  // t outside [0,1] extrapolates along the same arc.
+  static Quat slerp(const Quat& a, const Quat& b, f64 t) {
+    const Quat qa = a.normalized();
+    Quat qb = b.normalized();
+    f64 dot = qa.x * qb.x + qa.y * qb.y + qa.z * qb.z + qa.w * qb.w;
+    if (dot < 0.0) {  // shortest arc
+      qb = Quat{-qb.x, -qb.y, -qb.z, -qb.w};
+      dot = -dot;
+    }
+    if (dot > 0.9995) {  // nlerp fallback for near-parallel quats
+      return Quat{qa.x + t * (qb.x - qa.x), qa.y + t * (qb.y - qa.y),
+                  qa.z + t * (qb.z - qa.z), qa.w + t * (qb.w - qa.w)}
+          .normalized();
+    }
+    const f64 theta = std::acos(dot < -1.0 ? -1.0 : (dot > 1.0 ? 1.0 : dot));
+    const f64 sinTheta = std::sin(theta);
+    const f64 wa = std::sin((1.0 - t) * theta) / sinTheta;
+    const f64 wb = std::sin(t * theta) / sinTheta;
+    return Quat{wa * qa.x + wb * qb.x, wa * qa.y + wb * qb.y, wa * qa.z + wb * qb.z,
+                wa * qa.w + wb * qb.w}
+        .normalized();
+  }
+
   Quat operator*(const Quat& o) const {
     return Quat{
         w * o.x + x * o.w + y * o.z - z * o.y,

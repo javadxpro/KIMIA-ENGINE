@@ -727,6 +727,89 @@ KIMIA_TEST(animator_retargets_by_bone_name_and_crossfades_actions) {
   KIMIA_REQUIRE(!animator.playing());
 }
 
+KIMIA_TEST(animator_inertialization_preserves_pose_and_velocity) {
+  // Phase 46: with inertialization on, a clip switch (blendSeconds=0, a hard
+  // cut for the cross-fade path) must preserve BOTH the outgoing pose and
+  // its velocity: the output spring-starts at the previous pose moving at
+  // the previous velocity and settles onto the new clip. Same switch with
+  // inertialization off jumps the full offset — the pop inertialization
+  // exists to remove.
+  Skeleton source;
+  Bone root;
+  root.name = "Hips";
+  root.restPose.position = Vec3{0.0, 0.0, 0.0};
+  source.bones.push_back(root);
+
+  AnimationClip rise;
+  rise.name = "Rise";
+  rise.duration = 2.0;
+  rise.loop = true;
+  BoneTrack riseTrack;
+  riseTrack.bone = 0;
+  BoneKey k0;
+  k0.time = 0.0;
+  k0.pose.position = Vec3{0.0, 0.0, 0.0};
+  BoneKey k1;
+  k1.time = 2.0;
+  k1.pose.position = Vec3{0.0, 2.0, 0.0};  // +1 m/s authored rise
+  riseTrack.keys = {k0, k1};
+  rise.tracks.push_back(riseTrack);
+
+  AnimationClip hold;
+  hold.name = "Hold";
+  hold.duration = 1.0;
+  hold.loop = true;
+  BoneTrack holdTrack;
+  holdTrack.bone = 0;
+  BoneKey hk;
+  hk.time = 0.0;
+  hk.pose.position = Vec3{0.0, 0.0, 0.0};
+  holdTrack.keys = {hk};
+  hold.tracks.push_back(holdTrack);
+
+  const auto runSwitch = [&](bool inertial) {
+    kimia::Animator animator(&source);
+    animator.setInertialization(inertial, 0.18);
+    KIMIA_REQUIRE(animator.bindAction("rise", kimia::AnimatorClip{&source, &rise, "rise.fbx"}, true,
+                                      1.0, 0.0));
+    KIMIA_REQUIRE(animator.bindAction("hold", kimia::AnimatorClip{&source, &hold, "hold.fbx"}, true,
+                                      1.0, 0.0));
+    KIMIA_REQUIRE(animator.playAction("rise"));
+    animator.update(0.5);  // rise pose y=0.5, rising at +1 m/s
+    std::vector<Transform3D> pose;
+    KIMIA_REQUIRE(animator.samplePose(pose));
+    const f64 beforeY = pose[0].position.y;
+    KIMIA_REQUIRE(animator.playAction("hold"));
+    KIMIA_REQUIRE(animator.samplePose(pose));
+    const f64 atSwitchY = pose[0].position.y;
+    animator.update(0.001);  // 1 ms probe: the spring's initial velocity
+    KIMIA_REQUIRE(animator.samplePose(pose));
+    const f64 velAfter = (pose[0].position.y - atSwitchY) / 0.001;
+    f64 maxY = pose[0].position.y;
+    for (i32 f = 0; f < 120; ++f) {
+      animator.update(1.0 / 60.0);
+      KIMIA_REQUIRE(animator.samplePose(pose));
+      maxY = std::max(maxY, pose[0].position.y);
+    }
+    return std::array<f64, 5>{beforeY, atSwitchY, velAfter, pose[0].position.y, maxY};
+  };
+
+  const std::array<f64, 5> cut = runSwitch(false);
+  const std::array<f64, 5> inertial = runSwitch(true);
+  const f64 beforeY = cut[0];
+  const f64 cutY = cut[1];
+  const f64 inertialY = inertial[1];
+  const f64 inertialVel = inertial[2];
+  const f64 settledY = inertial[3];
+  const f64 maxY = inertial[4];
+  KIMIA_REQUIRE(near(beforeY, 0.5, 0.02));
+  KIMIA_REQUIRE(near(cutY, 0.0, 0.02));                       // hard cut: full 0.5 m pop
+  KIMIA_REQUIRE(near(inertialY, beforeY, 0.02));              // inertial: pose continuous
+  KIMIA_REQUIRE(inertialVel > 0.4 && inertialVel < 1.3);      // ...and still moving up at ~+1 m/s
+  KIMIA_REQUIRE(near(settledY, 0.0, 0.01));                   // settles onto the new clip
+  KIMIA_REQUIRE(maxY < beforeY + 0.06);                       // no spring overshoot worth naming
+}
+
 KIMIA_TEST(animator_retarget_preserves_target_rest_lengths_and_scale) {
   Skeleton source;
   Bone root;
@@ -792,4 +875,152 @@ KIMIA_TEST(fbx_skinned_face_materials_follow_the_pose_without_losing_triangles) 
   invalid[0].vertices[0] = invalid[1].vertices[0];
   KIMIA_REQUIRE(!kimia::assets::splitSkinnedMaterialGroups(pose, invalid, parts));
   KIMIA_REQUIRE(parts.empty());
+}
+
+namespace {
+
+// Leg-shaped chain mirroring the shipped footballer: Hips -> Leg (origin at
+// the hip joint) -> Foot (origin mid-shin), sole point rigid to Foot.
+Skeleton ikLegChain() {
+  Skeleton skel;
+  const auto addBone = [&skel](const char* name, i32 parent, const Vec3& pos) {
+    Bone bone;
+    bone.name = name;
+    bone.parent = parent;
+    bone.restPose.position = pos;
+    bone.restPose.rotation = Quat{};
+    bone.restPose.scale = Vec3{1.0, 1.0, 1.0};
+    skel.bones.push_back(bone);
+  };
+  addBone("Hips", -1, Vec3{0.0, 0.98, 0.0});
+  addBone("Leg", 0, Vec3{0.11, -0.03, 0.0});
+  addBone("Foot", 1, Vec3{0.0, -0.47, 0.0});
+  std::vector<Transform3D> locals;
+  for (const Bone& bone : skel.bones) locals.push_back(bone.restPose);
+  std::vector<Mat4> world;
+  kimia::computeWorldMatrices(skel, locals, world);
+  for (usize i = 0; i < skel.bones.size(); ++i)
+    skel.bones[i].inverseBindPose = world[i].inverse();
+  return skel;
+}
+
+std::vector<Transform3D> restPoseOf(const Skeleton& skel) {
+  std::vector<Transform3D> pose;
+  for (const Bone& bone : skel.bones) pose.push_back(bone.restPose);
+  return pose;
+}
+
+Vec3 jointPos(const Skeleton& skel, const std::vector<Transform3D>& pose, i32 bone) {
+  std::vector<Mat4> world;
+  kimia::computeWorldMatrices(skel, pose, world);
+  const Mat4& m = world[static_cast<usize>(bone)];
+  return Vec3{m.m_[12], m.m_[13], m.m_[14]};
+}
+
+}  // namespace
+
+KIMIA_TEST(two_bone_ik_reaches_target_with_pole) {
+  const Skeleton skel = ikLegChain();
+  std::vector<Transform3D> pose = restPoseOf(skel);
+  kimia::TwoBoneIKParams params;
+  params.rootBone = 1;
+  params.midBone = 2;
+  params.endRest = Vec3{0.11, 0.0, 0.12};  // sole point, bind space
+  params.target = Vec3{0.11, 0.05, 0.30};
+  params.poleDir = Vec3{0.0, 0.0, 1.0};
+  Vec3 achieved;
+  KIMIA_REQUIRE(kimia::solveTwoBoneIK(skel, pose, params, &achieved));
+  KIMIA_REQUIRE(near3(achieved, params.target, 1e-3));
+  // The knee (Foot origin) bends toward the pole: ahead of the hip->target line.
+  const Vec3 j0 = jointPos(skel, pose, 1);
+  const Vec3 j1 = jointPos(skel, pose, 2);
+  const f64 along = (j1.z - j0.z) / (params.target.z - j0.z);
+  KIMIA_REQUIRE(along > 0.55);  // straight-line fraction would be ~0.49 (L1/dist)
+  KIMIA_REQUIRE(j1.z > j0.z + 0.10);
+}
+
+KIMIA_TEST(two_bone_ik_clamps_reach_and_flexion) {
+  const Skeleton skel = ikLegChain();
+  // Unreachable target: the end stops at full reach along the target dir.
+  {
+    std::vector<Transform3D> pose = restPoseOf(skel);
+    kimia::TwoBoneIKParams params;
+    params.rootBone = 1;
+    params.midBone = 2;
+    params.endRest = Vec3{0.11, 0.0, 0.12};
+    params.target = Vec3{0.11, 0.95, 3.0};
+    params.poleDir = Vec3{0.0, 0.0, 1.0};
+    Vec3 achieved;
+    KIMIA_REQUIRE(kimia::solveTwoBoneIK(skel, pose, params, &achieved));
+    const Vec3 j0 = jointPos(skel, pose, 1);
+    const f64 reach = (achieved - j0).length();
+    KIMIA_REQUIRE(reach > 0.94 && reach < 0.98);  // L1+L2 = 0.465+0.495 ≈ 0.965
+    KIMIA_REQUIRE(std::isfinite(achieved.x) && std::isfinite(achieved.y) &&
+                  std::isfinite(achieved.z));
+  }
+  // Flexion limit: a near-folded target stops at the 30-degree flexion floor
+  // distance instead of collapsing the chain onto the hip.
+  {
+    std::vector<Transform3D> pose = restPoseOf(skel);
+    kimia::TwoBoneIKParams params;
+    params.rootBone = 1;
+    params.midBone = 2;
+    params.endRest = Vec3{0.11, 0.0, 0.12};
+    params.target = Vec3{0.11, 0.85, 0.05};
+    params.poleDir = Vec3{0.0, 0.0, 1.0};
+    params.maxFlexionDeg = 30.0;
+    Vec3 achieved;
+    KIMIA_REQUIRE(kimia::solveTwoBoneIK(skel, pose, params, &achieved));
+    const Vec3 j0 = jointPos(skel, pose, 1);
+    KIMIA_REQUIRE((achieved - j0).length() > 0.85);
+  }
+  // Degenerate chain (mid not parented to root) is refused untouched.
+  {
+    std::vector<Transform3D> pose = restPoseOf(skel);
+    const Quat before = pose[1].rotation;
+    kimia::TwoBoneIKParams params;
+    params.rootBone = 0;
+    params.midBone = 2;  // Foot's parent is Leg(1), not Hips(0)
+    params.endRest = Vec3{0.11, 0.0, 0.12};
+    params.target = Vec3{0.11, 0.05, 0.30};
+    KIMIA_REQUIRE(!kimia::solveTwoBoneIK(skel, pose, params));
+    KIMIA_REQUIRE(pose[1].rotation.x == before.x && pose[1].rotation.y == before.y &&
+                  pose[1].rotation.z == before.z && pose[1].rotation.w == before.w);
+  }
+}
+
+KIMIA_TEST(two_bone_ik_frame_independent_arm_chain) {
+  // Same solver on an arm-like chain whose bones carry 90-degree rest
+  // rotations (offsets extend along +Z in bind space): the solve is in
+  // world space, so rest-frame choices must not matter.
+  Skeleton skel;
+  const auto addBone = [&skel](const char* name, i32 parent, const Vec3& pos, const Quat& rot) {
+    Bone bone;
+    bone.name = name;
+    bone.parent = parent;
+    bone.restPose.position = pos;
+    bone.restPose.rotation = rot;
+    bone.restPose.scale = Vec3{1.0, 1.0, 1.0};
+    skel.bones.push_back(bone);
+  };
+  const Quat rotX90 = Quat::fromAxisAngle(Vec3{1.0, 0.0, 0.0}, kPi * 0.5);
+  addBone("Shoulder", -1, Vec3{0.0, 1.4, 0.0}, rotX90);
+  addBone("Elbow", 0, Vec3{0.0, 0.28, 0.0}, rotX90);
+  std::vector<Transform3D> locals;
+  for (const Bone& bone : skel.bones) locals.push_back(bone.restPose);
+  std::vector<Mat4> world;
+  kimia::computeWorldMatrices(skel, locals, world);
+  for (usize i = 0; i < skel.bones.size(); ++i)
+    skel.bones[i].inverseBindPose = world[i].inverse();
+
+  std::vector<Transform3D> pose = locals;
+  kimia::TwoBoneIKParams params;
+  params.rootBone = 0;
+  params.midBone = 1;
+  params.endRest = Vec3{0.0, 1.4, 0.56};  // hand point in bind space
+  params.target = Vec3{0.22, 1.18, 0.38};  // |target-J0| = 0.49 < L1+L2 = 0.56
+  params.poleDir = Vec3{0.0, -1.0, 0.0};  // elbow bends downward/back
+  Vec3 achieved;
+  KIMIA_REQUIRE(kimia::solveTwoBoneIK(skel, pose, params, &achieved));
+  KIMIA_REQUIRE(near3(achieved, params.target, 1e-3));
 }

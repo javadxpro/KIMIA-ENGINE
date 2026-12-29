@@ -465,18 +465,168 @@ bool WorldEditor::posedCharacterMesh(u32 id, MeshData& out) {
 
   std::vector<Transform3D> pose;
   if (!at->second.animator.samplePose(pose)) return false;
-  // Phase 45 foot lock: translate the (parentless) root by the planted-foot
-  // error computed in updateFootLock, so a foot inside its contact window
-  // stays planted in world XZ while the body travels over it. Zero when the
-  // lock is not armed (FBX path, no contact), so this is a no-op there.
+  // Phase 46: retain the raw sampled pose pair for motion-match queries.
+  at->second.motionPrevPose = at->second.motionCurrPose;
+  at->second.motionCurrPose = pose;
+  // Phase 46 stride warping: scale leg-chain rotations about rest by the
+  // residual rate mismatch (see updateCharacterAnimations). Locomotion
+  // only; a no-op at strideScale == 1 (the common in-clamp case). Foot IK
+  // below re-solves end placement, so this cannot fight the lock.
+  if (at->second.action.empty() && std::abs(at->second.strideScale - 1.0) > 1e-4) {
+    i32 strideBones[4] = {-1, -1, -1, -1};
+    usize strideCount = 0;
+    for (usize foot = 0; foot < 2U; ++foot) {
+      const i32 chain[2] = {at->second.ikChainRoot[foot], at->second.lockFootBone[foot]};
+      for (const i32 bone : chain) {
+        if (bone < 0 || static_cast<usize>(bone) >= pose.size()) continue;
+        bool dup = false;
+        for (usize kI = 0; kI < strideCount; ++kI) dup = dup || strideBones[kI] == bone;
+        if (!dup && strideCount < 4U) strideBones[strideCount++] = bone;
+      }
+    }
+    const Skeleton& skel = asset->skinned.skeleton;
+    for (usize kI = 0; kI < strideCount; ++kI) {
+      const i32 bone = strideBones[kI];
+      if (static_cast<usize>(bone) >= skel.bones.size()) continue;
+      Transform3D& tr = pose[static_cast<usize>(bone)];
+      tr.rotation =
+          Quat::slerp(skel.bones[static_cast<usize>(bone)].restPose.rotation, tr.rotation,
+                      at->second.strideScale);
+    }
+  }
+  // Phase 45 foot lock + phase 46 motion warp: translate the (parentless)
+  // root by the planted-foot error / warp offset computed in
+  // updateFootLock, so a foot inside its contact window stays planted in
+  // world XZ while the body travels over it. Zero when neither is armed
+  // (FBX path, no contact), so this is a no-op there.
   const i32 lockRoot = at->second.lockRootBone;
   if (lockRoot >= 0 && static_cast<usize>(lockRoot) < pose.size() &&
-      (at->second.lockOffsetModel.x != 0.0 || at->second.lockOffsetModel.z != 0.0)) {
-    pose[static_cast<usize>(lockRoot)].position.x += at->second.lockOffsetModel.x;
-    pose[static_cast<usize>(lockRoot)].position.z += at->second.lockOffsetModel.z;
+      (at->second.lockOffsetModel.x != 0.0 || at->second.lockOffsetModel.z != 0.0 ||
+       at->second.warpOffsetModel.x != 0.0 || at->second.warpOffsetModel.z != 0.0 ||
+       at->second.rootDropY > 0.0)) {
+    pose[static_cast<usize>(lockRoot)].position.x +=
+        at->second.lockOffsetModel.x + at->second.warpOffsetModel.x;
+    pose[static_cast<usize>(lockRoot)].position.z +=
+        at->second.lockOffsetModel.z + at->second.warpOffsetModel.z;
+    // Phase 46 pelvis drop (see updateFootLock): root lowers so a planting
+    // foot stays inside leg reach at tread edges.
+    pose[static_cast<usize>(lockRoot)].position.y -= at->second.rootDropY;
   }
   std::vector<Mat4> matrices;
   computeSkinMatrices(asset->skinned.skeleton, pose, matrices);
+
+  // Phase 46 foot IK: bend each armed leg chain so its sole anchor reaches
+  // the ground target refreshed by updateFootLock (XZ already lock-owned;
+  // this adapts height to the surface and keeps soles out of the ground).
+  {
+    CharacterAnimation& anim = at->second;
+    bool ikDirty = false;
+    const Vec3 bodyPos = squadPosition(id);
+    const f64 yaw = squadFacing(id);
+    const f64 cc = std::cos(yaw), ss = std::sin(yaw);
+    Vec3 mScale{1.0, 1.0, 1.0};
+    if (role != nullptr) mScale = role->transform.scale;
+    if (std::abs(mScale.x) < 1e-6) mScale.x = 1.0;
+    if (std::abs(mScale.z) < 1e-6) mScale.z = 1.0;
+    const SkinnedMesh& mesh = asset->skinned;
+    for (usize foot = 0; foot < 2U; ++foot) {
+      if (!anim.ikValid[foot] || anim.ikWeight[foot] <= 0.001 || anim.ikChainRoot[foot] < 0 ||
+          anim.lockFootBone[foot] < 0)
+        continue;
+      const i32 av = anim.lockAnchorVert[foot];
+      if (av < 0 || static_cast<usize>(av) >= mesh.skins.size() ||
+          static_cast<usize>(av) >= mesh.bindMesh.positions.size())
+        continue;
+      const Vec3& tw = anim.ikTargetWorld[foot];
+      const f64 relX = tw.x - bodyPos.x;
+      const f64 relZ = tw.z - bodyPos.z;
+      // +rootDropY: `current` below is measured in dropped-pose space.
+      const Vec3 modelTarget{(relX * cc - relZ * ss) / mScale.x,
+                             tw.y - (bodyPos.y - 0.5) + anim.rootDropY,
+                             (relX * ss + relZ * cc) / mScale.z};
+      const Vec3& bindPos = mesh.bindMesh.positions[static_cast<usize>(av)];
+      const VertexSkin& skin = mesh.skins[static_cast<usize>(av)];
+      Vec3 current{};
+      f64 wSum = 0.0;
+      for (u32 k = 0; k < kMaxBoneInfluences; ++k) {
+        const f64 w = skin.weights[k];
+        if (w <= 0.0) continue;
+        const i32 b = static_cast<i32>(skin.bones[k]);
+        if (b < 0 || static_cast<usize>(b) >= matrices.size()) continue;
+        current = current + matrices[static_cast<usize>(b)] * bindPos * w;
+        wSum += w;
+      }
+      if (wSum <= 1e-12) continue;
+      current = current * (1.0 / wSum);
+      // Separation of concerns: the phase-45 lock owns XZ placement (it
+      // measures the blended anchor directly); foot IK owns HEIGHT only.
+      // Solving XZ as well would fight the lock through the skin blend.
+      Vec3 nominal = current;
+      nominal.y = current.y + (modelTarget.y - current.y) * anim.ikWeight[foot];
+      // Reach guard: authored stance nearly straightens the leg, so lifting
+      // the sole pushes the goal past the chain's reach and any solver
+      // clamp then drags the anchor radially (an XZ error). Clamp the goal
+      // to the feasible sphere around the hip joint (root bone origin).
+      const i32 rootBone = anim.ikChainRoot[foot];
+      const i32 midBone = anim.lockFootBone[foot];
+      Vec3 joint0 = nominal;
+      f64 reachEnd = 1e300;
+      if (rootBone >= 0 && static_cast<usize>(rootBone) < matrices.size() &&
+          static_cast<usize>(midBone) < mesh.skeleton.bones.size() &&
+          static_cast<usize>(rootBone) < mesh.skeleton.bones.size()) {
+        joint0 = matrices[static_cast<usize>(rootBone)] * Vec3{};
+        const Vec3& bindRoot = mesh.skeleton.bones[static_cast<usize>(rootBone)].restPose.position;
+        const Vec3& bindMid = mesh.skeleton.bones[static_cast<usize>(midBone)].restPose.position;
+        const f64 l1 = (bindMid - bindRoot).length();
+        const f64 l2 = (anim.ikEndRest[foot] - bindMid).length();
+        reachEnd = (l1 + l2) * 0.999;
+      }
+      const auto clampReach = [&](Vec3 goalVec) {
+        const Vec3 toGoal = goalVec - joint0;
+        const f64 d = toGoal.length();
+        if (d > reachEnd && d > 1e-9) goalVec = joint0 + toGoal * (reachEnd / d);
+        return goalVec;
+      };
+      nominal = clampReach(nominal);
+      // The sole anchor is skin-blended, not rigid on the foot bone: solving
+      // the bone to the target leaves the blended anchor short by the
+      // shin-weighted share. Two fixed-point passes (re-measure the blended
+      // anchor, shift the goal by the residual) converge it onto `nominal`
+      // — the same point the phase-45 lock measured, so IK cannot fight it.
+      Vec3 goal = nominal;
+      for (i32 pass = 0; pass < 3; ++pass) {
+        TwoBoneIKParams params;
+        params.rootBone = anim.ikChainRoot[foot];
+        params.midBone = anim.lockFootBone[foot];
+        params.endRest = anim.ikEndRest[foot];
+        params.target = clampReach(goal);
+        params.poleDir = Vec3{0.0, 0.0, 1.0};  // knees bend toward model front (+Z)
+        params.maxFlexionDeg = 150.0;
+        if (!solveTwoBoneIK(mesh.skeleton, pose, params)) break;
+        ikDirty = true;
+        if (pass == 2) break;
+        computeSkinMatrices(mesh.skeleton, pose, matrices);
+        Vec3 now{};
+        f64 wNow = 0.0;
+        for (u32 k = 0; k < kMaxBoneInfluences; ++k) {
+          const f64 w = skin.weights[k];
+          if (w <= 0.0) continue;
+          const i32 b = static_cast<i32>(skin.bones[k]);
+          if (b < 0 || static_cast<usize>(b) >= matrices.size()) continue;
+          now = now + matrices[static_cast<usize>(b)] * bindPos * w;
+          wNow += w;
+        }
+        if (wNow <= 1e-12) break;
+        now = now * (1.0 / wNow);
+        Vec3 residual = nominal - now;
+        const f64 rLen = residual.length();
+        if (rLen < 1e-4) break;
+        if (rLen > 0.25) residual = residual * (0.25 / rLen);  // unreachable: stay sane
+        goal = goal + residual;
+      }
+    }
+    if (ikDirty) computeSkinMatrices(mesh.skeleton, pose, matrices);
+  }
   return skinMesh(asset->skinned, matrices, out);
 }
 
