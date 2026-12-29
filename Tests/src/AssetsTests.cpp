@@ -772,10 +772,11 @@ KIMIA_TEST(shipped_asset_pack_all_models_load_recursively) {
       KIMIA_REQUIRE(asset->skinned.skeleton.isValid());
     }
   }
-  // The shipped reference pack is the 8 OBJ/MTL street models. The Mixamo
-  // animation FBX pack is now user content (removed from the repo), so
-  // there is no fixed FBX count to pin; any FBX still present in assets/
-  // was validated above by the generic skinned-load checks.
-  KIMIA_REQUIRE(objCount == 8U);
+  // The shipped OBJ/MTL reference packs: 8 street models (assets/street)
+  // plus the 8 lathe-authored Zorah Court meshes (assets/zorah). The
+  // Mixamo animation FBX pack is user content (removed), so there is no
+  // fixed FBX count to pin; any FBX still present in assets/ was
+  // validated above by the generic skinned-load checks.
+  KIMIA_REQUIRE(objCount == 16U);
   (void)fbxCount;
 }
