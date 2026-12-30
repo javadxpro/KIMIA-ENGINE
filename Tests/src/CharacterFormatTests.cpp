@@ -2,6 +2,7 @@
 
 #include <kimia/AssetPipeline.h>
 #include <kimia/CharacterFormats.h>
+#include <kimia/CharacterValidation.h>
 #include <kimia/World.h>
 #include <kimia/WorldIO.h>
 
@@ -1095,6 +1096,7 @@ KIMIA_TEST(kchar_runtime_foot_lock_settled_walk) {
     f64 yaw;
     bool walk;
     i32 clipAge;
+    bool locked;  // engine plant live this frame (AnimDebugState)
   };
   std::vector<FootSample> samples;
   std::map<u32, std::string> prevClip;
@@ -1129,11 +1131,14 @@ KIMIA_TEST(kchar_runtime_foot_lock_settled_walk) {
         continue;
       const f64 c = std::cos(yaw), s = std::sin(yaw);
       const bool walk = play.gaitState(id) == WorldEditor::Gait::Walk;
+      WorldEditor::AnimDebugState dbg;
+      const bool haveDbg = play.animDebugState(id, dbg);
       for (usize foot = 0; foot < 2U; ++foot) {
         const Vec3 local = pose.positions[static_cast<usize>(anchorVert[foot])];
         const Vec3 world{body.x + local.x * c + local.z * s, body.y - 0.5 + local.y,
                          body.z - local.x * s + local.z * c};
-        samples.push_back(FootSample{id, foot, f, world, body, local.y, yaw, walk, clipAgeOf[id]});
+        samples.push_back(FootSample{id, foot, f, world, body, local.y, yaw, walk, clipAgeOf[id],
+                                     haveDbg && dbg.lockPlantValid[foot]});
       }
     }
   }
@@ -1146,8 +1151,11 @@ KIMIA_TEST(kchar_runtime_foot_lock_settled_walk) {
   for (const FootSample& cur : samples) {
     const u64 key = static_cast<u64>(cur.id) * 2U + static_cast<u64>(cur.foot);
     const auto prev = lastByTrack.find(key);
+    // Stage 48: planted-only pairs (engine lock live both frames) — the
+    // contract being measured. The authored in-band speed is unchanged
+    // behaviour and is reported in the sprint-plant probe NOTE.
     if (prev != lastByTrack.end() && cur.frame == prev->second.frame + 1 && cur.walk &&
-        cur.clipAge >= 18 &&
+        cur.clipAge >= 18 && cur.locked && prev->second.locked &&
         (cur.localY <= minY + 0.04 || prev->second.localY <= minY + 0.04)) {
       const f64 dx = cur.world.x - prev->second.world.x;
       const f64 dz = cur.world.z - prev->second.world.z;
@@ -1165,6 +1173,167 @@ KIMIA_TEST(kchar_runtime_foot_lock_settled_walk) {
   KIMIA_REQUIRE(settledMean < 0.35);
   KIMIA_REQUIRE(facingPairs >= 100);
   KIMIA_REQUIRE(static_cast<f64>(facingAligned) >= 0.9 * static_cast<f64>(facingPairs));
+}
+
+KIMIA_TEST(kchar_runtime_sprint_plant) {
+  // Stage 48 sprint-plant regression: steady straight running at walk /
+  // run / sprint paces on flat ground. The lock's contract is a still
+  // planted foot: sole-anchor world speed during engine-planted frames
+  // (lockPlantValid both frames) must stay near zero, and the authored
+  // drift from the plant must stay inside the lock offset clamp — the
+  // pre-48 window-entry capture anchored the foot up to ~0.6 m before
+  // its planted spot on run/sprint clips, saturating the clamp and
+  // reading ~1 m/s of slide (probe: sprint planted slide 0.98 m/s,
+  // drift max 0.89 m; post-fix 0.013 m/s, max 0.15 m). The near-ground
+  // band mean is reported into NOTE only: it also counts the airborne
+  // roll-in reach, which is not slide.
+  const std::string root = std::string(KIMIA_SOURCE_DIR) + "/assets/characters/";
+  std::string error;
+  const auto skinned = assets::loadCharacterSkinned(root + "footballer.kchar", error);
+  KIMIA_REQUIRE(skinned.has_value());
+  const Skeleton& skel = skinned->skinned.skeleton;
+  const i32 footBones[2] = {skel.findBone("LeftFoot"), skel.findBone("RightFoot")};
+  KIMIA_REQUIRE(footBones[0] >= 0 && footBones[1] >= 0);
+  i32 anchorVert[2] = {-1, -1};
+  for (usize foot = 0; foot < 2U; ++foot) {
+    f64 bestY = 1e300, bestZ = 0.0;
+    for (usize v = 0; v < skinned->skinned.skins.size(); ++v) {
+      const VertexSkin& skin = skinned->skinned.skins[v];
+      f64 best = 0.0;
+      i32 dominant = -1;
+      for (u32 k = 0; k < kMaxBoneInfluences; ++k) {
+        if (skin.weights[k] > best) { best = skin.weights[k]; dominant = static_cast<i32>(skin.bones[k]); }
+      }
+      if (dominant != footBones[foot]) continue;
+      const Vec3& pp = skinned->skinned.bindMesh.positions[v];
+      if (pp.y < bestY - 1e-9 || (std::abs(pp.y - bestY) <= 1e-9 && std::abs(pp.z) < std::abs(bestZ))) {
+        bestY = pp.y; bestZ = pp.z; anchorVert[foot] = static_cast<i32>(v);
+      }
+    }
+    KIMIA_REQUIRE(anchorVert[foot] >= 0);
+  }
+
+  WorldEditor base;
+  KIMIA_REQUIRE(base.loadWorld("Worlds/street_iran.kimia", error));
+  std::string saved;
+  KIMIA_REQUIRE(WorldIO::save(base.world(), saved));
+  const auto footballerLine = [&](const char* name) {
+    return std::string("e \"") + name +
+           "\" mesh cube pos 0.000000 0.500000 0.000000 scale 1.000000 1.000000 1.000000 meshfile \"" +
+           root + "footballer.kchar\" color 0.250000 0.450000 0.950000 rough 0.600000"
+           " anim \"idle\" \"idle\" loop 1.000000 \"" +
+           root + "footballer/idle.kanim\" anim \"walk\" \"walk\" loop 1.000000 \"" + root +
+           "footballer/walk.kanim\" anim \"run\" \"run\" loop 1.000000 \"" + root +
+           "footballer/run.kanim\" anim \"sprint\" \"sprint\" loop 1.000000 \"" + root +
+           "footballer/sprint.kanim\"\n";
+  };
+  std::string text;
+  usize cursor = 0U;
+  while (cursor <= saved.size()) {
+    const usize end = saved.find('\n', cursor);
+    const std::string line =
+        saved.substr(cursor, end == std::string::npos ? std::string::npos : end - cursor);
+    const bool isSquad = line.rfind("e \"Squad\"", 0U) == 0U;
+    const bool isPlayer = line.rfind("e \"Player\"", 0U) == 0U;
+    if (isSquad || isPlayer) text += footballerLine(isPlayer ? "Player" : "Squad");
+    else { text += line; text += "\n"; }
+    if (end == std::string::npos) break;
+    cursor = end + 1U;
+  }
+  const std::string worldPath = tmpPath("kchar_sprintplant.kimia");
+  KIMIA_REQUIRE(writeText43(worldPath, text));
+
+  struct PlantStats {
+    f64 lockSum = 0.0; long long lockN = 0;         // posed anchor speed, planted both frames
+    f64 driftSum = 0.0, driftMax = 0.0;             // authored anchor distance from plant
+    f64 speedSum = 0.0; long long speedN = 0;
+    long long sprintFrames = 0, runFrames = 0, walkFrames = 0;
+  };
+  // Pace pins the run reference at 5.0 m/s; analog input magnitude picks
+  // the band. The street pitch is 16 m long, so the lane is legs:
+  // teleport back at z < -6, measure only leg-age > 50 frames.
+  const auto drive = [&](f64 inputMag, f64 maxLockSlide, const char* label) {
+    PlantStats st;
+    WorldEditor play;
+    KIMIA_REQUIRE(play.loadWorld(worldPath, error));
+    KIMIA_REQUIRE(play.enterPlayMode());
+    for (const u32 id : play.squadIds()) {
+      if (id != kPrimaryCharacter) play.setSquadPosition(id, Vec3{-14.0, 0.6, -14.0});
+    }
+    play.setBallPosition(Vec3{-14.0, 0.6, -14.0});
+    play.setPlayerPosition(Vec3{0.0, 0.8, 6.0});
+    play.setAimYaw(3.141592653589793);
+    play.setPlayerPace(5.0);
+    play.setMoveInput(0.0, -inputMag);
+    MeshData pose;
+    Vec3 lastBody{}; bool haveLast = false;
+    struct Rec { i32 frame; i32 legAge; Vec3 anchor[2]; Vec3 authored[2]; Vec3 plant[2]; bool locked[2]; };
+    std::vector<Rec> recs;
+    i32 legAge = 0;
+    for (i32 f = 0; f < 1500; ++f) {
+      play.update(1.0 / 60.0);
+      ++legAge;
+      const Vec3 body = play.squadPosition(kPrimaryCharacter);
+      if (body.z < -6.0) {
+        play.setPlayerPosition(Vec3{0.0, 0.8, 6.0});
+        play.setAimYaw(3.141592653589793);
+        legAge = 0;
+        haveLast = false;
+        continue;
+      }
+      if (haveLast && legAge > 50) {
+        const f64 sp = (body - lastBody).length() * 60.0;
+        if (sp < 20.0) { st.speedSum += sp; ++st.speedN; }
+      }
+      lastBody = body; haveLast = true;
+      if (!play.posedCharacterMesh(kPrimaryCharacter, pose)) continue;
+      if (pose.positions.size() < static_cast<usize>(std::max(anchorVert[0], anchorVert[1])) + 1U) continue;
+      Rec rec; rec.frame = f; rec.legAge = legAge;
+      const f64 yaw = play.squadFacing(kPrimaryCharacter);
+      const f64 c = std::cos(yaw), s = std::sin(yaw);
+      WorldEditor::AnimDebugState dbg;
+      const bool haveDbg = play.animDebugState(kPrimaryCharacter, dbg);
+      for (usize foot = 0; foot < 2U; ++foot) {
+        const Vec3 local = pose.positions[static_cast<usize>(anchorVert[foot])];
+        rec.anchor[foot] = Vec3{body.x + local.x * c + local.z * s, body.y - 0.5 + local.y,
+                                body.z - local.x * s + local.z * c};
+        rec.locked[foot] = haveDbg && dbg.lockPlantValid[foot];
+        rec.authored[foot] = haveDbg ? dbg.footAnchorWorld[foot] : rec.anchor[foot];
+        rec.plant[foot] = haveDbg ? dbg.lockPlantWorld[foot] : Vec3{};
+      }
+      if (haveDbg && legAge > 50) {
+        if (dbg.gait == WorldEditor::Gait::Sprint) ++st.sprintFrames;
+        else if (dbg.gait == WorldEditor::Gait::Run) ++st.runFrames;
+        else if (dbg.gait == WorldEditor::Gait::Walk) ++st.walkFrames;
+      }
+      recs.push_back(rec);
+    }
+    for (usize i = 1; i < recs.size(); ++i) {
+      if (recs[i].frame != recs[i - 1].frame + 1 || recs[i].legAge < 50) continue;
+      for (usize foot = 0; foot < 2U; ++foot) {
+        if (!(recs[i].locked[foot] && recs[i - 1].locked[foot])) continue;
+        const f64 v = (recs[i].anchor[foot] - recs[i - 1].anchor[foot]).length() * 60.0;
+        if (v > 20.0) continue;
+        st.lockSum += v; ++st.lockN;
+        const Vec3 dd{recs[i].authored[foot].x - recs[i].plant[foot].x, 0.0,
+                      recs[i].authored[foot].z - recs[i].plant[foot].z};
+        const f64 drift = dd.length();
+        st.driftSum += drift;
+        st.driftMax = std::max(st.driftMax, drift);
+      }
+    }
+    const f64 lockMean = st.lockN ? st.lockSum / static_cast<f64>(st.lockN) : 1e300;
+    std::printf("NOTE sprintplant %s speed=%.3f gait(W/R/S)=%lld/%lld/%lld planted=%.3f (n=%lld) driftMean=%.3f driftMax=%.3f\n",
+                label, st.speedN ? st.speedSum / static_cast<f64>(st.speedN) : 0.0,
+                st.walkFrames, st.runFrames, st.sprintFrames, lockMean, st.lockN,
+                st.lockN ? st.driftSum / static_cast<f64>(st.lockN) : 0.0, st.driftMax);
+    KIMIA_REQUIRE(st.lockN >= 150);
+    KIMIA_REQUIRE(lockMean < maxLockSlide);
+    KIMIA_REQUIRE(st.driftMax < 0.40);  // inside the lock offset clamp (was 0.89 pre-fix)
+  };
+  drive(0.24, 0.10, "walk");
+  drive(0.50, 0.35, "run");
+  drive(1.00, 0.10, "sprint");
 }
 
 KIMIA_TEST(kchar_runtime_foot_ik_steps) {

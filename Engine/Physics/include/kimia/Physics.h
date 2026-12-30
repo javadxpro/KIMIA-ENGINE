@@ -125,17 +125,18 @@ struct DynamicBox {
 // `addPlane(y)` built before slopes existed: every world file and every test that
 // says "ground" keeps its old meaning, bit for bit.
 //
-// SCOPE (2026-11-01): a tilted plane is ground for spheres, dynamic boxes, the
-// continuous sweep and the ray query. Characters still step and land on the
-// y-axis model, so `characterSupported`/`characterResolveVertical`/
-// `characterBlocked`/`characterGroundBelow` deliberately ignore tilted planes —
-// walking up a slope needs its own controller work (roadmap step 1.0 follow-up),
-// and faking it here would be a claim the code cannot keep. The behaviour is
-// locked by `physics_character_ignores_tilted_plane` so it cannot drift silently.
+// SCOPE (stage 48): a tilted plane is ground for spheres, dynamic boxes, the
+// continuous sweep and the ray query — and, since stage 48, for characters
+// whose slope is walkable (normal.y >= kCharacterMaxSlopeCos): the character
+// controller snaps to plane height while grounded, so uphill/downhill/flat
+// transitions are continuous. Steeper planes remain non-footing for
+// characters (they fall past them) while staying raycast/sphere ground. The
+// behaviour is locked by the slope tests in PhysicsTests so it cannot drift
+// silently in either direction.
 struct StaticPlane {
   Vec3 normal{0.0, 1.0, 0.0};
   f64 offset = 0.0;
-  // True for the horizontal ground: the only shape characters understand.
+  // True for the horizontal ground plane (always character footing).
   bool horizontal() const { return normal.y >= 1.0 - 1e-12; }
   f64 signedDistance(const Vec3& point) const { return dot(normal, point) - offset; }
 };
@@ -154,6 +155,19 @@ struct StaticBox {
 // can never cost movement. It runs while onGround only: in mid-air a lump of
 // concrete is a wall, which is what makes jumping feel like it has weight.
 inline constexpr f64 kCharacterStepHeight = 0.35;
+
+// Stage 48 slope support: a tilted plane is character footing only while its
+// normal is shallow enough to stand and walk on (normal.y >= cos(limit)).
+// 0.5 == 60 degrees from horizontal. Steeper planes stay raycast/sphere
+// ground; characters fall past them rather than standing on a wall.
+inline constexpr f64 kCharacterMaxSlopeCos = 0.5;
+
+// How far a grounded character may snap onto a plane (up or down) in one
+// move while staying glued to continuous support (slope ascent/descent,
+// flat<->slope transitions, tread drops). Per-frame slope height changes are
+// centimetres at any walkable speed, so this absorbs surface transitions
+// only — never a fall (support further away does not snap).
+inline constexpr f64 kCharacterGroundSnap = 0.5;
 
 // How much of a character's foot must be over a surface for that surface to
 // hold it up. The obvious rule — "the character's centre must be over the box"
@@ -686,6 +700,16 @@ class PhysicsWorld {
   bool characterBlocked(const CharacterBody& character, u32 selfId, const Vec3& position) const;
   bool characterGroundBelow(const CharacterBody& character, u32 selfId, const Vec3& position, f64 maxDrop,
                             f64& outFeet) const;
+  // Stage 48: highest walkable support top (horizontal + tilted planes,
+  // boxes, dynamic boxes, other characters) under the footprint with its top
+  // inside [feet - maxDown, feet + maxUp] at `position`. `characterGroundBelow`
+  // is this with maxUp ~ 0; support checks use a hairline window both ways.
+  bool characterSupportAt(const CharacterBody& character, u32 selfId, const Vec3& position, f64 maxUp,
+                          f64 maxDown, f64& outTop) const;
+  // Plane-only variant (horizontal + walkable tilted) for the grounded snap
+  // in moveCharacter: continuous surfaces only, so box stepping keeps its
+  // up-across-down path untouched.
+  bool characterPlaneSupportAt(const Vec3& position, f64 feetY, f64 maxUp, f64 maxDown, f64& outTop) const;
   // `startPosition` is where the move began (before the wall-slide), so the
   // step attempt replays the same dt from the same place rather than adding a
   // second helping of movement on top of the slide.

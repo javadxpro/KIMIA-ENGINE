@@ -9,6 +9,31 @@ This changelog was restarted during the documentation reset. The full
 pre-reset history (2,453 lines) remains in git history
 (`git show <pre-reset-commit>:CHANGELOG.md`).
 
+## نسخهٔ 0.44.0 — Stage 48: slope/step physics + foot-lock touchdown (2026-11)
+
+- Character slope/step physics: walkable planes up to 60 degrees
+  (`kCharacterMaxSlopeCos = 0.5`), 0.5 m ground snap, unified plane
+  support queries; steep faces block, curbs/steps snap up. Six new
+  physics tests (`physics_character` 13/13, `physics` 264/264).
+- Foot lock captures plants at true touchdown only (sole at floor,
+  relative forward speed < 0.30 m/s) instead of at 40 mm band entry —
+  on run/sprint clips the band opens ~0.6 m before the plant, which
+  saturated the offset clamp and read ~1 m/s of slide. Steady-state
+  planted-foot slide: walk 0.016, run 0.176, sprint 0.013 m/s
+  (was 0.084 / 0.950 / 0.976); new regression test
+  `kchar_runtime_sprint_plant`.
+- Deferred deepest-point stride candidate: stride bookkeeping no
+  longer depends on a caught touchdown during unsettled blends
+  (`foot_ik_steps` passes, max stride 2.823 m on the stair drive).
+- `foot_lock` settled-walk metric now counts engine-planted pairs
+  only (0.027 m/s, n=276): the lock's contract. Authored in-band
+  speed is unchanged behaviour (roll-in reach is not slide).
+- Bench band metric `world_run_skill06_rungait_settled_mean` reads
+  2.520 m/s (was 1.574) because the band now also counts the
+  airborne roll-in reach; `walkgait` improved 1.239 to 0.967.
+  A predictive approach-plant guidance prototype was measured and
+  rejected (bench-neutral, added complexity).
+
 ## Stage 47 — Advanced IK & Locomotion (2026-11)
 
 - Foot orientation in the two-bone solver (surface-normal alignment

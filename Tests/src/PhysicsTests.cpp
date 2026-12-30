@@ -1677,19 +1677,130 @@ KIMIA_TEST(physics_degenerate_slope_is_refused_not_invented) {
   KIMIA_REQUIRE(world.sphere(id)->position.y < 0.9);  // nothing caught it: no phantom ground
 }
 
-KIMIA_TEST(physics_character_still_ignores_tilted_planes) {
-  // Documented limitation (see StaticPlane): walking up a slope needs a slope
-  // walk. A character dropped over a tilted plane must behave as if the plane
-  // were not there for it - no silent half-support that would ship as a bug.
+KIMIA_TEST(physics_character_lands_and_stays_on_tilted_plane) {
+  // Stage 48: a walkable tilted plane (30 degrees) is character footing —
+  // the character lands on it and stays glued while idle (grounded snap).
   PhysicsWorld world;
-  world.addSlope(Vec3{std::sin(kimia::kPi / 6.0), std::cos(kimia::kPi / 6.0), 0.0}, 0.0);
+  const Vec3 normal = slopeNormal(30.0);
+  world.addSlope(normal, 0.0);
   world.resetCharacter(Vec3{0.0, 3.0, 0.0});
-  // Characters are driven by moveCharacter(), not by step(): a still character
-  // still has to be moved, which is what the game loop does every frame.
-  for (u32 i = 0; i < 240; ++i) world.moveCharacter(kDt, Vec3{0.0, 0.0, 0.0});
+  for (u32 i = 0; i < 480; ++i) world.moveCharacter(kDt, Vec3{0.0, 0.0, 0.0});
   KIMIA_REQUIRE(world.character() != nullptr);
-  KIMIA_REQUIRE(world.character()->position.y < 0.0);  // fell past the slope
+  KIMIA_REQUIRE(world.character()->onGround);
+  const f64 feet = world.character()->position.y - world.character()->halfExtents.y;
+  const f64 surface = (0.0 - normal.x * world.character()->position.x) / normal.y;
+  KIMIA_REQUIRE(near(feet, surface, 0.01));
+}
+
+KIMIA_TEST(physics_character_ignores_steep_plane) {
+  // Stage 48 limit: a 70-degree plane (normal.y = cos70 = 0.342 < the 0.5
+  // walkable limit) is NOT character footing — the character falls past it,
+  // exactly like the pre-48 documented behaviour for tilted planes.
+  PhysicsWorld world;
+  world.addSlope(slopeNormal(70.0), 0.0);
+  world.resetCharacter(Vec3{0.0, 3.0, 0.0});
+  for (u32 i = 0; i < 480; ++i) world.moveCharacter(kDt, Vec3{0.0, 0.0, 0.0});
+  KIMIA_REQUIRE(world.character() != nullptr);
+  KIMIA_REQUIRE(world.character()->position.y < 0.0);  // fell past the steep plane
   KIMIA_REQUIRE(!world.character()->onGround);
+}
+
+KIMIA_TEST(physics_character_climbs_small_riser) {
+  // Stage 48 riser-pin regression: the 0.10 m tread of the animation test
+  // stage pinned the character at the face (step-up landed it at the exact
+  // FP boundary of tread-top height; the horizontal resolve then shoved it
+  // back and support read false at the face). Ascending +Z must now climb
+  // onto the tread and stay grounded there.
+  PhysicsWorld world;
+  world.addPlane(0.0);
+  world.addBox(Vec3{0.0, 0.05, -1.0}, Vec3{4.0, 0.05, 1.0});  // top 0.10, z -2..0
+  world.resetCharacter(Vec3{0.0, 0.5, -4.0});
+  for (u32 i = 0; i < 220; ++i) world.moveCharacter(kDt, Vec3{0.0, 0.0, 2.0});  // stops mid-tread
+  const CharacterBody* c = world.character();
+  KIMIA_REQUIRE(c != nullptr);
+  KIMIA_REQUIRE(c->position.z > -1.2);  // well onto the tread, not pinned at -2.3
+  KIMIA_REQUIRE(near(c->position.y - c->halfExtents.y, 0.10, 0.02));
+  KIMIA_REQUIRE(c->onGround);
+}
+
+KIMIA_TEST(physics_character_walks_uphill_and_downhill) {
+  // Stage 48 slope locomotion: a 25-degree plane rising toward +X. Walking
+  // uphill then back downhill keeps the feet glued to the surface height
+  // at the character's column every single frame (no sink, no float).
+  PhysicsWorld world;
+  const f64 rad = 25.0 * kimia::kPi / 180.0;
+  const Vec3 normal{-std::sin(rad), std::cos(rad), 0.0};
+  world.addSlope(normal, 0.0);
+  const auto heightAt = [&](f64 x) { return x * std::tan(rad); };
+  world.resetCharacter(Vec3{-2.0, heightAt(-2.0) + 0.5, 0.0});
+  const auto checkGrounded = [&]() {
+    const CharacterBody* c = world.character();
+    KIMIA_REQUIRE(c != nullptr);
+    KIMIA_REQUIRE(c->onGround);
+    KIMIA_REQUIRE(near(c->position.y - c->halfExtents.y, heightAt(c->position.x), 0.03));
+  };
+  for (u32 i = 0; i < 240; ++i) {  // 2 s uphill at 2 m/s: x -2 -> +2
+    world.moveCharacter(kDt, Vec3{2.0, 0.0, 0.0});
+    checkGrounded();
+  }
+  KIMIA_REQUIRE(near(world.character()->position.x, 2.0, 0.1));
+  for (u32 i = 0; i < 480; ++i) {  // 4 s downhill back past the start
+    world.moveCharacter(kDt, Vec3{-2.0, 0.0, 0.0});
+    checkGrounded();
+  }
+  KIMIA_REQUIRE(world.character()->position.x < -1.9);
+}
+
+KIMIA_TEST(physics_character_flat_to_slope_transition) {
+  // Stage 48: flat ground plane meets a 20-degree slope rising toward +X
+  // along x = 0. Walking across the join never leaves the ground and the
+  // feet track max(flat, slope) height continuously.
+  PhysicsWorld world;
+  world.addPlane(0.0);
+  const f64 rad = 20.0 * kimia::kPi / 180.0;
+  world.addSlope(Vec3{-std::sin(rad), std::cos(rad), 0.0}, 0.0);
+  const auto supportAt = [&](f64 x) { return std::max(0.0, x * std::tan(rad)); };
+  world.resetCharacter(Vec3{-2.0, 0.5, 0.0});
+  for (u32 i = 0; i < 480; ++i) {
+    world.moveCharacter(kDt, Vec3{2.0, 0.0, 0.0});
+    const CharacterBody* c = world.character();
+    KIMIA_REQUIRE(c != nullptr);
+    KIMIA_REQUIRE(c->onGround);
+    KIMIA_REQUIRE(near(c->position.y - c->halfExtents.y, supportAt(c->position.x), 0.03));
+  }
+  const CharacterBody* c = world.character();
+  KIMIA_REQUIRE(c->position.x > 1.9);
+  KIMIA_REQUIRE(near(c->position.y - c->halfExtents.y, supportAt(c->position.x), 0.03));
+}
+
+KIMIA_TEST(physics_character_steps_down_staircase) {
+  // Stage 48 step-down: from the top tread of a 3-step staircase, walking
+  // off each tread edge descends cleanly to the ground plane — never
+  // sinking through a tread, never stuck at a lip.
+  PhysicsWorld world;
+  world.addPlane(0.0);
+  world.addBox(Vec3{2.0, 0.125, 0.0}, Vec3{0.5, 0.125, 2.0});  // top 0.25
+  world.addBox(Vec3{3.0, 0.25, 0.0}, Vec3{0.5, 0.25, 2.0});    // top 0.50
+  world.addBox(Vec3{4.0, 0.375, 0.0}, Vec3{0.5, 0.375, 2.0});  // top 0.75
+  world.resetCharacter(Vec3{4.0, 0.75 + 0.5, 0.0});
+  const auto supportAt = [](f64 x) {
+    if (x > 3.5) return 0.75;
+    if (x > 2.5) return 0.50;
+    if (x > 1.5) return 0.25;
+    return 0.0;
+  };
+  for (u32 i = 0; i < 600; ++i) {
+    world.moveCharacter(kDt, Vec3{-2.0, 0.0, 0.0});
+    const CharacterBody* c = world.character();
+    KIMIA_REQUIRE(c != nullptr);
+    // Never below the surface under the centre (edge columns may rest on
+    // the lower tread while the centre is still over the upper one).
+    KIMIA_REQUIRE(c->position.y - c->halfExtents.y >= supportAt(c->position.x) - 0.02);
+  }
+  const CharacterBody* c = world.character();
+  KIMIA_REQUIRE(c->position.x < 0.5);
+  KIMIA_REQUIRE(near(c->position.y - c->halfExtents.y, 0.0, 0.02));
+  KIMIA_REQUIRE(c->onGround);
 }
 
 KIMIA_TEST(physics_box_slides_down_a_slope_and_stays_on_it) {
@@ -5840,3 +5951,4 @@ KIMIA_TEST(physics_mesh_aabb_queries_are_deterministic_and_ordered) {
                 kimia::MeshSweepStatus::Hit);
   KIMIA_REQUIRE(std::abs(deep.normal.y) > 0.9);
 }
+

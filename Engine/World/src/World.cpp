@@ -564,6 +564,8 @@ bool WorldEditor::animDebugState(u32 id, AnimDebugState& out) const {
     out.warpOffsetWorld = Vec3{mx * c + mz * s, 0.0, -mx * s + mz * c};
   }
   out.strideScale = anim.strideScale;
+  out.rootSpeed = anim.rootSpeed;
+  out.playbackSpeed = anim.speed;
   out.strideLength[0] = anim.strideLength[0];
   out.strideLength[1] = anim.strideLength[1];
   out.rootDropY = anim.rootDropY;
@@ -991,6 +993,10 @@ void WorldEditor::setupFootLock(CharacterAnimation& anim, const EntityData& role
   anim.lockOffsetModel = Vec3{};
   anim.lockPlantedValid[0] = anim.lockPlantedValid[1] = false;
   anim.lockGain[0] = anim.lockGain[1] = 0.0;
+  anim.lockPrevAnchorValid[0] = anim.lockPrevAnchorValid[1] = false;
+  anim.lockCandValid[0] = anim.lockCandValid[1] = false;
+  anim.lockCandBestY[0] = anim.lockCandBestY[1] = 1e300;
+  anim.lockPrevContact[0] = anim.lockPrevContact[1] = false;
   anim.lockLastValid = false;
   anim.ikWeight[0] = anim.ikWeight[1] = 0.0;
   anim.ikValid[0] = anim.ikValid[1] = false;
@@ -1127,6 +1133,8 @@ void WorldEditor::setupFootLock(CharacterAnimation& anim, const EntityData& role
   for (usize f = 0; f < footCount; ++f) {
     f64 minY = 1e300;
     for (const f64 y : footY[f]) minY = std::min(minY, y);
+    // Stage 48: true-touchdown height for the plant gate (see World.h).
+    anim.lockTouchY[f] = minY + 0.012;
     bool inRun = false;
     f64 runStart = 0.0;
     for (i32 s = 0; s < kSamples; ++s) {
@@ -1364,8 +1372,10 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
     if (dx * dx + dz * dz > 0.25 || std::abs(dyaw) > 0.6) {
       anim.lockPlantedValid[0] = anim.lockPlantedValid[1] = false;
       anim.lockGain[0] = anim.lockGain[1] = 0.0;
+      anim.lockPrevAnchorValid[0] = anim.lockPrevAnchorValid[1] = false;
     }
   }
+  const Vec3 prevBodyPos = anim.lockLastBodyPos;  // stage 48: for the touchdown velocity gate
   anim.lockLastBodyPos = bodyPos;
   {  // Phase 47 root-motion trail (debug): fixed ring, no allocation.
     anim.rootTrailBuf[anim.rootTrailHead] = bodyPos;
@@ -1445,7 +1455,47 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
     anim.dbgAnchorWorld[f] = anchorWorld;
     anim.dbgAnchorValid[f] = true;
     const bool contact = inContact(f);
-    if (contact && !anim.lockPlantedValid[f]) {
+    // Stage 48 true-touchdown gate: the 40 mm contact band opens well
+    // before the foot plants on run/sprint clips (probe-measured clip
+    // space: the anchor is still rolling in forward at ~5-6 m/s relative
+    // speed when the band opens, up to ~0.6 m short of its planted spot).
+    // Capturing the plant at window entry anchored the foot mid-flight;
+    // the approach drift then saturated the lock offset clamp and the
+    // residual read as ~1 m/s of slide at run/sprint speeds. Capture only
+    // once the anchor is at its floor height AND its root-relative forward
+    // speed has died (roll-in complete).
+    bool touchdown = false;
+    if (anim.lockPrevAnchorValid[f] && seconds > 0.0) {
+      const Vec3 bodyVel{(bodyPos.x - prevBodyPos.x) / seconds, 0.0,
+                         (bodyPos.z - prevBodyPos.z) / seconds};
+      const Vec3 relVel{(anchorWorld.x - anim.lockPrevAnchorWorld[f].x) / seconds - bodyVel.x, 0.0,
+                        (anchorWorld.z - anim.lockPrevAnchorWorld[f].z) / seconds - bodyVel.z};
+      const f64 fwdRel = relVel.x * s + relVel.z * c;
+      const bool atFloor = anchorModel.y <= anim.lockTouchY[f] && fwdRel < 0.30;
+      touchdown = contact && atFloor;
+      // Deferred candidate (stride bookkeeping under gait flicker): the
+      // deepest anchor sample since the foot left swing. The velocity
+      // gate above starves during unsettled blends on the steps descent
+      // (blended poses rarely satisfy it), but the deepest point of each
+      // stance is stable — successive deepest points differ by the true
+      // stride length even when each sits short of the exact plant.
+      if (anchorModel.y <= anim.lockTouchY[f] + 0.04 && anchorModel.y < anim.lockCandBestY[f]) {
+        anim.lockCandWorld[f] = anchorWorld;
+        anim.lockCandValid[f] = true;
+        anim.lockCandBestY[f] = anchorModel.y;
+      }
+    }
+    // Candidate expires once the foot is clearly swinging (well above its
+    // floor height) — NOT on window rising edges: settled flicker during
+    // gait changes toggles contact mid-stance and would wipe the candidate
+    // before the window-end deferred record ever sees it (probe-measured).
+    if (anchorModel.y > anim.lockTouchY[f] + 0.15) {
+      anim.lockCandValid[f] = false;
+      anim.lockCandBestY[f] = 1e300;
+    }
+    anim.lockPrevAnchorWorld[f] = anchorWorld;
+    anim.lockPrevAnchorValid[f] = true;
+    if (touchdown && !anim.lockPlantedValid[f]) {
       // Phase 47 stride length: distance from this foot's previous plant
       // (same foot, previous stance) — a measured quantity, not a model.
       if (anim.dbgStridePrevValid[f]) {
@@ -1468,6 +1518,21 @@ void WorldEditor::updateFootLock(CharacterAnimation& anim, u32 id, const assets:
       anim.lockGain[f] = std::max(0.0, anim.lockGain[f] - (seconds > 0.0 ? seconds / 0.06 : 1.0));
       if (anim.lockGain[f] <= 0.0) anim.lockPlantedValid[f] = false;
     }
+    // Stage 48 deferred stride bookkeeping: the window just ended without
+    // a live plant (blend unsettled through touchdown) — record the
+    // candidate as the previous plant for stride measurement. No lock
+    // force: gain is already decaying and the foot has left the ground.
+    if (!contact && anim.lockPrevContact[f] && !anim.lockPlantedValid[f] && anim.lockCandValid[f]) {
+      if (anim.dbgStridePrevValid[f]) {
+        const Vec3 between{anim.lockCandWorld[f].x - anim.dbgStridePrevPlant[f].x, 0.0,
+                           anim.lockCandWorld[f].z - anim.dbgStridePrevPlant[f].z};
+        const f64 d = between.length();
+        if (d > 0.01 && d < 5.0) anim.strideLength[f] = d;
+      }
+      anim.dbgStridePrevPlant[f] = anim.lockCandWorld[f];
+      anim.dbgStridePrevValid[f] = true;
+    }
+    anim.lockPrevContact[f] = contact;
     if (anim.lockPlantedValid[f] && anim.lockGain[f] > 0.0) {
       Vec3 delta{anim.lockPlanted[f].x - anchorWorld.x, 0.0, anim.lockPlanted[f].z - anchorWorld.z};
       // Clamp (never reject: rejecting would snap the offset to zero in one

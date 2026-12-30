@@ -878,6 +878,8 @@ class WorldEditor {
     f64 warpYawOffset = 0.0;  // phase 47 yaw warp component (rad)
     f64 strideScale = 1.0;
     f64 strideLength[2] = {0.0, 0.0};  // phase 47 measured plant-to-plant (m)
+    f64 rootSpeed = 0.0;       // stage 48: extracted clip root speed (m/s)
+    f64 playbackSpeed = 0.0;   // stage 48: animator rate currently applied
     f64 rootDropY = 0.0;
     // Phase 47 additions: surface normals at the anchors, knee positions,
     // achieved flexion, penetration, pole directions, pelvis tilt/step.
@@ -1679,6 +1681,26 @@ class WorldEditor {
     f64 lockClipDuration = 0.0;
     Vec3 lockPlanted[2]{};  // world XZ captured at strike (y unused)
     bool lockPlantedValid[2] = {false, false};
+    // Stage 48: true-touchdown gate. lockTouchY is the bind-sampled anchor
+    // floor + 12 mm (model space); a plant is captured only when the anchor
+    // is at/below it AND its root-relative forward speed has died (the
+    // roll-in). Capturing at window entry (40 mm band) anchors the foot up
+    // to ~0.6 m before its planted spot on run/sprint clips — the drift
+    // saturated the offset clamp and read as ~1 m/s slide (probe-measured).
+    f64 lockTouchY[2] = {1e300, 1e300};
+    Vec3 lockPrevAnchorWorld[2]{};
+    bool lockPrevAnchorValid[2] = {false, false};
+    // Stage 48 deferred plant candidate: last frame the anchor sat at
+    // floor height with roll-in complete (touchdown gate conditions,
+    // regardless of blend/contact). When a gait flicker keeps the blend
+    // unsettled through every touchdown moment (steps descent measured:
+    // 13 gait changes in 600 frames, live captures ~2), the live capture
+    // never fires and stride measurement starves. At window end the
+    // candidate feeds stride bookkeeping only — never lock force.
+    Vec3 lockCandWorld[2]{};
+    bool lockCandValid[2] = {false, false};
+    f64 lockCandBestY[2] = {1e300, 1e300};  // deepest anchor height since swing (candidate quality)
+    bool lockPrevContact[2] = {false, false};
     f64 lockGain[2] = {0.0, 0.0};
     Vec3 lockOffsetModel{};  // root translation applied in posedCharacterMesh
     Vec3 lockRelease{};      // stale offset faded out after a rebind

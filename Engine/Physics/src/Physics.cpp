@@ -1138,6 +1138,17 @@ bool characterBoxOverlaps(const Vec3& aPosition, const Vec3& aHalf, const Vec3& 
          std::abs(aPosition.z - bPosition.z) < aHalf.z + bHalf.z;
 }
 
+// Stage 48 slope helpers: a tilted plane is character footing only while
+// walkable (see kCharacterMaxSlopeCos); its surface height at a column is
+// where dot(normal, p) == offset meets that column.
+bool characterPlaneWalkable(const StaticPlane& plane) {
+  return plane.normal.y >= kCharacterMaxSlopeCos;
+}
+
+f64 characterPlaneHeightAt(const StaticPlane& plane, f64 x, f64 z) {
+  return (plane.offset - plane.normal.x * x - plane.normal.z * z) / plane.normal.y;
+}
+
 // How deep the character's box is inside `box` along one axis. <= 0 means the
 // two are apart on that axis.
 f64 characterAxisOverlap(const Vec3& position, const Vec3& half, const Vec3& boxCenter, const Vec3& boxHalf,
@@ -1161,6 +1172,16 @@ f64 characterAxisOverlap(const Vec3& position, const Vec3& half, const Vec3& box
 void characterResolveAxis(CharacterBody& character, const Vec3& boxCenter, const Vec3& boxHalf, i32 axis,
                           f64 before) {
   if (!characterBoxOverlaps(character.position, character.halfExtents, boxCenter, boxHalf)) return;
+  if (axis != 1) {
+    // Standing on this box's top face is not hitting its side. At the exact
+    // floating-point boundary (feet == tread top) strict overlap can still
+    // report a hair of penetration, and resolving it shoves a character that
+    // just stepped up back off the tread to the riser face — every frame,
+    // with step-up then never re-triggering because support reads false at
+    // the face (stage 48 riser-pin fix, reproduced with a 0.10 m tread).
+    const f64 feet = character.position.y - character.halfExtents.y;
+    if (feet >= boxCenter.y + boxHalf.y - 1e-4) return;
+  }
   const f64 overlap =
       characterAxisOverlap(character.position, character.halfExtents, boxCenter, boxHalf, axis);
   if (overlap <= 0.0) return;
@@ -1262,32 +1283,72 @@ void chargeCharacterPair(CharacterBody& a, CharacterBody& b, const Vec3& out, f6
 // top face is under the character's center, or ANOTHER character's head —
 // standing on a team-mate is legal, it just has to be stable.)
 bool PhysicsWorld::characterSupported(const CharacterBody& character, u32 selfId) const {
-  const f64 feet = character.position.y - character.halfExtents.y;
-  for (const auto& pair : planes_) {
-    if (!pair.second.horizontal()) continue;  // see StaticPlane: characters have no slope walk yet
-    if (std::abs(feet - pair.second.offset) <= 1e-6) return true;
-  }
-  constexpr f64 kSupportTolerance = 1e-4;
-  // The character's foot print, not its centre: see kCharacterGroundOverlap.
-  const auto supportedByBox = [&character, feet](const Vec3& center, const Vec3& half) {
-    if (std::abs(feet - (center.y + half.y)) > kSupportTolerance) return false;
-    const f64 reachX = half.x + character.halfExtents.x - kCharacterGroundOverlap;
-    const f64 reachZ = half.z + character.halfExtents.z - kCharacterGroundOverlap;
-    if (std::abs(character.position.x - center.x) > reachX) return false;
-    if (std::abs(character.position.z - center.z) > reachZ) return false;
-    return true;
+  f64 top = 0.0;
+  return characterSupportAt(character, selfId, character.position, 1e-4, 1e-4, top);
+}
+
+bool PhysicsWorld::characterSupportAt(const CharacterBody& character, u32 selfId, const Vec3& position,
+                                      f64 maxUp, f64 maxDown, f64& outTop) const {
+  const f64 feet = position.y - character.halfExtents.y;
+  bool found = false;
+  f64 best = 0.0;
+  const auto consider = [&](f64 top, f64 centerX, f64 centerZ, f64 halfX, f64 halfZ) {
+    if (top < feet - maxDown || top > feet + maxUp) return;
+    // Under the foot print: see kCharacterGroundOverlap.
+    const f64 reachX = halfX + character.halfExtents.x - kCharacterGroundOverlap;
+    const f64 reachZ = halfZ + character.halfExtents.z - kCharacterGroundOverlap;
+    if (std::abs(position.x - centerX) > reachX) return;
+    if (std::abs(position.z - centerZ) > reachZ) return;
+    if (found && top <= best) return;
+    best = top;
+    found = true;
   };
+  for (const auto& pair : planes_) {
+    if (pair.second.horizontal()) {
+      consider(pair.second.offset, position.x, position.z, 1.0, 1.0);
+    } else if (characterPlaneWalkable(pair.second)) {
+      // Stage 48: walkable tilted planes support at their surface height
+      // under this column; steep planes are not character footing.
+      consider(characterPlaneHeightAt(pair.second, position.x, position.z), position.x, position.z, 1.0, 1.0);
+    }
+  }
   for (const auto& pair : boxes_) {
-    if (supportedByBox(pair.second.center, pair.second.halfExtents)) return true;
+    consider(pair.second.center.y + pair.second.halfExtents.y, pair.second.center.x, pair.second.center.z,
+             pair.second.halfExtents.x, pair.second.halfExtents.z);
   }
   for (const auto& pair : dynamicBoxes_) {
-    if (supportedByBox(pair.second.position, pair.second.halfExtents)) return true;
+    consider(pair.second.position.y + pair.second.halfExtents.y, pair.second.position.x,
+             pair.second.position.z, pair.second.halfExtents.x, pair.second.halfExtents.z);
   }
   for (const auto& pair : characters_) {
     if (pair.first == selfId) continue;
-    if (supportedByBox(pair.second.position, pair.second.halfExtents)) return true;
+    consider(pair.second.position.y + pair.second.halfExtents.y, pair.second.position.x,
+             pair.second.position.z, pair.second.halfExtents.x, pair.second.halfExtents.z);
   }
-  return false;
+  outTop = best;
+  return found;
+}
+
+bool PhysicsWorld::characterPlaneSupportAt(const Vec3& position, f64 feetY, f64 maxUp, f64 maxDown,
+                                           f64& outTop) const {
+  bool found = false;
+  f64 best = 0.0;
+  for (const auto& pair : planes_) {
+    f64 top = 0.0;
+    if (pair.second.horizontal()) {
+      top = pair.second.offset;
+    } else if (characterPlaneWalkable(pair.second)) {
+      top = characterPlaneHeightAt(pair.second, position.x, position.z);
+    } else {
+      continue;
+    }
+    if (top < feetY - maxDown || top > feetY + maxUp) continue;
+    if (found && top <= best) continue;
+    best = top;
+    found = true;
+  }
+  outTop = best;
+  return found;
 }
 
 // --- Characters ---
@@ -1400,9 +1461,26 @@ void PhysicsWorld::characterResolveVertical(CharacterBody& character, u32 selfId
   character.position.y += character.velocity.y * dt;
   if (falling) {
     for (const auto& pair : planes_) {
-      if (!pair.second.horizontal()) continue;  // see StaticPlane: characters have no slope walk yet
+      if (!pair.second.horizontal()) continue;  // tilted planes land below
       if (character.position.y - character.halfExtents.y < pair.second.offset) {
         character.position.y = pair.second.offset + character.halfExtents.y;
+        character.velocity.y = 0.0;
+        character.onGround = true;
+        ++character.collisionCount;
+      }
+    }
+    // Stage 48: land on walkable tilted planes when the feet end the step
+    // at-or-below the surface within snap range — covering both a fall
+    // crossing the surface and a horizontal move into a rising slope while
+    // not yet flagged grounded (the spawn/launch frame). The snap window
+    // keeps deep-from-below approaches (jumping up through the plane) from
+    // teleporting on top.
+    for (const auto& pair : planes_) {
+      if (pair.second.horizontal() || !characterPlaneWalkable(pair.second)) continue;
+      const f64 top = characterPlaneHeightAt(pair.second, character.position.x, character.position.z);
+      const f64 feet = character.position.y - character.halfExtents.y;
+      if (feet < top && feet >= top - kCharacterGroundSnap) {
+        character.position.y = top + character.halfExtents.y;
         character.velocity.y = 0.0;
         character.onGround = true;
         ++character.collisionCount;
@@ -1424,8 +1502,17 @@ void PhysicsWorld::characterResolveVertical(CharacterBody& character, u32 selfId
 
 bool PhysicsWorld::characterBlocked(const CharacterBody& character, u32 selfId, const Vec3& position) const {
   for (const auto& pair : planes_) {
-    if (!pair.second.horizontal()) continue;  // see StaticPlane: characters have no slope walk yet
-    if (position.y - character.halfExtents.y < pair.second.offset) return true;
+    if (pair.second.horizontal()) {
+      if (position.y - character.halfExtents.y < pair.second.offset) return true;
+    } else if (characterPlaneWalkable(pair.second)) {
+      // Stage 48: inside a walkable slope surface is blocked (headroom).
+      // Steep planes are not character solid and never block. The hair of
+      // tolerance matters: a snapped position computes feet == top through
+      // one division, and round-off must not read as "inside the slope"
+      // (that intermittently rejected the grounded snap on descents).
+      const f64 top = characterPlaneHeightAt(pair.second, position.x, position.z);
+      if (position.y - character.halfExtents.y < top - 1e-4) return true;
+    }
   }
   const auto blockedByBox = [&character, &position](const Vec3& center, const Vec3& half) {
     return characterBoxOverlaps(position, character.halfExtents, center, half);
@@ -1445,41 +1532,9 @@ bool PhysicsWorld::characterBlocked(const CharacterBody& character, u32 selfId, 
 
 bool PhysicsWorld::characterGroundBelow(const CharacterBody& character, u32 selfId, const Vec3& position,
                                         f64 maxDrop, f64& outFeet) const {
-  constexpr f64 kTolerance = 1e-6;
-  const f64 feet = position.y - character.halfExtents.y;
-  bool found = false;
-  f64 best = 0.0;
-  const auto consider = [&](f64 top, f64 centerX, f64 centerZ, f64 halfX, f64 halfZ) {
-    if (top > feet + kTolerance) return;  // that surface is above the feet
-    if (top < feet - maxDrop) return;     // further down than we may drop
-    // Under the foot print: see kCharacterGroundOverlap.
-    const f64 reachX = halfX + character.halfExtents.x - kCharacterGroundOverlap;
-    const f64 reachZ = halfZ + character.halfExtents.z - kCharacterGroundOverlap;
-    if (std::abs(position.x - centerX) > reachX) return;
-    if (std::abs(position.z - centerZ) > reachZ) return;
-    if (found && top <= best) return;
-    best = top;
-    found = true;
-  };
-  for (const auto& pair : planes_) {
-    if (!pair.second.horizontal()) continue;  // see StaticPlane: characters have no slope walk yet
-    consider(pair.second.offset, position.x, position.z, 1.0, 1.0);
-  }
-  for (const auto& pair : boxes_) {
-    consider(pair.second.center.y + pair.second.halfExtents.y, pair.second.center.x, pair.second.center.z,
-             pair.second.halfExtents.x, pair.second.halfExtents.z);
-  }
-  for (const auto& pair : dynamicBoxes_) {
-    consider(pair.second.position.y + pair.second.halfExtents.y, pair.second.position.x,
-             pair.second.position.z, pair.second.halfExtents.x, pair.second.halfExtents.z);
-  }
-  for (const auto& pair : characters_) {
-    if (pair.first == selfId) continue;
-    consider(pair.second.position.y + pair.second.halfExtents.y, pair.second.position.x,
-             pair.second.position.z, pair.second.halfExtents.x, pair.second.halfExtents.z);
-  }
-  outFeet = best;
-  return found;
+  // Stage 48: GroundBelow is SupportAt with no upward allowance (a surface
+  // above the feet is something to step onto, not ground below it).
+  return characterSupportAt(character, selfId, position, 1e-6, maxDrop, outFeet);
 }
 
 bool PhysicsWorld::characterStepUp(CharacterBody& character, u32 selfId, f64 dt, const Vec3& desiredVelocity,
@@ -1541,6 +1596,23 @@ void PhysicsWorld::moveCharacter(u32 id, f64 dt, const Vec3& desiredVelocity) {
   const Vec3 startPosition = character.position;
   characterCollideAndSlide(character, id, dt);
   characterResolveVertical(character, id, dt);
+  // Stage 48 grounded snap: a character that was grounded stays glued to
+  // continuous plane support (slope ascent/descent, flat<->slope joins)
+  // instead of sinking a frame into the slope or floating off it. Planes
+  // only — box stepping below keeps its tested up-across-down path — and
+  // the blocked check refuses snaps into ceilings or through treads.
+  if (character.onGround) {
+    const f64 feet = character.position.y - character.halfExtents.y;
+    f64 top = 0.0;
+    if (characterPlaneSupportAt(character.position, feet, kCharacterGroundSnap, kCharacterGroundSnap, top)) {
+      CharacterBody snapped = character;
+      snapped.position.y = top + snapped.halfExtents.y;
+      if (!characterBlocked(snapped, id, snapped.position)) {
+        character.position.y = snapped.position.y;
+        character.velocity.y = 0.0;
+      }
+    }
+  }
   // Stepping (phase 4): something stopped the ground move short — try to walk up
   // over it instead of into it.
   if (wasGrounded && character.stepHeight > 0.0 && character.collisionCount > 0U) {
