@@ -888,6 +888,15 @@ class WorldEditor {
     Vec3 poleDirWorld[2]{};
     f64 flexionDeg[2] = {0.0, 0.0};
     f64 penetration[2] = {0.0, 0.0};
+    // Phase 48 arm IK mirror: caller targets/weights, engagement, and the
+    // achieved hand tips with elbow flexion.
+    Vec3 armTargetWorld[2]{};
+    bool armTargetSet[2] = {false, false};
+    f64 armWeight[2] = {0.0, 0.0};
+    bool armEngaged[2] = {false, false};
+    Vec3 armAnchorWorld[2]{};
+    bool armAnchorValid[2] = {false, false};
+    f64 armFlexionDeg[2] = {0.0, 0.0};
     bool supportValid[2] = {false, false};
     f64 pelvisTiltRoll = 0.0;
     f64 pelvisTiltPitch = 0.0;
@@ -928,6 +937,18 @@ class WorldEditor {
   // The skinned pose for a frame, in the character's own bone order. False
   // whenever there is nothing to deform — the caller keeps its old figure.
   bool posedCharacterMesh(u32 id, MeshData& out);
+
+  // Phase 48 arm IK: caller-driven world-space hand targets (a goalkeeper
+  // reaching for a cross, a hand steadying on a ledge). side 0 is the
+  // character's left arm (+X in bind), 1 the right. `weight` is the desired
+  // engagement 0..1; the engine ramps the actual engagement smoothly
+  // (~90 ms attack, ~160 ms release) and clamps the target to the arm's
+  // reach, so an unreachable point yields the closest legal pose instead
+  // of a stretched limb. Targets persist across gait rebinds until
+  // cleared; a character without a hand chain simply never engages.
+  // Engagement is quality-gated like foot IK (off at AnimQuality::Low).
+  void setArmIkTarget(u32 characterId, usize side, Vec3 worldPos, f64 weight);
+  void clearArmIkTarget(u32 characterId, usize side);
 
   enum class GameEvent { Shot, Kick, Pass, Save, Holed, Goal, RoundOver, Whistle, Tackle, Trick };
   std::vector<GameEvent> drainEvents();
@@ -1728,6 +1749,29 @@ class WorldEditor {
     Vec3 ikTargetWorld[2]{};
     f64 ikWeight[2] = {0.0, 0.0};
     bool ikValid[2] = {false, false};
+    // Phase 48 arm IK: caller-set world hand targets solved on the arm
+    // chains (root = the hand bone's parent, i.e. the upper-arm/shoulder
+    // joint; mid = the hand bone itself at the elbow) in
+    // posedCharacterMesh. Discovery mirrors the foot setup ("hand" token,
+    // discovered in setupFootLock). Targets and desired weights are
+    // caller-owned and survive gait rebinds; armWeight ramps engagement
+    // in updateCharacterAnimation, armPoleWorld is the smoothed elbow pole
+    // (backward from facing). armReach is the bind chain length used for
+    // the reach clamp; armValid says a solve is armed this frame.
+    i32 armChainRoot[2] = {-1, -1};
+    i32 armMidBone[2] = {-1, -1};
+    i32 armAnchorVert[2] = {-1, -1};
+    Vec3 armEndRest[2]{};    // hand-tip anchor bind position (skeleton space)
+    f64 armReach[2] = {0.0, 0.0};
+    Vec3 armTargetWorld[2]{};
+    f64 armTargetWeight[2] = {0.0, 0.0};  // desired engagement 0..1
+    bool armTargetSet[2] = {false, false};
+    f64 armWeight[2] = {0.0, 0.0};        // ramped engagement 0..1
+    bool armValid[2] = {false, false};
+    Vec3 armPoleWorld[2]{};
+    Vec3 dbgArmAnchorWorld[2]{};
+    bool dbgArmAnchorValid[2] = {false, false};
+    f64 dbgArmFlexionDeg[2] = {0.0, 0.0};
     // Phase 46 pelvis drop: when a planting foot penetrates beyond the
     // leg's reach (tread edges), the root lowers so IK can honour the
     // surface. Smoothed here, applied with the lock offset.

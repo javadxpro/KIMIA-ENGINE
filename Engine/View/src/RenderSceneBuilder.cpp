@@ -416,6 +416,14 @@ void RenderSceneBuilder::addSquads(RenderScene& scene, WorldEditor& editor) {
               marker(dbg.footAnchorWorld[f] + dbg.poleDirWorld[f] * 0.28, 0.025,
                      Vec3{0.7, 0.4, 1.0});
             }
+            // Phase 48 arm IK: amber disc = caller hand target, small amber
+            // tip = achieved hand tip while the chain is engaged.
+            if (dbg.armEngaged[f] && dbg.armTargetSet[f]) {
+              marker(dbg.armTargetWorld[f], 0.09, Vec3{1.0, 0.75, 0.2});
+            }
+            if (dbg.armEngaged[f] && dbg.armAnchorValid[f]) {
+              marker(dbg.armAnchorWorld[f], 0.035, Vec3{1.0, 0.85, 0.4});
+            }
           }
           if (dbg.warpActive) {
             marker(dbg.warpTargetWorld + Vec3{0.0, 0.02, 0.0}, 0.30, Vec3{1.0, 0.3, 0.9});

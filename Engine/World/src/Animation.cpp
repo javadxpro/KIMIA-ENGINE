@@ -663,8 +663,108 @@ bool WorldEditor::posedCharacterMesh(u32 id, MeshData& out) {
         goal = goal + residual;
       }
     }
+    // Phase 48 arm IK: the same solve shape as the feet with simpler
+    // inputs — caller world target, backward pole, no surface normal and
+    // no lock owning XZ, so all three axes blend by armWeight. The hand
+    // tip is skin-blended like the sole anchor, hence fixed-point passes.
+    // Matrices refresh first when a foot solve dirtied the pose, so
+    // `current` measures the pose the arm solve will actually modify.
+    if (ikDirty) computeSkinMatrices(mesh.skeleton, pose, matrices);
+    // Shoulder origins for the reach clamp come from WORLD matrices: skin
+    // matrices map bind->pose, so their translation column is the joint's
+    // displacement from bind, not its position (the foot clamp gets away
+    // with it because its sphere is leg-length around the origin; an arm
+    // target sits far outside that sphere and would clamp to garbage).
+    std::vector<Mat4> worldMats;  // filled lazily on first engaged arm
+    const auto jointOrigin = [&](i32 bone) {
+      const Mat4& m = worldMats[static_cast<usize>(bone)];
+      return Vec3{m.at(3, 0), m.at(3, 1), m.at(3, 2)};
+    };
+    const auto measureTip = [&](i32 vert, Vec3& outPt) {
+      const Vec3& bindPos = mesh.bindMesh.positions[static_cast<usize>(vert)];
+      const VertexSkin& skin = mesh.skins[static_cast<usize>(vert)];
+      Vec3 acc{};
+      f64 wSum = 0.0;
+      for (u32 k = 0; k < kMaxBoneInfluences; ++k) {
+        const f64 w = skin.weights[k];
+        if (w <= 0.0) continue;
+        const i32 b = static_cast<i32>(skin.bones[k]);
+        if (b < 0 || static_cast<usize>(b) >= matrices.size()) continue;
+        acc = acc + matrices[static_cast<usize>(b)] * bindPos * w;
+        wSum += w;
+      }
+      if (wSum <= 1e-12) return false;
+      outPt = acc * (1.0 / wSum);
+      return true;
+    };
+    for (usize side = 0; side < 2U; ++side) {
+      if (!anim.armValid[side] || anim.armWeight[side] <= 0.001 ||
+          anim.armChainRoot[side] < 0 || anim.armMidBone[side] < 0 || anim.armReach[side] <= 0.0)
+        continue;
+      const i32 av = anim.armAnchorVert[side];
+      if (av < 0 || static_cast<usize>(av) >= mesh.skins.size() ||
+          static_cast<usize>(av) >= mesh.bindMesh.positions.size())
+        continue;
+      if (worldMats.empty()) computeWorldMatrices(mesh.skeleton, pose, worldMats);
+      const Vec3& tw = anim.armTargetWorld[side];
+      const f64 relX = tw.x - bodyPos.x;
+      const f64 relZ = tw.z - bodyPos.z;
+      // +rootDropY: `current` is measured in dropped-pose space, as feet.
+      const Vec3 modelTarget{(relX * cc - relZ * ss) / mScale.x,
+                             tw.y - (bodyPos.y - 0.5) + anim.rootDropY,
+                             (relX * ss + relZ * cc) / mScale.z};
+      Vec3 current{};
+      if (!measureTip(av, current)) continue;
+      Vec3 nominal = current + (modelTarget - current) * anim.armWeight[side];
+      const Vec3 joint0 = jointOrigin(anim.armChainRoot[side]);
+      const f64 reachEnd = anim.armReach[side] * 0.999;
+      const auto clampReach = [&](Vec3 goalVec) {
+        const Vec3 toGoal = goalVec - joint0;
+        const f64 d = toGoal.length();
+        if (d > reachEnd && d > 1e-9) goalVec = joint0 + toGoal * (reachEnd / d);
+        return goalVec;
+      };
+      nominal = clampReach(nominal);
+      Vec3 goal = nominal;
+      for (i32 pass = 0; pass < 3; ++pass) {
+        TwoBoneIKParams params;
+        params.rootBone = anim.armChainRoot[side];
+        params.midBone = anim.armMidBone[side];
+        params.endRest = anim.armEndRest[side];
+        params.target = clampReach(goal);
+        {
+          const Vec3& pw = anim.armPoleWorld[side];
+          Vec3 poleModel{0.0, 0.0, -1.0};
+          if (pw.length() > 1e-9) {
+            poleModel = Vec3{pw.x * cc - pw.z * ss, pw.y, pw.x * ss + pw.z * cc};
+            if (poleModel.length() > 1e-9) poleModel = poleModel.normalized();
+          }
+          params.poleDir = poleModel;
+        }
+        params.maxFlexionDeg = 150.0;
+        if (!solveTwoBoneIK(mesh.skeleton, pose, params)) break;
+        ikDirty = true;
+        if (pass == 2) break;
+        computeSkinMatrices(mesh.skeleton, pose, matrices);
+        Vec3 now{};
+        if (!measureTip(av, now)) break;
+        Vec3 residual = nominal - now;
+        const f64 rLen = residual.length();
+        if (rLen < 1e-4) break;
+        if (rLen > 0.25) residual = residual * (0.25 / rLen);
+        goal = goal + residual;
+      }
+    }
     if (ikDirty) {
       computeSkinMatrices(mesh.skeleton, pose, matrices);
+      // Joint origins for the debug capture come from world matrices: skin
+      // matrix origins are displacements from bind, not joint positions.
+      std::vector<Mat4> worldNow;
+      computeWorldMatrices(mesh.skeleton, pose, worldNow);
+      const auto worldOrigin = [&](i32 bone) {
+        const Mat4& m = worldNow[static_cast<usize>(bone)];
+        return Vec3{m.at(3, 0), m.at(3, 1), m.at(3, 2)};
+      };
       // Phase 47 debug capture: knee world position + achieved flexion for
       // engaged chains (joint-limit visualization/data).
       for (usize foot = 0; foot < 2U; ++foot) {
@@ -674,13 +774,13 @@ bool WorldEditor::posedCharacterMesh(u32 id, MeshData& out) {
             static_cast<usize>(rootBone) >= matrices.size() ||
             static_cast<usize>(midBone) >= matrices.size())
           continue;
-        const Vec3 hipM = matrices[static_cast<usize>(rootBone)] * Vec3{};
-        const Vec3 kneeM = matrices[static_cast<usize>(midBone)] * Vec3{};
+        const Vec3 hipM = worldOrigin(rootBone);
+        const Vec3 kneeM = worldOrigin(midBone);
         const Vec3 endM = matrices[static_cast<usize>(midBone)] * anim.ikEndRest[foot];
         const Vec3 a = hipM - kneeM;
         const Vec3 b = endM - kneeM;
         if (a.length() > 1e-9 && b.length() > 1e-9) {
-          const f64 cosI = std::clamp(a.x * b.x + a.y * b.y + a.z * b.z /
+          const f64 cosI = std::clamp((a.x * b.x + a.y * b.y + a.z * b.z) /
                                           (a.length() * b.length()),
                                       -1.0, 1.0);
           anim.dbgFlexionDeg[foot] = 180.0 - std::acos(cosI) * 57.2957795130823208768;
@@ -689,6 +789,33 @@ bool WorldEditor::posedCharacterMesh(u32 id, MeshData& out) {
             Vec3{bodyPos.x + (kneeM.x * mScale.x) * cc + (kneeM.z * mScale.z) * ss,
                  bodyPos.y - 0.5 + kneeM.y * mScale.y,
                  bodyPos.z - (kneeM.x * mScale.x) * ss + (kneeM.z * mScale.z) * cc};
+      }
+      // Phase 48 arm debug capture: elbow flexion + achieved tip world.
+      for (usize side = 0; side < 2U; ++side) {
+        const i32 rootBone = anim.armChainRoot[side];
+        const i32 midBone = anim.armMidBone[side];
+        if (!anim.armValid[side] || rootBone < 0 || midBone < 0 ||
+            static_cast<usize>(rootBone) >= matrices.size() ||
+            static_cast<usize>(midBone) >= matrices.size()) {
+          anim.dbgArmAnchorValid[side] = false;
+          continue;
+        }
+        const Vec3 shM = worldOrigin(rootBone);
+        const Vec3 elM = worldOrigin(midBone);
+        const Vec3 tipM = matrices[static_cast<usize>(midBone)] * anim.armEndRest[side];
+        const Vec3 a = shM - elM;
+        const Vec3 b = tipM - elM;
+        if (a.length() > 1e-9 && b.length() > 1e-9) {
+          const f64 cosI = std::clamp((a.x * b.x + a.y * b.y + a.z * b.z) /
+                                          (a.length() * b.length()),
+                                      -1.0, 1.0);
+          anim.dbgArmFlexionDeg[side] = 180.0 - std::acos(cosI) * 57.2957795130823208768;
+        }
+        anim.dbgArmAnchorWorld[side] =
+            Vec3{bodyPos.x + (tipM.x * mScale.x) * cc + (tipM.z * mScale.z) * ss,
+                 bodyPos.y - 0.5 + tipM.y * mScale.y,
+                 bodyPos.z - (tipM.x * mScale.x) * ss + (tipM.z * mScale.z) * cc};
+        anim.dbgArmAnchorValid[side] = true;
       }
     }
   }

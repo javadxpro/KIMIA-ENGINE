@@ -532,6 +532,22 @@ WorldEditor::GroundHit WorldEditor::groundBelow(const Vec3& from, f64 maxDistanc
   return out;
 }
 
+void WorldEditor::setArmIkTarget(u32 characterId, usize side, Vec3 worldPos, f64 weight) {
+  if (side > 1U) return;
+  CharacterAnimation& anim = characterAnims_[characterId];
+  anim.armTargetWorld[side] = worldPos;
+  anim.armTargetWeight[side] = std::clamp(weight, 0.0, 1.0);
+  anim.armTargetSet[side] = true;
+}
+
+void WorldEditor::clearArmIkTarget(u32 characterId, usize side) {
+  if (side > 1U) return;
+  const auto at = characterAnims_.find(characterId);
+  if (at == characterAnims_.end()) return;
+  at->second.armTargetSet[side] = false;
+  at->second.armTargetWeight[side] = 0.0;
+}
+
 bool WorldEditor::animDebugState(u32 id, AnimDebugState& out) const {
   out = AnimDebugState{};
   const auto at = characterAnims_.find(id);
@@ -551,6 +567,13 @@ bool WorldEditor::animDebugState(u32 id, AnimDebugState& out) const {
     out.lockPlantWorld[f] = anim.lockPlanted[f];
     out.lockPlantValid[f] = anim.lockPlantedValid[f];
     out.lockGain[f] = anim.lockGain[f];
+    out.armTargetWorld[f] = anim.armTargetWorld[f];
+    out.armTargetSet[f] = anim.armTargetSet[f];
+    out.armWeight[f] = anim.armWeight[f];
+    out.armEngaged[f] = anim.armValid[f];
+    out.armAnchorWorld[f] = anim.dbgArmAnchorWorld[f];
+    out.armAnchorValid[f] = anim.dbgArmAnchorValid[f];
+    out.armFlexionDeg[f] = anim.dbgArmFlexionDeg[f];
   }
   out.warpTargetWorld = anim.warpTargetWorld;
   out.warpActive = anim.warpWindow > 0.0;
@@ -1000,6 +1023,12 @@ void WorldEditor::setupFootLock(CharacterAnimation& anim, const EntityData& role
   anim.lockLastValid = false;
   anim.ikWeight[0] = anim.ikWeight[1] = 0.0;
   anim.ikValid[0] = anim.ikValid[1] = false;
+  // Phase 48: arm chains are re-discovered below; targets/weights are
+  // caller-owned and deliberately survive the rebind.
+  anim.armChainRoot[0] = anim.armChainRoot[1] = -1;
+  anim.armMidBone[0] = anim.armMidBone[1] = -1;
+  anim.armAnchorVert[0] = anim.armAnchorVert[1] = -1;
+  anim.armValid[0] = anim.armValid[1] = false;
   anim.rootDropY = 0.0;
   anim.rootDropTarget = 0.0;
   anim.pelvisTiltRoll = anim.pelvisTiltPitch = 0.0;
@@ -1090,6 +1119,76 @@ void WorldEditor::setupFootLock(CharacterAnimation& anim, const EntityData& role
     }
     anim.poleDirWorld[footCount] = Vec3{};
     ++footCount;
+  }
+  {
+    // Phase 48 arm chains: hand bones by name token ("hand"), mirroring the
+    // foot discovery above. Root = the hand bone's parent (upper-arm joint),
+    // mid = the hand bone (elbow at its origin), end = the dominant-weight
+    // vertex farthest from the elbow joint in bind (the hand tip). Side
+    // comes from a left/right name token when present, else order.
+    const auto hasToken = [](const std::string& name, const char* token) {
+      const std::string tok(token);
+      if (tok.empty() || tok.size() > name.size()) return false;
+      const auto low = [](char ch) {
+        return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
+      };
+      for (usize i = 0; i + tok.size() <= name.size(); ++i) {
+        bool match = true;
+        for (usize k = 0; k < tok.size(); ++k) {
+          if (low(name[i + k]) != low(tok[k])) { match = false; break; }
+        }
+        if (match) return true;
+      }
+      return false;
+    };
+    std::vector<Transform3D> restLocals;
+    restLocals.reserve(skeleton.bones.size());
+    for (const Bone& b : skeleton.bones) restLocals.push_back(b.restPose);
+    std::vector<Mat4> bindWorld;
+    computeWorldMatrices(skeleton, restLocals, bindWorld);
+    const auto bindOrigin = [&](i32 bone) {
+      const Mat4& m = bindWorld[static_cast<usize>(bone)];
+      return Vec3{m.at(3, 0), m.at(3, 1), m.at(3, 2)};
+    };
+    usize unnamedArm = 0;
+    for (usize i = 0; i < skeleton.bones.size(); ++i) {
+      const Bone& boneDef = skeleton.bones[i];
+      if (!hasToken(boneDef.name, "hand")) continue;
+      const i32 mid = static_cast<i32>(i);
+      const i32 root = boneDef.parent;
+      if (root < 0) continue;
+      usize side = 0;
+      if (hasToken(boneDef.name, "right")) side = 1;
+      else if (hasToken(boneDef.name, "left")) side = 0;
+      else side = unnamedArm++;
+      if (side > 1U || anim.armMidBone[side] >= 0) continue;
+      const Vec3 elbowBind = bindOrigin(mid);
+      i32 tip = -1;
+      f64 bestD = -1.0;
+      for (usize v = 0; v < mesh.skins.size(); ++v) {
+        const VertexSkin& skin = mesh.skins[v];
+        f64 best = 0.0;
+        i32 dominant = -1;
+        for (u32 k = 0; k < kMaxBoneInfluences; ++k) {
+          if (skin.weights[k] > best) { best = skin.weights[k]; dominant = static_cast<i32>(skin.bones[k]); }
+        }
+        if (dominant != mid) continue;
+        const f64 d = (mesh.bindMesh.positions[v] - elbowBind).length();
+        if (d > bestD) { bestD = d; tip = static_cast<i32>(v); }
+      }
+      if (tip < 0) continue;
+      const Vec3 tipBind = mesh.bindMesh.positions[static_cast<usize>(tip)];
+      const f64 seg1 = (elbowBind - bindOrigin(root)).length();
+      const f64 seg2 = (tipBind - elbowBind).length();
+      if (!(seg1 > 1e-9) || !(seg2 > 1e-9)) continue;
+      anim.armChainRoot[side] = root;
+      anim.armMidBone[side] = mid;
+      anim.armAnchorVert[side] = tip;
+      anim.armEndRest[side] = tipBind;
+      anim.armReach[side] = seg1 + seg2;
+      anim.armPoleWorld[side] = Vec3{};
+      anim.dbgArmAnchorValid[side] = false;
+    }
   }
   if (footCount == 0U) return;
 
@@ -1737,6 +1836,45 @@ void WorldEditor::updateCharacterAnimation(f64 seconds) {
       case AnimQuality::High:
         anim.animator.setInertialization(true, 0.18, 0);
         break;
+    }
+
+    // Phase 48 arm IK engagement: ramp each arm's weight toward the
+    // caller-set desired weight (attack ~90 ms, release ~160 ms, off at
+    // Low quality like foot IK) and smooth the elbow pole — backward from
+    // facing and slightly down, so elbows never snap around target or
+    // facing changes. Self-contained: no target, no chain, no solve.
+    {
+      const f64 fx = std::sin(squadFacing(id));
+      const f64 fz = std::cos(squadFacing(id));
+      for (usize side = 0; side < 2U; ++side) {
+        const f64 want = (anim.armTargetSet[side] && anim.armChainRoot[side] >= 0 &&
+                          animQuality_ != AnimQuality::Low)
+                             ? anim.armTargetWeight[side]
+                             : 0.0;
+        if (seconds > 0.0) {
+          // Step clamped at `want`: an unclamped step oscillates around it
+          // (full step back on the next frame) and never settles.
+          const f64 step = seconds / (want > anim.armWeight[side] ? 0.09 : 0.16);
+          anim.armWeight[side] = want > anim.armWeight[side]
+                                      ? std::min(want, anim.armWeight[side] + step)
+                                      : std::max(want, anim.armWeight[side] - step);
+        } else {
+          anim.armWeight[side] = want;
+        }
+        anim.armValid[side] = anim.armWeight[side] > 0.001 && anim.armChainRoot[side] >= 0 &&
+                              anim.armMidBone[side] >= 0 && anim.armAnchorVert[side] >= 0 &&
+                              anim.armReach[side] > 0.0;
+        Vec3 poleWant{-fx, -0.30, -fz};
+        if (poleWant.length() > 1e-9) poleWant = poleWant.normalized();
+        Vec3& pole = anim.armPoleWorld[side];
+        if (pole.length() < 0.5) {
+          pole = poleWant;
+        } else {
+          const f64 rate = seconds > 0.0 ? std::clamp(seconds / 0.10, 0.0, 1.0) : 1.0;
+          pole = pole + (poleWant - pole) * rate;
+          pole = pole.length() > 1e-9 ? pole.normalized() : poleWant;
+        }
+      }
     }
 
     // A finished one-shot hands the body back to locomotion: the animator

@@ -28,6 +28,14 @@ pre-reset history (2,453 lines) remains in git history
 - `foot_lock` settled-walk metric now counts engine-planted pairs
   only (0.027 m/s, n=276): the lock's contract. Authored in-band
   speed is unchanged behaviour (roll-in reach is not slide).
+- Arm IK wired to World: caller-set world hand targets
+  (`setArmIkTarget` / `clearArmIkTarget`) solved on the arm chains with
+  smooth engagement ramps and reach clamping, debug state and overlay
+  markers; regression test `kchar_runtime_arm_ik` (reach error 0.015 m,
+  unreachable targets clamp, release decays to zero). Also fixed the IK
+  debug capture reading knee/elbow positions (and flexion) from skin
+  matrices, whose origins are displacements from bind rather than joint
+  positions; they now come from world matrices.
 - Bench band metric `world_run_skill06_rungait_settled_mean` reads
   2.520 m/s (was 1.574) because the band now also counts the
   airborne roll-in reach; `walkgait` improved 1.239 to 0.967.

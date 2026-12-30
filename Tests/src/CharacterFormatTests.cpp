@@ -1336,6 +1336,154 @@ KIMIA_TEST(kchar_runtime_sprint_plant) {
   drive(1.00, 0.10, "sprint");
 }
 
+KIMIA_TEST(kchar_runtime_arm_ik) {
+  // Phase 48 arm IK wiring: caller world hand targets on the arm chains.
+  // Contract: an engaged arm brings its hand tip to the target (clamped
+  // to reach), the other arm stays authored, an unreachable target clamps
+  // at full reach instead of stretching, and clearing the target releases
+  // the arm back to the authored pose (weight decays to zero).
+  const std::string root = std::string(KIMIA_SOURCE_DIR) + "/assets/characters/";
+  std::string error;
+  const auto skinned = assets::loadCharacterSkinned(root + "footballer.kchar", error);
+  KIMIA_REQUIRE(skinned.has_value());
+  const Skeleton& skel = skinned->skinned.skeleton;
+  const i32 handBone = skel.findBone("LeftHand");
+  KIMIA_REQUIRE(handBone >= 0);
+  // Hand tip: dominant-weight vertex farthest from the elbow (hand bone)
+  // bind origin — the same material point the engine solves to.
+  i32 tipVert = -1;
+  {
+    std::vector<Transform3D> restLocals;
+    restLocals.reserve(skel.bones.size());
+    for (const Bone& b : skel.bones) restLocals.push_back(b.restPose);
+    std::vector<Mat4> bindWorld;
+    computeWorldMatrices(skel, restLocals, bindWorld);
+    const Mat4& hm = bindWorld[static_cast<usize>(handBone)];
+    const Vec3 elbow{hm.at(3, 0), hm.at(3, 1), hm.at(3, 2)};
+    f64 bestD = -1.0;
+    for (usize v = 0; v < skinned->skinned.skins.size(); ++v) {
+      const VertexSkin& skin = skinned->skinned.skins[v];
+      f64 best = 0.0;
+      i32 dominant = -1;
+      for (u32 k = 0; k < kMaxBoneInfluences; ++k) {
+        if (skin.weights[k] > best) { best = skin.weights[k]; dominant = static_cast<i32>(skin.bones[k]); }
+      }
+      if (dominant != handBone) continue;
+      const f64 d = (skinned->skinned.bindMesh.positions[v] - elbow).length();
+      if (d > bestD) { bestD = d; tipVert = static_cast<i32>(v); }
+    }
+  }
+  KIMIA_REQUIRE(tipVert >= 0);
+
+  WorldEditor base;
+  KIMIA_REQUIRE(base.loadWorld("Worlds/street_iran.kimia", error));
+  std::string saved;
+  KIMIA_REQUIRE(WorldIO::save(base.world(), saved));
+  const auto footballerLine = [&](const char* name) {
+    return std::string("e \"") + name +
+           "\" mesh cube pos 0.000000 0.500000 0.000000 scale 1.000000 1.000000 1.000000 meshfile \"" +
+           root + "footballer.kchar\" color 0.250000 0.450000 0.950000 rough 0.600000"
+           " anim \"idle\" \"idle\" loop 1.000000 \"" +
+           root + "footballer/idle.kanim\" anim \"walk\" \"walk\" loop 1.000000 \"" + root +
+           "footballer/walk.kanim\" anim \"run\" \"run\" loop 1.000000 \"" + root +
+           "footballer/run.kanim\" anim \"sprint\" \"sprint\" loop 1.000000 \"" + root +
+           "footballer/sprint.kanim\"\n";
+  };
+  std::string text;
+  usize cursor = 0U;
+  while (cursor <= saved.size()) {
+    const usize end = saved.find('\n', cursor);
+    const std::string line =
+        saved.substr(cursor, end == std::string::npos ? std::string::npos : end - cursor);
+    const bool isSquad = line.rfind("e \"Squad\"", 0U) == 0U;
+    const bool isPlayer = line.rfind("e \"Player\"", 0U) == 0U;
+    if (isSquad || isPlayer) text += footballerLine(isPlayer ? "Player" : "Squad");
+    else { text += line; text += "\n"; }
+    if (end == std::string::npos) break;
+    cursor = end + 1U;
+  }
+  const std::string worldPath = tmpPath("kchar_armik.kimia");
+  KIMIA_REQUIRE(writeText43(worldPath, text));
+
+  WorldEditor play;
+  KIMIA_REQUIRE(play.loadWorld(worldPath, error));
+  KIMIA_REQUIRE(play.enterPlayMode());
+  for (const u32 id : play.squadIds()) {
+    if (id != kPrimaryCharacter) play.setSquadPosition(id, Vec3{-14.0, 0.6, -14.0});
+  }
+  // Ball well inside the pitch: on a touch/end line the rules would
+  // award a restart (playStopped) and freeze animation updates.
+  play.setBallPosition(Vec3{0.0, 0.6, -6.0});
+  play.setPlayerPosition(Vec3{0.0, 0.8, 6.0});
+  play.setAimYaw(3.141592653589793);  // facing -Z
+  play.setPlayerPace(5.0);
+
+  MeshData pose;
+  const auto tipWorld = [&]() {
+    if (!play.posedCharacterMesh(kPrimaryCharacter, pose)) return Vec3{1e300, 0.0, 0.0};
+    const Vec3 body = play.squadPosition(kPrimaryCharacter);
+    const f64 yaw = play.squadFacing(kPrimaryCharacter);
+    const f64 c = std::cos(yaw), sn = std::sin(yaw);
+    const Vec3 local = pose.positions[static_cast<usize>(tipVert)];
+    return Vec3{body.x + local.x * c + local.z * sn, body.y - 0.5 + local.y,
+                body.z - local.x * sn + local.z * c};
+  };
+  const auto runFrames = [&](i32 n) {
+    for (i32 f = 0; f < n; ++f) play.update(1.0 / 60.0);
+  };
+
+  runFrames(60);  // settle into idle; chains discovered at bind
+  WorldEditor::AnimDebugState dbg;
+  KIMIA_REQUIRE(play.animDebugState(kPrimaryCharacter, dbg));
+  KIMIA_REQUIRE(!dbg.armEngaged[0] && !dbg.armEngaged[1]);
+  const Vec3 authored = tipWorld();
+  KIMIA_REQUIRE(authored.x < 1e299);
+  const Vec3 body = play.squadPosition(kPrimaryCharacter);
+  const f64 yaw = play.squadFacing(kPrimaryCharacter);
+  const Vec3 facing{std::sin(yaw), 0.0, std::cos(yaw)};
+  const Vec3 right{std::cos(yaw), 0.0, -std::sin(yaw)};
+  // Reachable hand target: in front of the left shoulder, mid-height.
+  const Vec3 target{body.x + right.x * 0.22 + facing.x * 0.35, body.y + 0.55,
+                    body.z + right.z * 0.22 + facing.z * 0.35};
+  play.setArmIkTarget(kPrimaryCharacter, 0U, target, 1.0);
+  runFrames(40);  // engagement ramp (~90 ms) long settled
+  const Vec3 reached = tipWorld();
+  KIMIA_REQUIRE(play.animDebugState(kPrimaryCharacter, dbg));
+  const f64 reachErr = (reached - target).length();
+  std::printf("NOTE armik clip=%s reached err=%.3f m weight=%.3f flexion=%.1f engaged=%d/%d\n",
+              dbg.clip.c_str(), reachErr, dbg.armWeight[0], dbg.armFlexionDeg[0],
+              dbg.armEngaged[0] ? 1 : 0, dbg.armEngaged[1] ? 1 : 0);
+  KIMIA_REQUIRE(dbg.armEngaged[0]);
+  KIMIA_REQUIRE(!dbg.armEngaged[1]);  // side isolation
+  KIMIA_REQUIRE(dbg.armWeight[0] > 0.95);
+  KIMIA_REQUIRE(reachErr < 0.06);
+  KIMIA_REQUIRE((reached - authored).length() > 0.15);
+  KIMIA_REQUIRE(dbg.armFlexionDeg[0] >= 0.0 && dbg.armFlexionDeg[0] < 175.0);
+
+  // Unreachable target: clamps at full reach toward it, no stretch and
+  // no explosion (tip stays near the body and swings forward).
+  const Vec3 farTarget{body.x + facing.x * 3.0, body.y + 0.5, body.z + facing.z * 3.0};
+  play.setArmIkTarget(kPrimaryCharacter, 0U, farTarget, 1.0);
+  runFrames(40);
+  const Vec3 clamped = tipWorld();
+  std::printf("NOTE armik clamp tip-to-target=%.3f tip-to-body=%.3f\n",
+              (clamped - farTarget).length(), (clamped - body).length());
+  KIMIA_REQUIRE((clamped - farTarget).length() > 2.0);
+  KIMIA_REQUIRE((clamped - body).length() < 1.2);
+  KIMIA_REQUIRE(clamped.z < authored.z - 0.10);  // swung forward (-Z facing)
+
+  // Release: weight decays to zero and the hand leaves the target.
+  play.clearArmIkTarget(kPrimaryCharacter, 0U);
+  runFrames(40);
+  KIMIA_REQUIRE(play.animDebugState(kPrimaryCharacter, dbg));
+  const Vec3 released = tipWorld();
+  std::printf("NOTE armik released weight=%.3f engaged=%d tip-to-target=%.3f\n",
+              dbg.armWeight[0], dbg.armEngaged[0] ? 1 : 0,
+              (released - farTarget).length());
+  KIMIA_REQUIRE(dbg.armWeight[0] < 0.02);
+  KIMIA_REQUIRE(!dbg.armEngaged[0]);
+}
+
 KIMIA_TEST(kchar_runtime_foot_ik_steps) {
   // Phase 46 foot IK proof, deterministic player drive: the local player
   // (footballer skin) runs -Z down three 0.10 m steps from a 0.30 m deck.

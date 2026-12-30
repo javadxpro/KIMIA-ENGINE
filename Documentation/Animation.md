@@ -149,7 +149,7 @@ measured scan of 3600 entries ≈ 0.10 ms.
 
 `WorldEditor::AnimQuality` (default Medium):
 
-| | Foot lock | Foot IK + pelvis | Inertialization budget |
+| | Foot lock | Foot IK + pelvis + arm IK | Inertialization budget |
 |---|---|---|---|
 | Low | off | off | 24 bones |
 | Medium | on | on | 48 bones |
@@ -164,23 +164,27 @@ Medium penetration mean/p95 0.0068/0.0233 m vs Low 0.0296/0.1061 m
 `WorldEditor::animDebugState` exposes per-foot: anchors, lock plants and
 gains, IK targets/engagement, support validity, ground normals, knee
 positions, pole directions, achieved flexion, penetration, measured
-stride lengths; plus pelvis tilt, last step height/age, root drop,
+stride lengths, arm targets/weights/engagement, hand tips and elbow
+flexion; plus pelvis tilt, last step height/age, root drop,
 stride scale, warp target/offset/yaw, and a 48-sample root-motion trail.
 The editor overlay (`setAnimDebugDraw`, default off) draws plant (green),
 IK target (cyan), warp destination (magenta), knee (orange), normal tip
-(yellow), and pole tip (violet) markers.
+(yellow), pole tip (violet), and arm hand target/tip (amber) markers.
 
 ## Limits (explicit)
 
-- Settled sprint foot slide (bench: 1.284 m/s mean) is **not** eliminated:
-  the shipped sprint clip's authored stride vs body-speed mismatch at the
-  clamp; stride warp mitigates amplitude only. Slide elimination is never
-  claimed for authored-in-place content.
-- Slopes orient feet, but bodies do not locomote on tilted planes
-  (physics scope — see [Physics.md](Physics.md)).
+- Foot-lock plants capture at true touchdown (stage 48): steady
+  planted-foot slide measured walk 0.016 / run 0.176 / sprint 0.013 m/s.
+  The authored in-band speed (the airborne roll-in reach before
+  touchdown) is unchanged content behaviour and is not claimed away.
+- Characters locomote on slopes up to 60 degrees (stage 48 plane support
+  + ground snap — see [Physics.md](Physics.md)); steeper faces block.
 - Backward is reachable in practice only when facing can lag velocity
   (a motor with finite `turnRate`); with snap-facing the state is
   transient-only.
-- Only leg chains are wired to IK in World (arms have no authored contact
-  targets in shipped content); the solver itself is chain-generic.
-  Limb-vs-body self-collision is analytic only (pole + flexion limits).
+- Arm chains are wired through caller-set world hand targets
+  (`setArmIkTarget` / `clearArmIkTarget`, stage 48): smooth engagement
+  ramps, reach-clamped targets, chain discovery by "hand" bone token at
+  bind. Shipped content sets no targets by default, so arms stay fully
+  authored until gameplay asks. Limb-vs-body self-collision is analytic
+  only (pole + flexion limits).
