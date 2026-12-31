@@ -1,6 +1,6 @@
 # Testing
 
-> **خلاصه:** دو رانر تست داریم: سوئی C++‏ (`kimia_tests`، ۱۴۱۲ تست)
+> **خلاصه:** دو رانر تست داریم: سوئی C++‏ (`kimia_tests`، ۱۴۲۳ تست)
 > و سوئی KGL‏ (`KTests` با فایل `Tests/engine.kgltest`). گیت مرجع
 > اجرای محلی `Tools/run_tests.sh` است؛ GitHub Actions غیرفعال است.
 >exit code بیلد را همیشه چک کنید — grep روی لاگ بیلد می‌تواند خطا را
@@ -21,9 +21,13 @@ bash Tools/run_tests.sh --sanitize    # ASan + UBSan
 ./build/bin/kimia_tests <substring>   # fast inner loop, e.g. `foot_lock`
 ```
 
-Current count: **1412 tests passing** (stage-47 final; 5 external-pack
-SKIPs when `KIMIA_IFS_GAME_DIR` / `KIMIA_FOOT_CONTACT_MODEL` env vars
-are unset — skips are reported, never silently counted as passes).
+Current count: **1423 tests passing** (stage-49 final; environment-
+gated tests report SKIP when `KIMIA_IFS_GAME_DIR` /
+`KIMIA_FOOT_CONTACT_MODEL` env vars are unset — skips are reported,
+never silently counted as passes). The KTests/KGL suite is part of
+the same reference gate (`Tools/run_tests.sh`): besides the C++ suite
+it runs the browser-bridge node checks and the release-version /
+package guard (`Tools/check_release_versions.py`, 46 checks).
 
 ## Writing tests that mean something
 

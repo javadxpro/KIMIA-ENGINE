@@ -13,7 +13,7 @@
 | Motion matching search | Hard caps: `maxEvaluations` and `budgetMs` per query (3600-entry scan measured ≈ 0.10 ms) |
 | Inertialization | Per-profile bone budget (Low 24 / Medium 48 / High ∞), group-weight ordered; capture is per-transition, scratch is capacity-kept |
 | Foot IK probes | One downward raycast per foot per frame, reused for support record, IK target, pelvis tilt/step detection, and debug state — no duplicate casts |
-| Skinning | Job-pool parallelization only above a vertex threshold (16384); **parallel is slower on small meshes** (measured) — no speedup is claimed there |
+| Skinning | Job-pool parallelization only above a vertex threshold (16384); **parallel is slower on small meshes** (measured) — no speedup is claimed there. The pool path is exercised by benches/tests; shipped World posing currently skins serially (no pool is passed in) |
 | Warping/matching triggers | Event-driven (actions, explicit calls), never per-frame scans |
 
 ## Allocation policy
@@ -48,9 +48,18 @@ drives don't exercise them.
 Foot lock/foot IK are off at Low; inertialization bone budget scales by
 profile (table in [Animation.md](Animation.md) §Quality profiles). Use
 profiles to fit weak hardware instead of removing features per-machine.
+Honest status: the tier selection is API-level (`setAnimQuality`) and
+no shipped application changes it from the Medium default today — the
+dial works and is tested, but it is not yet wired into app profiles
+or settings UI.
 
 ## Profiling
 
-`Core::Profiler` hooks the frame loop; run benches under `--sanitize`
-builds (see [Platforms.md](Platforms.md)) when hunting memory errors,
-and prefer the bench tools' printed counters over ad-hoc timing prints.
+`Core::Profiler` (samples + `ScopedProfile`) exists and is unit-tested,
+but **no production path feeds it today** — nothing in the frame loop
+or subsystems records samples, so it is not a live profiling hook.
+Prefer the bench tools' printed counters (pair counts, µs/op,
+settled-window statistics) over ad-hoc timing prints, and run benches
+under `--sanitize` builds (see [Platforms.md](Platforms.md)) when
+hunting memory errors. Wiring `ScopedProfile` into the frame loop is
+future work, not current behaviour.

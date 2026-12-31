@@ -1,7 +1,7 @@
 # Getting Started
 
 > **خلاصه:** پروژه با CMake ساخته می‌شود (C++17). گام مرجع محلی
-> `bash Tools/run_tests.sh` است که کل سوئی تست (۱۴۱۲ تست) را اجرا
+> `bash Tools/run_tests.sh` است که کل سوئی تست (۱۴۲۳ تست) را اجرا
 > می‌کند. برای اجرای سریع، باینری `kimia_tests` با فیلتر زیررشته‌ای
 > اجرا می‌شود و اپ دمو `kimia_world_app` دنیای خیابان ایران را باز
 > می‌کند.
@@ -51,7 +51,7 @@ filter from the repository root:
 ```sh
 ./build/bin/kimia_tests foot_lock     # one test
 ./build/bin/kimia_tests gait          # a group
-./build/bin/kimia_tests               # everything (1412 tests)
+./build/bin/kimia_tests               # everything (1423 tests)
 ```
 
 Exit status is the pass/fail signal — never trust a filtered tail of a
@@ -67,6 +67,31 @@ Worlds are plain-text `.kimia` scene files (format in [Scene.md](Scene.md)).
 The shipped footballer character lives in `assets/characters/`
 (`footballer.kchar` + per-gait `.kanim` clips); `Worlds/kchar_demo.kimia`
 and `Worlds/anim46_test.kimia` are the animation-focused stages.
+
+## Linux desktop build and `.deb` packaging
+
+The default presets are headless: `linux-release` builds with the
+SDL2 window backend **off**, so the app serves the WebViewer only.
+For a native-window install on Debian/Ubuntu, install the SDL2
+development package first (`apt install libsdl2-dev`; Fedora:
+`SDL2-devel`) — the FHS staging tree refuses to configure without
+it, because a system package whose menu entry opens no window is
+worse than no package.
+
+```sh
+cmake --preset linux-deb            # FHS layout, SDL2 on, tests/tools off
+cmake --build --preset linux-deb
+cpack --preset deb                  # produces the .deb (DEB generator)
+```
+
+`linux-deb` inherits `linux-release` (Release, `-Werror`) and only
+changes the install shape (`KIMIA_INSTALL_FHS=ON`: binaries under
+`bin/`, data under `share/`) plus the SDL2/tests/tools switches.
+The installed program is launched as `kimia_world --desktop`, which
+opens the native window (SDL2 on Linux; D3D11 when available on
+Windows builds) — this is also the Exec line of the packaged
+`.desktop` menu entry. Without `--desktop`, the same binary runs
+headless and serves the editor in the browser.
 
 ## Validate a game manifest
 

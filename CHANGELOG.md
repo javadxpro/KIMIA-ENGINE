@@ -69,6 +69,26 @@ pre-reset history (2,453 lines) remains in git history
   pair/candidate counts identical in every scene; timings within
   run-to-run noise (no structural regression).
 
+- Stage 50 (documentation only, no engine changes): synchronized the
+  documentation set with the real stage-48/49 implementation and
+  repaired the release gate. An architecture alignment audit on the
+  stage-49 HEAD (`21cf14f`, report in
+  `Documentation/stand up/2026-11-15-architecture-alignment-audit.md`)
+  found the documented local gate red on stale docs while the C++
+  suite was green: README lacked the current-version line and
+  GettingStarted's Linux section never mentioned the `linux-deb`
+  preset, `cpack`, `.deb`, `libsdl2-dev`, or `--desktop` — all real
+  build paths, now documented as they exist. Test counts refreshed
+  (1412 → 1423, stage 47 → 49); Physics now records stage-48 character
+  slope support (walkable to 60°, 0.5 m snap) instead of the stale
+  "tilted planes ignored" limit; Scene/Animation/WorldEditor record
+  the conservative rotated-AABB bake (explicitly not a true OBB),
+  probe fall-through, true-touchdown foot lock, and arm-IK wiring;
+  dormant-but-tested surfaces (Physics mesh experiment,
+  `AnimQuality` dial, Assistant, Pool-less World skinning, idle
+  `Profiler`) are labeled as such instead of presented as active.
+  Guard: `Tools/check_release_versions.py` 46/46 (was 40/46).
+
 ## Stage 47 — Advanced IK & Locomotion (2026-11)
 
 - Foot orientation in the two-bone solver (surface-normal alignment

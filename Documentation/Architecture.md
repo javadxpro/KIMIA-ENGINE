@@ -20,7 +20,7 @@ other way around.
 | `Scene` | Data model and IO: `Entity`, `Scene`, `SceneIO` (the `.kimia` world format) |
 | `Assets` | `AssetManager`, `AssetPipeline`, `Audio`, `CharacterFormats` (KCHAR/KANIM), `CharacterValidation`, `TextureCook` |
 | `Graphics` | Skeleton/Animator/skinning, motion matching, texture codecs (BC1/BC7/ASTC/ETC2), font/denoise/edge-smooth image stages |
-| `Physics` | `PhysicsWorld`: rigid bodies, character controller, raycast queries |
+| `Physics` | `PhysicsWorld`: rigid bodies, character controller, raycast queries (the `Mesh*` experiment stack is an opt-in, unit-tested API with no shipped-world caller today — see [Physics.md](Physics.md)) |
 | `World` | `WorldEditor` (play mode, squads, gait/IK runtime), AI, rules, HUD, agent walker |
 | `View` | Frame assembly: `RenderSceneBuilder`, `CameraController`, `InputRouter`, `GameplayEvents` |
 | `Renderer` | Backends and post: D3D11, EGL/GL, `GpuMesh`, `CinePost`, `ColorPipeline`, adaptive software quality, frame interpolation |
@@ -29,7 +29,7 @@ other way around.
 | `App` | Application shells: `Engine`, `WorldServer`, `WebViewer`, embedded assets |
 | `Profile` | `GameProfile` — per-game quality/feature configuration |
 | `Net` | `Lobby`, `NetSession`, `Mqtt`, `Tcp` |
-| `Assistant` | In-engine assistant surface (`Assistant`) |
+| `Assistant` | In-engine assistant surface (`Assistant`); dormant in shipped apps — no application loads a task yet |
 | `Golf` | The golf game module (`Golf`) |
 | `KGL` | Project-manifest language frontend: `.kgame` parsing (`KGL`, `KGLLex`), test suites (`KGLTest`), KWG bundles |
 | `KNG` | KNG container format: format, pipeline, recipe, runtime |
@@ -67,8 +67,11 @@ changing any of them is a breaking change:
   `anchorWorld.y = bodyPos.y - 0.5 + anchorModel.y * scale.y` is used by
   foot lock, IK, and debug markers alike.
 - Static physics colliders are created only for entities whose name
-  starts with `Block_`, `Wall_`, or `Goal` (plus explicit body
-  components); see [Physics.md](Physics.md).
+  starts with `Block_`, `Wall_`, or `Goal` (an explicit body component
+  overrides the name rule). A rotated entity's collider is a
+  conservative world-AABB bake of its rotation — never a true
+  oriented box; see [Physics.md](Physics.md) and
+  [Scene.md](Scene.md) §Transforms.
 
 ## Where things live
 

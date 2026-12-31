@@ -3,8 +3,9 @@
 > **خلاصه:** فیزیک یک سیستم AABB ساده و قطعی است: باکس‌های استاتیک و
 > داینامیک، کره‌ها، صفحات زمین (افقی و شیب‌دار) و کاراکترهای کنترلی
 > با step-up. دو محدودیت مهم که باید بدانید: کنترولر از riser پله
-> بالا نمی‌تواند برود (باگ شناخته‌شده و قدیمی) و صفحات شیب‌دار برای
-> حرکت کاراکتر نادیده گرفته می‌شوند — هر دو در کد و تست قفل شده‌اند.
+> بالا نمی‌تواند برود (باگ شناخته‌شده و قدیمی) و صفحات تندتر از ۶۰ درجه برای کاراکتر سطح ایستادن نیستند
+> (شیب تا ۶۰ درجه از مرحلهٔ ۴۸ footing کاراکتر است با snap نیم‌متری)
+> — هر دو در کد و تست قفل شده‌اند.
 
 ## World contents
 
@@ -15,8 +16,12 @@
   [Scene.md](Scene.md)).
 - **Dynamic boxes and spheres** — simulated bodies with mass/friction.
 - **Planes** — horizontal ground (`addPlane(y)`) and tilted planes
-  (`addSlope(normal, offset)`). Raycasts and spheres see tilted planes;
-  the character controller deliberately does not (below).
+  (`addSlope(normal, offset)`). Raycasts and spheres see every plane.
+  Since stage 48 the character controller also stands and walks on
+  tilted planes whose slope is walkable (`normal.y >= kCharacterMaxSlopeCos`
+  = 0.5, i.e. at most 60° from horizontal), snapping to plane height
+  within `kCharacterGroundSnap` = 0.5 m; steeper planes stay
+  raycast/sphere-only ground (below).
 - **Characters** — AABB proxy bodies (`position`, `halfExtents`,
   `velocity`) with `stepHeight` (default `kCharacterStepHeight` =
   0.35 m), mass (derived from size when unset), balance/stagger/knock
@@ -42,10 +47,17 @@ footing under it, while a thick ignored slab still reports none
 The controller is a y-axis model: it steps and lands along Y.
 Consequences, locked by tests so they cannot drift silently:
 
-1. **Tilted planes are ignored by characters**
-   (`physics_character_ignores_tilted_plane`). Slopes therefore shape
-   *animation* footing (foot IK, pelvis), not body locomotion; walking
-   up a slope needs future controller work.
+1. **Planes steeper than 60° are not character footing**
+   (`physics_character_ignores_steep_plane`, a 70° test). Walkable
+   slopes are full locomotion footing since stage 48: a character
+   lands and stays on a 30° plane, walks uphill/downhill, and crosses
+   flat↔slope transitions continuously via the 0.5 m ground snap
+   (`physics_character_lands_and_stays_on_tilted_plane`,
+   `physics_character_walks_uphill_and_downhill`,
+   `physics_character_flat_to_slope_transition`). Steeper faces block:
+   characters fall past them while spheres/raycasts still rest on
+   them. Slopes additionally shape *animation* footing quality
+   (foot IK, pelvis) through the same planes.
 2. **Riser step-up can pin.** `characterGroundBelow`/`characterStepUp`
    can catch on risers when ascending — even a 0.1 m tread edge can stop
    the body, while descending the same steps works. This is a
@@ -61,7 +73,21 @@ Consequences, locked by tests so they cannot drift silently:
 
 Stage 47 changed **no Physics code** (explicit phase boundary); the
 slope authoring API used by animation (`addGroundSlope`) calls the
-existing `addSlope`.
+existing `addSlope`. Stage 48 then added the character plane support
+described above; stage 49 changed no solver code (world-side probe and
+collider-bake fixes only — see [Scene.md](Scene.md) §Transforms).
+
+Two scope notes, so the API surface is not misread:
+
+- The `Mesh*` simulation stack (`MeshBallGroundSimulation`,
+  `MeshImpactStep`, `prepareSceneMeshBody`, …) is an opt-in,
+  unit-tested Physics API for mesh-vs-ground experiments. **No
+  shipped world enables it today**; shipped worlds simulate with the
+  AABB/plane solver above.
+- Character fall speed is capped (`kMaxCharacterFallSpeed` = 6 m/s at
+  the fixed 1/120 s step), locked against tunnelling by
+  `physics_character_high_fall_onto_slope_never_tunnels` and
+  `physics_character_high_fall_onto_thin_box_never_tunnels` (stage 49).
 
 ## Determinism
 

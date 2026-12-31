@@ -7,11 +7,14 @@
 > Inertialization و Motion Matching روی همین مسیر سوارند و با
 > پروفایل کیفیت کنترل می‌شوند. مسیر FBX دست‌نخورده باقی مانده است.
 
-Sections below describe the runtime as of stage 47 (foot orientation,
-pelvis tilt, locomotion completion, per-gait stride profiles, moving
-motion warp, budgeted inertialization). Earlier stages (43–46) built
-the loaders, gait, foot lock, IK, warping, inertialization, and motion
-matching this text consolidates.
+Sections below describe the runtime as of stage 49: stage 47 added
+foot orientation, pelvis tilt, locomotion completion, per-gait stride
+profiles, moving motion warp, and budgeted inertialization; stage 48
+added character slope support in Physics, true-touchdown foot-lock
+capture, and arm-IK wiring (§Limits); stage 49 made the footing probe
+fall through filtered hits (§Two-bone IK and foot IK). Earlier stages
+(43–46) built the loaders, gait, foot lock, IK, warping,
+inertialization, and motion matching this text consolidates.
 
 ## Clips, skeleton, animator (Graphics)
 
@@ -64,6 +67,14 @@ gains (~35 ms / ~60 ms) avoid strike snaps. **Foot lock owns horizontal
 placement in every later stage** — IK below is deliberately restricted
 so it can never fight the plant.
 
+Since stage 48 a plant is captured only at **true touchdown** — the
+sole anchor reaches the contact surface *and* its forward relative
+speed is < 0.30 m/s — not on entry into the 40 mm contact band. On
+run/sprint clips the band opens well before the real plant, so band
+entry used to capture ~0.6 m early, saturate the offset clamp, and
+read ~1 m/s of slide in the planted foot (steady-state sprint slide
+is now 0.013 m/s; §Limits).
+
 ## Two-bone IK and foot IK (height + orientation)
 
 `Graphics::solveTwoBoneIK` is an analytic law-of-cosines solver with
@@ -89,10 +100,15 @@ riser clearance. The target keeps the lock's XZ; only height and
 orientation are IK's. A fixed-point pass (≤3 iterations) re-anchors the
 blend so the skinned sole lands on the target.
 
-**Material filtering (47):** `groundBelow` rejects surfaces with
-`normal.y < 0.45` (≈63° — walls, not footing) and any hit inside an
-entity whose name contains `IkIgnore` (collidable, but no footing data;
-nearest-hit only, no fall-through re-cast).
+**Material filtering (47, revised 49):** `groundBelow` rejects surfaces
+with `normal.y < 0.45` (≈63° — walls, not footing) and any hit inside
+an entity whose name contains `IkIgnore` (collidable, but no footing
+data). Since stage 49 a filtered hit no longer ends the probe: the
+cast resumes below it — jumping clear under the whole `IkIgnore` box —
+capped at 0.10 m below the first filtered hit. A thin ignored skin
+over real ground therefore reports the footing beneath it, while a
+thick ignored slab still reports none (stage-47 semantics preserved;
+locked by `world_ground_probe_fallthrough`).
 
 ## Pelvis and step handling
 
@@ -155,7 +171,12 @@ measured scan of 3600 entries ≈ 0.10 ms.
 | Medium | on | on | 48 bones |
 | High | on | on | unlimited |
 
-Stride/motion warp run in all profiles. Measured on the steps protocol:
+Stride/motion warp run in all profiles. The dial itself is API-level
+(`WorldEditor::setAnimQuality`): no shipped application changes it
+from the Medium default today, so treat the tiers as a tested
+capability, not a shipped per-machine setting.
+
+Measured on the steps protocol:
 Medium penetration mean/p95 0.0068/0.0233 m vs Low 0.0296/0.1061 m
 (≈4.4×), pelvis tilt 0.074 rad on Medium, absent on Low.
 
