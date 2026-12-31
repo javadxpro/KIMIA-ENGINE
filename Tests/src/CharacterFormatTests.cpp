@@ -1563,6 +1563,47 @@ KIMIA_TEST(world_ground_probe_fallthrough) {
   KIMIA_REQUIRE(plain.hit && std::abs(plain.point.y) < 1e-6);
 }
 
+KIMIA_TEST(world_ground_probe_ikignore_cache_follows_mutators) {
+  // Stage 54: groundBelow filters IkIgnore volumes from a list baked by
+  // rebuildPhysics() instead of walking the whole scene per probe. The
+  // bake must follow every blessed mutator exactly like the colliders do:
+  // move the panel up 5 m and its OLD spot probes clean while its NEW
+  // spot filters (hit, then no footing within the fall-through cap);
+  // delete it and an ordinary block standing in its volume reports its
+  // own top instead of being filtered by a ghost.
+  std::string error;
+  WorldEditor base;
+  KIMIA_REQUIRE(base.loadWorld("Worlds/anim46_test.kimia", error));
+  std::string text;
+  KIMIA_REQUIRE(WorldIO::save(base.world(), text));
+  text += "e \"Block_IkIgnoreGlass\" mesh cube pos -3.000000 0.070000 -3.000000 scale 2.000000 "
+          "0.020000 2.000000 color 0.900000 0.500000 0.200000 rough 0.400000\n";
+  const std::string worldPath = tmpPath("world_groundprobe54.kimia");
+  KIMIA_REQUIRE(writeText43(worldPath, text));
+  WorldEditor play;
+  KIMIA_REQUIRE(play.loadWorld(worldPath, error));
+
+  const WorldEditor::GroundHit before = play.groundBelow(Vec3{-3.0, 1.0, -3.0}, 2.0);
+  KIMIA_REQUIRE(before.hit && std::abs(before.point.y) < 1e-6);  // through the thin glass
+
+  KIMIA_REQUIRE(play.setEntityTransform("Block_IkIgnoreGlass", Vec3{-3.0, 5.0, -3.0}, Vec3{2.0, 0.02, 2.0}));
+  const WorldEditor::GroundHit oldSpot = play.groundBelow(Vec3{-3.0, 1.0, -3.0}, 2.0);
+  KIMIA_REQUIRE(oldSpot.hit && std::abs(oldSpot.point.y) < 1e-6);  // the panel left
+  const WorldEditor::GroundHit newSpot = play.groundBelow(Vec3{-3.0, 6.0, -3.0}, 8.0);
+  KIMIA_REQUIRE(!newSpot.hit);  // filtered at the panel; real ground is beyond the cap
+
+  KIMIA_REQUIRE(play.deleteEntity("Block_IkIgnoreGlass"));
+  const std::string block = play.createObject("block", Vec3{-3.0, 4.5, -3.0});
+  KIMIA_REQUIRE(!block.empty());
+  const WorldEditor::GroundHit blockTop = play.groundBelow(Vec3{-3.0, 6.0, -3.0}, 8.0);
+  KIMIA_REQUIRE(blockTop.hit);
+  const EntityData* blockEntity = play.world().scene.get(play.world().scene.find(block));
+  KIMIA_REQUIRE(blockEntity != nullptr);
+  const f64 blockTopY = blockEntity->transform.position.y + blockEntity->transform.scale.y * 0.5;
+  KIMIA_REQUIRE(std::abs(blockTop.point.y - blockTopY) < 1e-6);  // the block's own top, not a ghost filter
+  KIMIA_REQUIRE(blockTop.normal.y > 0.99);
+}
+
 KIMIA_TEST(kchar_runtime_foot_ik_steps) {
   // Phase 46 foot IK proof, deterministic player drive: the local player
   // (footballer skin) runs -Z down three 0.10 m steps from a 0.30 m deck.

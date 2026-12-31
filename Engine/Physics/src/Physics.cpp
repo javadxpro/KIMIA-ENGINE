@@ -95,6 +95,31 @@ Vec3 dampTangential(Vec3& velocity, const Vec3& normal, f64 factor, f64 dt) {
   return removed;
 }
 
+// Stage 54 raycast grid: 4 m XZ cells (a football pitch is ~27x17 cells;
+// a cover box registers in one or two). A box spanning more than
+// kRayGridMaxCellsPerBox cells is "oversized" and tested by every ray —
+// the brute-force side list, so a giant floor slab never explodes the
+// index. Absurd coordinates (> 1e9 m) also go oversized; brute force
+// stays correct there, the grid just declines to index them.
+constexpr f64 kRayGridCellSize = 4.0;
+constexpr usize kRayGridMaxCellsPerBox = 1024U;
+
+inline i64 rayGridCellOf(f64 coordinate) {
+  return static_cast<i64>(std::floor(coordinate / kRayGridCellSize));
+}
+
+inline u64 rayGridCellKey(i64 cellX, i64 cellZ) {
+  return (static_cast<u64>(static_cast<u32>(cellX)) << 32U) | static_cast<u32>(cellZ);
+}
+
+bool rayGridIndexable(const Vec3& center, const Vec3& halfExtents) {
+  const f64 sums[6] = {center.x, center.y, center.z, halfExtents.x, halfExtents.y, halfExtents.z};
+  for (const f64 value : sums) {
+    if (!std::isfinite(value) || std::abs(value) > 1e9) return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 PhysicsWorld::PhysicsWorld(f64 fixedDt, u32 maxStepsPerFrame)
@@ -175,6 +200,27 @@ u32 PhysicsWorld::addBox(const Vec3& center, const Vec3& halfExtents) {
   const u32 id = nextId_;
   ++nextId_;
   boxes_.emplace(id, StaticBox{center, halfExtents});
+  // Register in the stage-54 ray grid (see raycast()): every XZ cell the
+  // box's AABB overlaps. Oversized or unindexable boxes take the side
+  // list instead and are tested by every ray.
+  bool indexed = false;
+  if (rayGridIndexable(center, halfExtents)) {
+    const i64 minCx = rayGridCellOf(center.x - halfExtents.x);
+    const i64 maxCx = rayGridCellOf(center.x + halfExtents.x);
+    const i64 minCz = rayGridCellOf(center.z - halfExtents.z);
+    const i64 maxCz = rayGridCellOf(center.z + halfExtents.z);
+    const f64 cells = (static_cast<f64>(maxCx) - static_cast<f64>(minCx) + 1.0) *
+                      (static_cast<f64>(maxCz) - static_cast<f64>(minCz) + 1.0);
+    if (cells <= static_cast<f64>(kRayGridMaxCellsPerBox)) {
+      for (i64 cx = minCx; cx <= maxCx; ++cx) {
+        for (i64 cz = minCz; cz <= maxCz; ++cz) {
+          rayGrid_[rayGridCellKey(cx, cz)].push_back(id);
+        }
+      }
+      indexed = true;
+    }
+  }
+  if (!indexed) oversizedBoxes_.push_back(id);
   return id;
 }
 
@@ -185,6 +231,8 @@ void PhysicsWorld::clear() {
   dynamicBoxes_.clear();
   planes_.clear();
   boxes_.clear();
+  rayGrid_.clear();  // stage 54: the grid dies with the boxes it indexes
+  oversizedBoxes_.clear();
   // Characters: the extra players go away, but player 1 is KEPT as it is.
   // clear() rebuilds the level, not the player — the game positions the
   // player itself (resetCharacter) and used to rely on it surviving here.
@@ -1706,7 +1754,6 @@ void PhysicsWorld::resolveCharacterContacts() {
 // --- Raycasting (stage 30) ---
 
 namespace {
-
 // Slab test: where does a ray enter and leave an axis-aligned box?
 // Returns false when it misses or the box is entirely behind the origin.
 bool rayBox(const Vec3& origin, const Vec3& direction, const Vec3& center, const Vec3& halfExtents,
@@ -1780,13 +1827,64 @@ PhysicsWorld::RayHit PhysicsWorld::raycast(const Vec3& origin, const Vec3& direc
   };
 
   // --- Static boxes: the walls and cover ---
-  for (const auto& entry : boxes_) {
-    f64 distance = 0.0;
-    Vec3 normal{0.0, 0.0, 0.0};
-    if (!rayBox(origin, ray, entry.second.center, entry.second.halfExtents, maxDistance, distance, normal)) {
-      continue;
+  // Stage 54: the grid narrows the cast to boxes overlapping cells the
+  // segment (origin .. origin + ray * maxDistance) passes through. The
+  // segment's axis-aligned bounding box over-covers the segment, so cell
+  // enumeration over it is conservative: any box the segment can hit
+  // overlaps that AABB, hence shares an enumerated cell. Candidates are
+  // evaluated in ascending id order — the exact order (and tie-breaking)
+  // of the brute-force scan below, which still runs whenever the segment
+  // spans more cells than there are boxes to skip (a kilometres-long ray
+  // through an empty world) or the coordinates are not indexable.
+  // Characters and planes keep their order either way.
+  const Vec3 segmentEnd = origin + ray * maxDistance;
+  const f64 probe[6] = {origin.x, origin.y, origin.z, segmentEnd.x, segmentEnd.y, segmentEnd.z};
+  bool useGrid = true;
+  for (const f64 value : probe) {
+    useGrid = useGrid && std::isfinite(value) && std::abs(value) <= 1e9;
+  }
+  if (useGrid) {
+    const i64 minCx = rayGridCellOf(std::min(origin.x, segmentEnd.x));
+    const i64 maxCx = rayGridCellOf(std::max(origin.x, segmentEnd.x));
+    const i64 minCz = rayGridCellOf(std::min(origin.z, segmentEnd.z));
+    const i64 maxCz = rayGridCellOf(std::max(origin.z, segmentEnd.z));
+    const f64 cells = (static_cast<f64>(maxCx) - static_cast<f64>(minCx) + 1.0) *
+                      (static_cast<f64>(maxCz) - static_cast<f64>(minCz) + 1.0);
+    useGrid = cells <= static_cast<f64>(boxes_.size()) * 2.0 + 64.0;
+    if (useGrid) {
+      std::vector<u32> candidates = oversizedBoxes_;
+      for (i64 cx = minCx; cx <= maxCx; ++cx) {
+        for (i64 cz = minCz; cz <= maxCz; ++cz) {
+          const auto cell = rayGrid_.find(rayGridCellKey(cx, cz));
+          if (cell != rayGrid_.end()) {
+            candidates.insert(candidates.end(), cell->second.begin(), cell->second.end());
+          }
+        }
+      }
+      std::sort(candidates.begin(), candidates.end());
+      candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
+      for (const u32 id : candidates) {
+        const auto entry = boxes_.find(id);
+        if (entry == boxes_.end()) continue;  // cannot happen: the grid dies with its boxes
+        f64 distance = 0.0;
+        Vec3 normal{0.0, 0.0, 0.0};
+        if (!rayBox(origin, ray, entry->second.center, entry->second.halfExtents, maxDistance, distance,
+                    normal)) {
+          continue;
+        }
+        consider(distance, origin + ray * distance, normal, 0U, id, false);
+      }
     }
-    consider(distance, origin + ray * distance, normal, 0U, entry.first, false);
+  }
+  if (!useGrid) {
+    for (const auto& entry : boxes_) {
+      f64 distance = 0.0;
+      Vec3 normal{0.0, 0.0, 0.0};
+      if (!rayBox(origin, ray, entry.second.center, entry.second.halfExtents, maxDistance, distance, normal)) {
+        continue;
+      }
+      consider(distance, origin + ray * distance, normal, 0U, entry.first, false);
+    }
   }
 
   // --- Characters: the targets ---

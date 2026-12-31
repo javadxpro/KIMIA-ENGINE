@@ -89,6 +89,24 @@ pre-reset history (2,453 lines) remains in git history
   `Profiler`) are labeled as such instead of presented as active.
   Guard: `Tools/check_release_versions.py` 46/46 (was 40/46).
 
+- Stage 54: spatial acceleration for world queries. The two per-foot
+  ground probes every animated character casts each frame were linear
+  in the whole world twice over: `PhysicsWorld::raycast` slab-tested
+  every static box (358 us/ray at 5000 boxes, sandbox), and
+  `WorldEditor::groundBelow` then walked every entity looking for
+  `IkIgnore` volumes (1.85 ms/probe at 5000 entities — 44 foot probes
+  of a football match would have cost ~81 ms of frame). Static boxes
+  are now indexed in a uniform 4 m XZ grid inside PhysicsWorld
+  (oversized boxes keep a brute-force side list), and raycast evaluates
+  candidates in ascending id order so its answers are bit-identical to
+  the old scan, tie-breaking included; groundBelow's IkIgnore filter
+  scans a list baked by rebuildPhysics at exactly the points the
+  colliders are baked. Measured after: 3.4 us/ray and 3.6 us/probe
+  (~100x / ~520x) with identical hit counts. Regression tests:
+  `physics_raycast_grid_*` (equivalence vs an independent reference
+  walk over 4000 rays, clear()/oversized.) and
+  `world_ground_probe_ikignore_cache_follows_mutators`.
+
 - Stage 53: Direct3D 11 backend raised to the GL scene contract. The
   Windows desktop backend shaded with a plain Lambert term and dropped
   most of the material/light contract on the floor — metallic/roughness

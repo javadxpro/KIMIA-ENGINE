@@ -168,6 +168,7 @@ void WorldEditor::rebuildPhysics() {
                                                                    : CharacterMotion::Animated);
   crateIds_.clear();
   crateBodyIds_.clear();
+  ikIgnoreBoxes_.clear();  // stage 54: re-baked below, beside the colliders
   std::map<std::string, GoalGroup> goals;
   scanGoals(world_.scene, goals);
   // Where the goals are, so the AI knows whether it has a net to shoot at.
@@ -178,6 +179,16 @@ void WorldEditor::rebuildPhysics() {
     (entry.second.z() > 0.0 ? goalAtPlusEnd_ : goalAtMinusEnd_) = true;
   }
   world_.scene.forEach([this](EntityHandle, const EntityData& entity) {
+    // Stage 54: IkIgnore volumes for groundBelow's footing filter, baked
+    // with the same rotated-half extents (and containment epsilon) the
+    // probe used to recompute by walking the whole scene. Collected for
+    // every such entity — pickups included — exactly as the old scan saw
+    // them; handle order is preserved (see groundBelow).
+    if (entity.name.find("IkIgnore") != std::string::npos) {
+      ikIgnoreBoxes_.emplace_back(
+          entity.transform.position,
+          rotatedBoxHalf(entity.transform.rotation, entity.transform.scale * 0.5) + Vec3{1e-4, 1e-4, 1e-4});
+    }
     // Pickup visuals never leave a collider behind when collected. Ambiguous
     // tags are not pickups and retain their authored physics.
     if (lootMode() && pickupType(entity,armorMode())!=0) return;
@@ -549,18 +560,17 @@ WorldEditor::GroundHit WorldEditor::groundBelow(const Vec3& from, f64 maxDistanc
     // budget without ever leaving the volume.
     f64 advanceToY = hit.point.y - 1e-3;
     if (!filtered) {
-      world_.scene.forEach([&](EntityHandle, const EntityData& entity) {
-        if (filtered || entity.name.find("IkIgnore") == std::string::npos) return;
-        const Vec3 half = rotatedBoxHalf(entity.transform.rotation, entity.transform.scale * 0.5) +
-                          Vec3{1e-4, 1e-4, 1e-4};
-        const Vec3 d{hit.point.x - entity.transform.position.x,
-                     hit.point.y - entity.transform.position.y,
-                     hit.point.z - entity.transform.position.z};
+      // Stage 54: the baked IkIgnore list (rebuildPhysics), in the same
+      // handle order the old scene walk used — first containing volume
+      // wins, its underside is where the cast resumes.
+      for (const auto& [center, half] : ikIgnoreBoxes_) {
+        const Vec3 d{hit.point.x - center.x, hit.point.y - center.y, hit.point.z - center.z};
         if (std::abs(d.x) <= half.x && std::abs(d.y) <= half.y && std::abs(d.z) <= half.z) {
           filtered = true;
-          advanceToY = entity.transform.position.y - half.y - 1e-3;
+          advanceToY = center.y - half.y - 1e-3;
+          break;
         }
-      });
+      }
     }
     if (filtered) {
       if (!haveFiltered) {

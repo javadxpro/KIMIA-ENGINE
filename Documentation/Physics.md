@@ -42,6 +42,20 @@ filtered hit — a thin ignored skin over real ground now reports the
 footing under it, while a thick ignored slab still reports none
 (phase-47 semantics). Locked by `world_ground_probe_fallthrough`.
 
+Since stage 54 the static-box part of `raycast` is indexed by a uniform
+XZ grid (4 m cells; boxes spanning more than 1024 cells are tested by
+every ray instead). Candidates are evaluated in ascending box-id order,
+so answers — including tie-breaking on coplanar faces — are identical
+to the old brute-force scan; the grid only skips boxes the segment
+cannot reach. Measured in the sandbox at 5000 static boxes: 358 us/ray
+brute-force vs 3.4 us/ray indexed (~100x), and `groundBelow` dropped
+from 1.85 ms to 3.6 us per probe at 5000 entities because its `IkIgnore`
+filter now scans a list baked by `rebuildPhysics` instead of walking
+the whole scene. Locked by `physics_raycast_grid_matches_brute_force_scan`
+(4000 rays vs an independent reference walk),
+`physics_raycast_grid_survives_clear_and_oversized_boxes`, and
+`world_ground_probe_ikignore_cache_follows_mutators`.
+
 ## Character controller scope (honest limits)
 
 The controller is a y-axis model: it steps and lands along Y.

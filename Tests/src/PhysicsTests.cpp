@@ -26,6 +26,7 @@ using kimia::PhysicsWorld;
 using kimia::SphereBody;
 using kimia::Vec3;
 using kimia::f64;
+using kimia::i32;
 using kimia::u32;
 using kimia::usize;
 
@@ -1400,6 +1401,171 @@ KIMIA_TEST(physics_raycast_stops_at_cover_between_shooter_and_target) {
   KIMIA_REQUIRE(blocked.box == wall);
   KIMIA_REQUIRE(blocked.character == 0U);  // the target is safe behind it
   KIMIA_REQUIRE(blocked.distance < 5.0);
+}
+
+KIMIA_TEST(physics_raycast_grid_matches_brute_force_scan) {
+  // Stage 54: raycast() indexes static boxes in a uniform XZ grid. The
+  // grid is an optimisation ONLY if its answers are identical to the
+  // brute-force scan it replaced — same nearest hit, same id, same
+  // tie-breaking. This test recomputes the expected answer with an
+  // independent slab walk over every box (in id order) plus the ground
+  // plane, and compares thousands of deterministic rays against it.
+  PhysicsWorld world;
+  world.character()->position = Vec3{1e6, 1e6, 1e6};  // the built-in player, out of the way
+  world.addPlane(0.0);
+
+  struct BoxSpec {
+    u32 id;
+    Vec3 center;
+    Vec3 half;
+  };
+  std::vector<BoxSpec> boxes;
+  u32 lcg = 0x1234567U;  // deterministic LCG; no <random> state to seed
+  const auto nextUnit = [&]() {
+    lcg = lcg * 1664525U + 1013904223U;
+    return static_cast<f64>(lcg >> 8U) / 16777216.0;  // [0, 1)
+  };
+  for (int i = 0; i < 600; ++i) {
+    const Vec3 center{-120.0 + nextUnit() * 240.0, nextUnit() * 6.0, -120.0 + nextUnit() * 240.0};
+    const Vec3 half{0.1 + nextUnit() * 3.0, 0.1 + nextUnit() * 2.0, 0.1 + nextUnit() * 3.0};
+    boxes.push_back(BoxSpec{world.addBox(center, half), center, half});
+  }
+  // Edge shapes: a giant slab (oversized for the grid, so it takes the
+  // always-tested side list), a box whose edges lie exactly on 4 m cell
+  // borders, and one straddling negative cells.
+  boxes.push_back(BoxSpec{world.addBox(Vec3{0.0, -1.0, 0.0}, Vec3{200.0, 1.0, 200.0}), Vec3{0.0, -1.0, 0.0},
+                         Vec3{200.0, 1.0, 200.0}});
+  boxes.push_back(BoxSpec{world.addBox(Vec3{8.0, 1.0, 8.0}, Vec3{4.0, 1.0, 4.0}), Vec3{8.0, 1.0, 8.0},
+                         Vec3{4.0, 1.0, 4.0}});
+  boxes.push_back(BoxSpec{world.addBox(Vec3{-9.0, 2.0, -9.0}, Vec3{5.0, 2.0, 5.0}), Vec3{-9.0, 2.0, -9.0},
+                         Vec3{5.0, 2.0, 5.0}});
+
+  // Independent reference slab test: the same contract rayBox implements
+  // (nearest entry, entry-face normal, origin-inside reports distance 0).
+  const auto slabHit = [](const Vec3& o, const Vec3& d, const Vec3& c, const Vec3& h, f64 maxD, f64& outDist,
+                          Vec3& outNormal) {
+    f64 nearest = 0.0;
+    f64 farthest = maxD;
+    i32 nearAxis = 0;
+    f64 nearSign = 0.0;
+    const f64 oa[3] = {o.x, o.y, o.z};
+    const f64 da[3] = {d.x, d.y, d.z};
+    const f64 ca[3] = {c.x, c.y, c.z};
+    const f64 ha[3] = {h.x, h.y, h.z};
+    for (i32 axis = 0; axis < 3; ++axis) {
+      const f64 lo = ca[axis] - ha[axis];
+      const f64 hi = ca[axis] + ha[axis];
+      if (std::abs(da[axis]) < 1e-12) {
+        if (oa[axis] < lo || oa[axis] > hi) return false;
+        continue;
+      }
+      const f64 inv = 1.0 / da[axis];
+      f64 t1 = (lo - oa[axis]) * inv;
+      f64 t2 = (hi - oa[axis]) * inv;
+      f64 sign = -1.0;
+      if (t1 > t2) {
+        const f64 tmp = t1;
+        t1 = t2;
+        t2 = tmp;
+        sign = 1.0;
+      }
+      if (t1 > nearest) {
+        nearest = t1;
+        nearAxis = axis;
+        nearSign = sign;
+      }
+      if (t2 < farthest) farthest = t2;
+      if (nearest > farthest) return false;
+    }
+    outDist = nearest;
+    outNormal = Vec3{0.0, 0.0, 0.0};
+    if (nearAxis == 0)
+      outNormal.x = nearSign;
+    else if (nearAxis == 1)
+      outNormal.y = nearSign;
+    else
+      outNormal.z = nearSign;
+    return true;
+  };
+
+  const f64 maxDistances[] = {0.5, 5.0, 50.0, 500.0};
+  for (int rayIndex = 0; rayIndex < 4000; ++rayIndex) {
+    const Vec3 origin{-120.0 + nextUnit() * 240.0, nextUnit() * 8.0, -120.0 + nextUnit() * 240.0};
+    Vec3 dir{nextUnit() * 2.0 - 1.0, (rayIndex % 3 == 0) ? -1.0 : nextUnit() * 2.0 - 1.0,
+             nextUnit() * 2.0 - 1.0};
+    if (dir.lengthSquared() < 1e-6) dir = Vec3{0.0, -1.0, 0.0};
+    const f64 maxDistance = maxDistances[rayIndex % 4];
+    // Mirror raycast()'s own normalization (multiply by the reciprocal,
+    // not Vec3::normalized's per-component divide): at ULP level the two
+    // differ, and coplanar faces (the slab top == the plane) tie-break on
+    // exactly those bits.
+    const Vec3 ray = dir * (1.0 / dir.length());
+
+    // Reference answer: boxes in id order (first nearest wins ties),
+    // then the ground plane (strictly nearer replaces).
+    bool refHit = false;
+    f64 refDist = 0.0;
+    u32 refBox = 0U;
+    bool refGround = false;
+    Vec3 refNormal{0.0, 0.0, 0.0};
+    for (const BoxSpec& box : boxes) {
+      f64 d = 0.0;
+      Vec3 n{0.0, 0.0, 0.0};
+      if (!slabHit(origin, ray, box.center, box.half, maxDistance, d, n)) continue;
+      if (refHit && d >= refDist) continue;
+      refHit = true;
+      refDist = d;
+      refBox = box.id;
+      refGround = false;
+      refNormal = n;
+    }
+    if (std::abs(ray.y) > 1e-12) {
+      const f64 d = -origin.y / ray.y;  // plane y = 0, normal +Y
+      if (d >= 0.0 && d <= maxDistance && !(refHit && d >= refDist)) {
+        refHit = true;
+        refDist = d;
+        refBox = 0U;
+        refGround = true;
+        refNormal = Vec3{0.0, 1.0, 0.0};
+      }
+    }
+
+    const PhysicsWorld::RayHit hit = world.raycast(origin, dir, maxDistance);
+    KIMIA_REQUIRE(hit.hit == refHit);
+    KIMIA_REQUIRE(hit.character == 0U);
+    if (refHit) {
+      KIMIA_REQUIRE(hit.box == refBox);
+      KIMIA_REQUIRE(hit.ground == refGround);
+      KIMIA_REQUIRE(near(hit.distance, refDist, 1e-9));
+      const Vec3 expectedPoint = origin + ray * refDist;
+      KIMIA_REQUIRE(near(hit.point.x, expectedPoint.x, 1e-9));
+      KIMIA_REQUIRE(near(hit.point.y, expectedPoint.y, 1e-9));
+      KIMIA_REQUIRE(near(hit.point.z, expectedPoint.z, 1e-9));
+      KIMIA_REQUIRE(near(hit.normal.x, refNormal.x, 1e-9));
+      KIMIA_REQUIRE(near(hit.normal.y, refNormal.y, 1e-9));
+      KIMIA_REQUIRE(near(hit.normal.z, refNormal.z, 1e-9));
+    }
+  }
+}
+
+KIMIA_TEST(physics_raycast_grid_survives_clear_and_oversized_boxes) {
+  // Stage 54: clear() must take the grid with it (no answering from a
+  // dead box's cells), and a box too large to index still answers rays
+  // through the always-tested oversized list.
+  PhysicsWorld world;
+  world.character()->position = Vec3{0.0, 500.0, 0.0};
+  world.addBox(Vec3{0.0, 0.0, 5.0}, Vec3{1.0, 1.0, 1.0});
+  world.clear();
+  KIMIA_REQUIRE(!world.raycast(Vec3{0.0, 0.0, 0.0}, Vec3{0.0, 0.0, 1.0}, 50.0).hit);
+  const u32 rebuilt = world.addBox(Vec3{0.0, 0.0, 5.0}, Vec3{1.0, 1.0, 1.0});
+  const PhysicsWorld::RayHit hit = world.raycast(Vec3{0.0, 0.0, 0.0}, Vec3{0.0, 0.0, 1.0}, 50.0);
+  KIMIA_REQUIRE(hit.hit && hit.box == rebuilt);
+
+  world.clear();
+  const u32 slab = world.addBox(Vec3{0.0, -1.0, 0.0}, Vec3{500.0, 1.0, 500.0});
+  const PhysicsWorld::RayHit down = world.raycast(Vec3{3.0, 4.0, 3.0}, Vec3{0.0, -1.0, 0.0}, 50.0);
+  KIMIA_REQUIRE(down.hit && down.box == slab);
+  KIMIA_REQUIRE(near(down.distance, 4.0, 1e-9));  // the slab's top is y = 0
 }
 
 KIMIA_TEST(physics_raycast_finds_the_ground_and_ignores_a_zero_ray) {

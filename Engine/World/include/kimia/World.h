@@ -1525,6 +1525,15 @@ class WorldEditor {
   u32 ballId_ = 0U;
   std::map<std::string, u32> crateIds_;  // crate entity name -> dynamic box id
   std::vector<u32> crateBodyIds_;        // dynamic box ids in scene order
+  // Stage 54: the IkIgnore volumes groundBelow() filters out of footing,
+  // baked by rebuildPhysics() alongside the colliders (centre, half
+  // extents including the containment epsilon), in handle order. Foot IK
+  // probes this list instead of walking every entity with a name search
+  // (measured 1.85 ms per probe at 5000 entities before). It refreshes at
+  // exactly the points the colliders do — every WorldEditor mutator
+  // rebuilds physics — so the filter and the raycast never disagree about
+  // where a volume sits.
+  std::vector<std::pair<Vec3, Vec3>> ikIgnoreBoxes_;
   Vec3 playerPos_{0.0, 0.5, 4.0};
   AgentWalker agentWalker_;  // the remote pilot's session state (inactive by default)
   Vec3 moveInput_{0.0, 0.0, 0.0};
