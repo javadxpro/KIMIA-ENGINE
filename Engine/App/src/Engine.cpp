@@ -67,6 +67,14 @@ bool Engine::initialize(const EngineOptions& options) {
   if (GLFunctions::instance().loaded() && !eglContext_.valid()) {
     eglContext_.create(options.windowWidth, options.windowHeight);
   }
+  // Native audio is best-effort: a session without SDL2 or without an
+  // output device simply stays silent (the web cues still play in
+  // browsers). Opening it here, independent of the window, also gives
+  // a headless editor host a voice.
+  {
+    std::string audioError;
+    audioOut_.open(audioError);
+  }
   if (options.enableWeb) {
     server_ = std::unique_ptr<web::Server>(new web::Server());
     std::vector<web::PadButton> pad;
@@ -84,6 +92,7 @@ bool Engine::initialize(const EngineOptions& options) {
 void Engine::shutdown() {
   if (server_ != nullptr) server_->stop();
   server_.reset();
+  audioOut_.close();
   d3d11_.shutdown();
   window_.reset();
   lastWindowWidth_ = 0;

@@ -89,6 +89,23 @@ pre-reset history (2,453 lines) remains in git history
   `Profiler`) are labeled as such instead of presented as active.
   Guard: `Tools/check_release_versions.py` 46/46 (was 40/46).
 
+- Stage 52: native desktop audio output. The engine could decode and
+  synthesize sound (WAV/MP3/OGG/FLAC via `AudioBuffer`) but had no
+  playback path on the host machine — every cue went to the WebViewer
+  server and out through a browser, so a `--desktop` session was
+  silent. New `kimia::AudioOut` (Platform, SDL2 queue backend with a
+  silent null fallback when SDL2/a device is unavailable) plays
+  decoded `AudioBuffer`s through a pure, unit-tested conversion core
+  (`convertForDevice`: linear resample + channel remap to the device
+  format) with a named-cue registry mirroring the web server's
+  `registerSound`/`playSound`. `Engine` owns and opens the sink
+  (best-effort; failure never blocks startup), and the world editor
+  app feeds it the same cues it sends browsers: the procedural bank
+  (now exposed as buffers via `gameplaySoundBuffers()`, one synthesis
+  list for both sinks), IFS pack mixes, and file-backed component
+  sounds. Regression tests: `audio_out_*` (7 tests, incl. silent
+  degradation without a device).
+
 ## Stage 47 — Advanced IK & Locomotion (2026-11)
 
 - Foot orientation in the two-bone solver (surface-normal alignment

@@ -460,6 +460,7 @@ add_executable(kimia_tests
     Tests/src/HudTests.cpp
     Tests/src/ParticleTests.cpp
     Tests/src/InputTests.cpp
+    Tests/src/AudioOutTests.cpp
     Tests/src/ProfileTests.cpp
     Tests/src/RuntimeTests.cpp
     Tests/src/AndroidConfigTests.cpp
@@ -600,6 +601,7 @@ endif()
 add_library(kimia_platform STATIC
     Engine/Platform/src/InputState.cpp
     Engine/Platform/src/Window.cpp
+    Engine/Platform/src/AudioOut.cpp
 )
 target_include_directories(kimia_platform PUBLIC Engine/Platform/include)
 target_link_libraries(kimia_platform PUBLIC kimia_assets kimia_math)

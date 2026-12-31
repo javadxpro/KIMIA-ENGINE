@@ -1,5 +1,6 @@
 #pragma once
 
+#include <kimia/Audio.h>
 #include <kimia/Types.h>
 #include <kimia/World.h>
 
@@ -44,6 +45,12 @@ const char* musicPhaseFor(const WorldEditor& editor);
 // The procedural sound bank: one entry per cue, so the app registers what the
 // engine actually raises and cannot drift. The bytes are a small WAV.
 std::vector<std::pair<std::string, std::vector<u8>>> gameplaySoundBank();
+
+// The same bank as decoded buffers (stage 52): the native audio sink
+// (AudioOut) plays these directly while the web server gets the WAV
+// encodings above. One synthesis list feeds both, so the twins cannot
+// drift apart.
+std::vector<std::pair<std::string, AudioBuffer>> gameplaySoundBuffers();
 
 // Stage 38: the commercial IFS sound pack (SoundEffects/). Each entry backs
 // one cue with one WAV file from the pack, and several entries share a cue

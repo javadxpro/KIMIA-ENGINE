@@ -1,5 +1,6 @@
 #pragma once
 
+#include <kimia/AudioOut.h>
 #include <kimia/D3D11Renderer.h>
 #include <kimia/EGL.h>
 #include <kimia/GLFunctions.h>
@@ -48,6 +49,9 @@ class Engine {
   bool d3d11Available() const { return d3d11_.ready(); }
   D3D11Renderer& d3d11() { return d3d11_; }
   InputState& input() { return input_; }
+  // Native speaker output (stage 52). Silent when SDL2/audio hardware
+  // is unavailable; see AudioOut. Available() distinguishes the two.
+  AudioOut& audioOut() { return audioOut_; }
   web::Server* server() { return server_.get(); }
   Window* window() { return window_.get(); }
 
@@ -56,6 +60,7 @@ class Engine {
   std::unique_ptr<Window> window_;
   std::unique_ptr<web::Server> server_;
   D3D11Renderer d3d11_;
+  AudioOut audioOut_;
   EGLContext eglContext_;
   InputState input_;
   i32 lastWindowWidth_ = 0;

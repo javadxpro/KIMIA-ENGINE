@@ -71,33 +71,41 @@ const char* musicPhaseFor(const WorldEditor& editor) {
   return editor.matchClock() > editor.world().profile.matchSeconds * 0.5 ? "first" : "second";
 }
 
-std::vector<std::pair<std::string, std::vector<u8>>> gameplaySoundBank() {
-  std::vector<std::pair<std::string, std::vector<u8>>> bank;
+std::vector<std::pair<std::string, AudioBuffer>> gameplaySoundBuffers() {
+  std::vector<std::pair<std::string, AudioBuffer>> bank;
   // Procedural cues: no asset files, so a published game has sound with
   // nothing next to the binary.
-  bank.emplace_back("shot", AudioBuffer::thock(0.12, 1400.0).encodeWAV());
-  bank.emplace_back("kick", AudioBuffer::thock(0.16, 700.0).encodeWAV());
+  bank.emplace_back("shot", AudioBuffer::thock(0.12, 1400.0));
+  bank.emplace_back("kick", AudioBuffer::thock(0.16, 700.0));
   // A pass is a shorter, higher tap than a shot: the same boot, half the
   // commitment. A save is the dullest thud on the pitch — a body in the way.
-  bank.emplace_back("pass", AudioBuffer::thock(0.09, 1050.0).encodeWAV());
-  bank.emplace_back("save", AudioBuffer::thock(0.24, 260.0).encodeWAV());
+  bank.emplace_back("pass", AudioBuffer::thock(0.09, 1050.0));
+  bank.emplace_back("save", AudioBuffer::thock(0.24, 260.0));
   bank.emplace_back(
       "holed",
-      AudioBuffer::concat(AudioBuffer::tone(660.0, 0.12), AudioBuffer::tone(990.0, 0.25)).encodeWAV());
-  bank.emplace_back("goal", AudioBuffer::tone(440.0, 0.5, 0.6, 880.0).encodeWAV());
+      AudioBuffer::concat(AudioBuffer::tone(660.0, 0.12), AudioBuffer::tone(990.0, 0.25)));
+  bank.emplace_back("goal", AudioBuffer::tone(440.0, 0.5, 0.6, 880.0));
   bank.emplace_back("round", AudioBuffer::concat(AudioBuffer::concat(AudioBuffer::tone(523.25, 0.15),
                                                                      AudioBuffer::tone(659.25, 0.15)),
                                                  AudioBuffer::tone(783.99, 0.35))
-                                 .encodeWAV());
+                                 );
   // A referee's whistle is a shrill held note; a tackle is a duller, lower
   // thock than a clean kick; a completed trick is a bright rising flourish.
-  bank.emplace_back("whistle", AudioBuffer::tone(2100.0, 0.30, 0.5, 2400.0).encodeWAV());
-  bank.emplace_back("tackle", AudioBuffer::thock(0.20, 320.0).encodeWAV());
+  bank.emplace_back("whistle", AudioBuffer::tone(2100.0, 0.30, 0.5, 2400.0));
+  bank.emplace_back("tackle", AudioBuffer::thock(0.20, 320.0));
   bank.emplace_back(
       "trick",
-      AudioBuffer::concat(AudioBuffer::tone(880.0, 0.09), AudioBuffer::tone(1318.5, 0.16)).encodeWAV());
+      AudioBuffer::concat(AudioBuffer::tone(880.0, 0.09), AudioBuffer::tone(1318.5, 0.16)));
   // A menu button: the quietest tap, so pressing options has a voice too.
-  bank.emplace_back("click", AudioBuffer::thock(0.05, 2200.0).encodeWAV());
+  bank.emplace_back("click", AudioBuffer::thock(0.05, 2200.0));
+  return bank;
+}
+
+std::vector<std::pair<std::string, std::vector<u8>>> gameplaySoundBank() {
+  std::vector<std::pair<std::string, std::vector<u8>>> bank;
+  for (const auto& [name, buffer] : gameplaySoundBuffers()) {
+    bank.emplace_back(name, buffer.encodeWAV());
+  }
   return bank;
 }
 

@@ -221,8 +221,11 @@ void drawHud(Image& image, const WorldEditor& editor) {
 // commercial IFS sound pack is configured, its WAVs override the procedural
 // cues — files that share a cue are mixed together (goal = horn over the
 // crowd) — and any cue the pack does not cover keeps its procedural sound.
-void registerSounds(kimia::web::Server& server, const std::string& sfxDir) {
+void registerSounds(kimia::web::Server& server, kimia::AudioOut& audioOut, const std::string& sfxDir) {
   for (const auto& cue : kimia::gameplaySoundBank()) server.registerSound(cue.first, cue.second);
+  // The same procedural bank, as buffers, for the native speakers: a
+  // --desktop session hears the game without a browser (stage 52).
+  for (const auto& cue : kimia::gameplaySoundBuffers()) audioOut.registerSound(cue.first, cue.second);
   if (sfxDir.empty()) return;
   std::vector<std::string> order;
   std::map<std::string, std::vector<std::pair<std::string, kimia::f64>>> byCue;
@@ -260,6 +263,7 @@ void registerSounds(kimia::web::Server& server, const std::string& sfxDir) {
         mixed.frameCount = static_cast<kimia::u64>(maxFrames);
       }
       server.registerSound(cue, mixed.encodeWAV());
+      audioOut.registerSound(cue, mixed);
       ++replaced;
     }
   }
@@ -1027,7 +1031,7 @@ int runWorldServer(const WorldServerOptions& opts) {
   if (engine.glAvailable() && !renderer.initialize(rendererError)) {
     std::printf("renderer init failed: %s\n", rendererError.c_str());
   }
-  registerSounds(*engine.server(), opts.sfxDir);
+  registerSounds(*engine.server(), engine.audioOut(), opts.sfxDir);
 
 
 
@@ -1305,7 +1309,10 @@ int runWorldServer(const WorldServerOptions& opts) {
     // Drains the world's events: a component bound to "goal" or "kick" fires
     // (with no game code knowing it exists, stage 31) and the sound cue for
     // each event comes back from the engine's own table.
-    for (const char* cue : kimia::pumpGameplayEvents(editor)) engine.server()->playSound(cue);
+    for (const char* cue : kimia::pumpGameplayEvents(editor)) {
+      engine.server()->playSound(cue);
+      engine.audioOut().playCue(cue);
+    }
     // Sounds queued by those components.
     for (const std::string& sound : editor.drainTriggeredSounds()) {
       // File-backed component cues are decoded lazily, not silently dropped
@@ -1315,12 +1322,15 @@ int runWorldServer(const WorldServerOptions& opts) {
         std::string error;
         const auto audio = kimia::assets::loadAudio(editor.assetManager().resolve(sound), error);
         fileSounds[sound] = audio.has_value();
-        if (audio.has_value())
+        if (audio.has_value()) {
           engine.server()->registerSound(sound, audio->encodeWAV());
+          engine.audioOut().registerSound(sound, *audio);
+        }
         else
           std::cerr << "Sound " << sound << ": " << error << '\n';
       }
       engine.server()->playSound(sound);
+      engine.audioOut().playCue(sound);
     }
 
     // --- Build the frame ---

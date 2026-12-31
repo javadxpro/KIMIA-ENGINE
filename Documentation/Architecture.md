@@ -24,7 +24,7 @@ other way around.
 | `World` | `WorldEditor` (play mode, squads, gait/IK runtime), AI, rules, HUD, agent walker |
 | `View` | Frame assembly: `RenderSceneBuilder`, `CameraController`, `InputRouter`, `GameplayEvents` |
 | `Renderer` | Backends and post: D3D11, EGL/GL, `GpuMesh`, `CinePost`, `ColorPipeline`, adaptive software quality, frame interpolation |
-| `Platform` | Windowing/input abstraction: `Window`, `SDLWindow`, `InputState`, `Key` |
+| `Platform` | Windowing/input abstraction: `Window`, `SDLWindow`, `InputState`, `Key`; plus `AudioOut`, the optional SDL2 native-speaker sink (stage 52 — silent when SDL2 or a device is absent) |
 | `Runtime` | `RuntimeLoop` — the shared frame loop for apps |
 | `App` | Application shells: `Engine`, `WorldServer`, `WebViewer`, embedded assets |
 | `Profile` | `GameProfile` — per-game quality/feature configuration |
