@@ -21,6 +21,7 @@ link = build/libkimia_kgl.a
 link = build/libkimia_world.a
 link = build/libkimia_scene.a
 link = build/libkimia_assets.a
+link = build/libkimia_jobs.a
 link = build/libkimia_physics.a
 link = build/libkimia_profile.a
 link = build/libkimia_core.a

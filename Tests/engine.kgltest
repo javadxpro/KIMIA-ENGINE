@@ -97,6 +97,10 @@ test "KNG runtime runs the package it verified" {
 # links the engine's KGL library — re-validates the project from inside the
 # package. This entry needs `build/libkimia_*.a`, so it follows a real
 # `cmake --build build`; that is what `link =` means and the pipeline says so.
+# The archive list must stay complete against the CMake link graph:
+# libkimia_assets.a references kimia::JobSystem (Skeleton skinning), so
+# libkimia_jobs.a is required — dropping it fails this test at the link
+# step with an undefined reference (stage 51 regression guard).
 test "KNG packages a real KGL game and its host re-validates it" {
   requires unix
   exec "{build}/bin/kimia" build --format kng --project Examples/KngSmoke/kng-kgl.kngproj --out "{build}/kng-street-host.kng" --run
