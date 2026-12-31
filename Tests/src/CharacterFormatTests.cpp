@@ -1484,6 +1484,85 @@ KIMIA_TEST(kchar_runtime_arm_ik) {
   KIMIA_REQUIRE(!dbg.armEngaged[0]);
 }
 
+KIMIA_TEST(kchar_runtime_rotated_collider) {
+  // Stage 49 rotated-collider regression: an entity rotated 90 degrees
+  // must collide where it VISIBLY stands. The wall (4 m long in X) is
+  // yawed to run along Z; physics stores the conservative axis-aligned
+  // bake of the rotated box. Pre-49 the collider kept the unrotated
+  // scale box: characters ghosted through the visible wall (lane x=0
+  // reached z=2.6 through its span) and hit an invisible wall where
+  // none shows (lane x=-1.5 stopped at the same z=2.6).
+  std::string error;
+  WorldEditor play;
+  KIMIA_REQUIRE(play.loadWorld("Worlds/anim46_test.kimia", error));
+  KIMIA_REQUIRE(play.enterPlayMode());
+  for (const u32 id : play.squadIds()) {
+    if (id != kPrimaryCharacter) play.setSquadPosition(id, Vec3{-14.0, 0.6, -14.0});
+  }
+  play.setBallPosition(Vec3{0.0, 0.6, -6.0});  // in play: no restart freeze
+  const std::string wall = play.createObject("wall", Vec3{0.0, 0.0, 3.0});
+  KIMIA_REQUIRE(!wall.empty());
+  KIMIA_REQUIRE(play.setEntityTransform(wall, Vec3{0.0, 0.5, 3.0}, Vec3{4.0, 1.0, 0.2}));
+  KIMIA_REQUIRE(play.setEntityRotation(
+      wall, Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, 3.141592653589793 / 2.0)));
+  KIMIA_REQUIRE(std::abs(play.entityEulerDegrees(wall).y - 90.0) < 1e-6);
+  play.rebuildPhysicsForProfile();
+  play.setPlayerPace(2.0);
+  play.setAimYaw(0.0);
+  play.setMoveInput(0.0, 1.0);  // +Z world travel
+  const auto lane = [&](Vec3 start) {
+    play.setPlayerPosition(start);
+    f64 maxZ = -1e300;
+    for (i32 f = 0; f < 400; ++f) {
+      play.update(1.0 / 60.0);
+      maxZ = std::max(maxZ, play.squadPosition(kPrimaryCharacter).z);
+    }
+    return maxZ;
+  };
+  // On the visual wall's lane (x=0, wall z 1..5): blocked at its south
+  // face (centre stops at 1.0 - charHalf ~ 0.7), never through it.
+  const f64 ghostLane = lane(Vec3{0.0, 0.8, 0.2});
+  // Beside it (x=-1.5): no visual wall, no invisible one either.
+  const f64 clearLane = lane(Vec3{-1.5, 0.8, 1.5});
+  std::printf("NOTE rotatedcollider ghostLane maxZ=%.3f clearLane maxZ=%.3f\n", ghostLane,
+              clearLane);
+  KIMIA_REQUIRE(ghostLane > 0.5 && ghostLane < 1.0);
+  KIMIA_REQUIRE(clearLane > 3.5);
+}
+
+KIMIA_TEST(world_ground_probe_fallthrough) {
+  // Stage 49 probe fall-through regression: groundBelow re-casts below
+  // filtered hits (steep surfaces, IkIgnore volumes) so a thin ignored
+  // skin over real footing still reports support — capped 0.10 m below
+  // the first filtered hit, so the thick phase-47 slab keeps reporting
+  // no footing (and the existing foot_ik material-filter test is
+  // unchanged). Fixture: anim46_test + a 0.02 m Block_IkIgnoreGlass
+  // panel (top 0.08) floating over the ground plane at (-3,-3).
+  std::string error;
+  WorldEditor base;
+  KIMIA_REQUIRE(base.loadWorld("Worlds/anim46_test.kimia", error));
+  std::string text;
+  KIMIA_REQUIRE(WorldIO::save(base.world(), text));
+  text += "e \"Block_IkIgnoreGlass\" mesh cube pos -3.000000 0.070000 -3.000000 scale 2.000000 "
+          "0.020000 2.000000 color 0.900000 0.500000 0.200000 rough 0.400000\n";
+  const std::string worldPath = tmpPath("world_groundprobe49.kimia");
+  KIMIA_REQUIRE(writeText43(worldPath, text));
+  WorldEditor play;
+  KIMIA_REQUIRE(play.loadWorld(worldPath, error));
+
+  const WorldEditor::GroundHit thin = play.groundBelow(Vec3{-3.0, 1.0, -3.0}, 2.0);
+  std::printf("NOTE groundprobe thin hit=%d y=%.3f\n", thin.hit ? 1 : 0, thin.point.y);
+  KIMIA_REQUIRE(thin.hit);
+  KIMIA_REQUIRE(std::abs(thin.point.y) < 1e-6);  // the ground plane, through the glass
+  KIMIA_REQUIRE(thin.normal.y > 0.99);
+
+  const WorldEditor::GroundHit slab = play.groundBelow(Vec3{1.5, 1.0, -3.0}, 2.0);
+  KIMIA_REQUIRE(!slab.hit);  // thick ignored slab: phase-47 semantics preserved
+
+  const WorldEditor::GroundHit plain = play.groundBelow(Vec3{-3.0, 1.0, -5.5}, 2.0);
+  KIMIA_REQUIRE(plain.hit && std::abs(plain.point.y) < 1e-6);
+}
+
 KIMIA_TEST(kchar_runtime_foot_ik_steps) {
   // Phase 46 foot IK proof, deterministic player drive: the local player
   // (footballer skin) runs -Z down three 0.10 m steps from a 0.30 m deck.

@@ -42,6 +42,33 @@ pre-reset history (2,453 lines) remains in git history
   A predictive approach-plant guidance prototype was measured and
   rejected (bench-neutral, added complexity).
 
+- Stage 49 (no feature expansion; correctness only): rotated entity
+  colliders now bake a conservative world AABB from the entity rotation
+  (`half'_i = sum_j |R_ij| * half_j`) at `rebuildPhysics` — previously
+  rotation was ignored, so a yaw-90 wall could be walked through along
+  its visual span while blocking an empty lane beside it. Goal posts/
+  crossbar centres rotate with the entity; `rotateEntity` and
+  `setEntityRotation` rebuild physics like scale edits. Identity
+  rotation bakes the previous half extents exactly. Regression test
+  `kchar_runtime_rotated_collider`.
+- Stage 49: `groundBelow` probe falls through filtered hits (slope /
+  `IkIgnore`) up to 0.10 m below the first filtered hit, jumping clear
+  under an ignored box, so a thin ignored skin over real ground reports
+  the footing beneath it; a thick ignored slab still reports none
+  (phase-47 semantics preserved). Regression test
+  `world_ground_probe_fallthrough`; new high-fall anti-tunnel tests
+  `physics_character_high_fall_onto_slope_never_tunnels` and
+  `..._onto_thin_box_never_tunnels` (`physics_character` 15/15).
+- Stage 49 Web/CI gate decision: keep archived (option B). The
+  `.disabled` workflows are the owner's 0.30 decision (free-plan
+  quota; local `Tools/run_tests.sh` is the reference gate). The
+  `linux-gcc` job steps were reproduced locally verbatim and pass
+  (1423/1423), so the gate is dormant by decision, not broken; the
+  windows/macos/android/webgl jobs remain unverified in this sandbox.
+- Full suite: 1423/1423 pass. Physics bench vs pre-fix baseline:
+  pair/candidate counts identical in every scene; timings within
+  run-to-run noise (no structural regression).
+
 ## Stage 47 — Advanced IK & Locomotion (2026-11)
 
 - Foot orientation in the two-bone solver (surface-normal alignment

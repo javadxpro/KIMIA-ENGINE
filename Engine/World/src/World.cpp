@@ -127,6 +127,23 @@ std::string WorldEditor::assetPath(const std::string& file) const {
   return resolved.empty() ? file : resolved;
 }
 
+// Stage 49: world-axis half extents of an entity box rotated by `q` — the
+// conservative AABB the axis-aligned physics stores for a rotated
+// collider entity (half'_i = sum_j |R_ij| * half_j; R from the column-major
+// toMat4, R_ij = at(j, i)). Identity rotation returns the input unchanged,
+// so unrotated content collides exactly as before. The baked box always
+// covers the rendered rotated box: a solid entity can no longer be walked
+// through where it visibly stands (the pre-49 AABB ignored rotation).
+static Vec3 rotatedBoxHalf(const Quat& q, const Vec3& half) {
+  const Mat4 m = q.normalized().toMat4();
+  return Vec3{std::abs(m.at(0, 0)) * half.x + std::abs(m.at(1, 0)) * half.y +
+                  std::abs(m.at(2, 0)) * half.z,
+              std::abs(m.at(0, 1)) * half.x + std::abs(m.at(1, 1)) * half.y +
+                  std::abs(m.at(2, 1)) * half.z,
+              std::abs(m.at(0, 2)) * half.x + std::abs(m.at(1, 2)) * half.y +
+                  std::abs(m.at(2, 2)) * half.z};
+}
+
 void WorldEditor::rebuildPhysicsForProfile() { rebuildPhysics(); }
 
 void WorldEditor::rebuildPhysics() {
@@ -173,11 +190,11 @@ void WorldEditor::rebuildPhysics() {
       const BodyComponent& body = *entity.body;
       const Vec3 half = entity.transform.scale * 0.5;
       switch (body.kind) {
-        case BodyKind::Static: physics_.addBox(entity.transform.position, half); return;
+        case BodyKind::Static: physics_.addBox(entity.transform.position, rotatedBoxHalf(entity.transform.rotation, half)); return;
         case BodyKind::Dynamic: {
           DynamicBox box;
           box.position = entity.transform.position;
-          box.halfExtents = half;
+          box.halfExtents = rotatedBoxHalf(entity.transform.rotation, half);
           box.mass = body.mass;
           box.density = body.density;
           box.restitution = body.restitution;
@@ -207,22 +224,25 @@ void WorldEditor::rebuildPhysics() {
     }
     const ObjectKind kind = objectKindForName(entity.name);
     if (kind == ObjectKind::Block || kind == ObjectKind::Wall) {
-      physics_.addBox(entity.transform.position, entity.transform.scale * 0.5);
+      physics_.addBox(entity.transform.position, rotatedBoxHalf(entity.transform.rotation, entity.transform.scale * 0.5));
     } else if (kind == ObjectKind::Goal && !isLegacyGoalPart(entity.name)) {
       // A single-entity goal: two posts + a crossbar.
       const f64 width = entity.transform.scale.x;
       const f64 halfHeight = entity.transform.scale.y * 0.5;
-      const f64 top = entity.transform.position.y + halfHeight;
       const Vec3 at = entity.transform.position;
-      physics_.addBox(Vec3{at.x - width * 0.5 + 0.06, at.y, at.z}, Vec3{0.06, halfHeight, 0.06});
-      physics_.addBox(Vec3{at.x + width * 0.5 - 0.06, at.y, at.z}, Vec3{0.06, halfHeight, 0.06});
-      physics_.addBox(Vec3{at.x, top, at.z}, Vec3{width * 0.5 + 0.06, 0.06, 0.06});
+      const Quat& rotQ = entity.transform.rotation;
+      const auto part = [&](Vec3 localCenter, Vec3 localHalf) {
+        physics_.addBox(at + rotQ.normalized().rotate(localCenter), rotatedBoxHalf(rotQ, localHalf));
+      };
+      part(Vec3{-width * 0.5 + 0.06, 0.0, 0.0}, Vec3{0.06, halfHeight, 0.06});
+      part(Vec3{width * 0.5 - 0.06, 0.0, 0.0}, Vec3{0.06, halfHeight, 0.06});
+      part(Vec3{0.0, halfHeight, 0.0}, Vec3{width * 0.5 + 0.06, 0.06, 0.06});
     } else if (kind == ObjectKind::Goal && isLegacyGoalPart(entity.name)) {
-      physics_.addBox(entity.transform.position, entity.transform.scale * 0.5);
+      physics_.addBox(entity.transform.position, rotatedBoxHalf(entity.transform.rotation, entity.transform.scale * 0.5));
     } else if (kind == ObjectKind::Crate) {
       DynamicBox crate;
       crate.position = entity.transform.position;
-      crate.halfExtents = entity.transform.scale * 0.5;
+      crate.halfExtents = rotatedBoxHalf(entity.transform.rotation, entity.transform.scale * 0.5);
       crate.density = world_.profile.crateDensity;
       crate.mass = crate.density > 0.0 ? 0.0 : kWorldCrateMass;
       crate.restitution = kWorldCrateRestitution;
@@ -498,40 +518,69 @@ u32 WorldEditor::addGroundSlope(const Vec3& normal, f64 offset) {
 WorldEditor::GroundHit WorldEditor::groundBelow(const Vec3& from, f64 maxDistance) const {
   GroundHit out;
   if (!(maxDistance > 0.0) || !std::isfinite(from.x + from.y + from.z)) return out;
-  const PhysicsWorld::RayHit hit =
-      physics_.raycast(from, Vec3{0.0, -1.0, 0.0}, maxDistance, 0U, physics_.characterIds());
-  if (!hit.hit) return out;
   // Phase 47 material filtering: not every struck surface is footing.
   // (1) Slope filter: surfaces steeper than ~63 deg (normal.y < 0.45) are
   // walls, not ground — foot IK/pelvis must not plant on them.
-  if (hit.normal.y < 0.45) return out;
   // (2) Entity exclusion: authored volumes whose name contains "IkIgnore"
   // (e.g. Block_IkIgnoreGlass) are decorative/non-load-bearing: the probe
-  // reports no footing there and IK disengages for that foot. Entities
-  // are axis-aligned boxes in this engine (centre +- scale/2), mirroring
-  // the physics boxes built from them.
-  {
-    bool ignored = false;
-    world_.scene.forEach([&](EntityHandle, const EntityData& entity) {
-      if (ignored || entity.name.find("IkIgnore") == std::string::npos) return;
-      const Vec3 half{entity.transform.scale.x * 0.5 + 1e-4,
-                      entity.transform.scale.y * 0.5 + 1e-4,
-                      entity.transform.scale.z * 0.5 + 1e-4};
-      const Vec3 d{hit.point.x - entity.transform.position.x,
-                   hit.point.y - entity.transform.position.y,
-                   hit.point.z - entity.transform.position.z};
-      if (std::abs(d.x) <= half.x && std::abs(d.y) <= half.y && std::abs(d.z) <= half.z)
-        ignored = true;
-    });
-    if (ignored) return out;
+  // must not report them as footing. Entities are boxes in this engine
+  // (centre +- scale/2, rotation baked like the physics boxes).
+  // Stage 49 fall-through: a filtered hit does not end the probe — the
+  // cast continues below it, so a thin ignored skin (a glass panel over
+  // real ground) still reports the footing under it. The fall-through is
+  // capped at 0.10 m below the FIRST filtered hit: a deeper hit keeps the
+  // phase-47 semantics (a thick ignored slab stood upon reports no
+  // footing, and the lower ground is not substituted for it).
+  constexpr f64 kFallThroughCap = 0.10;
+  Vec3 origin = from;
+  f64 remaining = maxDistance;
+  f64 traveled = 0.0;
+  f64 firstFilteredY = 0.0;
+  bool haveFiltered = false;
+  for (i32 pass = 0; pass < 8; ++pass) {
+    const PhysicsWorld::RayHit hit =
+        physics_.raycast(origin, Vec3{0.0, -1.0, 0.0}, remaining, 0U, physics_.characterIds());
+    if (!hit.hit) return out;
+    traveled += hit.distance;
+    bool filtered = hit.normal.y < 0.45;  // (1) slope filter
+    // Where the next cast starts if this hit is filtered: just below the
+    // hit point. An IkIgnore box instead jumps clear under the whole box —
+    // a cast resumed inside it re-hits its own faces and burns the pass
+    // budget without ever leaving the volume.
+    f64 advanceToY = hit.point.y - 1e-3;
+    if (!filtered) {
+      world_.scene.forEach([&](EntityHandle, const EntityData& entity) {
+        if (filtered || entity.name.find("IkIgnore") == std::string::npos) return;
+        const Vec3 half = rotatedBoxHalf(entity.transform.rotation, entity.transform.scale * 0.5) +
+                          Vec3{1e-4, 1e-4, 1e-4};
+        const Vec3 d{hit.point.x - entity.transform.position.x,
+                     hit.point.y - entity.transform.position.y,
+                     hit.point.z - entity.transform.position.z};
+        if (std::abs(d.x) <= half.x && std::abs(d.y) <= half.y && std::abs(d.z) <= half.z) {
+          filtered = true;
+          advanceToY = entity.transform.position.y - half.y - 1e-3;
+        }
+      });
+    }
+    if (filtered) {
+      if (!haveFiltered) {
+        firstFilteredY = hit.point.y;
+        haveFiltered = true;
+      }
+      origin = Vec3{hit.point.x, advanceToY, hit.point.z};
+      remaining = maxDistance - traveled;
+      if (remaining <= 0.0) return out;
+      continue;
+    }
+    if (haveFiltered && firstFilteredY - hit.point.y > kFallThroughCap) return out;
+    out.hit = true;
+    out.point = hit.point;
+    out.normal = hit.normal;
+    out.distance = traveled;
+    return out;
   }
-  out.hit = true;
-  out.point = hit.point;
-  out.normal = hit.normal;
-  out.distance = hit.distance;
   return out;
 }
-
 void WorldEditor::setArmIkTarget(u32 characterId, usize side, Vec3 worldPos, f64 weight) {
   if (side > 1U) return;
   CharacterAnimation& anim = characterAnims_[characterId];
@@ -4446,11 +4495,13 @@ bool WorldEditor::rotateEntity(const std::string& name, f64 dyaw, f64 dpitch) {
   EntityData* target = world_.scene.get(world_.scene.find(name));
   if (target == nullptr) return false;
   // Turntable yaw about the world Y, tilt about the model's own X — the
-  // two drags of the rotate tool. No physics rebuild: colliders stay
-  // axis-aligned (documented on the declaration).
+  // two drags of the rotate tool. Colliders stay axis-aligned boxes, but
+  // rebuildPhysics bakes the new rotation into their extents (stage 49),
+  // exactly like a scale edit — the editor shows the result at once.
   const Quat yaw = Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, dyaw);
   const Quat pitch = Quat::fromAxisAngle(Vec3{1.0, 0.0, 0.0}, dpitch);
   target->transform.rotation = (yaw * target->transform.rotation * pitch).normalized();
+  rebuildPhysics();
   return true;
 }
 
@@ -4472,6 +4523,7 @@ bool WorldEditor::setEntityRotation(const std::string& name, const Quat& rotatio
   EntityData* target = world_.scene.get(world_.scene.find(name));
   if (target == nullptr) return false;
   target->transform.rotation = rotation.normalized();
+  rebuildPhysics();  // baked extents follow the rotation, like scale edits
   return true;
 }
 

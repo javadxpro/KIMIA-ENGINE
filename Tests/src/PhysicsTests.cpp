@@ -1803,6 +1803,47 @@ KIMIA_TEST(physics_character_steps_down_staircase) {
   KIMIA_REQUIRE(c->onGround);
 }
 
+KIMIA_TEST(physics_character_high_fall_onto_slope_never_tunnels) {
+  // Stage 49 fall-through audit: the tilted-plane landing window is
+  // snap-bounded (feet must end the step within kCharacterGroundSnap
+  // below the surface). At the capped fall speed (6 m/s) and the fixed
+  // 1/120 s step the feet travel 0.05 m per step, so a long fall onto a
+  // slope must still land — never pass through the surface.
+  PhysicsWorld world;
+  const Vec3 normal = slopeNormal(30.0);
+  world.addSlope(normal, 0.0);
+  world.resetCharacter(Vec3{0.0, 20.0, 0.0});
+  f64 minClearance = 1e300;
+  for (u32 i = 0; i < 2400; ++i) {
+    world.moveCharacter(kDt, Vec3{0.0, 0.0, 0.0});
+    const CharacterBody* c = world.character();
+    const f64 surface = (0.0 - normal.x * c->position.x - normal.z * c->position.z) / normal.y;
+    minClearance = std::min(minClearance, c->position.y - c->halfExtents.y - surface);
+  }
+  const CharacterBody* c = world.character();
+  KIMIA_REQUIRE(minClearance >= -0.01);  // never tunneled below the slope
+  KIMIA_REQUIRE(c->onGround);
+  const f64 surface = (0.0 - normal.x * c->position.x - normal.z * c->position.z) / normal.y;
+  KIMIA_REQUIRE(near(c->position.y - c->halfExtents.y, surface, 0.01));
+}
+
+KIMIA_TEST(physics_character_high_fall_onto_thin_box_never_tunnels) {
+  // Stage 49 fall-through audit, box side: a 0.05 m thick slab top must
+  // catch a capped-speed fall (0.05 m per fixed step) exactly like the
+  // thick slab in physics_character_high_fall_never_tunnels.
+  PhysicsWorld world;
+  world.addBox(Vec3{0.0, 1.975, 0.0}, Vec3{2.0, 0.025, 2.0});  // top at 2.0
+  world.resetCharacter(Vec3{0.0, 20.0, 0.0});
+  f64 minFeet = 20.0;
+  for (u32 i = 0; i < 2400; ++i) {
+    world.moveCharacter(kDt, Vec3{0.0, 0.0, 0.0});
+    minFeet = std::min(minFeet, world.character()->position.y - world.character()->halfExtents.y);
+  }
+  KIMIA_REQUIRE(minFeet >= 2.0 - 0.01);
+  KIMIA_REQUIRE(world.character()->onGround);
+  KIMIA_REQUIRE(near(world.character()->position.y - world.character()->halfExtents.y, 2.0, 0.01));
+}
+
 KIMIA_TEST(physics_box_slides_down_a_slope_and_stays_on_it) {
   PhysicsWorld world;
   const Vec3 normal = slopeNormal(kSlopeDegrees);

@@ -30,7 +30,12 @@ characters, and planes (`RayHit{hit, distance, point, normal,
 character, box, ground}`). World-level consumers wrap it:
 `WorldEditor::groundBelow` adds stage-47 material filtering on top
 (slope filter + `IkIgnore` entity exclusion — see
-[Animation.md](Animation.md) §Foot IK).
+[Animation.md](Animation.md) §Foot IK). Since stage 49 a filtered hit
+does not end the probe: the cast resumes below it (an `IkIgnore` hit
+jumps clear under its whole box), capped at 0.10 m below the first
+filtered hit — a thin ignored skin over real ground now reports the
+footing under it, while a thick ignored slab still reports none
+(phase-47 semantics). Locked by `world_ground_probe_fallthrough`.
 
 ## Character controller scope (honest limits)
 
@@ -48,8 +53,11 @@ Consequences, locked by tests so they cannot drift silently:
    paper over: stage-47 step detection/tilt is animation-side and does
    not depend on physics step-up. Animation tests therefore use
    descending protocols.
-3. There are no rotated box colliders; oriented geometry is planes
-   (raycast/sphere ground) only.
+3. There are no oriented box colliders in Physics; a rotated entity
+   bakes a conservative world AABB (`half'_i = sum_j |R_ij| * half_j`)
+   at `rebuildPhysics` (stage 49), covering the rendered box. Truly
+   oriented geometry beyond that is planes (raycast/sphere ground)
+   only. Locked by `kchar_runtime_rotated_collider`.
 
 Stage 47 changed **no Physics code** (explicit phase boundary); the
 slope authoring API used by animation (`addGroundSlope`) calls the
