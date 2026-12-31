@@ -1,5 +1,6 @@
 #include <kimia/D3D11Renderer.h>
 
+#include "D3D11FrameConstants.h"
 #include "TextureSignature.h"
 
 #include <algorithm>
@@ -33,17 +34,6 @@ struct Vertex {
 
 // Mat4 is column-major and the HLSL matrices below are explicitly
 // column-major. Keeping the same convention avoids a transpose at every draw.
-struct FrameConstants {
-  f32 viewProjection[16]{};
-  f32 model[16]{};
-  f32 normalMatrix[16]{};
-  f32 color[4]{};
-  f32 lightDirection[4]{};
-  f32 lightColor[4]{};  // key-light irradiance; the world's clock dims it
-  f32 ambient[4]{};
-  f32 textureFlags[4]{};
-};
-
 struct MeshGpu {
   ComPtr<ID3D11Buffer> vertexBuffer;
   ComPtr<ID3D11Buffer> indexBuffer;
@@ -56,16 +46,350 @@ struct TextureGpu {
   u64 signature = 0U;
 };
 
-constexpr char kVertexShader[] = R"HLSL(
+// The shadow pass packs only model + light projection; a separate small
+// buffer keeps its layout trivially correct instead of depending on how a
+// compiler packs unused members of the full frame layout.
+struct ShadowConstants {
+  f32 model[16]{};
+  f32 lightViewProjection[16]{};
+};
+
+// The cbuffer declaration below is shared verbatim by the vertex and pixel
+// shaders and must match kimia::D3D11FrameConstants (D3D11FrameConstants.h)
+// member for member. The shading itself mirrors Engine/Renderer/src/
+// Shaders.cpp line for line — the same formulas as Pbr.h, the same point
+// light budget (8 = kMaxPointLights in Renderer.h; the pack step clamps),
+// the same PCF shadow taps, fog, and exposure -> ACES -> sRGB display
+// pipeline — so a Windows desktop frame matches the GL frame.
+// Stage 53 replaced the original Lambert-only shader, which dropped
+// metallic/roughness, emissive, alpha, point lights, fog, shadows and the
+// display pipeline on the floor (the header documented it as a later
+// phase; this is that phase).
+constexpr char kSharedCbuffer[] = R"HLSL(
 cbuffer Frame : register(b0) {
   column_major float4x4 viewProjection;
   column_major float4x4 model;
   column_major float4x4 normalMatrix;
+  column_major float4x4 lightViewProjection;
   float4 color;
+  float4 emissive;
   float4 lightDirection;
   float4 lightColor;
-  float4 ambient;
-  float4 textureFlags;
+  float4 ambientGround;
+  float4 cameraPosition;
+  float4 fogColor;
+  float4 material;
+  float4 cine;
+  float4 misc;
+  float4 misc2;
+  float4 windTime;
+  float4 pointLightPos[8];
+  float4 pointLightColor[8];
+};
+)HLSL";
+
+constexpr char kVertexBody[] = R"HLSL(
+struct VSIn {
+  float3 position : POSITION;
+  float3 normal : NORMAL;
+  float2 uv : TEXCOORD0;
+};
+struct VSOut {
+  float4 position : SV_POSITION;
+  float3 worldPos : TEXCOORD0;
+  float3 normal : NORMAL0;
+  float2 uv : TEXCOORD1;
+  float4 shadowCoord : TEXCOORD2;
+};
+VSOut main(VSIn input) {
+  VSOut output;
+  float4 world = mul(model, float4(input.position, 1.0));
+  if (windTime.x > 0.0) {
+    // Wind sway mirrors the GL vertex shader (flags, palm crowns).
+    float hgt = clamp(world.y * 0.34, 0.0, 1.0);
+    float gust = 0.65 + 0.35 * sin(windTime.y * 0.9 + world.x * 0.11 + world.z * 0.07);
+    float sway = sin(windTime.y * 1.9 + world.x * 0.8 + world.z * 0.6) * 0.055 * windTime.x * hgt * gust;
+    float lift = sin(windTime.y * 2.7 + world.x * 1.3) * 0.02 * windTime.x * hgt;
+    world.x += sway;
+    world.y += lift;
+    world.z += sway * 0.6;
+  }
+  output.worldPos = world.xyz;
+  output.normal = mul((float3x3)normalMatrix, input.normal);
+  output.shadowCoord = mul(lightViewProjection, world);
+  output.uv = input.uv;
+  output.position = mul(viewProjection, world);
+  return output;
+}
+)HLSL";
+
+constexpr char kPixelBody[] = R"HLSL(
+Texture2D baseTexture : register(t0);
+SamplerState baseSampler : register(s0);
+Texture2D shadowMap : register(t1);
+SamplerComparisonState shadowSampler : register(s1);
+struct PSIn {
+  float4 position : SV_POSITION;
+  float3 worldPos : TEXCOORD0;
+  float3 normal : NORMAL0;
+  float2 uv : TEXCOORD1;
+  float4 shadowCoord : TEXCOORD2;
+};
+const float PI = 3.14159265358979323846;
+
+float roughnessAlpha(float roughness) { return max(roughness * roughness, 0.02); }
+
+float3 fresnelF0(float3 albedo, float metallic) {
+  return lerp(float3(0.04, 0.04, 0.04), albedo, metallic);
+}
+
+float3 fresnelSchlick(float vDotH, float3 f0) {
+  float k = pow(max(1.0 - vDotH, 0.0), 5.0);
+  return f0 + (1.0 - f0) * k;
+}
+
+float ggxDistribution(float nDotH, float alpha) {
+  float a2 = alpha * alpha;
+  float denom = nDotH * nDotH * (a2 - 1.0) + 1.0;
+  return a2 / (PI * denom * denom);
+}
+
+float smithG1(float nDotV, float alpha) {
+  float a2 = alpha * alpha;
+  return (2.0 * nDotV) / (nDotV + sqrt(a2 + (1.0 - a2) * nDotV * nDotV));
+}
+
+// LINEAR outgoing radiance of the Cook-Torrance BRDF for one light. The
+// light radiance is color * PI, which cancels the diffuse 1/PI (see Pbr.h).
+float3 cookTorrance(float3 albedo, float roughness, float metallic, float3 N, float3 V, float3 L,
+                    float3 lightCol) {
+  float nDotL = max(dot(N, L), 0.0);
+  if (nDotL <= 0.0) return float3(0.0, 0.0, 0.0);
+  float nDotV = max(dot(N, V), 0.0);
+  float3 H = normalize(V + L);
+  float nDotH = max(dot(N, H), 0.0);
+  float vDotH = max(dot(V, H), 0.0);
+  float alpha = roughnessAlpha(roughness);
+  float3 f0 = fresnelF0(albedo, metallic);
+  float3 f = fresnelSchlick(vDotH, f0);
+  float3 kd = (1.0 - f) * (1.0 - metallic);
+  float d = ggxDistribution(nDotH, alpha);
+  float g = smithG1(nDotL, alpha) * smithG1(nDotV, alpha);
+  float3 specular = f * (d * g / max(4.0 * nDotL * nDotV, 1e-4));
+  float3 radiance = lightCol * PI;
+  return (kd * albedo / PI + specular) * radiance * nDotL;
+}
+
+// Cine helpers: the same structures as CinePost.h and the GL shader (float
+// hash here — same masks, same thresholds, same wet/dry/puddle numbers).
+float cineHash(float2 p) {
+  float3 p3 = frac(float3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return frac((p3.x + p3.y) * p3.z);
+}
+
+float cineNoise(float2 p) {
+  float2 i = floor(p);
+  float2 f = frac(p);
+  float2 u = f * f * (3.0 - 2.0 * f);
+  float a = cineHash(i);
+  float b = cineHash(i + float2(1.0, 0.0));
+  float c = cineHash(i + float2(0.0, 1.0));
+  float d = cineHash(i + float2(1.0, 1.0));
+  return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+}
+
+float cineFbm(float2 p) {
+  float s = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 3; ++i) {
+    s += a * cineNoise(p);
+    p = p * 2.03 + float2(11.3, 7.9);
+    a *= 0.5;
+  }
+  return s / 0.875;
+}
+
+float procFactor(float3 wp, float3 n) {
+  float2 p = wp.xz;
+  if (abs(n.x) >= abs(n.y) && abs(n.x) >= abs(n.z)) p = wp.zy;
+  else if (abs(n.z) >= abs(n.x) && abs(n.z) >= abs(n.y)) p = wp.xy;
+  float big = cineFbm(p * 0.22 + float2(13.7, 7.3));
+  float fine = cineNoise(p * 5.0 + float2(3.1, 9.4));
+  return clamp(1.0 + (big - 0.5) * 0.6 + (fine - 0.5) * 0.28, 0.6, 1.45);
+}
+
+float3 clearcoatLobe(float amount, float roughness, float3 N, float3 V, float3 L, float3 lightCol) {
+  if (amount <= 0.0) return float3(0.0, 0.0, 0.0);
+  float nDotL = max(dot(N, L), 0.0);
+  if (nDotL <= 0.0) return float3(0.0, 0.0, 0.0);
+  float nDotV = max(dot(N, V), 0.0);
+  float3 H = normalize(V + L);
+  float nDotH = max(dot(N, H), 0.0);
+  float vDotH = max(dot(V, H), 0.0);
+  float alpha = roughnessAlpha(0.03 + 0.12 * clamp(roughness, 0.0, 1.0));
+  float3 f = fresnelSchlick(vDotH, float3(0.04, 0.04, 0.04));
+  float d = ggxDistribution(nDotH, alpha);
+  float g = smithG1(nDotL, alpha) * smithG1(nDotV, alpha);
+  float spec = f.x * (d * g / max(4.0 * nDotL * nDotV, 1e-4)) * amount;
+  return float3(spec, spec, spec) * lightCol * PI * nDotL;
+}
+
+// Fabric sheen + subsurface wrap: HLSL mirrors of Pbr.h sheenRadiance /
+// sssRadiance (same formulas, same thresholds).
+float3 sheenLobe(float amount, float3 albedo, float3 N, float3 V, float3 L, float3 lightCol) {
+  if (amount <= 0.0) return float3(0.0, 0.0, 0.0);
+  float nDotL = max(dot(N, L), 0.0);
+  if (nDotL <= 0.0) return float3(0.0, 0.0, 0.0);
+  float3 H = normalize(V + L);
+  float rim = 1.0 - max(dot(V, H), 0.0);
+  float rim2 = rim * rim;
+  float k = amount * nDotL * (rim2 * rim2 * rim * 1.8 + rim2 * 0.18);
+  return albedo * lightCol * k;
+}
+
+float3 sssDiffuse(float amount, float3 albedo, float metallic, float3 N, float3 V, float3 L,
+                  float3 lightCol) {
+  if (amount <= 0.0 || metallic >= 0.999) return float3(0.0, 0.0, 0.0);
+  float w = 0.85 * amount;
+  float nDotLraw = dot(N, L);
+  float wrapped = clamp((nDotLraw + w) / (1.0 + w), 0.0, 1.0);
+  float missed = max(0.0, wrapped - max(nDotLraw, 0.0));
+  float back = pow(max(dot(V, -L), 0.0), 3.0);
+  float k = amount * (1.0 - metallic) * (missed * 1.45 + back * 0.35);
+  return albedo * lightCol * k;
+}
+
+// Mikkelsen's derivative-based normal perturbation: tilts surfNorm by
+// the screen-space gradient of a height field without a tangent basis.
+float3 perturbNormalArb(float3 surfPos, float3 surfNorm, float2 dHdxy) {
+  float3 vSigmaX = ddx(surfPos);
+  float3 vSigmaY = ddy(surfPos);
+  float3 R1 = cross(vSigmaY, surfNorm);
+  float3 R2 = cross(surfNorm, vSigmaX);
+  float fDet = dot(vSigmaX, R1);
+  if (abs(fDet) < 1e-12) return surfNorm;
+  float3 vGrad = sign(fDet) * (dHdxy.x * R1 + dHdxy.y * R2);
+  return normalize(abs(fDet) * surfNorm - vGrad);
+}
+
+float4 main(PSIn input) : SV_TARGET {
+  float3 N = normalize(input.normal);
+  float3 V = normalize(cameraPosition.xyz - input.worldPos);
+  float3 L = normalize(-lightDirection.xyz);
+  float3 albedo = color.rgb;
+  float3 texRgb = float3(1.0, 1.0, 1.0);
+  if (material.w > 0.5) {
+    texRgb = baseTexture.Sample(baseSampler, input.uv).rgb;
+    albedo *= texRgb;
+  }
+  float rough = material.x;
+  float puddle = 0.0;
+  if (cine.w > 0.0) {
+    float wn = cineFbm(input.worldPos.xz * 0.09 + float2(31.0, 17.0));
+    float wetm = smoothstep(0.40, 0.56, wn);
+    float pud = smoothstep(0.58, 0.74, wn);
+    float wr = rough * (1.0 - wetm) + 0.20 * wetm;
+    wr = wr * (1.0 - pud) + 0.10 * pud;
+    rough = clamp(rough * (1.0 - cine.w) + wr * cine.w, 0.05, 1.0);
+    puddle = pud * cine.w;
+    albedo *= 1.0 - 0.45 * puddle;
+  }
+  if (misc2.y > 0.0) {
+    albedo *= 1.0 + (procFactor(input.worldPos, N) - 1.0) * misc2.y;
+  }
+  float3 Np = N;
+  if (misc2.z > 0.0 && material.w > 0.5) {
+    float hgt = dot(texRgb, float3(0.299, 0.587, 0.114));
+    float2 dH = float2(ddx(hgt), ddy(hgt)) * misc2.z * 3.0;
+    Np = perturbNormalArb(input.worldPos, N, dH);
+  }
+
+  // Key light (shadowed below) + additive point lights + ambient fill.
+  float3 key = cookTorrance(albedo, rough, material.y, Np, V, L, lightColor.rgb);
+  float3 coat = clearcoatLobe(cine.x, rough, Np, V, L, lightColor.rgb);
+  float3 sheen = sheenLobe(cine.y, albedo, Np, V, L, lightColor.rgb);
+  float3 sss = sssDiffuse(cine.z, albedo, material.y, Np, V, L, lightColor.rgb);
+  float3 points = float3(0.0, 0.0, 0.0);
+  for (int i = 0; i < 8; ++i) {
+    if (float(i) >= misc2.w) break;
+    float3 toLight = pointLightPos[i].xyz - input.worldPos;
+    float dist = length(toLight);
+    if (dist >= pointLightPos[i].w) continue;
+    float falloff = 1.0 - dist / max(pointLightPos[i].w, 1e-4);
+    float attenuation = falloff * falloff;
+    float3 lampColor = pointLightColor[i].rgb * attenuation;
+    float3 ldir = toLight / max(dist, 1e-4);
+    points += cookTorrance(albedo, rough, material.y, Np, V, ldir, lampColor);
+    points += clearcoatLobe(cine.x, rough, Np, V, ldir, lampColor);
+    points += sheenLobe(cine.y, albedo, Np, V, ldir, lampColor);
+    points += sssDiffuse(cine.z, albedo, material.y, Np, V, ldir, lampColor);
+  }
+
+  // 3x3 PCF against the shadow map (the light view-projection arrives
+  // z-remapped to [0, 1] on the CPU side, and the map is sampled with the
+  // D3D11 v axis: NDC y +1 is texture row 0).
+  float shadow = 1.0;
+  if (windTime.z > 0.5) {
+    float3 shadowProj = input.shadowCoord.xyz / input.shadowCoord.w;
+    float2 shadowUV = float2(shadowProj.x * 0.5 + 0.5, 0.5 - 0.5 * shadowProj.y);
+    if (shadowUV.x >= 0.0 && shadowUV.x <= 1.0 && shadowUV.y >= 0.0 && shadowUV.y <= 1.0) {
+      shadow = 0.0;
+      for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+          shadow += shadowMap.SampleCmp(shadowSampler,
+                                          shadowUV + float2(float(x), float(y)) * windTime.w,
+                                          shadowProj.z);
+        }
+      }
+      shadow /= 9.0;
+    }
+  }
+
+  // Shadow falls on the key light only; ambient and point lights are free.
+  // Emissive is self-illumination, independent of every light.
+  float3 amb = float3(misc2.x, misc2.x, misc2.x);
+  if (dot(ambientGround.rgb, ambientGround.rgb) > 0.0) {
+    amb = lerp(ambientGround.rgb, amb, 0.5 + 0.5 * Np.y);
+  }
+  float3 finalColor = albedo * amb + (key + coat + sheen + sss) * shadow + points + emissive.rgb;
+
+  // Exponential-squared distance fog, linear space (matches the GL and
+  // software paths). misc.x == 0 -> factor 1 -> no fog.
+  float dist = length(cameraPosition.xyz - input.worldPos);
+  float3 fogCol = fogColor.rgb;
+  float fogFactor;
+  if (misc.y > 0.0) {
+    float avgH = (input.worldPos.y + cameraPosition.y) * 0.5;
+    float eff = misc.x * exp(-max(avgH, 0.0) / misc.y);
+    float fk = eff * dist;
+    fogFactor = exp(-fk * fk);
+    if (misc.z > 0.0) {
+      float scatter = pow(max(dot(normalize(input.worldPos - cameraPosition.xyz), -lightDirection.xyz), 0.0), 3.0);
+      float m = clamp(scatter * misc.z, 0.0, 1.0);
+      float3 sunTint = min(lightColor.rgb, float3(1.6, 1.6, 1.6));
+      fogCol = lerp(fogCol, sunTint, m);
+    }
+  } else {
+    float fogK = misc.x * dist;
+    fogFactor = exp(-fogK * fogK);
+  }
+  finalColor = lerp(fogCol, finalColor, fogFactor);
+  finalColor *= misc.w;
+
+  // Display pipeline, identical to the GL and software paths: filmic tone
+  // map (ACES fit) then the sRGB transfer function.
+  finalColor = max(finalColor, float3(0.0, 0.0, 0.0));
+  finalColor = (finalColor * (2.51 * finalColor + 0.03)) / (finalColor * (2.43 * finalColor + 0.59) + 0.14);
+  finalColor = lerp(finalColor * 12.92, 1.055 * pow(finalColor, 1.0 / 2.4) - 0.055, step(0.0031308, finalColor));
+  return float4(finalColor, material.z);
+}
+)HLSL";
+
+constexpr char kDepthVertexShader[] = R"HLSL(
+cbuffer ShadowFrame : register(b0) {
+  column_major float4x4 model;
+  column_major float4x4 lightViewProjection;
 };
 struct VSIn {
   float3 position : POSITION;
@@ -74,48 +398,14 @@ struct VSIn {
 };
 struct VSOut {
   float4 position : SV_POSITION;
-  float3 normal : NORMAL0;
-  float2 uv : TEXCOORD0;
 };
 VSOut main(VSIn input) {
   VSOut output;
   float4 world = mul(model, float4(input.position, 1.0));
-  output.position = mul(viewProjection, world);
-  output.normal = normalize(mul((float3x3)normalMatrix, input.normal));
-  output.uv = input.uv;
+  float4 clip = mul(lightViewProjection, world);
+  clip.z -= 0.001 * clip.w;  // depth bias against shadow acne (GL: -= 0.002 in [-1, 1] NDC)
+  output.position = clip;
   return output;
-}
-)HLSL";
-
-constexpr char kPixelShader[] = R"HLSL(
-cbuffer Frame : register(b0) {
-  column_major float4x4 viewProjection;
-  column_major float4x4 model;
-  column_major float4x4 normalMatrix;
-  float4 color;
-  float4 lightDirection;
-  float4 lightColor;
-  float4 ambient;
-  float4 textureFlags;
-};
-Texture2D baseTexture : register(t0);
-SamplerState baseSampler : register(s0);
-struct PSIn {
-  float4 position : SV_POSITION;
-  float3 normal : NORMAL0;
-  float2 uv : TEXCOORD0;
-};
-float4 main(PSIn input) : SV_TARGET {
-  float3 n = normalize(input.normal);
-  float3 l = normalize(-lightDirection.xyz);
-  float diffuse = max(dot(n, l), 0.0);
-  float4 surface = color;
-  if (textureFlags.x > 0.5) surface *= baseTexture.Sample(baseSampler, input.uv);
-  // The key light's own colour (the world's sun, dimmed by hour and rain) —
-  // the same field the GL and software paths already shade with. Without it a
-  // D3D11 window stayed at high noon while the pitch was at midnight.
-  float3 lit = surface.rgb * (ambient.rgb + diffuse * lightColor.rgb * (1.0 - ambient.rgb));
-  return float4(saturate(lit), surface.a);
 }
 )HLSL";
 
@@ -131,14 +421,6 @@ bool compileShader(const char* source, const char* entry, const char* target, Co
     error = "D3DCompile failed";
   }
   return false;
-}
-
-void copyMatrix(f32 (&destination)[16], const Mat4& source) {
-  for (i32 column = 0; column < 4; ++column) {
-    for (i32 row = 0; row < 4; ++row) {
-      destination[column * 4 + row] = static_cast<f32>(source.at(column, row));
-    }
-  }
 }
 
 const char* featureLevelString(D3D_FEATURE_LEVEL level) {
@@ -172,8 +454,22 @@ struct D3D11Renderer::Impl {
   ComPtr<ID3D11DepthStencilView> depthView;
   ComPtr<ID3D11VertexShader> vertexShader;
   ComPtr<ID3D11PixelShader> pixelShader;
+  ComPtr<ID3D11VertexShader> depthVertexShader;
   ComPtr<ID3D11InputLayout> inputLayout;
   ComPtr<ID3D11Buffer> constantBuffer;
+  ComPtr<ID3D11Buffer> shadowConstantBuffer;
+  // 1024x24-bit depth shadow map (typeless texture: DSV + compare SRV),
+  // created once at initialize; the colour pass samples it at t1/s1.
+  ComPtr<ID3D11Texture2D> shadowTexture;
+  ComPtr<ID3D11DepthStencilView> shadowDepthView;
+  ComPtr<ID3D11ShaderResourceView> shadowView;
+  ComPtr<ID3D11SamplerState> shadowSampler;
+  ComPtr<ID3D11BlendState> blendState;
+  ComPtr<ID3D11DepthStencilState> opaqueDepthState;
+  ComPtr<ID3D11DepthStencilState> translucentDepthState;
+  ComPtr<ID3D11RasterizerState> rasterizerState;
+  ComPtr<ID3D11RasterizerState> shadowRasterizerState;
+  bool shadowEnabled = true;
   std::unordered_map<const MeshData*, MeshGpu> meshes;
   // Per-frame slots for dynamic meshes (RenderObject::dynamic): slot i is the
   // i-th dynamic object of the frame being drawn. A posed character is
@@ -420,8 +716,12 @@ bool D3D11Renderer::initialize(const D3D11Options& options, std::string& error) 
 
   ComPtr<ID3DBlob> vertexBytecode;
   ComPtr<ID3DBlob> pixelBytecode;
-  if (!compileShader(kVertexShader, "main", "vs_5_0", vertexBytecode, error) ||
-      !compileShader(kPixelShader, "main", "ps_5_0", pixelBytecode, error)) {
+  ComPtr<ID3DBlob> depthVertexBytecode;
+  const std::string vertexSource = std::string(kSharedCbuffer) + kVertexBody;
+  const std::string pixelSource = std::string(kSharedCbuffer) + kPixelBody;
+  if (!compileShader(vertexSource.c_str(), "main", "vs_5_0", vertexBytecode, error) ||
+      !compileShader(pixelSource.c_str(), "main", "ps_5_0", pixelBytecode, error) ||
+      !compileShader(kDepthVertexShader, "main", "vs_5_0", depthVertexBytecode, error)) {
     shutdown();
     return false;
   }
@@ -436,6 +736,14 @@ bool D3D11Renderer::initialize(const D3D11Options& options, std::string& error) 
                                             nullptr, &impl_->pixelShader);
   if (FAILED(result)) {
     error = "CreatePixelShader failed";
+    shutdown();
+    return false;
+  }
+  result = impl_->device->CreateVertexShader(depthVertexBytecode->GetBufferPointer(),
+                                             depthVertexBytecode->GetBufferSize(), nullptr,
+                                             &impl_->depthVertexShader);
+  if (FAILED(result)) {
+    error = "CreateVertexShader(depth) failed";
     shutdown();
     return false;
   }
@@ -455,13 +763,140 @@ bool D3D11Renderer::initialize(const D3D11Options& options, std::string& error) 
   }
 
   D3D11_BUFFER_DESC constantDescription{};
-  constantDescription.ByteWidth = sizeof(FrameConstants);
+  constantDescription.ByteWidth = sizeof(D3D11FrameConstants);
   constantDescription.Usage = D3D11_USAGE_DYNAMIC;
   constantDescription.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
   constantDescription.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
   result = impl_->device->CreateBuffer(&constantDescription, nullptr, &impl_->constantBuffer);
   if (FAILED(result)) {
     error = "CreateBuffer(constants) failed";
+    shutdown();
+    return false;
+  }
+
+  D3D11_BUFFER_DESC shadowConstantDescription{};
+  shadowConstantDescription.ByteWidth = sizeof(ShadowConstants);
+  shadowConstantDescription.Usage = D3D11_USAGE_DYNAMIC;
+  shadowConstantDescription.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+  shadowConstantDescription.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+  result = impl_->device->CreateBuffer(&shadowConstantDescription, nullptr, &impl_->shadowConstantBuffer);
+  if (FAILED(result)) {
+    error = "CreateBuffer(shadow constants) failed";
+    shutdown();
+    return false;
+  }
+
+  // The shadow map (stage 53): a typeless depth texture viewed both as a
+  // depth-stencil target (the depth-only pass) and as a comparison SRV
+  // (the PCF taps), mirroring the GL backend's 1024^2 DEPTH24 + LEQUAL
+  // compare setup. The comparison sampler borders white, so fragments
+  // outside the light frustum sample as fully lit — the same answer the
+  // shader's shadow=1 default gives (GL wraps instead; border is the
+  // deliberate, better-behaved deviation at the frustum edge).
+  D3D11_TEXTURE2D_DESC shadowDescription{};
+  shadowDescription.Width = static_cast<UINT>(kD3D11ShadowMapSize);
+  shadowDescription.Height = static_cast<UINT>(kD3D11ShadowMapSize);
+  shadowDescription.MipLevels = 1;
+  shadowDescription.ArraySize = 1;
+  shadowDescription.Format = DXGI_FORMAT_R24G8_TYPELESS;
+  shadowDescription.SampleDesc.Count = 1;
+  shadowDescription.Usage = D3D11_USAGE_DEFAULT;
+  shadowDescription.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+  result = impl_->device->CreateTexture2D(&shadowDescription, nullptr, &impl_->shadowTexture);
+  if (FAILED(result)) {
+    error = "CreateTexture2D(shadow) failed";
+    shutdown();
+    return false;
+  }
+  result = impl_->device->CreateDepthStencilView(impl_->shadowTexture.Get(), nullptr, &impl_->shadowDepthView);
+  if (FAILED(result)) {
+    error = "CreateDepthStencilView(shadow) failed";
+    shutdown();
+    return false;
+  }
+  D3D11_SHADER_RESOURCE_VIEW_DESC shadowViewDescription{};
+  shadowViewDescription.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+  shadowViewDescription.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+  shadowViewDescription.Texture2D.MipLevels = 1;
+  result = impl_->device->CreateShaderResourceView(impl_->shadowTexture.Get(), &shadowViewDescription,
+                                                   &impl_->shadowView);
+  if (FAILED(result)) {
+    error = "CreateShaderResourceView(shadow) failed";
+    shutdown();
+    return false;
+  }
+  D3D11_SAMPLER_DESC shadowSamplerDescription{};
+  shadowSamplerDescription.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+  shadowSamplerDescription.AddressU = D3D11_TEXTURE_ADDRESS_BORDER;
+  shadowSamplerDescription.AddressV = D3D11_TEXTURE_ADDRESS_BORDER;
+  shadowSamplerDescription.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
+  shadowSamplerDescription.BorderColor[0] = 1.0F;
+  shadowSamplerDescription.BorderColor[1] = 1.0F;
+  shadowSamplerDescription.BorderColor[2] = 1.0F;
+  shadowSamplerDescription.BorderColor[3] = 1.0F;
+  shadowSamplerDescription.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
+  shadowSamplerDescription.MaxLOD = 0.0F;
+  result = impl_->device->CreateSamplerState(&shadowSamplerDescription, &impl_->shadowSampler);
+  if (FAILED(result)) {
+    error = "CreateSamplerState(shadow) failed";
+    shutdown();
+    return false;
+  }
+
+  // Pipeline states the colour pass switches between (stage 53):
+  // blending only for the translucent pass (src-alpha over), depth writes
+  // only for opaque geometry — the GL path's blendFunc + depthMask dance,
+  // as explicit states.
+  D3D11_BLEND_DESC blendDescription{};
+  blendDescription.RenderTarget[0].BlendEnable = TRUE;
+  blendDescription.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+  blendDescription.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+  blendDescription.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+  blendDescription.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_SRC_ALPHA;
+  blendDescription.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+  blendDescription.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+  blendDescription.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+  result = impl_->device->CreateBlendState(&blendDescription, &impl_->blendState);
+  if (FAILED(result)) {
+    error = "CreateBlendState failed";
+    shutdown();
+    return false;
+  }
+  D3D11_DEPTH_STENCIL_DESC depthStateDescription{};
+  depthStateDescription.DepthEnable = TRUE;
+  depthStateDescription.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+  depthStateDescription.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+  result = impl_->device->CreateDepthStencilState(&depthStateDescription, &impl_->opaqueDepthState);
+  if (FAILED(result)) {
+    error = "CreateDepthStencilState(opaque) failed";
+    shutdown();
+    return false;
+  }
+  depthStateDescription.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+  result = impl_->device->CreateDepthStencilState(&depthStateDescription, &impl_->translucentDepthState);
+  if (FAILED(result)) {
+    error = "CreateDepthStencilState(translucent) failed";
+    shutdown();
+    return false;
+  }
+  D3D11_RASTERIZER_DESC rasterizerDescription{};
+  rasterizerDescription.FillMode = D3D11_FILL_SOLID;
+  rasterizerDescription.CullMode = D3D11_CULL_BACK;
+  // FALSE (the D3D11 default) is the GL-equivalent choice, not an oversight:
+  // D3D11's y-down viewport mirrors GL's y-up window space, so clockwise
+  // winding here classifies the same triangles GL's CCW front face does.
+  rasterizerDescription.FrontCounterClockwise = FALSE;
+  rasterizerDescription.DepthClipEnable = TRUE;
+  result = impl_->device->CreateRasterizerState(&rasterizerDescription, &impl_->rasterizerState);
+  if (FAILED(result)) {
+    error = "CreateRasterizerState failed";
+    shutdown();
+    return false;
+  }
+  rasterizerDescription.CullMode = D3D11_CULL_NONE;  // the depth pass draws both sides, like GL
+  result = impl_->device->CreateRasterizerState(&rasterizerDescription, &impl_->shadowRasterizerState);
+  if (FAILED(result)) {
+    error = "CreateRasterizerState(shadow) failed";
     shutdown();
     return false;
   }
@@ -483,6 +918,17 @@ void D3D11Renderer::shutdown() {
   impl_->depthView.Reset();
   impl_->depthTexture.Reset();
   impl_->constantBuffer.Reset();
+  impl_->shadowConstantBuffer.Reset();
+  impl_->shadowTexture.Reset();
+  impl_->shadowDepthView.Reset();
+  impl_->shadowView.Reset();
+  impl_->shadowSampler.Reset();
+  impl_->blendState.Reset();
+  impl_->opaqueDepthState.Reset();
+  impl_->translucentDepthState.Reset();
+  impl_->rasterizerState.Reset();
+  impl_->shadowRasterizerState.Reset();
+  impl_->depthVertexShader.Reset();
   impl_->inputLayout.Reset();
   impl_->vertexShader.Reset();
   impl_->pixelShader.Reset();
@@ -533,45 +979,31 @@ bool D3D11Renderer::render(const RenderScene& scene, i32 width, i32 height, std:
     if (!resize(width, height, error)) return false;
   }
 
-  const float clear[] = {0.035F, 0.04F, 0.055F, 1.0F};
-  ID3D11RenderTargetView* renderTargets[] = {impl_->renderTarget.Get()};
-  impl_->context->OMSetRenderTargets(1, renderTargets, impl_->depthView.Get());
-  impl_->context->ClearRenderTargetView(impl_->renderTarget.Get(), clear);
-  impl_->context->ClearDepthStencilView(impl_->depthView.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0F,
-                                        0);
-
-  const D3D11_VIEWPORT viewport{0.0F, 0.0F, static_cast<float>(width), static_cast<float>(height),
-                                0.0F, 1.0F};
-  impl_->context->RSSetViewports(1, &viewport);
-  impl_->context->IASetInputLayout(impl_->inputLayout.Get());
-  impl_->context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-  impl_->context->VSSetShader(impl_->vertexShader.Get(), nullptr, 0);
-  impl_->context->PSSetShader(impl_->pixelShader.Get(), nullptr, 0);
-  impl_->context->VSSetConstantBuffers(0, 1, impl_->constantBuffer.GetAddressOf());
-  impl_->context->PSSetConstantBuffers(0, 1, impl_->constantBuffer.GetAddressOf());
-
-  // RenderScene uses the legacy OpenGL-style depth range [-1, 1]. D3D11
-  // expects [0, 1], so convert clip-space z once per frame rather than
-  // forcing every game camera to know which backend is active.
-  Mat4 depthConversion{};
-  depthConversion.at(2, 2) = 0.5;
-  depthConversion.at(3, 2) = 0.5;
-  const Mat4 viewProjection = depthConversion * scene.projection * scene.view;
+  // Resolve every object's GPU upload ONCE, shared by the shadow pass and
+  // the colour pass — the GL path's structure (stage 53). A dynamic mesh
+  // is re-uploaded here and only here, so both passes draw the same,
+  // current vertices; static geometry keeps the pointer cache.
   std::unordered_map<const Image*, u64> frameTextureSignatures;
+  const usize dynamicCount = static_cast<usize>(std::count_if(
+      scene.objects.begin(), scene.objects.end(),
+      [](const RenderObject& object) { return object.mesh != nullptr && object.dynamic; }));
+  impl_->dynamicMeshes.reserve(dynamicCount);  // before storing slot addresses
+  std::vector<const MeshGpu*> uploads;
+  uploads.reserve(scene.objects.size());
   usize dynamicCursor = 0U;
   for (const RenderObject& object : scene.objects) {
-    if (object.mesh == nullptr || !object.mesh->isValid()) continue;
-    const MeshGpu* gpuMesh = nullptr;
+    if (object.mesh == nullptr) {
+      uploads.push_back(nullptr);
+      continue;
+    }
     if (object.dynamic) {
-      // Same address, new vertices every frame: bypass the pointer cache and
-      // re-upload into the next reusable slot.
       if (dynamicCursor >= impl_->dynamicMeshes.size()) impl_->dynamicMeshes.emplace_back();
       MeshGpu& slot = impl_->dynamicMeshes[dynamicCursor++];
       slot.vertexBuffer.Reset();
       slot.indexBuffer.Reset();
       slot.indexCount = 0U;
       if (!impl_->uploadMesh(*object.mesh, slot, error)) return false;
-      gpuMesh = &slot;
+      uploads.push_back(&slot);
     } else {
       auto found = impl_->meshes.find(object.mesh);
       if (found == impl_->meshes.end()) {
@@ -579,29 +1011,99 @@ bool D3D11Renderer::render(const RenderScene& scene, i32 width, i32 height, std:
         if (!impl_->uploadMesh(*object.mesh, gpu, error)) return false;
         found = impl_->meshes.emplace(object.mesh, std::move(gpu)).first;
       }
-      gpuMesh = &found->second;
+      uploads.push_back(&found->second);
     }
+  }
 
-    TextureGpu* texture = nullptr;
-    if (object.texture != nullptr) {
-      auto textureFound = impl_->textures.find(object.texture);
-      auto signatureFound = frameTextureSignatures.find(object.texture);
-      if (signatureFound == frameTextureSignatures.end()) {
-        signatureFound =
-            frameTextureSignatures.emplace(object.texture, textureSignature(*object.texture)).first;
+  // Both projections arrive z-remapped to D3D11's [0, 1] clip depth (the
+  // scene contract uses GL's [-1, 1]); see d3d11DepthRemap().
+  const Mat4 depthRemap = d3d11DepthRemap();
+  const Mat4 viewProjection = depthRemap * scene.projection * scene.view;
+  const Mat4 lightViewProjection = depthRemap * Renderer::shadowViewProjection(scene);
+
+  const auto bindMesh = [&](const MeshGpu* mesh) {
+    const UINT stride = sizeof(Vertex);
+    const UINT offset = 0U;
+    ID3D11Buffer* vertexBuffer = mesh->vertexBuffer.Get();
+    impl_->context->IASetVertexBuffers(0, 1, &vertexBuffer, &stride, &offset);
+    impl_->context->IASetIndexBuffer(mesh->indexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
+  };
+
+  if (impl_->shadowEnabled) {
+    impl_->context->OMSetRenderTargets(0, nullptr, impl_->shadowDepthView.Get());
+    impl_->context->ClearDepthStencilView(impl_->shadowDepthView.Get(), D3D11_CLEAR_DEPTH, 1.0F, 0);
+    const D3D11_VIEWPORT shadowViewport{0.0F, 0.0F, static_cast<float>(kD3D11ShadowMapSize),
+                                        static_cast<float>(kD3D11ShadowMapSize), 0.0F, 1.0F};
+    impl_->context->RSSetViewports(1, &shadowViewport);
+    impl_->context->RSSetState(impl_->shadowRasterizerState.Get());
+    impl_->context->OMSetDepthStencilState(impl_->opaqueDepthState.Get(), 0);
+    impl_->context->IASetInputLayout(impl_->inputLayout.Get());
+    impl_->context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    impl_->context->VSSetShader(impl_->depthVertexShader.Get(), nullptr, 0);
+    impl_->context->PSSetShader(nullptr, nullptr, 0);
+    impl_->context->VSSetConstantBuffers(0, 1, impl_->shadowConstantBuffer.GetAddressOf());
+    for (usize i = 0; i < scene.objects.size(); ++i) {
+      if (uploads[i] == nullptr) continue;
+      D3D11_MAPPED_SUBRESOURCE mapped{};
+      if (FAILED(impl_->context->Map(impl_->shadowConstantBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0,
+                                     &mapped))) {
+        error = "Map(shadow constants) failed";
+        return false;
       }
-      const u64 signature = signatureFound->second;
-      if (textureFound == impl_->textures.end() || textureFound->second.signature != signature) {
-        TextureGpu gpu;
-        if (!impl_->uploadTexture(*object.texture, gpu, error)) return false;
-        if (textureFound == impl_->textures.end()) {
-          textureFound = impl_->textures.emplace(object.texture, std::move(gpu)).first;
-        } else {
-          textureFound->second = std::move(gpu);
-        }
-      }
-      texture = &textureFound->second;
+      ShadowConstants constants{};
+      copyMat4ColumnMajor(constants.model, scene.objects[i].model);
+      copyMat4ColumnMajor(constants.lightViewProjection, lightViewProjection);
+      std::memcpy(mapped.pData, &constants, sizeof(constants));
+      impl_->context->Unmap(impl_->shadowConstantBuffer.Get(), 0);
+      bindMesh(uploads[i]);
+      impl_->context->DrawIndexed(uploads[i]->indexCount, 0, 0);
     }
+  }
+
+  const float clear[] = {0.05F, 0.05F, 0.06F, 1.0F};  // the GL path's clear colour
+  ID3D11RenderTargetView* renderTargets[] = {impl_->renderTarget.Get()};
+  impl_->context->OMSetRenderTargets(1, renderTargets, impl_->depthView.Get());
+  impl_->context->ClearRenderTargetView(impl_->renderTarget.Get(), clear);
+  impl_->context->ClearDepthStencilView(impl_->depthView.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0F,
+                                        0);
+  const D3D11_VIEWPORT viewport{0.0F, 0.0F, static_cast<float>(width), static_cast<float>(height), 0.0F, 1.0F};
+  impl_->context->RSSetViewports(1, &viewport);
+  impl_->context->RSSetState(impl_->rasterizerState.Get());
+  impl_->context->IASetInputLayout(impl_->inputLayout.Get());
+  impl_->context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+  impl_->context->VSSetShader(impl_->vertexShader.Get(), nullptr, 0);
+  impl_->context->PSSetShader(impl_->pixelShader.Get(), nullptr, 0);
+  impl_->context->VSSetConstantBuffers(0, 1, impl_->constantBuffer.GetAddressOf());
+  impl_->context->PSSetConstantBuffers(0, 1, impl_->constantBuffer.GetAddressOf());
+  impl_->context->OMSetDepthStencilState(impl_->opaqueDepthState.Get(), 0);
+  impl_->context->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFFU);  // opaque: blending off
+  ID3D11ShaderResourceView* shadowResource = impl_->shadowView.Get();
+  impl_->context->PSSetShaderResources(1, 1, &shadowResource);
+  impl_->context->PSSetSamplers(1, 1, impl_->shadowSampler.GetAddressOf());
+
+  const auto drawObject = [&](usize index) -> bool {
+    const RenderObject& object = scene.objects[index];
+
+  TextureGpu* texture = nullptr;
+  if (object.texture != nullptr) {
+    auto textureFound = impl_->textures.find(object.texture);
+    auto signatureFound = frameTextureSignatures.find(object.texture);
+    if (signatureFound == frameTextureSignatures.end()) {
+      signatureFound =
+          frameTextureSignatures.emplace(object.texture, textureSignature(*object.texture)).first;
+    }
+    const u64 signature = signatureFound->second;
+    if (textureFound == impl_->textures.end() || textureFound->second.signature != signature) {
+      TextureGpu gpu;
+      if (!impl_->uploadTexture(*object.texture, gpu, error)) return false;
+      if (textureFound == impl_->textures.end()) {
+        textureFound = impl_->textures.emplace(object.texture, std::move(gpu)).first;
+      } else {
+        textureFound->second = std::move(gpu);
+      }
+    }
+    texture = &textureFound->second;
+  }
 
     D3D11_MAPPED_SUBRESOURCE mapped{};
     const HRESULT mapResult =
@@ -610,26 +1112,9 @@ bool D3D11Renderer::render(const RenderScene& scene, i32 width, i32 height, std:
       error = "Map(frame constants) failed";
       return false;
     }
-    FrameConstants constants{};
-    copyMatrix(constants.viewProjection, viewProjection);
-    copyMatrix(constants.model, object.model);
-    copyMatrix(constants.normalMatrix, object.model.inverseTranspose());
-    constants.color[0] = static_cast<f32>(object.color.x);
-    constants.color[1] = static_cast<f32>(object.color.y);
-    constants.color[2] = static_cast<f32>(object.color.z);
-    constants.color[3] = 1.0F;
-    const Vec3 light = scene.lightDirection.normalized();
-    constants.lightDirection[0] = static_cast<f32>(light.x);
-    constants.lightDirection[1] = static_cast<f32>(light.y);
-    constants.lightDirection[2] = static_cast<f32>(light.z);
-    constants.lightColor[0] = static_cast<f32>(scene.lightColor.x);
-    constants.lightColor[1] = static_cast<f32>(scene.lightColor.y);
-    constants.lightColor[2] = static_cast<f32>(scene.lightColor.z);
-    constants.ambient[0] = static_cast<f32>(scene.ambient);
-    constants.ambient[1] = static_cast<f32>(scene.ambient);
-    constants.ambient[2] = static_cast<f32>(scene.ambient);
-    constants.ambient[3] = 1.0F;
-    constants.textureFlags[0] = texture != nullptr ? 1.0F : 0.0F;
+    D3D11FrameConstants constants{};
+    packD3D11FrameConstants(constants, scene, object, texture != nullptr, viewProjection,
+                            lightViewProjection, impl_->shadowEnabled);
     std::memcpy(mapped.pData, &constants, sizeof(constants));
     impl_->context->Unmap(impl_->constantBuffer.Get(), 0);
 
@@ -638,12 +1123,34 @@ bool D3D11Renderer::render(const RenderScene& scene, i32 width, i32 height, std:
     impl_->context->PSSetShaderResources(0, 1, &shaderResource);
     impl_->context->PSSetSamplers(0, 1, &sampler);
 
-    const UINT stride = sizeof(Vertex);
-    const UINT offset = 0U;
-    ID3D11Buffer* vertexBuffer = gpuMesh->vertexBuffer.Get();
-    impl_->context->IASetVertexBuffers(0, 1, &vertexBuffer, &stride, &offset);
-    impl_->context->IASetIndexBuffer(gpuMesh->indexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
-    impl_->context->DrawIndexed(gpuMesh->indexCount, 0, 0);
+    bindMesh(uploads[index]);
+    impl_->context->DrawIndexed(uploads[index]->indexCount, 0, 0);
+    return true;
+  };
+
+  // Opaque first (they own the depth buffer), then translucent surfaces
+  // far-to-near with alpha blending and no depth write — exactly like the
+  // GL and software paths.
+  for (usize i = 0; i < scene.objects.size(); ++i) {
+    if (uploads[i] == nullptr || scene.objects[i].alpha < 1.0) continue;
+    if (!drawObject(i)) return false;
+  }
+  std::vector<usize> translucent;
+  for (usize i = 0; i < scene.objects.size(); ++i) {
+    if (uploads[i] != nullptr && scene.objects[i].alpha < 1.0) translucent.push_back(i);
+  }
+  if (!translucent.empty()) {
+    std::stable_sort(translucent.begin(), translucent.end(), [&](usize a, usize b) {
+      const Vec3 pa = scene.objects[a].model * Vec3{0.0, 0.0, 0.0};
+      const Vec3 pb = scene.objects[b].model * Vec3{0.0, 0.0, 0.0};
+      return (pa - scene.cameraPosition).lengthSquared() >
+             (pb - scene.cameraPosition).lengthSquared();
+    });
+    impl_->context->OMSetBlendState(impl_->blendState.Get(), nullptr, 0xFFFFFFFFU);
+    impl_->context->OMSetDepthStencilState(impl_->translucentDepthState.Get(), 0);
+    for (const usize index : translucent) {
+      if (!drawObject(index)) return false;
+    }
   }
 
   const HRESULT presentResult = impl_->swapChain->Present(impl_->options.vsync ? 1U : 0U, 0U);
@@ -658,6 +1165,13 @@ bool D3D11Renderer::render(const RenderScene& scene, i32 width, i32 height, std:
   }
   return true;
 }
+
+
+void D3D11Renderer::setShadowEnabled(bool enabled) {
+  if (impl_ != nullptr) impl_->shadowEnabled = enabled;
+}
+
+bool D3D11Renderer::shadowEnabled() const { return impl_ != nullptr && impl_->shadowEnabled; }
 
 void D3D11Renderer::setVsync(bool enabled) {
   if (impl_ != nullptr) impl_->options.vsync = enabled;
@@ -685,7 +1199,9 @@ u64 D3D11Renderer::dedicatedVideoMemoryBytes() const {
 
 namespace kimia {
 
-struct D3D11Renderer::Impl {};
+struct D3D11Renderer::Impl {
+  bool shadowEnabled = true;
+};
 
 D3D11Renderer::D3D11Renderer() : impl_(new Impl()) {}
 D3D11Renderer::~D3D11Renderer() = default;
@@ -705,6 +1221,10 @@ bool D3D11Renderer::render(const RenderScene&, i32, i32, std::string& error) {
   error = "D3D11 is only available on Windows";
   return false;
 }
+void D3D11Renderer::setShadowEnabled(bool enabled) {
+  if (impl_ != nullptr) impl_->shadowEnabled = enabled;
+}
+bool D3D11Renderer::shadowEnabled() const { return impl_ != nullptr && impl_->shadowEnabled; }
 void D3D11Renderer::setVsync(bool) {}
 bool D3D11Renderer::vsync() const { return false; }
 const std::string& D3D11Renderer::adapterName() const {

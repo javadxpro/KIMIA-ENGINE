@@ -89,6 +89,24 @@ pre-reset history (2,453 lines) remains in git history
   `Profiler`) are labeled as such instead of presented as active.
   Guard: `Tools/check_release_versions.py` 46/46 (was 40/46).
 
+- Stage 53: Direct3D 11 backend raised to the GL scene contract. The
+  Windows desktop backend shaded with a plain Lambert term and dropped
+  most of the material/light contract on the floor — metallic/roughness
+  PBR, clearcoat/sheen/subsurface, emissive, alpha blending (transparent
+  objects drew opaque with depth writes), all local point lights, fog,
+  shadows and the exposure -> ACES -> sRGB display pipeline were ignored,
+  so the same scene looked different (and wrong) on `--desktop` than in
+  the browser/software paths. The HLSL now mirrors the GLSL phong shader
+  and Pbr.h line for line (Cook-Torrance, cine noise/wetness/normal
+  detail, wind sway, 3x3 PCF shadow map with a dedicated depth pass,
+  opaque-then-translucent far-to-near draw order with explicit blend and
+  depth states), fed by a factored-out, unit-tested constant packer
+  (D3D11FrameConstants.h) with a `setShadowEnabled` toggle matching the
+  GL renderer. Validated by cross-compiling the backend with the strict
+  project warnings against mingw-w64 D3D11 headers and compiling the
+  HLSL with glslang; it was not executed on Windows hardware here.
+  Regression tests: `d3d11_*` (5 tests).
+
 - Stage 52: native desktop audio output. The engine could decode and
   synthesize sound (WAV/MP3/OGG/FLAC via `AudioBuffer`) but had no
   playback path on the host machine — every cue went to the WebViewer

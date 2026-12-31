@@ -461,6 +461,7 @@ add_executable(kimia_tests
     Tests/src/ParticleTests.cpp
     Tests/src/InputTests.cpp
     Tests/src/AudioOutTests.cpp
+    Tests/src/D3D11FrameConstantsTests.cpp
     Tests/src/ProfileTests.cpp
     Tests/src/RuntimeTests.cpp
     Tests/src/AndroidConfigTests.cpp

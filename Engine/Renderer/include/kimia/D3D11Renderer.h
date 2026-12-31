@@ -36,11 +36,22 @@ class D3D11Renderer {
   // Resizes the swap chain and depth buffer after a native window resize.
   bool resize(i32 width, i32 height, std::string& error);
 
-  // Draws the current RenderScene and presents it. This first backend keeps
-  // the same scene contract as the software/GL paths so game migration can be
-  // incremental; base-color texture upload and sampler caching are included,
-  // while the full multi-map material graph remains a later phase.
+  // Draws the current RenderScene and presents it. The backend shades the
+  // same scene contract as the GL path (stage 53): Cook-Torrance PBR with
+  // metallic/roughness/clearcoat/sheen/subsurface, emissive, up to
+  // kMaxPointLights local lights, exp2 + height fog, wind sway, a PCF
+  // shadow-map pass, an opaque-then-translucent draw order, and the shared
+  // exposure -> ACES -> sRGB display pipeline. Texture sampling matches GL
+  // exactly (bytes as uploaded, no sRGB decode on either GPU backend; the
+  // software rasteriser decodes — a pre-existing divergence). Normal-map
+  // sampling and the software post passes (SSAO, bloom, motion blur,
+  // planar reflection) are not implemented on any GPU backend.
   bool render(const RenderScene& scene, i32 width, i32 height, std::string& error);
+
+  // Shadow-map pass toggle, mirroring Renderer::setShadowEnabled (default
+  // on). Safe to call in any state.
+  void setShadowEnabled(bool enabled);
+  bool shadowEnabled() const;
 
   void setVsync(bool enabled);
   bool vsync() const;

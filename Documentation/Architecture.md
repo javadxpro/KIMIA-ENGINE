@@ -23,7 +23,7 @@ other way around.
 | `Physics` | `PhysicsWorld`: rigid bodies, character controller, raycast queries (the `Mesh*` experiment stack is an opt-in, unit-tested API with no shipped-world caller today — see [Physics.md](Physics.md)) |
 | `World` | `WorldEditor` (play mode, squads, gait/IK runtime), AI, rules, HUD, agent walker |
 | `View` | Frame assembly: `RenderSceneBuilder`, `CameraController`, `InputRouter`, `GameplayEvents` |
-| `Renderer` | Backends and post: D3D11, EGL/GL, `GpuMesh`, `CinePost`, `ColorPipeline`, adaptive software quality, frame interpolation |
+| `Renderer` | Backends and post: D3D11 (Windows; same PBR/shadow/display contract as GL since stage 53), EGL/GL, `GpuMesh`, `CinePost`, `ColorPipeline`, adaptive software quality, frame interpolation |
 | `Platform` | Windowing/input abstraction: `Window`, `SDLWindow`, `InputState`, `Key`; plus `AudioOut`, the optional SDL2 native-speaker sink (stage 52 — silent when SDL2 or a device is absent) |
 | `Runtime` | `RuntimeLoop` — the shared frame loop for apps |
 | `App` | Application shells: `Engine`, `WorldServer`, `WebViewer`, embedded assets |
