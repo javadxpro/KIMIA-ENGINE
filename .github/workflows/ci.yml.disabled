@@ -52,7 +52,7 @@ jobs:
         run: |
           set -o pipefail
           ./build/bin/kimia_world --port 8123 --width 160 --height 120 \
-            --no-intro --assets Tests/assets --profiles Profiles > app.log 2>&1 &
+            --assets Tests/assets --profiles Profiles > app.log 2>&1 &
           app=$!
           for i in $(seq 1 40); do
             curl -fsS -o frame.jpg "http://127.0.0.1:8123/frame.jpg?t=$i" && break

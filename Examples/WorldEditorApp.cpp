@@ -510,9 +510,6 @@ void printUsage() {
       "  --profiles DIR    *.kimiaprofile game files (default profiles, or the\n"
       "                    source tree's Profiles/ when that is the one present;\n"
       "                    the built-in games always work without this)\n"
-      "  --branding DIR    folder with kimia-intro.mp4 / kimia-logo.png\n"
-      "                    (default: Branding next to the app or the build)\n"
-      "  --no-intro        do not play the intro film (this is the default)\n"
       "  --broker HOST[:PORT]  an MQTT broker: sit in an online room instead of\n"
       "                    the builder (hotspot: the host phone's kimia_broker)\n"
       "  --room CODE       the room to join; without it you host a new room and\n"
@@ -558,7 +555,6 @@ int main(int argc, char** argv) {
   std::string aiAlternateModel;
   std::string aiMode = "code";
   bool aiPredictivePass = false;
-  std::string brandingDir = "-";  // intro OFF by default; --branding DIR opts in
   std::string playWorld;    // non-empty = a published game, not the editor
   bool gameMenu = false;    // --menu: open the published game on the title
   bool desktopMode = false;
@@ -612,8 +608,6 @@ int main(int argc, char** argv) {
       aiPredictivePass = true;
     } else if (arg == "--profiles" && i + 1 < argc) {
       profilesDir = argv[++i];
-    } else if (arg == "--branding" && i + 1 < argc) {
-      brandingDir = argv[++i];
     } else if (arg == "--play" && i + 1 < argc) {
       // A published game: open this world and go straight into play, with
       // no builder anywhere on screen.
@@ -628,8 +622,6 @@ int main(int argc, char** argv) {
       roomCode = argv[++i];
     } else if (arg == "--name" && i + 1 < argc) {
       playerName = argv[++i];
-    } else if (arg == "--no-intro") {
-      brandingDir = "-";  // a folder that cannot exist: skips the film
     } else if (arg == "--version") {
       std::printf("%s\n", kimia::kEngineVersionString);
       return 0;
@@ -670,7 +662,6 @@ int main(int argc, char** argv) {
   opts.aiAlternateModel = aiAlternateModel;
   opts.aiMode = aiMode;
   opts.aiPredictivePass = aiPredictivePass;
-  opts.brandingDir = brandingDir;
   opts.playWorld = playWorld;
   opts.gameMenu = gameMenu;
   opts.desktopMode = desktopMode;
@@ -694,7 +685,6 @@ int runWorldServer(const WorldServerOptions& opts) {
   std::string assetsDir = opts.assetsDir;
   std::string profilesDir = opts.profilesDir;
   const std::string musicDir = opts.musicDir;
-  std::string brandingDir = opts.brandingDir;
   const bool frameHud = opts.frameHud;
   const std::string playWorld = opts.playWorld;
   const bool gameMenu = opts.gameMenu;
@@ -706,7 +696,7 @@ int runWorldServer(const WorldServerOptions& opts) {
 
 #ifdef KIMIA_EMBEDDED_ASSETS
   // Self-contained build (single .exe / .apk): unpack the bundled
-  // Profiles/Worlds/Branding once into a writable directory and point the
+  // Profiles/Worlds once into a writable directory and point the
   // editor there, so the app runs with nothing next to it. CLI defaults are
   // only replaced when the user did not pass an explicit path.
   {
@@ -734,7 +724,6 @@ int runWorldServer(const WorldServerOptions& opts) {
     if (!embeddedRoot.empty()) {
       if (assetsDir == "assets") assetsDir = embeddedRoot + "/assets";
       if (profilesDir == "profiles") profilesDir = embeddedRoot + "/profiles";
-      if (brandingDir.empty()) brandingDir = embeddedRoot + "/Branding";
     }
   }
 #endif
@@ -987,7 +976,7 @@ int runWorldServer(const WorldServerOptions& opts) {
   }
   // The street menu's emblems (KIMIA / V2ZAS STUDIO), when their SVGs sit
   // where the app can see them. Missing marks are fine: the wordmarks stand.
-  const bool emblems = kimia::web::loadEmblemsFrom(*engine.server(), brandingDir);
+  const bool emblems = kimia::web::loadEmblemsFrom(*engine.server());
   if (!engine.server()->start(
           options.webPort,
           kimia::web::makePageHtml(
@@ -1003,8 +992,6 @@ int runWorldServer(const WorldServerOptions& opts) {
     std::printf("web server failed to restart on %s:%d\n", options.webBindAddress.c_str(), port);
     return 1;
   }
-  // The intro film, if the Branding folder shipped with this build.
-  const bool intro = kimia::web::loadIntroFrom(*engine.server(), brandingDir);
   const std::string d3dStatus = engine.d3d11Available() ? engine.d3d11().adapterName() + " (FL " +
                                                               engine.d3d11().featureLevelName() + ")"
                                                         : std::string("off");
@@ -1023,7 +1010,6 @@ int runWorldServer(const WorldServerOptions& opts) {
   std::printf("KIMIA World %s serving on port %d | GL: %s | D3D11: %s | games: %d\n", kimia::kEngineVersion,
               static_cast<i32>(engine.server()->port()), glStatus.c_str(), d3dStatus.c_str(),
               static_cast<i32>(editor.profileCount()));
-  std::printf("intro: %s\n", intro ? "yes" : "no (no Branding/kimia-intro.mp4)");
   std::printf("emblems: %s\n", emblems ? "yes (svg)" : "no (wordmark only)");
 
   Renderer renderer;

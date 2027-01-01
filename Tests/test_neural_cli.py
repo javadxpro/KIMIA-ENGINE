@@ -88,7 +88,7 @@ class NeuralCliTests(unittest.TestCase):
         server = subprocess.Popen([str(BINARY), '--play', str(self.world), '--assets', str(ROOT),
                                    '--ai-model', str(self.model), '--ai-alt-model', str(self.alternate),
                                    '--broker', '127.0.0.1:' + str(broker_port), '--port', str(port),
-                                   '--width', '64', '--height', '64', '--fps', '5', '--no-intro'],
+                                   '--width', '64', '--height', '64', '--fps', '5'],
                                   cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(stop, server)
         base = 'http://127.0.0.1:' + str(port)
@@ -126,8 +126,7 @@ class NeuralCliTests(unittest.TestCase):
             probe.bind(('127.0.0.1', 0))
             port = probe.getsockname()[1]
         process = subprocess.Popen([str(BINARY), '--play', str(self.world), '--assets', str(ROOT),
-                                    '--ai-model', str(self.model), '--port', str(port), '--no-intro',
-                                    '--width', '64', '--height', '64', '--fps', '5', *self.extra],
+                                    '--ai-model', str(self.model), '--port', str(port),                                     '--width', '64', '--height', '64', '--fps', '5', *self.extra],
                                    cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         def stop():
             process.terminate()

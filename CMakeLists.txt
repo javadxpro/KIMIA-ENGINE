@@ -33,7 +33,7 @@ option(KIMIA_ENABLE_D3D11 "Build the Direct3D 11 renderer on Windows" ON)
 # only the plain headless executables. Only Android/app/build.gradle turns
 # this on.
 option(KIMIA_BUILD_ANDROID_JNI "Build the JNI shared library for the Android APK" OFF)
-# Self-contained single-file builds: embed Profiles/Worlds/Branding into the
+# Self-contained single-file builds: embed Profiles/Worlds into the
 # binary and unpack them at runtime, so a lone .exe/.apk runs with nothing
 # next to it. Needs a Python interpreter at build time.
 option(KIMIA_EMBED_ASSETS "Embed game assets into the binary (self-contained exe/apk)" OFF)
@@ -811,7 +811,7 @@ endif()
 
 # --- Embedded assets (self-contained single-file exe/apk) -------------------
 # Off by default. When on, Tools/make_embedded_assets.py packs Profiles/,
-# Worlds/ and Branding/ into a generated C++ source; the app unpacks them at
+# Worlds/ into a generated C++ source; the app unpacks them at
 # runtime. Only the self-contained builds (Windows exe CI, Android APK) enable
 # this, so the Termux/native headless builds stay exactly as before.
 if(KIMIA_EMBED_ASSETS)
@@ -824,7 +824,6 @@ if(KIMIA_EMBED_ASSETS)
               ${KIMIA_EMBED_OUT}
               ${CMAKE_CURRENT_SOURCE_DIR}/Profiles=profiles
               ${CMAKE_CURRENT_SOURCE_DIR}/Worlds=worlds
-              ${CMAKE_CURRENT_SOURCE_DIR}/Branding=Branding
       DEPENDS Tools/make_embedded_assets.py
       VERBATIM)
   add_library(kimia_embedded STATIC
@@ -1028,15 +1027,6 @@ install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Profiles/ DESTINATION ${KIMIA_INST
 if(KIMIA_INSTALL_FHS)
   install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Worlds/ DESTINATION ${KIMIA_INSTALL_DATADIR}/worlds)
 endif()
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/Branding)
-  if(KIMIA_INSTALL_FHS)
-    # The logo only. The intro film is 4.5 MB of content, and a system package is
-    # not how content reaches a player — the offline package is (Tools/package_release.sh).
-    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/Branding/kimia-logo.png DESTINATION ${KIMIA_INSTALL_DATADIR})
-  else()
-    install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/Branding/ DESTINATION Branding)
-  endif()
-endif()
 if(WIN32 AND KIMIA_BUILD_PC AND KIMIA_ENABLE_D3D11)
   install(TARGETS kimia_pc_d3d11_smoke RUNTIME DESTINATION .)
 endif()
@@ -1047,8 +1037,8 @@ endif()
 if(KIMIA_INSTALL_FHS)
   # The menu entry a packaged install leaves behind. Exec names the program, not
   # a full path, so the same package works under any prefix the packager picks.
-  set(KIMIA_DESKTOP_EXEC "kimia_world --desktop --profiles ${KIMIA_PACKAGE_DATADIR}/profiles --no-intro")
-  set(KIMIA_DESKTOP_ICON "${KIMIA_PACKAGE_DATADIR}/kimia-logo.png")
+  set(KIMIA_DESKTOP_EXEC "kimia_world --desktop --profiles ${KIMIA_PACKAGE_DATADIR}/profiles")
+  set(KIMIA_DESKTOP_ICON "kimia")  # themed icon name; no icon file ships any more
   # The .in file carries developer comments; a .desktop file does not allow them
   # (the Desktop Entry spec has no comment syntax), so they are stripped here and
   # only the entries go into the package.

@@ -165,9 +165,9 @@ def main() -> int:
         check("--port" not in command,
               "the menu entry does not start a browser session",
               "a system install is the native path; --port belongs to a hand-typed command")
-        check("--no-intro" in command,
-              "Exec does not wait for a file the package does not ship",
-              "the intro film lives in the offline package, so a system install must skip it")
+        check("--no-intro" not in command and "--branding" not in command,
+              "Exec carries no branding flags",
+              "the intro/branding feature was removed; a stale flag would make the app refuse to start")
         profile_dir = re.search(r"--profiles (\S+)", command)
         check(profile_dir is not None and profile_dir.group(1).endswith("/profiles"),
               "Exec points at the packaged profiles",

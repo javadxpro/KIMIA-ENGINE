@@ -573,7 +573,7 @@ bool presentSoftware(ANativeWindow* window, const Image& image) {
   return true;
 }
 
-// Unpacks the embedded assets once (Profiles/Worlds/Branding) into the app's
+// Unpacks the embedded assets once (Profiles/Worlds) into the app's
 // files dir, so the self-contained APK needs nothing next to it.
 std::string unpackAssets(const std::string& filesDir) {
 #ifdef KIMIA_EMBEDDED_ASSETS

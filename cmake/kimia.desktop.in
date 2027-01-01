@@ -9,8 +9,6 @@
 #                kimia_world --port 8080 by hand — it is just not what a menu
 #                entry should promise)
 #   --profiles   the game profiles shipped inside the package
-#   --no-intro   the intro film is content and lives in the offline package, not
-#                in a system package, so do not go looking for it
 # The world file is still saved beside wherever the launcher started the
 # program, because /usr is not writable by a player. Terminal=false for the same
 # reason as --desktop: what a player stops is the window, by closing it.

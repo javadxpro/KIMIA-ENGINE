@@ -84,8 +84,6 @@ struct ServerOptions {
 //   GET  /music/state -> current phase and per-track groups
 //   GET  /music/controller.js -> embedded music UI controller
 //   GET  /music/<index> -> registered MP3 with byte-range support or 404
-//   GET  /intro.mp4 -> 200 video/mp4 (the intro film) or 404 if none was set
-//   GET  /logo.png  -> 200 image/png (the splash logo) or 404 if none was set
 //   anything else   -> 404
 //
 // What the server refuses, and why:
@@ -124,12 +122,6 @@ class Server {
 
   // Sound: register WAV bytes under a name once, then cue it by name. The
   // page polls /sound and plays /sfx/<name> when the sequence number moves.
-  // Branding: the intro film plays full-screen over the page once, before
-  // the first frame, and the logo is the poster shown while it loads. Both
-  // are optional — without them the page opens straight into the game, so a
-  // build with no branding files behaves exactly as it always did.
-  void setIntro(std::vector<u8> mp4Bytes, std::vector<u8> logoPngBytes);
-  bool hasIntro() const;
 
   // --- Studio API (stage 32) ---
   //
@@ -176,18 +168,12 @@ class Server {
   // real crash for a client that keeps its socket open across shutdown).
   std::shared_ptr<Impl> impl_;
 };
-// Reads the branding files (kimia-intro.mp4 / kimia-logo.png) from a folder
-// and hands them to the server. Looks in `folder`, then ./Branding, then
-// ../Branding, so it works from a build tree and from a release package
-// alike. Returns false when nothing was found — which is not an error.
-bool loadIntroFrom(Server& server, const std::string& folder);
-
 // Finds the street menu's SVG emblems (any *.svg whose name mentions kimia
-// for the game's own mark, v2zas/z2zas/studio for the studio's) in `folder`
-// and the usual places around the app, and serves them from /emblem/*.svg.
+// for the game's own mark, v2zas/z2zas/studio for the studio's) in the usual
+// places around the app, and serves them from /emblem/*.svg.
 // Returns true when at least one was found; a missing emblem just leaves
 // the wordmark to stand alone.
-bool loadEmblemsFrom(Server& server, const std::string& folder);
+bool loadEmblemsFrom(Server& server);
 
 }  // namespace web
 }  // namespace kimia

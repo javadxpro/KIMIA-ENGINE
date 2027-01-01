@@ -108,7 +108,7 @@ def launcher_text(binary_name: str) -> str:
     executable = shlex.quote('./bin/' + binary_name)
     return ('#!/usr/bin/env bash\nset -euo pipefail\ncd "$(dirname "$0")"\nexec ' + executable +
             ' --play Worlds/ifs_full.kimia --assets . --music-dir IFS-source/assets/musics'
-            ' --ai-model models/ifs-neural-v1.kpolicy --ai-alt-model models/ifs-neural-position-v2.kpolicy --no-intro "$@"\n')
+            ' --ai-model models/ifs-neural-v1.kpolicy --ai-alt-model models/ifs-neural-position-v2.kpolicy "$@"\n')
 
 
 def assemble(source: Path, destination: Path, binary: Path) -> dict:

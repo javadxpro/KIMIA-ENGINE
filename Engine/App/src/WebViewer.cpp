@@ -151,7 +151,7 @@ bool sendAll(SocketHandle socket, const std::string& data) {
   usize sent = 0;
   while (sent < data.size()) {
     // Winsock takes an int length; the response is sent in bounded chunks so
-    // large branding/video payloads never overflow that parameter.
+    // large payloads never overflow that parameter.
     const usize chunk = std::min<usize>(data.size() - sent, 1024U * 1024U);
 #ifdef _WIN32
     const int n = ::send(socket, data.data() + sent, static_cast<int>(chunk), 0);
@@ -177,24 +177,6 @@ std::string httpResponse(const std::string& status, const std::string& contentTy
   out << "Cache-Control: no-store\r\n";
   out << "Connection: close\r\n\r\n";
   out << body;
-  return out.str();
-}
-
-// A partial response to a "Range: bytes=a-b" request. Browsers stream video
-// this way: without it a phone gets audio but a frozen picture, because it
-// never manages to pull the frames it wants.
-std::string httpRangeResponse(const std::string& contentType, const std::string& body, usize first,
-                              usize last) {
-  std::ostringstream out;
-  out << "HTTP/1.1 206 Partial Content\r\n";
-  out << "Content-Type: " << contentType << "\r\n";
-  out << "Content-Range: bytes " << first << '-' << last << '/' << body.size() << "\r\n";
-  out << "Content-Length: " << (last - first + 1U) << "\r\n";
-  out << "Accept-Ranges: bytes\r\n";
-  out << "Cache-Control: no-store\r\n";
-  out << "Connection: close\r\n\r\n";
-  out.write(body.data() + static_cast<std::ptrdiff_t>(first),
-            static_cast<std::streamsize>(last - first + 1U));
   return out.str();
 }
 
@@ -491,8 +473,6 @@ struct Server::Impl {
   std::string studioEmblem;    // SVG text served at /emblem/studio.svg
   std::vector<MusicTrack> music;
   std::string musicPhase = "menu";
-  std::vector<u8> intro;  // the mp4 film, empty = no intro
-  std::vector<u8> logo;   // the png poster, empty = no logo
   std::string lastSound;
   u64 soundSequence = 0U;
   // Written by start()/stop() on the owner's thread and read by the accept
@@ -800,23 +780,6 @@ void handleConnection(SocketHandle socket, std::shared_ptr<Server::Impl> impl) {
         return;
       }
     }
-  } else if (path == "/intro.mp4" || path == "/logo.png") {
-    std::lock_guard<std::mutex> lock(impl->mutex);
-    const bool wantsFilm = path == "/intro.mp4";
-    const std::vector<u8>& bytes = wantsFilm ? impl->intro : impl->logo;
-    if (!bytes.empty()) {
-      const std::string body(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-      const char* type = wantsFilm ? "video/mp4" : "image/png";
-      usize first = 0U;
-      usize last = 0U;
-      if (parseRangeHeader(request, body.size(), first, last)) {
-        response = httpRangeResponse(type, body, first, last);
-      } else {
-        response = httpResponse(statusLine(200), type, body);
-      }
-    } else {
-      response = httpResponse(statusLine(404), "text/plain; charset=utf-8", "no branding");
-    }
   } else if (path == "/ui-font.ttf" && method == "GET") {
     std::lock_guard<std::mutex> lock(impl->mutex);
     if (impl->uiFont.empty()) {
@@ -1047,17 +1010,6 @@ void Server::setMenu(const Menu& menu) {
   impl_->menu = menu;
 }
 
-void Server::setIntro(std::vector<u8> mp4Bytes, std::vector<u8> logoPngBytes) {
-  std::lock_guard<std::mutex> lock(impl_->mutex);
-  impl_->intro = std::move(mp4Bytes);
-  impl_->logo = std::move(logoPngBytes);
-}
-
-bool Server::hasIntro() const {
-  std::lock_guard<std::mutex> lock(impl_->mutex);
-  return !impl_->intro.empty();
-}
-
 void Server::setApiHandler(ApiHandler handler) {
   std::lock_guard<std::mutex> lock(impl_->mutex);
   impl_->api = std::move(handler);
@@ -1166,13 +1118,6 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
   out << "#look{width:100%;max-width:720px;height:120px;border:1px dashed #3a3a44;border-radius:10px;"
          "margin:10px 0;display:flex;align-items:center;justify-content:center;color:#7a7a88;font-size:14px;"
          "touch-action:none}\n";
-  // The intro splash: covers everything until the film ends or is skipped.
-  out << "#splash{position:fixed;inset:0;background:#000;display:none;align-items:center;"
-         "justify-content:center;z-index:99;flex-direction:column}\n";
-  out << "#splash video{width:100%;height:100%;object-fit:contain;background:#000}\n";
-  out << "#skip{position:fixed;right:16px;bottom:16px;z-index:100;padding:10px 18px;font-size:15px;"
-         "border:1px solid #55555f;border-radius:10px;background:rgba(20,20,26,.85);color:#e8e8ec;"
-         "cursor:pointer}\n";
   out << "#benchlink{display:inline-block;margin:0 0 10px;padding:7px 16px;"
          "background:#22272e;color:#d9a441;border:1px solid #333b45;border-radius:6px;"
          "text-decoration:none;font-size:14px}\n";
@@ -1295,13 +1240,6 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
     out << "body.street #benchlink{display:none}\n";
   }
   out << "</style>\n</head>\n<body" << (streetMenu ? " class=\"street\"" : "") << ">\n";
-  // No poster attribute on purpose: a still poster frame is impossible to
-  // tell apart from a video that failed to decode ("it is only a picture").
-  // With no poster, a broken decode shows black and the watchdog below
-  // gives up quickly instead of leaving a frozen image on screen.
-  out << "<div id=\"splash\"><video id=\"introfilm\" playsinline autoplay muted preload=\"auto\">"
-         "<source src=\"/intro.mp4\" type=\"video/mp4\"></video>"
-         "<div id=\"skip\">رد کردن / SKIP</div></div>\n";
   out << "<h1>" << htmlEscape(title) << "</h1>\n";
   // A way IN to the editor. Without this the Workbench existed but there
   // was no route to it from the game page, so the only way to find it was
@@ -1456,39 +1394,6 @@ std::string makePageHtml(const std::string& title, const std::vector<PadButton>&
   out << "document.addEventListener('visibilitychange',function(){if(document.hidden)lookPointer=null;});\n";
   out << "var img=document.getElementById('frame');\n";
   out << "setInterval(function(){img.src='/frame.jpg?t='+Date.now();},100);\n";
-  // Intro film: shown once per tab, and only when /intro.mp4 really exists.
-  // Any failure (404, codec, autoplay policy) just hides it and starts the
-  // game, so the engine never gets stuck behind its own logo.
-  out << "(function(){\n";
-  out << "  var splash=document.getElementById('splash');\n";
-  out << "  var film=document.getElementById('introfilm');\n";
-  out << "  var skip=document.getElementById('skip');\n";
-  out << "  function done(){splash.style.display='none';try{film.pause();}catch(e){}\n";
-  out << "    try{sessionStorage.setItem('kimiaIntroSeen','1');}catch(e){}}\n";
-  out << "  if(sessionStorage.getItem('kimiaIntroSeen')==='1'){return;}\n";
-  out << "  fetch('/intro.mp4',{method:'HEAD'}).then(function(r){\n";
-  out << "    if(!r.ok){return;}\n";
-  out << "    splash.style.display='flex';\n";
-  out << "    film.addEventListener('ended',done);\n";
-  out << "    film.addEventListener('error',done);\n";
-  out << "    skip.addEventListener('click',done);\n";
-  out << "    splash.addEventListener('click',function(e){if(e.target!==skip){film.muted=false;"
-         "film.play().catch(function(){});}});\n";
-  out << "    film.play().catch(function(){});\n";
-  // Watchdog: some phones accept the file but never actually decode it —
-  // the picture freezes while the sound plays. If the clock has not moved
-  // after 3 seconds, give up and start the game rather than showing the
-  // user a still frame.
-  out << "    var last=-1;\n";
-  out << "    var stalls=0;\n";
-  out << "    var watch=setInterval(function(){\n";
-  out << "      if(splash.style.display==='none'){clearInterval(watch);return;}\n";
-  out << "      var now=film.currentTime;\n";
-  out << "      if(now>last+0.02){last=now;stalls=0;return;}\n";
-  out << "      if(++stalls>=6){clearInterval(watch);done();}\n";
-  out << "    },500);\n";
-  out << "  }).catch(function(){});\n";
-  out << "})();\n";
   out << "setInterval(function(){fetch('/stats').then(function(r){return r.text();}).then(function(t){"
          "document.getElementById('stats').textContent=t;}).catch(function(){});},500);\n";
   // Sound cues: /sound = "<seq> <name>"; a new seq plays /sfx/<name>. Browsers
@@ -1549,43 +1454,14 @@ bool readWholeFile(const std::string& path, std::vector<u8>& out) {
 
 }  // namespace
 
-bool loadIntroFrom(Server& server, const std::string& folder) {
-  // The same film may sit next to the binary (a release package) or two
-  // folders up (a build tree), so try the obvious places in order.
-  // "-" is the explicit «no intro»: search nothing, find nothing.
-  if (folder == "-") return false;
-  // A folder the caller named is authoritative: if the film is not there,
-  // that is the answer. Only the default (empty) search walks the usual
-  // places, so a build tree and a release package both just work.
-  std::vector<std::string> roots;
-  if (!folder.empty()) {
-    roots.push_back(folder);
-  } else {
-    roots.push_back("Branding");
-    roots.push_back("../Branding");
-    roots.push_back("../../Branding");
-  }
-  for (const std::string& root : roots) {
-    std::vector<u8> film;
-    if (!readWholeFile(root + "/kimia-intro.mp4", film)) continue;
-    std::vector<u8> logo;
-    readWholeFile(root + "/kimia-logo.png", logo);  // optional poster
-    server.setIntro(std::move(film), std::move(logo));
-    return true;
-  }
-  return false;
-}
-
-bool loadEmblemsFrom(Server& server, const std::string& folder) {
+bool loadEmblemsFrom(Server& server) {
   // The street menu's two marks. Any *.svg in the folder counts: one whose
   // name mentions kimia is the game's emblem, one that mentions v2zas,
   // z2zas or studio is the studio's. Names are matched case-insensitively
   // and only in the folder itself — the icons arrive by hand, not by a
   // recursive hunt through somebody's disk.
   std::vector<std::string> roots;
-  if (!folder.empty() && folder != "-") roots.push_back(folder);
   roots.push_back(".");
-  roots.push_back("Branding");
   roots.push_back("assets");
   roots.push_back("..");
   roots.push_back("../..");

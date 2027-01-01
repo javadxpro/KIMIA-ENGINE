@@ -89,6 +89,18 @@ pre-reset history (2,453 lines) remains in git history
   `Profiler`) are labeled as such instead of presented as active.
   Guard: `Tools/check_release_versions.py` 46/46 (was 40/46).
 
+- Branding removed: the `Branding/` folder (intro film + logo, 4.5 MB)
+  and its wiring are gone — the web viewer's `/intro.mp4` + `/logo.png`
+  routes, `setIntro`/`loadIntroFrom`, the splash screen, the
+  `--branding`/`--no-intro` flags, embedded-asset packing and release
+  packaging of the film, and the six intro tests. The desktop entry no
+  longer ships a logo file or passes `--no-intro`; the version guard
+  now asserts branding flags stay out of Exec. Repo audit after the
+  removal: 1599 tracked files, 48.8 MB — largest are the `assets/ifs`
+  textures (~15 MB incl. mobile duplicates), vendored three.js in
+  `Tools/map-studio`, FBX animation clips, and the `WorkshopTrials`
+  backup snapshots (13.7 MB).
+
 - Stage 55: incremental physics synchronization (hybrid). Every
   localized world edit used to clear and re-create the entire physics
   world (~23 ms at ~5000 entities, sandbox) — including edits made
