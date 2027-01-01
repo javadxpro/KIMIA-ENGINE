@@ -102,7 +102,7 @@ pre-reset history (2,453 lines) remains in git history
   backup snapshots. Those snapshots were then cut to a single one
   (the newest, `architecture-sandbox/iteration-4/backup`): 42 backup
   trees and ~9.9 MB deleted, experiment tools/reports/assets kept —
-  the repo is now 1335 tracked files, 38.9 MB.
+  the repo is now 1330 tracked files, 38.9 MB.
 
 - Stage 55: incremental physics synchronization (hybrid). Every
   localized world edit used to clear and re-create the entire physics
