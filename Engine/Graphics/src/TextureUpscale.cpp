@@ -16,10 +16,6 @@ constexpr f64 kPi = 3.14159265358979323846;
 // roughly 8K RGBA).
 constexpr usize kMaxIntermediateBytes = 512ull * 1024ull * 1024ull;
 
-u8 clampToByte(f64 value) {
-  return static_cast<u8>(std::lround(std::clamp(value, 0.0, 255.0)));
-}
-
 i32 kernelRadius(UpscaleFilter filter) {
   switch (filter) {
     case UpscaleFilter::Nearest: return 1;

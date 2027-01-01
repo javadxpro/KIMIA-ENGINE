@@ -9,10 +9,6 @@
 namespace kimia {
 namespace {
 
-bool finiteVec(const Vec3& v) {
-  return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
-}
-
 Vec3 normalizedOr(const Vec3& v, const Vec3& fallback) {
   const f64 len2 = v.x * v.x + v.y * v.y + v.z * v.z;
   if (!(len2 > 1e-18) || !std::isfinite(len2)) return fallback;
@@ -108,12 +104,12 @@ bool validateHairAsset(const HairAsset& asset, const Skeleton* skeleton,
       error = "hair: invalid strand thickness";
       return false;
     }
-    if (!finiteVec(strand.color)) {
+    if (!isFinite(strand.color)) {
       error = "hair: non-finite strand color";
       return false;
     }
     for (const Vec3& p : strand.points) {
-      if (!finiteVec(p)) {
+      if (!isFinite(p)) {
         error = "hair: non-finite strand point";
         return false;
       }
@@ -238,7 +234,7 @@ void resnapStrand(const std::vector<std::vector<Vec3>>& rigidPoints, usize s,
 
 bool strandFinite(const std::vector<Vec3>& points) {
   for (const Vec3& p : points) {
-    if (!finiteVec(p)) return false;
+    if (!isFinite(p)) return false;
   }
   return true;
 }
@@ -415,7 +411,7 @@ bool buildHairMesh(const HairAsset& asset,
       return false;
     }
     for (const Vec3& p : worldPoints[s]) {
-      if (!finiteVec(p)) {
+      if (!isFinite(p)) {
         error = "hair: non-finite world point";
         return false;
       }

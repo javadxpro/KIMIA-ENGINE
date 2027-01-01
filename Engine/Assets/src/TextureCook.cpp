@@ -20,15 +20,6 @@ constexpr usize kContainerHeaderBytes = 40U;
 constexpr usize kContainerLevelBytes = 16U;
 constexpr int kMaxLevels = 32;
 
-bool shapeOk(const Image& image) {
-  if (image.width <= 0 || image.height <= 0 || image.width > 8192 || image.height > 8192)
-    return false;
-  if (image.channels != 3 && image.channels != 4) return false;
-  return image.pixels.size() == static_cast<usize>(image.width) *
-                                    static_cast<usize>(image.height) *
-                                    static_cast<usize>(image.channels);
-}
-
 usize levelBytes(UploadFormat format, i32 width, i32 height, i32 channels) {
   const usize blocks = static_cast<usize>((width + 3) / 4) *
                        static_cast<usize>((height + 3) / 4);
@@ -74,7 +65,7 @@ u64 getU64(const u8* bytes) {
 bool cookTexture(const Image& source, const TextureCookOptions& options,
                  const GpuTextureCaps& caps, CookedTexture& out, std::string& error) {
   // Validation (transactional: `out` stays untouched until success).
-  if (!shapeOk(source)) {
+  if (!source.hasValidShape()) {
     error = "invalid RGB/RGBA source image";
     return false;
   }

@@ -7,14 +7,13 @@
 
 namespace kimia {
 namespace {
-bool finiteVec(const Vec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 }  // namespace
 
 bool calculateLocalBounds(const MeshData& mesh, LocalBounds& out) {
-  if (mesh.positions.empty() || !finiteVec(mesh.positions.front())) return false;
+  if (mesh.positions.empty() || !isFinite(mesh.positions.front())) return false;
   LocalBounds result{mesh.positions.front(), mesh.positions.front()};
   for (const Vec3& v : mesh.positions) {
-    if (!finiteVec(v)) return false;
+    if (!isFinite(v)) return false;
     result.min.x = std::min(result.min.x, v.x);
     result.min.y = std::min(result.min.y, v.y);
     result.min.z = std::min(result.min.z, v.z);
@@ -27,7 +26,7 @@ bool calculateLocalBounds(const MeshData& mesh, LocalBounds& out) {
 }
 
 VisibilityResult testClipFrustum(const LocalBounds& bounds, const Mat4& matrix, ClipDepthRange depthRange) {
-  if (!finiteVec(bounds.min) || !finiteVec(bounds.max) || bounds.min.x > bounds.max.x ||
+  if (!isFinite(bounds.min) || !isFinite(bounds.max) || bounds.min.x > bounds.max.x ||
       bounds.min.y > bounds.max.y || bounds.min.z > bounds.max.z ||
       (depthRange != ClipDepthRange::MinusOneToOne && depthRange != ClipDepthRange::ZeroToOne)) {
     return VisibilityResult::Invalid;
@@ -68,7 +67,7 @@ VisibilityResult testClipFrustum(const LocalBounds& bounds, const Mat4& matrix, 
 
 VisibilityResult testClipSides(const LocalBounds& bounds, const Mat4& matrix, f64 guardX, f64 guardY,
                                f64 extraTolerance) {
-  if (!finiteVec(bounds.min) || !finiteVec(bounds.max) || bounds.min.x > bounds.max.x ||
+  if (!isFinite(bounds.min) || !isFinite(bounds.max) || bounds.min.x > bounds.max.x ||
       bounds.min.y > bounds.max.y || bounds.min.z > bounds.max.z || !std::isfinite(guardX) ||
       !std::isfinite(guardY) || !std::isfinite(extraTolerance) || extraTolerance < 0.0 ||
       guardX < 0.0 || guardY < 0.0 || guardX > 4.0 || guardY > 4.0) {

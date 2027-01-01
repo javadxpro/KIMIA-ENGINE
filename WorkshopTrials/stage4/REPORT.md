@@ -22,7 +22,7 @@
 1. `rest.json` حاصل از loader، برای این فایل دارای موقعیت Hips برابر `0.980375` در مختصات تبدیل‌شدهٔ هدف است. generator قبلی عرض‌ها را با فرض سانتی‌متر **۱۰۰ برابر** و حداقل طول سر را ۲۰ واحد قرار داده بود؛ جعبه‌های بدن بسیار بزرگ‌تر از فاصلهٔ استخوان‌ها شدند. مقیاس و واحد فایل‌های دیگر نباید بدون بررسی فرض شوند.
 2. تبدیل quaternion به Euler قبلی با قرارداد FBX XYZ بازسازی‌شده هم‌خوان نبود. اختلاف بیشینهٔ چرخش محلی استخوان‌های مشترک در خروجی قبلی **۱۷۹٫۱۷۳ درجه** بود؛ در کپی اصلاح‌شده پس از round trip **۰٫۰۰۲۱۹ درجه** شد. ترتیب استخوان‌ها با مقایسهٔ نام والدها بررسی شد، نه با فرض یکسان‌بودن indexها.
 
-کپی `generator_trial.py` (۱۰٬۵۴۳ بایت، Python) تنها برای همین آزمایش، تبدیل چرخش و مقیاس ابعاد را اصلاح می‌کند. فایل آزمون `rig/candidate.fbx` (۳۴٬۳۰۵ بایت، FBX ASCII) را از `rig/rest.json` (۹٬۵۰۳ بایت، JSON) ساخت. `rig/walk_existing.fbx` (۳۴۳٬۰۸۸ بایت، FBX) کپی **کلیپ موجود پروژه** است؛ در این مرحله ساخته نشده است. `rig/candidate_skeleton.json` (۲٬۸۳۳ بایت، JSON) با `kimia_assets_cli --skeleton` از candidate صادر شد. تبدیل static، `rig/converted/candidate.kimiamesh` (۴۲٬۵۰۶ بایت)، حاوی انیمیشن/rig نیست.
+کپی `generator_trial.py` (۱۰٬۵۴۳ بایت، Python) تنها برای همین آزمایش، تبدیل چرخش و مقیاس ابعاد را اصلاح می‌کند. فایل آزمون `rig/candidate.fbx` (۳۴٬۳۰۵ بایت، FBX ASCII) را از `rig/rest.json` (۹٬۵۰۳ بایت، JSON) ساخت. `walk_existing.fbx` (۳۴۳٬۰۸۸ بایت، FBX) در `rig/` کپیِ **کلیپ موجود پروژه** (`assets/animations/pleyer move/walk.fbx`) بود و در این مرحله ساخته نشده است؛ آن کپی حذف شد تا فقط نسخهٔ پروژه بماند. `rig/candidate_skeleton.json` (۲٬۸۳۳ بایت، JSON) با `kimia_assets_cli --skeleton` از candidate صادر شد. تبدیل static، `rig/converted/candidate.kimiamesh` (۴۲٬۵۰۶ بایت)، حاوی انیمیشن/rig نیست.
 
 ### آزمون‌های جداگانه در KIMIA
 

@@ -316,9 +316,6 @@ void put32(std::vector<u8>& bytes, u32 value) {
   bytes.push_back(static_cast<u8>((value >> 24U) & 255U));
 }
 
-usize levelBytes(i32 width, i32 height) {
-  return ((static_cast<usize>(width) + 3U) / 4U) * ((static_cast<usize>(height) + 3U) / 4U) * 8U;
-}
 }  // namespace
 
 Bc1Status encodeBc1Opaque(const Image& image, const Bc1Options& options, Bc1Image& out, Bc1Quality& quality) {
@@ -359,7 +356,7 @@ Bc1Status encodeBc1MipChain(const Image& image, const Bc1Options& options, Bc1Mi
     usize totalBytes = 0U;
     bool first = true;
     while (true) {
-      totalBytes += levelBytes(level.width, level.height);
+      totalBytes += mipLevelBytes(level.width, level.height, 8U);
       if (totalBytes > options.maxOutputBytes) {
         return Bc1Status::BudgetExceeded;
       }
@@ -429,7 +426,7 @@ Bc1Status encodeBc1PunchThroughMipChain(const Image& image, const Bc1Options& op
     usize totalBytes = 0U;
     bool first = true;
     while (true) {
-      totalBytes += levelBytes(level.width, level.height);
+      totalBytes += mipLevelBytes(level.width, level.height, 8U);
       if (totalBytes > options.maxOutputBytes) {
         return Bc1Status::BudgetExceeded;
       }
@@ -468,7 +465,7 @@ Bc1Status writeBc1Dds(const Bc1MipChain& chain, std::vector<u8>& bytes, usize ma
   usize totalBytes = 128U;
   for (const Bc1Image& level : chain.levels) {
     if (level.width != expectedWidth || level.height != expectedHeight) return Bc1Status::InvalidInput;
-    if (level.blocks.size() != levelBytes(level.width, level.height)) return Bc1Status::InvalidInput;
+    if (level.blocks.size() != mipLevelBytes(level.width, level.height, 8U)) return Bc1Status::InvalidInput;
     totalBytes += level.blocks.size();
     expectedWidth = std::max(1, expectedWidth / 2);
     expectedHeight = std::max(1, expectedHeight / 2);

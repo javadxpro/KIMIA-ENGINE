@@ -33,19 +33,6 @@ u8 linearToSrgbByte(f64 linear) {
 
 namespace {
 
-bool shapeOk(const Image& image) {
-  if (image.width <= 0 || image.height <= 0 || image.width > 8192 || image.height > 8192)
-    return false;
-  if (image.channels != 3 && image.channels != 4) return false;
-  return image.pixels.size() == static_cast<usize>(image.width) *
-                                    static_cast<usize>(image.height) *
-                                    static_cast<usize>(image.channels);
-}
-
-u8 clampToByte(f64 value) {
-  return static_cast<u8>(std::lround(std::clamp(value, 0.0, 255.0)));
-}
-
 // ---------------------------------------------------------------------------
 // Per-axis filter taps.
 // ---------------------------------------------------------------------------
@@ -424,7 +411,7 @@ bool downsampleNormal(const Image& input, const BoxFootprint& fp, i32 width, i32
 bool resizeImage(const Image& input, i32 width, i32 height, ResizeFilter filter,
                  const ResizeOptions& options, usize maxOutputBytes, Image& out,
                  std::string& error) {
-  if (!shapeOk(input)) {
+  if (!input.hasValidShape()) {
     error = "invalid RGB/RGBA input image";
     return false;
   }
@@ -465,7 +452,7 @@ bool resizeImage(const Image& input, i32 width, i32 height, ResizeFilter filter,
 
 bool buildMipChain(const Image& base, const MipChainOptions& options, usize maxOutputBytes,
                    std::vector<Image>& out, std::string& error) {
-  if (!shapeOk(base)) {
+  if (!base.hasValidShape()) {
     error = "invalid RGB/RGBA base image";
     return false;
   }
@@ -564,7 +551,7 @@ PipelineEncodeStatus encodeTextureLevels(const std::vector<Image>& levels, Uploa
   if (options.needsAlpha && (format == UploadFormat::Bc1Rgb || format == UploadFormat::Etc2Rgb))
     return PipelineEncodeStatus::InvalidInput;
   for (const Image& level : levels) {
-    if (!shapeOk(level)) return PipelineEncodeStatus::InvalidInput;
+    if (!level.hasValidShape()) return PipelineEncodeStatus::InvalidInput;
     if (!options.needsAlpha && imageHasTransparency(level))
       return PipelineEncodeStatus::InvalidInput;
   }

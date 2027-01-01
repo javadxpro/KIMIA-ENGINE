@@ -100,10 +100,6 @@ void dedupeVertices(MeshData& mesh) {
 
 namespace {
 
-bool finiteVec(const Vec3& v) {
-  return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
-}
-
 u64 exactBits(f64 value) {
   u64 bits = 0;
   static_assert(sizeof(bits) == sizeof(value), "f64 must be 64-bit");
@@ -145,7 +141,7 @@ bool validateMeshData(const MeshData& mesh, std::string& error,
     return false;
   }
   for (usize i = 0; i < vertexCount; ++i) {
-    if (!finiteVec(mesh.positions[i]) || !finiteVec(mesh.normals[i])) {
+    if (!isFinite(mesh.positions[i]) || !isFinite(mesh.normals[i])) {
       error = "mesh: non-finite vertex data at vertex " + std::to_string(i);
       return false;
     }
@@ -204,7 +200,7 @@ bool meshBounds(const MeshData& mesh, Vec3& outMin, Vec3& outMax) {
   Vec3 low = mesh.positions[0];
   Vec3 high = mesh.positions[0];
   for (const Vec3& p : mesh.positions) {
-    if (!finiteVec(p)) return false;
+    if (!isFinite(p)) return false;
     low.x = std::min(low.x, p.x);
     low.y = std::min(low.y, p.y);
     low.z = std::min(low.z, p.z);

@@ -1897,11 +1897,6 @@ AstcStatus validateImage(const Image& image, bool rgba, usize& pixels, usize& ch
   return AstcStatus::Success;
 }
 
-usize levelBytes(i32 width, i32 height) {
-  return (((static_cast<usize>(width) + 3U) / 4U) * ((static_cast<usize>(height) + 3U) / 4U)) *
-         16U;
-}
-
 Image boxDownsample(const Image& source) {
   const usize width = static_cast<usize>(source.width);
   const usize height = static_cast<usize>(source.height);
@@ -2024,7 +2019,7 @@ AstcStatus encodeChain(const Image& image, const AstcOptions& options, bool rgba
   i32 width = image.width, height = image.height;
   const int levels = static_cast<int>(std::log2(std::max(width, height))) + 1;
   for (int i = 0; i < levels; ++i) {
-    totalBytes += levelBytes(width, height);
+    totalBytes += mipLevelBytes(width, height, 16U);
     width = std::max(1, width / 2);
     height = std::max(1, height / 2);
   }

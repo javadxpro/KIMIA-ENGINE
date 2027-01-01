@@ -102,7 +102,20 @@ pre-reset history (2,453 lines) remains in git history
   backup snapshots. Those snapshots were then cut to a single one
   (the newest, `architecture-sandbox/iteration-4/backup`): 42 backup
   trees and ~9.9 MB deleted, experiment tools/reports/assets kept —
-  the repo is now 1330 tracked files, 38.9 MB.
+  the repo is now 1335 tracked files, 38.9 MB.
+
+- Duplicate sweep: byte-identical code helpers that had been copied
+  between files are now single definitions — `clampToByte` (was in
+  EdgeSmooth/FrameGeneration/ImagePipeline/TextureUpscale) and
+  `mipLevelBytes` (was `levelBytes` in Astc/Bc7/Bc1/Etc2) live in
+  `Image.h`; `shapeOk` became `Image::hasValidShape()`; local
+  `finiteVec` copies were replaced by the existing
+  `isFinite(Vec3)` in `kimia/Vec.h`. One byte-identical trial copy
+  was also removed: `WorkshopTrials/stage4/rig/walk_existing.fbx`
+  (an unneeded copy of `assets/animations/pleyer move/walk.fbx`;
+  the stage4 REPORT now says so). Other byte-identical files in
+  WorkshopTrials are cited trial evidence (REPORTs name their
+  logs/render sets) and stay. Gate 1436/1436, guard 46/46.
 
 - Stage 55: incremental physics synchronization (hybrid). Every
   localized world edit used to clear and re-create the entire physics

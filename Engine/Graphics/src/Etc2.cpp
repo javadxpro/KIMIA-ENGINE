@@ -86,10 +86,6 @@ Etc2Status validateImage(const Image& image, usize& pixels, usize& channels) {
   return Etc2Status::Success;
 }
 
-usize levelBytes(i32 width, i32 height) {
-  return ((static_cast<usize>(width) + 3U) / 4U) * ((static_cast<usize>(height) + 3U) / 4U) * 8U;
-}
-
 Image boxDownsample(const Image& level) {
   Image next;
   next.width = std::max(1, level.width / 2);
@@ -911,7 +907,7 @@ Etc2Status encodeEtc2RgbMipChain(const Image& image, const Etc2Options& options,
     usize totalBytes = 0U;
     bool first = true;
     while (true) {
-      totalBytes += levelBytes(level.width, level.height);
+      totalBytes += mipLevelBytes(level.width, level.height, 8U);
       if (totalBytes > options.maxOutputBytes) {
         return Etc2Status::BudgetExceeded;
       }

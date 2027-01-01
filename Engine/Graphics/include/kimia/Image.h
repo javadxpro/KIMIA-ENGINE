@@ -2,6 +2,8 @@
 
 #include <kimia/Types.h>
 
+#include <algorithm>
+#include <cmath>
 #include <optional>
 #include <string>
 #include <vector>
@@ -16,6 +18,15 @@ struct Image {
   std::vector<u8> pixels;  // width * height * channels
 
   bool isEmpty() const { return width <= 0 || height <= 0 || channels <= 0 || pixels.empty(); }
+
+  // True when dimensions are sane (1..8192 per axis, 3 or 4 channels) and the
+  // pixel buffer exactly matches width*height*channels.
+  bool hasValidShape() const {
+    if (width <= 0 || height <= 0 || width > 8192 || height > 8192) return false;
+    if (channels != 3 && channels != 4) return false;
+    return pixels.size() == static_cast<usize>(width) * static_cast<usize>(height) *
+                                static_cast<usize>(channels);
+  }
 
   u8* at(i32 x, i32 y) {
     return pixels.data() + (static_cast<usize>(y) * static_cast<usize>(width) + static_cast<usize>(x)) *
@@ -38,5 +49,19 @@ struct Image {
   bool writePNG(const std::string& path) const;
   bool writeJPG(const std::string& path, i32 quality = 90) const;
 };
+
+// Clamp a floating-point channel value to a byte (0..255, rounded).
+inline u8 clampToByte(f64 value) {
+  return static_cast<u8>(std::lround(std::clamp(value, 0.0, 255.0)));
+}
+
+// Bytes occupied by one mip level of a block-compressed texture: the level
+// is padded up to whole 4x4 blocks, each contributing `bytesPerBlock` bytes
+// (8 for BC1/ETC2, 16 for ASTC/BC7). Shared by the CPU codec encoders.
+inline usize mipLevelBytes(i32 width, i32 height, usize bytesPerBlock) {
+  const usize blocks = static_cast<usize>((width + 3) / 4) *
+                       static_cast<usize>((height + 3) / 4);
+  return blocks * bytesPerBlock;
+}
 
 }  // namespace kimia

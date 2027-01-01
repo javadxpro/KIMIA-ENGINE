@@ -11,10 +11,6 @@
 namespace kimia {
 namespace {
 
-u8 clampToByte(f64 value) {
-  return static_cast<u8>(std::lround(std::clamp(value, 0.0, 255.0)));
-}
-
 f64 lumaOf(f64 r, f64 g, f64 b) {
   return (77.0 * r + 151.0 * g + 28.0 * b) / 256.0;
 }
