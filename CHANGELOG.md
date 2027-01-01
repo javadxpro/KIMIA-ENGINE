@@ -96,10 +96,13 @@ pre-reset history (2,453 lines) remains in git history
   packaging of the film, and the six intro tests. The desktop entry no
   longer ships a logo file or passes `--no-intro`; the version guard
   now asserts branding flags stay out of Exec. Repo audit after the
-  removal: 1599 tracked files, 48.8 MB — largest are the `assets/ifs`
+  removal: 1599 tracked files, 48.8 MB — largest were the `assets/ifs`
   textures (~15 MB incl. mobile duplicates), vendored three.js in
   `Tools/map-studio`, FBX animation clips, and the `WorkshopTrials`
-  backup snapshots (13.7 MB).
+  backup snapshots. Those snapshots were then cut to a single one
+  (the newest, `architecture-sandbox/iteration-4/backup`): 42 backup
+  trees and ~9.9 MB deleted, experiment tools/reports/assets kept —
+  the repo is now 1335 tracked files, 38.9 MB.
 
 - Stage 55: incremental physics synchronization (hybrid). Every
   localized world edit used to clear and re-create the entire physics
