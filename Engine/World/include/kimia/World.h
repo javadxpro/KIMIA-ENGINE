@@ -1529,11 +1529,47 @@ class WorldEditor {
   // baked by rebuildPhysics() alongside the colliders (centre, half
   // extents including the containment epsilon), in handle order. Foot IK
   // probes this list instead of walking every entity with a name search
-  // (measured 1.85 ms per probe at 5000 entities before). It refreshes at
-  // exactly the points the colliders do — every WorldEditor mutator
-  // rebuilds physics — so the filter and the raycast never disagree about
-  // where a volume sits.
-  std::vector<std::pair<Vec3, Vec3>> ikIgnoreBoxes_;
+  // (measured 1.85 ms per probe at 5000 entities before). Stage 55 tags
+  // each volume with its entity handle (kept sorted) so localized sync
+  // can update exactly one entry; the filter and the raycast still
+  // refresh at the same points, so they never disagree about where a
+  // volume sits.
+  struct IkIgnoreVolume {
+    EntityHandle handle = kNullEntity;
+    Vec3 center;
+    Vec3 half;
+  };
+  std::vector<IkIgnoreVolume> ikIgnoreBoxes_;
+  // Stage 55: the bodies one entity owns in the physics world, so a
+  // localized edit (move/rotate/spawn/delete) can remove and rebuild
+  // just that entity's bodies instead of clearing the whole world
+  // (measured 18.5 ms for a full rebuild at 5000 entities; a localized
+  // sync is microseconds). Populated by rebuildPhysics() and by
+  // syncEntityPhysics(); `name` is kept because crateIds_ keys on it
+  // and because goal-ness must be judged on the OLD name too.
+  struct EntityPhysicsBodies {
+    std::string name;
+    std::vector<u32> staticBoxes;  // addBox ids (a goal owns three)
+    u32 dynamicBox = 0U;           // crate id, 0 = none
+    u32 sphere = 0U;               // sphere-body id, 0 = none
+  };
+  std::map<EntityHandle, EntityPhysicsBodies> entityBodies_;
+  // Builds one entity's physics bodies (the walk rebuildPhysics does per
+  // entity) and records them. Returns false — no bodies recorded — for
+  // the loot-pickup skip, exactly like the rebuild walk.
+  EntityPhysicsBodies buildEntityPhysics(const EntityData& entity);
+  // Removes one entity's recorded bodies and its IkIgnore entry.
+  void removeEntityPhysics(EntityHandle handle);
+  // Stage 55 incremental sync for ONE entity after a localized mutation:
+  // drops its old bodies, builds the new ones, refreshes its IkIgnore
+  // entry. Returns false when the change must go through a full
+  // rebuildPhysics() instead — the ball entity (its rest placement is
+  // rebuild business), goal-kind entities under either name (the goal
+  // flags are derived at rebuild), or a name containing "Goal" (the
+  // conservative net for legacy goal parts). A destroyed entity (get()
+  // returns null) syncs as a plain removal — except a deleted Ball,
+  // whose rest placement the rebuild derives from its presence.
+  bool syncEntityPhysics(EntityHandle handle);
   Vec3 playerPos_{0.0, 0.5, 4.0};
   AgentWalker agentWalker_;  // the remote pilot's session state (inactive by default)
   Vec3 moveInput_{0.0, 0.0, 0.0};

@@ -56,6 +56,42 @@ the whole scene. Locked by `physics_raycast_grid_matches_brute_force_scan`
 `physics_raycast_grid_survives_clear_and_oversized_boxes`, and
 `world_ground_probe_ikignore_cache_follows_mutators`.
 
+Since stage 55, world edits no longer pay for a whole-world rebuild
+when only one entity changed. `WorldEditor` records the physics bodies
+each entity owns at rebuild time (static box ids, its dynamic-box /
+sphere id, and its `IkIgnore` volume handle), and localized mutators —
+transform/rotate/scale edits, drags, nudges, body-component changes,
+duplicate/rename/delete, creation, blueprint stamps, Logic
+spawns/destroys — remove just that entity's bodies
+(`PhysicsWorld::removeBox` unregisters the ray grid exactly, oversized
+side list included; ids are never reused, so every remaining box keeps
+its rebuild-relative order and answers stay identical) and rebuild
+them in place. Bulk operations (world create/load, stage switches,
+whole-scene undo restores, kickoff, lobby transitions) still take the
+full `rebuildPhysics()` path, as do the two cases whose physics is
+derived state rather than per-entity bodies: the Ball (its rest
+placement is computed at rebuild, raised over whatever it would spawn
+inside) and goals (their presence flags come from the goal scan). A
+side benefit with teeth: a localized edit during play no longer clears
+the physics world, which used to drop every squad character but the
+primary player — only kickoff paths re-spawned them. Measured in the
+sandbox at ~5000 entities: `setEntityTransform` 22.9 ms/op → ~0.001
+ms/op (size-independent), `deleteEntity` 18.9 ms → ~0.06 ms typical,
+`createObject("block")` 20.7 ms → ~0.8–1.5 ms (the remainder is the
+pre-existing Scene name-probe cost: a `Scene::find` miss rebuilds the
+whole name index, so the editor's numbering probes are O(N) per
+creation regardless of physics). Locked by
+`physics_remove_box_unregisters_grid_and_oversized_boxes`,
+`world_localized_edits_keep_physics_counts_and_ground_truth`,
+`world_localized_sync_matches_a_fresh_full_rebuild` (incremental state
+vs a freshly loaded world over a probe grid), and
+`world_localized_edit_during_play_keeps_every_character`. Known
+unchanged behaviour: Logic `Move`/`MoveTo`/`Rotate` actions and the
+crowd/net animation move entities without touching colliders — they
+never synced before stage 55 and still do not. The scene is flat (no
+parent-child entity hierarchy exists whose transforms would need
+propagation).
+
 ## Character controller scope (honest limits)
 
 The controller is a y-axis model: it steps and lands along Y.

@@ -621,3 +621,170 @@ KIMIA_TEST(world_scene_mesh_saved_model_with_dynamic_box_in_experimental_world) 
   KIMIA_REQUIRE(boxHits > 0U && ballHits == 0U && groundHits > 0U && world.sphere(ballId)->position.z < -1.0);
   KIMIA_REQUIRE(world.dynamicBox(boxId)->velocity.z > -4.0 && pose.position.y < restored->transform.position.y);
 }
+
+// --- Stage 55: incremental physics sync ---
+
+KIMIA_TEST(world_localized_edits_keep_physics_counts_and_ground_truth) {
+  // A one-entity edit syncs that entity's bodies instead of rebuilding
+  // the world (measured 18.5 ms per full rebuild at ~5000 entities;
+  // a localized sync is microseconds). The observable contract is
+  // unchanged: counts move exactly with the edit, and the ground probe
+  // follows the collider through moves across ray-grid cells, resizes,
+  // duplicates, deletes and renames across the name rules.
+  WorldEditor editor = editorWithWorld();
+  const kimia::usize boxes0 = editor.physicsBoxCount();
+  const kimia::usize crates0 = editor.physicsDynamicCount();
+  const auto probeTop = [&](kimia::f64 x, kimia::f64 z) {
+    const WorldEditor::GroundHit hit = editor.groundBelow(Vec3{x, 10.0, z}, 20.0);
+    return hit.hit ? hit.point.y : -1.0;
+  };
+
+  const std::string block = editor.createObject("block", Vec3{-6.0, 0.0, -6.0});
+  KIMIA_REQUIRE(!block.empty());
+  KIMIA_REQUIRE(editor.physicsBoxCount() == boxes0 + 1U);
+  KIMIA_REQUIRE(near(probeTop(-6.0, -6.0), 1.0, 1e-6));  // a 1 m block on the ground
+
+  // Move it across the field: the old spot is bare plane again, the new
+  // spot carries the block — in the destination ray-grid cells too.
+  KIMIA_REQUIRE(editor.setEntityTransform(block, Vec3{6.0, 0.5, 6.0}, Vec3{1.0, 1.0, 1.0}));
+  KIMIA_REQUIRE(editor.physicsBoxCount() == boxes0 + 1U);
+  KIMIA_REQUIRE(near(probeTop(-6.0, -6.0), 0.0, 1e-6));
+  KIMIA_REQUIRE(near(probeTop(6.0, 6.0), 1.0, 1e-6));
+
+  // Resize: the baked top follows the new scale.
+  KIMIA_REQUIRE(editor.setEntityTransform(block, Vec3{6.0, 1.0, 6.0}, Vec3{2.0, 2.0, 2.0}));
+  KIMIA_REQUIRE(near(probeTop(6.0, 6.0), 2.0, 1e-6));
+
+  // Duplicate adds exactly one box; deleting the copy removes it.
+  std::string dup;
+  KIMIA_REQUIRE(editor.duplicateEntity(block, dup));
+  KIMIA_REQUIRE(editor.physicsBoxCount() == boxes0 + 2U);
+  KIMIA_REQUIRE(editor.deleteEntity(dup));
+  KIMIA_REQUIRE(editor.physicsBoxCount() == boxes0 + 1U);
+
+  // A crate is a dynamic body: create/delete move the dynamic count,
+  // never the static one.
+  const std::string crate = editor.createObject("crate", Vec3{0.0, 0.0, -6.0});
+  KIMIA_REQUIRE(!crate.empty());
+  KIMIA_REQUIRE(editor.physicsDynamicCount() == crates0 + 1U);
+  KIMIA_REQUIRE(editor.physicsBoxCount() == boxes0 + 1U);
+  KIMIA_REQUIRE(editor.deleteEntity(crate));
+  KIMIA_REQUIRE(editor.physicsDynamicCount() == crates0);
+
+  // Renaming across the name rules moves the collider with the name:
+  // a block renamed to a decoration stops blocking; renamed back, it blocks.
+  KIMIA_REQUIRE(editor.renameEntity(block, "Decor_1"));
+  KIMIA_REQUIRE(editor.physicsBoxCount() == boxes0);
+  KIMIA_REQUIRE(near(probeTop(6.0, 6.0), 0.0, 1e-6));
+  KIMIA_REQUIRE(editor.renameEntity("Decor_1", "Block_7"));
+  KIMIA_REQUIRE(editor.physicsBoxCount() == boxes0 + 1U);
+  KIMIA_REQUIRE(near(probeTop(6.0, 6.0), 2.0, 1e-6));
+
+  // Deleting the last block leaves no ghost collider behind.
+  KIMIA_REQUIRE(editor.deleteEntity("Block_7"));
+  KIMIA_REQUIRE(editor.physicsBoxCount() == boxes0);
+  KIMIA_REQUIRE(near(probeTop(6.0, 6.0), 0.0, 1e-6));
+
+  // A body component on a decoration makes exactly one solid, and
+  // clearing it takes the solid away — through the same localized sync.
+  const std::string cube = editor.createObject("cube", Vec3{0.0, 0.0, 3.0});
+  KIMIA_REQUIRE(!cube.empty());
+  KIMIA_REQUIRE(editor.physicsBoxCount() == boxes0);
+  kimia::BodyComponent solid;
+  solid.kind = kimia::BodyKind::Static;
+  KIMIA_REQUIRE(editor.setEntityBody(cube, solid));
+  KIMIA_REQUIRE(editor.physicsBoxCount() == boxes0 + 1U);
+  KIMIA_REQUIRE(editor.clearEntityBody(cube));
+  KIMIA_REQUIRE(editor.physicsBoxCount() == boxes0);
+}
+
+KIMIA_TEST(world_localized_sync_matches_a_fresh_full_rebuild) {
+  // Stage 55 equivalence: after a flurry of localized edits — moves,
+  // a resize, a rotation, a duplicate+delete, a crate move, an
+  // IkIgnore panel, a body-component cube and a goal (which by design
+  // takes the full-rebuild fallback) — the incrementally synced
+  // physics must answer exactly like a freshly loaded world, which
+  // rebuilds everything from scratch. Compared on body counts and a
+  // grid of ground probes, so a stale or duplicated collider anywhere
+  // (or a lost IkIgnore filter) shows up as a mismatch.
+  WorldEditor editor = editorWithWorld();
+  const std::string a = editor.createObject("block", Vec3{-6.0, 0.0, -6.0});
+  const std::string b = editor.createObject("block", Vec3{-3.0, 0.0, -6.0});
+  const std::string wall = editor.createObject("wall", Vec3{6.0, 0.0, -6.0});
+  const std::string crate = editor.createObject("crate", Vec3{0.0, 0.0, 6.0});
+  const std::string goal = editor.createObject("goal", Vec3{0.0, 0.0, -9.0});
+  const std::string cube = editor.createObject("cube", Vec3{0.0, 0.0, 3.0});
+  const std::string panel = editor.createObject("block", Vec3{0.0, 0.0, -3.0});
+  KIMIA_REQUIRE(!a.empty() && !b.empty() && !wall.empty() && !crate.empty() && !goal.empty() &&
+                !cube.empty() && !panel.empty());
+
+  KIMIA_REQUIRE(editor.setEntityTransform(a, Vec3{3.0, 0.5, 3.0}, Vec3{1.0, 1.0, 1.0}));
+  const EntityData* wallNow = editor.entity(wall);
+  KIMIA_REQUIRE(wallNow != nullptr);
+  KIMIA_REQUIRE(editor.setEntityTransform(wall, Vec3{-6.0, 0.5, 6.0}, wallNow->transform.scale));
+  KIMIA_REQUIRE(editor.scaleEntity(b, 2.0));
+  KIMIA_REQUIRE(editor.rotateEntity(b, 0.7, 0.0));
+  KIMIA_REQUIRE(editor.setEntityTransform(crate, Vec3{-3.0, 0.3, 3.0}, editor.entity(crate)->transform.scale));
+  std::string crateDup;
+  KIMIA_REQUIRE(editor.duplicateEntity(crate, crateDup));
+  KIMIA_REQUIRE(editor.deleteEntity(crateDup));
+  const EntityData* goalNow = editor.entity(goal);
+  KIMIA_REQUIRE(goalNow != nullptr);
+  KIMIA_REQUIRE(editor.setEntityTransform(goal, Vec3{6.0, goalNow->transform.position.y, 9.0},
+                                          goalNow->transform.scale));
+  kimia::BodyComponent solid;
+  solid.kind = kimia::BodyKind::Static;
+  KIMIA_REQUIRE(editor.setEntityBody(cube, solid));
+  KIMIA_REQUIRE(editor.setEntityTransform(cube, Vec3{3.0, 0.5, -3.0}, Vec3{1.0, 1.0, 1.0}));
+  KIMIA_REQUIRE(editor.renameEntity(panel, "Block_IkIgnorePanel"));
+  KIMIA_REQUIRE(editor.setEntityTransform("Block_IkIgnorePanel", Vec3{-3.0, 2.0, 3.0}, Vec3{2.0, 0.2, 2.0}));
+
+  std::string text;
+  KIMIA_REQUIRE(WorldIO::save(editor.world(), text));
+  WorldEditor fresh;
+  std::string error;
+  KIMIA_REQUIRE(fresh.loadWorldText(text, error));
+
+  KIMIA_REQUIRE(fresh.physicsBoxCount() == editor.physicsBoxCount());
+  KIMIA_REQUIRE(fresh.physicsDynamicCount() == editor.physicsDynamicCount());
+  for (kimia::f64 x = -9.0; x <= 9.0; x += 3.0) {
+    for (kimia::f64 z = -9.0; z <= 9.0; z += 3.0) {
+      const WorldEditor::GroundHit synced = editor.groundBelow(Vec3{x, 12.0, z}, 25.0);
+      const WorldEditor::GroundHit rebuilt = fresh.groundBelow(Vec3{x, 12.0, z}, 25.0);
+      KIMIA_REQUIRE(synced.hit == rebuilt.hit);
+      if (synced.hit) {
+        KIMIA_REQUIRE(near(synced.point.y, rebuilt.point.y, 1e-4));
+        KIMIA_REQUIRE(near(synced.normal.y, rebuilt.normal.y, 1e-4));
+      }
+    }
+  }
+}
+
+KIMIA_TEST(world_localized_edit_during_play_keeps_every_character) {
+  // Stage 55: a full rebuild CLEARS the physics world, dropping every
+  // character but the primary player; play re-spawns squads only on
+  // the paths that remember to (kickoff/enterPlay). A localized edit
+  // during play therefore syncs in place — the squad the AI is
+  // steering keeps the very same character ids, while the edit itself
+  // still lands (the probe follows the moved block).
+  std::string error;
+  WorldEditor editor;
+  KIMIA_REQUIRE(editor.loadWorld("Worlds/street_iran.kimia", error));
+  const std::string block = editor.createObject("block", Vec3{-6.0, 0.0, -6.0});
+  KIMIA_REQUIRE(!block.empty());
+
+  KIMIA_REQUIRE(editor.enterPlayMode());
+  const kimia::usize before = editor.characterCount();
+  KIMIA_REQUIRE(before > 1U);  // street football fields both squads
+  const std::vector<kimia::u32> idsBefore = editor.characterIds();
+
+  KIMIA_REQUIRE(editor.setEntityTransform(block, Vec3{6.0, 0.5, 6.0}, Vec3{1.0, 1.0, 1.0}));
+  const std::string extra = editor.createObject("block", Vec3{0.0, 0.0, -6.0});
+  KIMIA_REQUIRE(!extra.empty());
+  KIMIA_REQUIRE(editor.deleteEntity(extra));
+
+  KIMIA_REQUIRE(editor.characterCount() == before);
+  KIMIA_REQUIRE(editor.characterIds() == idsBefore);
+  const WorldEditor::GroundHit moved = editor.groundBelow(Vec3{6.0, 10.0, 6.0}, 20.0);
+  KIMIA_REQUIRE(moved.hit && near(moved.point.y, 1.0, 1e-4));
+}

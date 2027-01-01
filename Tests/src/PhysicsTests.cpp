@@ -1568,6 +1568,53 @@ KIMIA_TEST(physics_raycast_grid_survives_clear_and_oversized_boxes) {
   KIMIA_REQUIRE(near(down.distance, 4.0, 1e-9));  // the slab's top is y = 0
 }
 
+KIMIA_TEST(physics_remove_box_unregisters_grid_and_oversized_boxes) {
+  // Stage 55: removeBox is the primitive incremental world sync stands
+  // on. It must undo registration exactly — an indexed box leaves its
+  // cells, an oversized box leaves the side list — and must refuse ids
+  // that are not live boxes instead of corrupting either structure. A
+  // box added later at the same spot is a new box with a fresh id, so
+  // remaining boxes keep their rebuild-relative order.
+  PhysicsWorld world;
+  world.character()->position = Vec3{0.0, 500.0, 0.0};
+  world.addPlane(0.0);
+  const u32 nearBox = world.addBox(Vec3{0.0, 0.0, 5.0}, Vec3{1.0, 1.0, 1.0});
+  const u32 farBox = world.addBox(Vec3{0.0, 0.0, 12.0}, Vec3{1.0, 1.0, 1.0});
+  const u32 slab = world.addBox(Vec3{0.0, 2.0, 0.0}, Vec3{500.0, 1.0, 500.0});
+
+  const PhysicsWorld::RayHit first = world.raycast(Vec3{0.0, 0.0, 0.0}, Vec3{0.0, 0.0, 1.0}, 50.0);
+  KIMIA_REQUIRE(first.hit && first.box == nearBox);
+  KIMIA_REQUIRE(near(first.distance, 4.0, 1e-9));
+
+  // Removing the near box unregisters it: the same shot now reaches the
+  // far box, at exactly the far box's entry distance.
+  KIMIA_REQUIRE(world.removeBox(nearBox));
+  const PhysicsWorld::RayHit second = world.raycast(Vec3{0.0, 0.0, 0.0}, Vec3{0.0, 0.0, 1.0}, 50.0);
+  KIMIA_REQUIRE(second.hit && second.box == farBox);
+  KIMIA_REQUIRE(near(second.distance, 11.0, 1e-9));
+
+  // A removed id is dead: removing it again, or an id that never lived,
+  // is a refusal, not a corruption.
+  KIMIA_REQUIRE(!world.removeBox(nearBox));
+  KIMIA_REQUIRE(!world.removeBox(0U));
+  KIMIA_REQUIRE(!world.removeBox(999999U));
+
+  // The oversized side list unwinds the same way: the downward shot
+  // meets the slab's top at y=3 until removal, then falls to the plane.
+  const PhysicsWorld::RayHit down = world.raycast(Vec3{3.0, 6.0, 3.0}, Vec3{0.0, -1.0, 0.0}, 50.0);
+  KIMIA_REQUIRE(down.hit && down.box == slab && near(down.point.y, 3.0, 1e-9));
+  KIMIA_REQUIRE(world.removeBox(slab));
+  const PhysicsWorld::RayHit through = world.raycast(Vec3{3.0, 6.0, 3.0}, Vec3{0.0, -1.0, 0.0}, 50.0);
+  KIMIA_REQUIRE(through.hit && through.ground && near(through.point.y, 0.0, 1e-9));
+
+  // A box added at the removed box's old spot is a NEW box: fresh id,
+  // hits exactly where the old one did.
+  const u32 replacement = world.addBox(Vec3{0.0, 0.0, 5.0}, Vec3{1.0, 1.0, 1.0});
+  KIMIA_REQUIRE(replacement != nearBox);
+  const PhysicsWorld::RayHit third = world.raycast(Vec3{0.0, 0.0, 0.0}, Vec3{0.0, 0.0, 1.0}, 50.0);
+  KIMIA_REQUIRE(third.hit && third.box == replacement && near(third.distance, 4.0, 1e-9));
+}
+
 KIMIA_TEST(physics_raycast_finds_the_ground_and_ignores_a_zero_ray) {
   PhysicsWorld world;
   world.character()->position = Vec3{99.0, 0.5, 99.0};  // the built-in player, far aside

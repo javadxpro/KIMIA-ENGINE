@@ -146,6 +146,148 @@ static Vec3 rotatedBoxHalf(const Quat& q, const Vec3& half) {
 
 void WorldEditor::rebuildPhysicsForProfile() { rebuildPhysics(); }
 
+WorldEditor::EntityPhysicsBodies WorldEditor::buildEntityPhysics(const EntityData& entity) {
+  EntityPhysicsBodies bodies;
+  bodies.name = entity.name;
+  // Pickup visuals never leave a collider behind when collected. Ambiguous
+  // tags are not pickups and retain their authored physics.
+  if (lootMode() && pickupType(entity,armorMode())!=0) return bodies;
+  // A body COMPONENT wins over the name (stage 31). Until now what an
+  // object did was decided entirely by what it was called: "Crate_*" was
+  // pushable, "Block_*" was solid, and an imported model was scenery you
+  // could walk through. A component lets any entity — including one you
+  // imported yourself — be solid, pushable or a rolling ball.
+  if (entity.body.has_value()) {
+    const BodyComponent& body = *entity.body;
+    const Vec3 half = entity.transform.scale * 0.5;
+    switch (body.kind) {
+      case BodyKind::Static:
+        bodies.staticBoxes.push_back(
+            physics_.addBox(entity.transform.position, rotatedBoxHalf(entity.transform.rotation, half)));
+        return bodies;
+      case BodyKind::Dynamic: {
+        DynamicBox box;
+        box.position = entity.transform.position;
+        box.halfExtents = rotatedBoxHalf(entity.transform.rotation, half);
+        box.mass = body.mass;
+        box.density = body.density;
+        box.restitution = body.restitution;
+        box.friction = body.friction;
+        box.rollingFriction = body.friction;
+        bodies.dynamicBox = physics_.addDynamicBox(box);
+        crateIds_[entity.name] = bodies.dynamicBox;
+        crateBodyIds_.push_back(bodies.dynamicBox);
+        return bodies;
+      }
+      case BodyKind::Sphere: {
+        SphereBody sphere;
+        sphere.position = entity.transform.position;
+        // A radius of 0 means "work it out from the transform", so the
+        // editor does not have to keep two numbers in step.
+        sphere.radius = body.radius > 0.0 ? body.radius : std::max(half.x, std::max(half.y, half.z));
+        sphere.mass = body.mass;
+        sphere.density = body.density;
+        sphere.restitution = body.restitution;
+        sphere.friction = body.friction;
+        sphere.rollingFriction = body.friction;
+        bodies.sphere = physics_.addSphere(sphere);
+        return bodies;
+      }
+      case BodyKind::None: return bodies;  // explicitly decoration: drawn, never collided with
+    }
+  }
+  const ObjectKind kind = objectKindForName(entity.name);
+  if (kind == ObjectKind::Block || kind == ObjectKind::Wall) {
+    bodies.staticBoxes.push_back(
+        physics_.addBox(entity.transform.position, rotatedBoxHalf(entity.transform.rotation, entity.transform.scale * 0.5)));
+  } else if (kind == ObjectKind::Goal && !isLegacyGoalPart(entity.name)) {
+    // A single-entity goal: two posts + a crossbar.
+    const f64 width = entity.transform.scale.x;
+    const f64 halfHeight = entity.transform.scale.y * 0.5;
+    const Vec3 at = entity.transform.position;
+    const Quat& rotQ = entity.transform.rotation;
+    const auto part = [&](Vec3 localCenter, Vec3 localHalf) {
+      bodies.staticBoxes.push_back(
+          physics_.addBox(at + rotQ.normalized().rotate(localCenter), rotatedBoxHalf(rotQ, localHalf)));
+    };
+    part(Vec3{-width * 0.5 + 0.06, 0.0, 0.0}, Vec3{0.06, halfHeight, 0.06});
+    part(Vec3{width * 0.5 - 0.06, 0.0, 0.0}, Vec3{0.06, halfHeight, 0.06});
+    part(Vec3{0.0, halfHeight, 0.0}, Vec3{width * 0.5 + 0.06, 0.06, 0.06});
+  } else if (kind == ObjectKind::Goal && isLegacyGoalPart(entity.name)) {
+    bodies.staticBoxes.push_back(
+        physics_.addBox(entity.transform.position, rotatedBoxHalf(entity.transform.rotation, entity.transform.scale * 0.5)));
+  } else if (kind == ObjectKind::Crate) {
+    DynamicBox crate;
+    crate.position = entity.transform.position;
+    crate.halfExtents = rotatedBoxHalf(entity.transform.rotation, entity.transform.scale * 0.5);
+    crate.density = world_.profile.crateDensity;
+    crate.mass = crate.density > 0.0 ? 0.0 : kWorldCrateMass;
+    crate.restitution = kWorldCrateRestitution;
+    crate.friction = kWorldCrateFriction;
+    crate.rollingFriction = kWorldCrateRollingFriction;
+    bodies.dynamicBox = physics_.addDynamicBox(crate);
+    crateIds_[entity.name] = bodies.dynamicBox;
+    crateBodyIds_.push_back(bodies.dynamicBox);
+  }
+  return bodies;
+}
+
+void WorldEditor::removeEntityPhysics(EntityHandle handle) {
+  const auto found = entityBodies_.find(handle);
+  if (found != entityBodies_.end()) {
+    for (const u32 id : found->second.staticBoxes) physics_.removeBox(id);
+    if (found->second.dynamicBox != 0U) {
+      physics_.removeDynamicBox(found->second.dynamicBox);
+      const auto crate = crateIds_.find(found->second.name);
+      if (crate != crateIds_.end() && crate->second == found->second.dynamicBox) crateIds_.erase(crate);
+      const auto at = std::find(crateBodyIds_.begin(), crateBodyIds_.end(), found->second.dynamicBox);
+      if (at != crateBodyIds_.end()) crateBodyIds_.erase(at);
+    }
+    if (found->second.sphere != 0U) physics_.removeSphere(found->second.sphere);
+    entityBodies_.erase(found);
+  }
+  // The IkIgnore entry, if any (at most one per handle; list sorted).
+  const auto volume = std::lower_bound(
+      ikIgnoreBoxes_.begin(), ikIgnoreBoxes_.end(), handle,
+      [](const IkIgnoreVolume& v, EntityHandle h) { return v.handle < h; });
+  if (volume != ikIgnoreBoxes_.end() && volume->handle == handle) ikIgnoreBoxes_.erase(volume);
+}
+
+bool WorldEditor::syncEntityPhysics(EntityHandle handle) {
+  const EntityData* entity = world_.scene.get(handle);
+  const auto tracked = entityBodies_.find(handle);
+  const std::string oldName = tracked != entityBodies_.end() ? tracked->second.name : std::string();
+  const auto goalish = [](const std::string& name) {
+    return !name.empty() &&
+           (objectKindForName(name) == ObjectKind::Goal || name.find("Goal") != std::string::npos);
+  };
+  if (goalish(oldName)) return false;
+  if (entity == nullptr) {
+    // A deleted Ball also goes through the rebuild: ballRest() reads the
+    // entity's presence, so the sphere's home spot is rebuild business.
+    if (objectKindForName(oldName) == ObjectKind::Ball) return false;
+    removeEntityPhysics(handle);
+    return true;
+  }
+  // The ball check is by NAME, not ballEntity(): in a world with no
+  // Ball entity that name lookup misses, and a Scene::find miss pays a
+  // full O(N) index rebuild — per localized edit (measured 3.5 ms at
+  // 5000 entities before this was a name compare).
+  if (objectKindForName(entity->name) == ObjectKind::Ball || goalish(entity->name)) return false;
+  removeEntityPhysics(handle);
+  entityBodies_[handle] = buildEntityPhysics(*entity);
+  if (entity->name.find("IkIgnore") != std::string::npos) {
+    const IkIgnoreVolume volume{handle, entity->transform.position,
+                                rotatedBoxHalf(entity->transform.rotation, entity->transform.scale * 0.5) +
+                                    Vec3{1e-4, 1e-4, 1e-4}};
+    const auto at = std::lower_bound(
+        ikIgnoreBoxes_.begin(), ikIgnoreBoxes_.end(), handle,
+        [](const IkIgnoreVolume& v, EntityHandle h) { return v.handle < h; });
+    ikIgnoreBoxes_.insert(at, volume);
+  }
+  return true;
+}
+
 void WorldEditor::rebuildPhysics() {
   physics_.clear();
   physics_.addPlane(0.0);
@@ -169,6 +311,7 @@ void WorldEditor::rebuildPhysics() {
   crateIds_.clear();
   crateBodyIds_.clear();
   ikIgnoreBoxes_.clear();  // stage 54: re-baked below, beside the colliders
+  entityBodies_.clear();   // stage 55: re-recorded below, per entity
   std::map<std::string, GoalGroup> goals;
   scanGoals(world_.scene, goals);
   // Where the goals are, so the AI knows whether it has a net to shoot at.
@@ -178,91 +321,18 @@ void WorldEditor::rebuildPhysics() {
     if (!entry.second.valid()) continue;
     (entry.second.z() > 0.0 ? goalAtPlusEnd_ : goalAtMinusEnd_) = true;
   }
-  world_.scene.forEach([this](EntityHandle, const EntityData& entity) {
+  world_.scene.forEach([this](EntityHandle handle, const EntityData& entity) {
     // Stage 54: IkIgnore volumes for groundBelow's footing filter, baked
     // with the same rotated-half extents (and containment epsilon) the
     // probe used to recompute by walking the whole scene. Collected for
     // every such entity — pickups included — exactly as the old scan saw
     // them; handle order is preserved (see groundBelow).
     if (entity.name.find("IkIgnore") != std::string::npos) {
-      ikIgnoreBoxes_.emplace_back(
-          entity.transform.position,
-          rotatedBoxHalf(entity.transform.rotation, entity.transform.scale * 0.5) + Vec3{1e-4, 1e-4, 1e-4});
+      ikIgnoreBoxes_.push_back(IkIgnoreVolume{
+          handle, entity.transform.position,
+          rotatedBoxHalf(entity.transform.rotation, entity.transform.scale * 0.5) + Vec3{1e-4, 1e-4, 1e-4}});
     }
-    // Pickup visuals never leave a collider behind when collected. Ambiguous
-    // tags are not pickups and retain their authored physics.
-    if (lootMode() && pickupType(entity,armorMode())!=0) return;
-    // A body COMPONENT wins over the name (stage 31). Until now what an
-    // object did was decided entirely by what it was called: "Crate_*" was
-    // pushable, "Block_*" was solid, and an imported model was scenery you
-    // could walk through. A component lets any entity — including one you
-    // imported yourself — be solid, pushable or a rolling ball.
-    if (entity.body.has_value()) {
-      const BodyComponent& body = *entity.body;
-      const Vec3 half = entity.transform.scale * 0.5;
-      switch (body.kind) {
-        case BodyKind::Static: physics_.addBox(entity.transform.position, rotatedBoxHalf(entity.transform.rotation, half)); return;
-        case BodyKind::Dynamic: {
-          DynamicBox box;
-          box.position = entity.transform.position;
-          box.halfExtents = rotatedBoxHalf(entity.transform.rotation, half);
-          box.mass = body.mass;
-          box.density = body.density;
-          box.restitution = body.restitution;
-          box.friction = body.friction;
-          box.rollingFriction = body.friction;
-          const u32 id = physics_.addDynamicBox(box);
-          crateIds_[entity.name] = id;
-          crateBodyIds_.push_back(id);
-          return;
-        }
-        case BodyKind::Sphere: {
-          SphereBody sphere;
-          sphere.position = entity.transform.position;
-          // A radius of 0 means "work it out from the transform", so the
-          // editor does not have to keep two numbers in step.
-          sphere.radius = body.radius > 0.0 ? body.radius : std::max(half.x, std::max(half.y, half.z));
-          sphere.mass = body.mass;
-          sphere.density = body.density;
-          sphere.restitution = body.restitution;
-          sphere.friction = body.friction;
-          sphere.rollingFriction = body.friction;
-          physics_.addSphere(sphere);
-          return;
-        }
-        case BodyKind::None: return;  // explicitly decoration: drawn, never collided with
-      }
-    }
-    const ObjectKind kind = objectKindForName(entity.name);
-    if (kind == ObjectKind::Block || kind == ObjectKind::Wall) {
-      physics_.addBox(entity.transform.position, rotatedBoxHalf(entity.transform.rotation, entity.transform.scale * 0.5));
-    } else if (kind == ObjectKind::Goal && !isLegacyGoalPart(entity.name)) {
-      // A single-entity goal: two posts + a crossbar.
-      const f64 width = entity.transform.scale.x;
-      const f64 halfHeight = entity.transform.scale.y * 0.5;
-      const Vec3 at = entity.transform.position;
-      const Quat& rotQ = entity.transform.rotation;
-      const auto part = [&](Vec3 localCenter, Vec3 localHalf) {
-        physics_.addBox(at + rotQ.normalized().rotate(localCenter), rotatedBoxHalf(rotQ, localHalf));
-      };
-      part(Vec3{-width * 0.5 + 0.06, 0.0, 0.0}, Vec3{0.06, halfHeight, 0.06});
-      part(Vec3{width * 0.5 - 0.06, 0.0, 0.0}, Vec3{0.06, halfHeight, 0.06});
-      part(Vec3{0.0, halfHeight, 0.0}, Vec3{width * 0.5 + 0.06, 0.06, 0.06});
-    } else if (kind == ObjectKind::Goal && isLegacyGoalPart(entity.name)) {
-      physics_.addBox(entity.transform.position, rotatedBoxHalf(entity.transform.rotation, entity.transform.scale * 0.5));
-    } else if (kind == ObjectKind::Crate) {
-      DynamicBox crate;
-      crate.position = entity.transform.position;
-      crate.halfExtents = rotatedBoxHalf(entity.transform.rotation, entity.transform.scale * 0.5);
-      crate.density = world_.profile.crateDensity;
-      crate.mass = crate.density > 0.0 ? 0.0 : kWorldCrateMass;
-      crate.restitution = kWorldCrateRestitution;
-      crate.friction = kWorldCrateFriction;
-      crate.rollingFriction = kWorldCrateRollingFriction;
-      const u32 id = physics_.addDynamicBox(crate);
-      crateIds_[entity.name] = id;
-      crateBodyIds_.push_back(id);
-    }
+    entityBodies_[handle] = buildEntityPhysics(entity);
   });
   SphereBody ball;
   ball.position = ballRest();
@@ -563,7 +633,9 @@ WorldEditor::GroundHit WorldEditor::groundBelow(const Vec3& from, f64 maxDistanc
       // Stage 54: the baked IkIgnore list (rebuildPhysics), in the same
       // handle order the old scene walk used — first containing volume
       // wins, its underside is where the cast resumes.
-      for (const auto& [center, half] : ikIgnoreBoxes_) {
+      for (const auto& volume : ikIgnoreBoxes_) {
+        const Vec3& center = volume.center;
+        const Vec3& half = volume.half;
         const Vec3 d{hit.point.x - center.x, hit.point.y - center.y, hit.point.z - center.z};
         if (std::abs(d.x) <= half.x && std::abs(d.y) <= half.y && std::abs(d.z) <= half.z) {
           filtered = true;
@@ -3751,7 +3823,9 @@ bool WorldEditor::forgetBlueprint(const std::string& blueprintName) { return lib
 std::string WorldEditor::stampBlueprint(const std::string& blueprintName, const Vec3& at) {
   const std::string name = library_.stamp(blueprintName, world_.scene, at);
   if (name.empty()) return name;
-  rebuildPhysics();  // a stamped object is solid straight away
+  if (!syncEntityPhysics(world_.scene.find(name))) {
+    rebuildPhysics();  // a stamped object is solid straight away
+  }
   refreshManaged();
   return name;
 }
@@ -3849,7 +3923,10 @@ bool WorldEditor::dragEntity(const std::string& name, f64 fromX, f64 fromY, f64 
     return false;
   }
   target->transform.position = pick::snapTo(target->transform.position + delta, grid);
-  rebuildPhysics();  // an editor shows the result now, not after a reload
+  const EntityHandle handle = world_.scene.find(name);
+  if (handle != kNullEntity && !syncEntityPhysics(handle)) {
+    rebuildPhysics();  // an editor shows the result now, not after a reload
+  }
   return true;
 }
 
@@ -4000,8 +4077,7 @@ void WorldEditor::runLogic(f64 seconds) {
           }
           copy.name = name;
           copy.transform.position = effect.amount;
-          world_.scene.create(copy);
-          rebuildPhysics();
+          if (!syncEntityPhysics(world_.scene.create(copy))) rebuildPhysics();
         }
         break;
       }
@@ -4075,9 +4151,13 @@ bool WorldEditor::setEntityTransform(const std::string& name, const Vec3& positi
   if (!isFinite(position) || !isFinite(scale)) return false;
   EntityData* target = world_.scene.get(world_.scene.find(name));
   if (target == nullptr) return false;
+  const EntityHandle handle = world_.scene.find(name);
   target->transform.position = position;
   target->transform.scale = scale;
-  rebuildPhysics();  // an editor shows you the result, it does not ask you to restart
+  if (!syncEntityPhysics(handle)) {
+    // an editor shows you the result, it does not ask you to restart
+    rebuildPhysics();
+  }
   return true;
 }
 
@@ -4116,16 +4196,18 @@ bool WorldEditor::setEntityBody(const std::string& name, const BodyComponent& bo
   EntityData* target = world_.scene.get(world_.scene.find(name));
   if (target == nullptr || !std::isfinite(body.density) || body.density < 0.0 || body.density > 1000000.0)
     return false;
+  const EntityHandle handle = world_.scene.find(name);
   target->body = body;
-  rebuildPhysics();  // solid immediately, not after a reload
+  if (!syncEntityPhysics(handle)) rebuildPhysics();  // solid immediately, not after a reload
   return true;
 }
 
 bool WorldEditor::clearEntityBody(const std::string& name) {
   EntityData* target = world_.scene.get(world_.scene.find(name));
   if (target == nullptr || !target->body.has_value()) return false;
+  const EntityHandle handle = world_.scene.find(name);
   target->body.reset();
-  rebuildPhysics();
+  if (!syncEntityPhysics(handle)) rebuildPhysics();
   return true;
 }
 
@@ -4357,8 +4439,7 @@ std::string WorldEditor::importModel(const std::string& file, f64 size, std::str
       model.transform.scale = Vec3{fit, fit, fit};
     }
   }
-  world_.scene.create(model);
-  rebuildPhysics();
+  if (!syncEntityPhysics(world_.scene.create(model))) rebuildPhysics();
   return name;
 }
 
@@ -4458,7 +4539,7 @@ bool WorldEditor::autoConfigureCharacterModel(const std::string& targetName, con
   target->transform.scale = undo.configuredScale;
   target->animations = animations;
   modelSetupUndo_ = std::move(undo);
-  rebuildPhysics();
+  if (!syncEntityPhysics(world_.scene.find(targetName))) rebuildPhysics();
   error.clear();
   return true;
 }
@@ -4487,7 +4568,7 @@ bool WorldEditor::undoAutoModelSetup() {
   target->transform.scale = undo.previousScale;
   target->animations = undo.previousAnimations;
   modelSetupUndo_.reset();
-  rebuildPhysics();
+  if (!syncEntityPhysics(world_.scene.find(undo.target))) rebuildPhysics();
   return true;
 }
 
@@ -4495,7 +4576,7 @@ bool WorldEditor::deleteEntity(const std::string& name) {
   const EntityHandle handle = world_.scene.find(name);
   if (handle == kNullEntity) return false;
   world_.scene.destroy(handle);
-  rebuildPhysics();
+  if (!syncEntityPhysics(handle)) rebuildPhysics();
   refreshManaged();
   return true;
 }
@@ -4510,8 +4591,9 @@ bool WorldEditor::rotateEntity(const std::string& name, f64 dyaw, f64 dpitch) {
   // exactly like a scale edit — the editor shows the result at once.
   const Quat yaw = Quat::fromAxisAngle(Vec3{0.0, 1.0, 0.0}, dyaw);
   const Quat pitch = Quat::fromAxisAngle(Vec3{1.0, 0.0, 0.0}, dpitch);
+  const EntityHandle handle = world_.scene.find(name);
   target->transform.rotation = (yaw * target->transform.rotation * pitch).normalized();
-  rebuildPhysics();
+  if (!syncEntityPhysics(handle)) rebuildPhysics();
   return true;
 }
 
@@ -4522,9 +4604,10 @@ bool WorldEditor::scaleEntity(const std::string& name, f64 factor) {
   if (objectKindForName(target->name) == ObjectKind::Hole) return false;  // cups have one size
   const Vec3& s = target->transform.scale;
   // Same bounds as the Inspector's own scale nudge.
+  const EntityHandle handle = world_.scene.find(name);
   target->transform.scale =
       Vec3{clamp(s.x * factor, 0.1, 10.0), clamp(s.y * factor, 0.1, 10.0), clamp(s.z * factor, 0.1, 10.0)};
-  rebuildPhysics();
+  if (!syncEntityPhysics(handle)) rebuildPhysics();
   return true;
 }
 
@@ -4532,8 +4615,11 @@ bool WorldEditor::setEntityRotation(const std::string& name, const Quat& rotatio
   if (!isFinite(rotation)) return false;  // see setEntityTransform
   EntityData* target = world_.scene.get(world_.scene.find(name));
   if (target == nullptr) return false;
+  const EntityHandle handle = world_.scene.find(name);
   target->transform.rotation = rotation.normalized();
-  rebuildPhysics();  // baked extents follow the rotation, like scale edits
+  if (!syncEntityPhysics(handle)) {
+    rebuildPhysics();  // baked extents follow the rotation, like scale edits
+  }
   return true;
 }
 

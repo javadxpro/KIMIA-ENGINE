@@ -170,13 +170,14 @@ void WorldEditor::confirmPlace() {
       ball.color = world_.ball.color;
       ball.roughness = 0.3;
       const EntityHandle existing = ballEntity();
+      EntityHandle handle = existing;
       if (existing != kNullEntity) {
         EntityData* current = world_.scene.get(existing);
         if (current != nullptr) *current = ball;
       } else {
-        world_.scene.create(ball);
+        handle = world_.scene.create(ball);
       }
-      rebuildPhysics();
+      if (!syncEntityPhysics(handle)) rebuildPhysics();
       break;
     }
     case ObjectKind::Block: {
@@ -187,8 +188,7 @@ void WorldEditor::confirmPlace() {
       block.transform.scale = Vec3{pendingSize_, pendingSize_, pendingSize_};
       block.color = Vec3{kBlockColor, kBlockColor, kBlockColor};
       block.roughness = 0.5;
-      world_.scene.create(block);
-      rebuildPhysics();
+      if (!syncEntityPhysics(world_.scene.create(block))) rebuildPhysics();
       break;
     }
     case ObjectKind::Wall: {
@@ -199,8 +199,7 @@ void WorldEditor::confirmPlace() {
       wall.transform.scale = pendingAxisZ_ ? Vec3{0.5, 1.0, pendingSize_} : Vec3{pendingSize_, 1.0, 0.5};
       wall.color = Vec3{kWallColorR, kWallColorG, kWallColorB};
       wall.roughness = 0.5;
-      world_.scene.create(wall);
-      rebuildPhysics();
+      if (!syncEntityPhysics(world_.scene.create(wall))) rebuildPhysics();
       break;
     }
     case ObjectKind::Goal: {
@@ -211,8 +210,7 @@ void WorldEditor::confirmPlace() {
       goal.transform.scale = Vec3{pendingSize_, kWorldGoalHeight, 0.12};
       goal.color = Vec3{0.9, 0.9, 0.9};
       goal.roughness = 0.4;
-      world_.scene.create(goal);
-      rebuildPhysics();
+      if (!syncEntityPhysics(world_.scene.create(goal))) rebuildPhysics();
       break;
     }
     case ObjectKind::Crate: {
@@ -223,8 +221,7 @@ void WorldEditor::confirmPlace() {
       crate.transform.scale = Vec3{kWorldCrateSize, kWorldCrateSize, kWorldCrateSize};
       crate.color = Vec3{kCrateColorR, kCrateColorG, kCrateColorB};
       crate.roughness = 0.6;
-      world_.scene.create(crate);
-      rebuildPhysics();
+      if (!syncEntityPhysics(world_.scene.create(crate))) rebuildPhysics();
       break;
     }
     case ObjectKind::Hole: {
@@ -299,8 +296,7 @@ bool WorldEditor::duplicateEntity(const std::string& name, std::string& outNewNa
     }
   }
   if (copy.name == name) copy.name = uniqueName(world_.scene, name);
-  world_.scene.create(copy);
-  rebuildPhysics();
+  if (!syncEntityPhysics(world_.scene.create(copy))) rebuildPhysics();
   refreshManaged();
   selected_ = copy.name;  // Unity selects the new copy
   outNewName = copy.name;
@@ -316,9 +312,12 @@ bool WorldEditor::renameEntity(const std::string& oldName, const std::string& ne
   if (newName == "Player" || newName == "Ball" || newName == "Ground") return false;
   EntityData* target = world_.scene.get(world_.scene.find(oldName));
   if (target == nullptr) return false;
+  const EntityHandle handle = world_.scene.find(oldName);
   target->name = newName;
   if (selected_ == oldName) selected_ = newName;
-  rebuildPhysics();  // a Block_1 renamed to a decoration stops blocking, and back
+  if (!syncEntityPhysics(handle)) {
+    rebuildPhysics();  // a Block_1 renamed to a decoration stops blocking, and back
+  }
   refreshManaged();
   return true;
 }
@@ -380,7 +379,7 @@ std::string WorldEditor::createObject(const std::string& kind, const Vec3& at) {
         current->transform.position = Vec3{x, 0.5, z};
       } else {
         current->transform.position = Vec3{x, world_.ball.radius, z};
-        rebuildPhysics();
+        if (!syncEntityPhysics(existing)) rebuildPhysics();
       }
       selected_ = current->name;
       return current->name;
@@ -404,8 +403,8 @@ std::string WorldEditor::createObject(const std::string& kind, const Vec3& at) {
   } else {
     return std::string();  // unknown kind: nothing made, no crash
   }
-  world_.scene.create(made);
-  if (needsPhysics) rebuildPhysics();
+  const EntityHandle handle = world_.scene.create(made);
+  if (needsPhysics && !syncEntityPhysics(handle)) rebuildPhysics();
   refreshManaged();
   selected_ = made.name;
   return made.name;
@@ -416,7 +415,7 @@ void WorldEditor::deleteManaged() {
   const EntityHandle handle = managed_[managedIndex_];
   world_.scene.destroy(handle);
   refreshManaged();
-  rebuildPhysics();
+  if (!syncEntityPhysics(handle)) rebuildPhysics();
   resetBallToCenter();
 }
 
@@ -436,7 +435,7 @@ void WorldEditor::nudgeSelectedPosition(f64 dx, f64 dy, f64 dz) {
   entity->transform.position.x = std::clamp(entity->transform.position.x + dx, -boundX, boundX);
   entity->transform.position.y = std::clamp(entity->transform.position.y + dy, 0.05, 20.0);
   entity->transform.position.z = std::clamp(entity->transform.position.z + dz, -boundZ, boundZ);
-  rebuildPhysics();
+  if (!syncEntityPhysics(managed_[managedIndex_])) rebuildPhysics();
 }
 
 void WorldEditor::nudgeSelectedScale(f64 delta) {
@@ -445,7 +444,7 @@ void WorldEditor::nudgeSelectedScale(f64 delta) {
   if (objectKindForName(entity->name) == ObjectKind::Hole) return;  // a cup has one size (the capture rule)
   const f64 value = std::clamp(entity->transform.scale.x + delta, kWorldNudgeStep, 10.0);
   entity->transform.scale = Vec3{value, value, value};
-  rebuildPhysics();
+  if (!syncEntityPhysics(managed_[managedIndex_])) rebuildPhysics();
 }
 
 void WorldEditor::applyManagedColor(const Vec3& color) {

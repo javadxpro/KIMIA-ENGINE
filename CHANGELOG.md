@@ -89,6 +89,33 @@ pre-reset history (2,453 lines) remains in git history
   `Profiler`) are labeled as such instead of presented as active.
   Guard: `Tools/check_release_versions.py` 46/46 (was 40/46).
 
+- Stage 55: incremental physics synchronization (hybrid). Every
+  localized world edit used to clear and re-create the entire physics
+  world (~23 ms at ~5000 entities, sandbox) — including edits made
+  DURING play, which silently dropped every squad character but the
+  primary player because `rebuildPhysics()` clears characters and only
+  kickoff paths re-spawn them. `PhysicsWorld` gains `removeBox` (exact
+  inverse of the stage-54 grid registration, oversized side list
+  included; ids are never reused, so remaining boxes keep
+  rebuild-relative order). `WorldEditor` records per-entity body ids
+  and `IkIgnore` handles at rebuild time, and localized mutators
+  (transform/rotate/scale, drag, nudge, body component, duplicate,
+  rename, delete, create, blueprint stamp, Logic spawn/destroy)
+  remove-and-rebuild just that entity's bodies. Bulk paths
+  (create/load/stage switch/undo, kickoff, lobby) and the
+  derived-state entities (Ball rest placement, goal flags) still take
+  full rebuilds. Measured at ~5000 entities: `setEntityTransform`
+  22.9 ms/op → ~0.001 ms/op (size-independent), `deleteEntity`
+  18.9 ms → ~0.06 ms typical, `createObject("block")` 20.7 ms →
+  ~0.8–1.5 ms (the remainder is the pre-existing `Scene::find`
+  name-miss index rebuild, unrelated to physics). Regression tests:
+  `physics_remove_box_unregisters_grid_and_oversized_boxes`,
+  `world_localized_*` (counts/ground truth through moves, resizes,
+  renames, duplicates, deletes, body components;
+  incremental-vs-fresh-load probe equivalence; play-mode character
+  preservation). Full gate 1442/1442, version guard 46/46, KTests
+  31/0/1.
+
 - Stage 54: spatial acceleration for world queries. The two per-foot
   ground probes every animated character casts each frame were linear
   in the whole world twice over: `PhysicsWorld::raycast` slab-tested

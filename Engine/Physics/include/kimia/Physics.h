@@ -454,6 +454,13 @@ class PhysicsWorld {
   // slope is a visible, testable refusal instead of a silently invented one.
   u32 addSlope(const Vec3& normal, f64 offset);
   u32 addBox(const Vec3& center, const Vec3& halfExtents);
+  // Stage 55: removes one static box (and its ray-grid registration).
+  // False when the id is not a live box. Ids are never reused, so a
+  // removed box can never be mistaken for a later one; the solver walks
+  // boxes_ in id order either way, so removal keeps every remaining
+  // relative order — the precondition for incremental world sync to
+  // reproduce a full rebuild's collision results.
+  bool removeBox(u32 id);
 
   // --- Raycasting (stage 30) ---
   //
@@ -751,6 +758,10 @@ class PhysicsWorld {
   // its answers (including tie-breaking) are identical to the old scan.
   std::unordered_map<u64, std::vector<u32>> rayGrid_;
   std::vector<u32> oversizedBoxes_;
+  // Grid bookkeeping for addBox/removeBox, kept symmetric so removal
+  // recomputes exactly the cells registration used.
+  void gridRegisterBox(u32 id, const Vec3& center, const Vec3& halfExtents);
+  void gridDeregisterBox(u32 id, const Vec3& center, const Vec3& halfExtents);
   std::map<u32, CharacterBody> characters_;
   // Stage 39: the motion new characters inherit. Animated, so a world that
   // never asked for a duel spawns exactly the bodies it always spawned.

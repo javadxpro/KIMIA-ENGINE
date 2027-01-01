@@ -200,10 +200,13 @@ u32 PhysicsWorld::addBox(const Vec3& center, const Vec3& halfExtents) {
   const u32 id = nextId_;
   ++nextId_;
   boxes_.emplace(id, StaticBox{center, halfExtents});
-  // Register in the stage-54 ray grid (see raycast()): every XZ cell the
-  // box's AABB overlaps. Oversized or unindexable boxes take the side
-  // list instead and are tested by every ray.
-  bool indexed = false;
+  gridRegisterBox(id, center, halfExtents);
+  return id;
+}
+
+void PhysicsWorld::gridRegisterBox(u32 id, const Vec3& center, const Vec3& halfExtents) {
+  // Every XZ cell the box's AABB overlaps; oversized or unindexable
+  // boxes take the side list instead and are tested by every ray.
   if (rayGridIndexable(center, halfExtents)) {
     const i64 minCx = rayGridCellOf(center.x - halfExtents.x);
     const i64 maxCx = rayGridCellOf(center.x + halfExtents.x);
@@ -217,11 +220,46 @@ u32 PhysicsWorld::addBox(const Vec3& center, const Vec3& halfExtents) {
           rayGrid_[rayGridCellKey(cx, cz)].push_back(id);
         }
       }
-      indexed = true;
+      return;
     }
   }
-  if (!indexed) oversizedBoxes_.push_back(id);
-  return id;
+  oversizedBoxes_.push_back(id);
+}
+
+void PhysicsWorld::gridDeregisterBox(u32 id, const Vec3& center, const Vec3& halfExtents) {
+  // The exact inverse of gridRegisterBox: the same indexability test and
+  // cell range, so removal undoes registration cell for cell.
+  if (rayGridIndexable(center, halfExtents)) {
+    const i64 minCx = rayGridCellOf(center.x - halfExtents.x);
+    const i64 maxCx = rayGridCellOf(center.x + halfExtents.x);
+    const i64 minCz = rayGridCellOf(center.z - halfExtents.z);
+    const i64 maxCz = rayGridCellOf(center.z + halfExtents.z);
+    const f64 cells = (static_cast<f64>(maxCx) - static_cast<f64>(minCx) + 1.0) *
+                      (static_cast<f64>(maxCz) - static_cast<f64>(minCz) + 1.0);
+    if (cells <= static_cast<f64>(kRayGridMaxCellsPerBox)) {
+      for (i64 cx = minCx; cx <= maxCx; ++cx) {
+        for (i64 cz = minCz; cz <= maxCz; ++cz) {
+          const auto cell = rayGrid_.find(rayGridCellKey(cx, cz));
+          if (cell == rayGrid_.end()) continue;
+          std::vector<u32>& ids = cell->second;
+          const auto at = std::find(ids.begin(), ids.end(), id);
+          if (at != ids.end()) ids.erase(at);
+          if (ids.empty()) rayGrid_.erase(cell);
+        }
+      }
+      return;
+    }
+  }
+  const auto at = std::find(oversizedBoxes_.begin(), oversizedBoxes_.end(), id);
+  if (at != oversizedBoxes_.end()) oversizedBoxes_.erase(at);
+}
+
+bool PhysicsWorld::removeBox(u32 id) {
+  const auto found = boxes_.find(id);
+  if (found == boxes_.end()) return false;
+  gridDeregisterBox(id, found->second.center, found->second.halfExtents);
+  boxes_.erase(found);
+  return true;
 }
 
 void PhysicsWorld::clear() {
