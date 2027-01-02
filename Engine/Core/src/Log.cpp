@@ -15,12 +15,27 @@ void Logger::setSink(LogSink sink) {
   sink_ = std::move(sink);
 }
 
+void Logger::setMinimumLevel(LogLevel level) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  minimumLevel_ = level;
+}
+
+LogLevel Logger::minimumLevel() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return minimumLevel_;
+}
+
 void Logger::write(LogLevel level, const std::string& message) {
   std::unique_lock<std::mutex> lock(mutex_);
+  if (level < minimumLevel_) return;
   const LogSink sink = sink_;
   if (sink) {
     lock.unlock();
-    sink(level, message);
+    try {
+      sink(level, message);
+    } catch (...) {
+      // A diagnostics sink must never take down the caller (see Log.h).
+    }
     return;
   }
   std::ostream& stream = level == LogLevel::Error ? std::cerr : std::clog;

@@ -104,6 +104,39 @@ pre-reset history (2,453 lines) remains in git history
   trees and ~9.9 MB deleted, experiment tools/reports/assets kept —
   the repo is now 1335 tracked files, 38.9 MB.
 
+- Stage 56: Core foundation audit + hardening, from production use.
+  Profiler samples were a bare shared vector — the audit bench reproduced
+  data races under ThreadSanitizer plus unbounded growth. Storage is now
+  a mutex-guarded bounded ring (65536 samples, chronological snapshots),
+  durations are sanitized (NaN/inf/negative stored as 0), a null scope
+  name records as empty, and `RuntimeLoop::tick` records one
+  `runtime.tick` sample per tick (Profiler's first production consumer).
+  Logger: a throwing sink can no longer escape into engine code, and a
+  minimum-level filter drops messages before the sink (default passes
+  all). `FixedTimeStep::advance` gained `advanceWhile`'s overflow-sum
+  guard (a huge backlog left by a throwing callback is preserved, not
+  turned into inf discarded seconds); cumulative drift was measured
+  absent (10^7 frames of 1/60 s at a 1/120 s step: exactly 2*10^7 steps).
+  `TextFormat::trailingNumber` refuses u32 overflow (returns 0) instead
+  of wrapping onto a real entity index. JobSystem was audited and left
+  unchanged: the bounded FIFO pool measured sufficient for its real
+  workloads (skinning/culling — ~765 ns/job sustained, parallelFor 1.94x
+  on 2 cores at µs-scale items), so no work-stealing scheduler was added.
+  Also fixes two pre-existing defects found by the stage's sanitizer
+  validation (both present at the previous HEAD, neither in Core): a
+  sanitize-build break (Bc7 BitReader sign conversion) and a
+  stack-use-after-scope in the KCHAR/KANIM text parser — four
+  `string_view`s bound to a temporary `std::string` that died at the
+  semicolon; they now view the token directly. Both sanitizer gates
+  then stop at a further pre-existing heap-buffer-overflow in the
+  software rasteriser's `rasterizeObject` (index bounds vs positions,
+  reached by the LOD-selection test) — left for a Renderer stage, since
+  the right fix belongs to mesh validation shared by all consumers.
+  (The sanitize builds previously did not compile at all, so none of
+  this was visible.) The Core-filtered TSan runs are clean: profiler,
+  logger, fixed_step, jobs_, runtime_loop, text_format tests pass with
+  zero race reports. Eight new tests; gate 1444/1444, guard 46/46.
+
 - Duplicate sweep: byte-identical code helpers that had been copied
   between files are now single definitions — `clampToByte` (was in
   EdgeSmooth/FrameGeneration/ImagePipeline/TextureUpscale) and

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string>
 
 namespace kimia {
@@ -36,7 +37,9 @@ inline std::string asciiLowered(std::string text) {
 }
 
 // The number after a fixed prefix ("Wall_12" with "Wall_" -> 12); 0 when the
-// prefix is missing, nothing follows it, or anything but digits does.
+// prefix is missing, nothing follows it, anything but digits follows it, or
+// the digits overflow u32. The overflow case returns 0 rather than wrapping:
+// a wrapped index could alias a real Wall_1 in a scene file.
 inline u32 trailingNumber(const std::string& name, const char* prefix) {
   const usize prefixLength = std::strlen(prefix);
   if (name.size() <= prefixLength || name.compare(0, prefixLength, prefix) != 0) return 0U;
@@ -44,7 +47,9 @@ inline u32 trailingNumber(const std::string& name, const char* prefix) {
   for (usize i = prefixLength; i < name.size(); ++i) {
     const char c = name[i];
     if (c < '0' || c > '9') return 0U;
-    number = number * 10U + static_cast<u32>(c - '0');
+    const u32 digit = static_cast<u32>(c - '0');
+    if (number > (std::numeric_limits<u32>::max() - digit) / 10U) return 0U;
+    number = number * 10U + digit;
   }
   return number;
 }

@@ -1,5 +1,7 @@
 #include <kimia/RuntimeLoop.h>
 
+#include <kimia/Profiler.h>
+
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -23,6 +25,10 @@ u32 RuntimeLoop::tick(f64 hostSeconds, const std::function<void(f64)>& update) {
     hostSeconds = maxFrameSeconds_;
     ++stats_.clampedFrames;
   }
+  // One profile sample per tick: the wall time this engine spends in fixed
+  // simulation steps. Apps that never read Profiler::instance().samples()
+  // simply let the bounded ring roll over (stage 56).
+  ScopedProfile tickProfile("runtime.tick");
   const u32 steps = clock_.advance(hostSeconds, [this, &update](f64 step) {
     update(step);
     ++stats_.simulationSteps;

@@ -213,7 +213,7 @@ struct RefReader {
   unsigned int get(int bits) {
     unsigned int v = 0U;
     for (int i = 0; i < bits; ++i) {
-      v |= static_cast<unsigned int>((bytes[pos / 8] >> (pos % 8)) & 1U) << i;
+      v |= ((static_cast<unsigned int>(bytes[pos / 8]) >> (pos % 8)) & 1U) << i;
       ++pos;
     }
     return v;

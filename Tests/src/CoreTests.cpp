@@ -4,11 +4,14 @@
 #include <kimia/Time.h>
 #include <kimia/Version.h>
 #include <kimia_test.h>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <thread>
+#include <vector>
 
 KIMIA_TEST(types_are_stable) {
   KIMIA_REQUIRE(sizeof(kimia::i32) == 4U);
@@ -159,4 +162,137 @@ KIMIA_TEST(fixed_step_checked_retry_preserves_failed_time_and_caps_recovery) {
   KIMIA_REQUIRE(std::abs(clock.interpolation()) < 1e-12);
   KIMIA_REQUIRE(clock.advanceWhile(std::numeric_limits<kimia::f64>::quiet_NaN(), [](kimia::f64) { return true; }) == 0U);
   KIMIA_REQUIRE(clock.advanceWhile(-1.0, [](kimia::f64) { return true; }) == 0U);
+}
+
+KIMIA_TEST(profiler_concurrent_adds_are_safe_bounded_and_chronological) {
+  // Stage 56: the sample store used to be a bare vector — concurrent
+  // addSample from worker threads was a data race (ThreadSanitizer caught
+  // it in the audit bench) and growth was unbounded. It is now a
+  // mutex-guarded bounded ring with chronological snapshots.
+  auto& profiler = kimia::Profiler::instance();
+  profiler.clear();
+  std::vector<std::thread> workers;
+  for (int t = 0; t < 4; ++t) {
+    workers.emplace_back([] {
+      for (int i = 0; i < 5000; ++i) kimia::Profiler::instance().addSample("worker", 0.25);
+    });
+  }
+  for (auto& worker : workers) worker.join();
+  KIMIA_REQUIRE(profiler.samples().size() == 20000U);
+
+  // Chronology on a small known sequence.
+  profiler.clear();
+  profiler.addSample("first", 1.0);
+  profiler.addSample("second", 2.0);
+  profiler.addSample("third", 3.0);
+  const auto ordered = profiler.samples();
+  KIMIA_REQUIRE(ordered.size() == 3U);
+  KIMIA_REQUIRE(ordered[0].name == "first" && ordered[1].name == "second" && ordered[2].name == "third");
+
+  // The bound: oldest samples fall off, the newest survive.
+  for (std::size_t i = 0; i < kimia::Profiler::kMaxSamples + 16U; ++i) profiler.addSample("cap", 0.0);
+  profiler.addSample("newest", 9.0);
+  const auto capped = profiler.samples();
+  KIMIA_REQUIRE(capped.size() == kimia::Profiler::kMaxSamples);
+  KIMIA_REQUIRE(capped.back().name == "newest");
+  profiler.clear();
+}
+
+KIMIA_TEST(profiler_sanitizes_durations_and_tolerates_null_scope_names) {
+  auto& profiler = kimia::Profiler::instance();
+  profiler.clear();
+  profiler.addSample("nan", std::numeric_limits<kimia::f64>::quiet_NaN());
+  profiler.addSample("inf", std::numeric_limits<kimia::f64>::infinity());
+  profiler.addSample("neg", -3.5);
+  {
+    kimia::ScopedProfile unnamed(nullptr);
+  }
+  const auto samples = profiler.samples();
+  KIMIA_REQUIRE(samples.size() == 4U);
+  KIMIA_REQUIRE(samples[0].milliseconds == 0.0 && samples[1].milliseconds == 0.0 &&
+                samples[2].milliseconds == 0.0);
+  KIMIA_REQUIRE(samples[3].name.empty());  // null name recorded as "", never dereferenced
+  profiler.clear();
+}
+
+KIMIA_TEST(logger_never_propagates_a_throwing_sink) {
+  kimia::Logger::instance().setMinimumLevel(kimia::LogLevel::Debug);
+  kimia::Logger::instance().setSink([](kimia::LogLevel, const std::string&) {
+    throw std::runtime_error("sink failure");
+  });
+  // Reaching the next line is the assertion: diagnostics must not break the
+  // caller, even when the sink is broken.
+  kimia::log(kimia::LogLevel::Error, "must not throw");
+  kimia::Logger::instance().setSink({});
+  KIMIA_REQUIRE(true);
+}
+
+KIMIA_TEST(logger_minimum_level_filters_before_the_sink) {
+  std::atomic<int> received{0};
+  kimia::Logger::instance().setSink([&received](kimia::LogLevel, const std::string&) { ++received; });
+  kimia::Logger::instance().setMinimumLevel(kimia::LogLevel::Warning);
+  KIMIA_REQUIRE(kimia::Logger::instance().minimumLevel() == kimia::LogLevel::Warning);
+  kimia::log(kimia::LogLevel::Debug, "dropped");
+  kimia::log(kimia::LogLevel::Info, "dropped");
+  kimia::log(kimia::LogLevel::Warning, "kept");
+  kimia::log(kimia::LogLevel::Error, "kept");
+  kimia::Logger::instance().setMinimumLevel(kimia::LogLevel::Debug);
+  kimia::Logger::instance().setSink({});
+  KIMIA_REQUIRE(received == 2);
+}
+
+KIMIA_TEST(logger_concurrent_writes_all_arrive) {
+  std::atomic<int> received{0};
+  kimia::Logger::instance().setMinimumLevel(kimia::LogLevel::Debug);
+  kimia::Logger::instance().setSink([&received](kimia::LogLevel, const std::string&) { ++received; });
+  std::vector<std::thread> workers;
+  for (int t = 0; t < 4; ++t) {
+    workers.emplace_back([] {
+      for (int i = 0; i < 1000; ++i) kimia::log(kimia::LogLevel::Info, "concurrent");
+    });
+  }
+  for (auto& worker : workers) worker.join();
+  kimia::Logger::instance().setSink({});
+  KIMIA_REQUIRE(received == 4000);
+}
+
+KIMIA_TEST(fixed_step_huge_frames_cap_and_overflow_sums_are_ignored) {
+  // A finite but absurd frame that merely exceeds the step cap still caps
+  // and discards (existing behaviour, unchanged by stage 56).
+  kimia::FixedTimeStep clock(0.1);
+  KIMIA_REQUIRE(clock.advance(0.05, [](kimia::f64) {}) == 0U);
+  KIMIA_REQUIRE(std::abs(clock.interpolation() - 0.5) < 1e-12);
+  KIMIA_REQUIRE(clock.advance(1e308, [](kimia::f64) {}) == 5U);
+  KIMIA_REQUIRE(clock.discardedSeconds() > 0.0);
+  KIMIA_REQUIRE(clock.interpolation() == 0.0);
+
+  // The guard stage 56 added to advance() (advanceWhile always had it): when
+  // a throwing callback leaves a huge backlog pending, a second huge frame
+  // would overflow accumulator+frame to infinity and is ignored whole —
+  // backlog intact, nothing discarded, no inf leaks into discardedSeconds().
+  bool threw = false;
+  try {
+    clock.advance(1e308, [](kimia::f64) { throw std::runtime_error("step failure"); });
+  } catch (const std::runtime_error&) {
+    threw = true;
+  }
+  KIMIA_REQUIRE(threw);
+  KIMIA_REQUIRE(clock.advance(1e308, [](kimia::f64) {}) == 0U);
+  KIMIA_REQUIRE(clock.discardedSeconds() == 0.0);
+  KIMIA_REQUIRE(clock.advanceWhile(0.0, [](kimia::f64) { return false; }) == 0U);
+
+  // Ordinary bad frames never disturb a small pending backlog.
+  kimia::FixedTimeStep small(0.1);
+  KIMIA_REQUIRE(small.advance(0.05, [](kimia::f64) {}) == 0U);
+  KIMIA_REQUIRE(small.advance(std::numeric_limits<kimia::f64>::infinity(), [](kimia::f64) {}) == 0U);
+  KIMIA_REQUIRE(small.advance(-1.0, [](kimia::f64) {}) == 0U);
+  KIMIA_REQUIRE(std::abs(small.interpolation() - 0.5) < 1e-12);
+  KIMIA_REQUIRE(small.advance(0.05, [](kimia::f64) {}) == 1U);
+}
+
+KIMIA_TEST(trailing_number_refuses_u32_overflow_instead_of_wrapping) {
+  KIMIA_REQUIRE(kimia::trailingNumber("Wall_4294967295", "Wall_") == 4294967295U);
+  KIMIA_REQUIRE(kimia::trailingNumber("Wall_4294967296", "Wall_") == 0U);
+  KIMIA_REQUIRE(kimia::trailingNumber("Wall_99999999999999999999", "Wall_") == 0U);
+  KIMIA_REQUIRE(kimia::trailingNumber("Wall_00000000000000000042", "Wall_") == 42U);
 }

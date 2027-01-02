@@ -35,6 +35,69 @@ other way around.
 | `KNG` | KNG container format: format, pipeline, recipe, runtime |
 | `Raytracer` | Software raytracer (`Raytracer`) |
 
+## Core foundation
+
+`Core` is the dependency-free base every module links (`kimia_core`).
+`JobSystem` is deliberately a separate target (`kimia_jobs`) so core-only
+users do not acquire a thread pool. Stage 56 audited each facility against
+its real production use; the contracts below are what the tests pin, and
+the "mature, unchanged" verdicts are stated as plainly as the fixes.
+
+- **`Types`** — fixed-width aliases (`i8..u64`, `f32/f64`, `usize`) and
+  nothing else. There are deliberately no alignment or byte-order helpers:
+  file formats that need them define them at the format layer.
+- **`Time` (`FixedTimeStep`)** — variable frame time in, whole fixed steps
+  out. `advance()` always runs its callback (a throw leaves the step
+  unconsumed); `advanceWhile()` refuses a step on a false return and keeps
+  it pending for retry — `PhysicsWorld` uses that flavour so a failed mesh
+  step is retryable. Both cap steps per frame and report the discarded
+  backlog; non-finite, negative, or overflow-to-infinity sums are ignored
+  whole with the accumulator intact. `interpolation()` is in `[0, 1)`
+  normally, exactly `1.0` while a refused step is pending, and only exceeds
+  1 when an `advance()` callback threw. Long-run drift was measured absent
+  (10^7 frames of 1/60 s at a 1/120 s step: exactly 2·10^7 steps). The two
+  live instances are not duplicate accumulation: `RuntimeLoop` steps game
+  logic, `PhysicsWorld`'s accumulator adapts that rate to physics' 1/120 s.
+- **`JobSystem` (`kimia_jobs`)** — explicitly owned bounded FIFO pool.
+  `trySubmit` never blocks (false on full/stopped/empty); `parallelFor`
+  runs rejected chunks on the caller and runs serially on pool workers, so
+  nested parallelism cannot deadlock against a saturated queue. Exceptions
+  travel through futures; `shutdown()` drains accepted work and is refused
+  from any worker. Measured on a 2-core sandbox: ~765 ns/job sustained on
+  trivial jobs, ~6.7 µs submit+wait round trip, `parallelFor` 1.94× on
+  µs-scale work items — linear where it matters. That is sufficient for the
+  actual consumers (skinning ranges, software culling); work stealing or
+  dependency scheduling stays out until a workload demonstrates the need.
+- **`Log` (`Logger`)** — thread-safe singleton. The sink is copied under
+  the lock and invoked unlocked, so a sink may log reentrantly or replace
+  itself. A throwing sink is swallowed: diagnostics never break the caller.
+  A minimum-level filter (`setMinimumLevel`, default `Debug`) drops before
+  the sink; the caller's `std::string` is still constructed, so hot-path
+  debug logging must be guarded at the call site. With no sink, `Error`
+  goes to `std::cerr`, the rest to `std::clog`. Honest limitation: shipped
+  apps still print their own diagnostics (`fprintf`/`cerr` in
+  `WorldEditorApp`); the logger is hardened and ready, migration is an
+  app-layer decision, not a Core one.
+- **`Profiler`** — thread-safe bounded ring of `ScopedProfile` samples
+  (mutex-guarded, 65536 samples ≈ 3 MB, oldest overwritten, `samples()`
+  returns a chronological snapshot). Durations are sanitized (NaN/inf/
+  negative stored as 0) and a null scope name records as empty. Cost is one
+  lock + two clock reads per scope (~0.5 µs in the sandbox; the clock reads
+  dominate) — a diagnostic instrument, never wrap inner loops in it. First
+  production consumer: `RuntimeLoop::tick` records one `runtime.tick`
+  sample per tick. Samples are process-global by design (no per-thread
+  breakdown) — the minimal shape that serves frame diagnosis.
+- **`TextFormat`** — the one copy of the shared text rules (strict finite
+  number parse, `%.6f` fixed format, line escaping, JSON string bodies).
+  `trailingNumber` refuses `u32` overflow by returning 0 rather than
+  wrapping onto a real entity index.
+- **`Version`** — the single version literal; the release guard and a unit
+  test keep CMake and the newest CHANGELOG entry identical to it.
+
+Known lifetime limit, shared by `Logger` and `Profiler`: both are
+function-local statics. Do not log or profile from the destructor of
+another static object; it may already be gone.
+
 ## Layering rules
 
 1. **Data flows down, queries flow up.** `Scene` entities are plain data

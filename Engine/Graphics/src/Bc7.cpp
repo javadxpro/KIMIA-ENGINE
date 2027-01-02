@@ -51,7 +51,7 @@ struct BitReader {
   u32 get(int bits) {
     u32 value = 0U;
     for (int i = 0; i < bits; ++i) {
-      if (pos < 128) value |= static_cast<u32>((bytes[pos / 8] >> (pos % 8)) & 1U) << i;
+      if (pos < 128) value |= ((static_cast<u32>(bytes[pos / 8]) >> (pos % 8)) & 1U) << i;
       ++pos;
     }
     return value;

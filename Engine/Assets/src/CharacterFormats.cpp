@@ -186,7 +186,7 @@ bool failAt(std::string& error, usize line, const char* message) {
 bool parseHeaderField(const std::vector<std::string_view>& tokens, CharacterHeader& header,
                       bool& seenUnits, bool& seenHandedness, bool& seenUpAxis,
                       usize line, std::string& error) {
-  const std::string_view key = std::string(tokens[0]);
+  const std::string_view key = tokens[0];
   if (key == "name") {
     if (tokens.size() != 2U || !isNameToken(tokens[1])) {
       return failAt(error, line, "bad name");
@@ -294,7 +294,7 @@ bool parseCharacterText(const std::string& text, CharacterAsset& out,
   bool seenSkeleton = false, seenHair = false;
   std::vector<std::string> meshOrder;
   while (reader.next(tokens, line, error)) {
-    const std::string_view key = std::string(tokens[0]);
+    const std::string_view key = tokens[0];
     if (parseHeaderField(tokens, asset.header, seenUnits, seenHandedness,
                          seenUpAxis, line, error)) {
       continue;
@@ -357,7 +357,7 @@ bool parseCharacterText(const std::string& text, CharacterAsset& out,
         if (!reader.next(tokens, line, error)) return failAt(error, line, "mesh without end");
         if (tokens.size() == 1U && tokens[0] == "end") break;
         if (tokens.empty()) continue;
-        const std::string_view sub = std::string(tokens[0]);
+        const std::string_view sub = tokens[0];
         f64 a = 0, b = 0, c = 0;
         if (sub == "material") {
           if (state != 0 || tokens.size() != 2U || !isNameToken(tokens[1])) {
@@ -682,7 +682,7 @@ bool parseAnimationText(const std::string& text, KanimClip& out, std::string& er
   bool seenProfile = false, seenUnits = false, seenHandedness = false;
   bool seenUpAxis = false, seenDuration = false, seenLoop = false;
   while (reader.next(tokens, line, error)) {
-    const std::string_view key = std::string(tokens[0]);
+    const std::string_view key = tokens[0];
     if (key == "profile") {
       if (seenProfile || tokens.size() != 2U) return failAt(error, line, "bad profile");
       if (tokens[1] == "kimia") clip.profile = KanimProfile::Kimia;
